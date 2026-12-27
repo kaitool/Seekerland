@@ -78,6 +78,14 @@ class EditorTest(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "receipt"):
             launch.check_session()
 
+    def test_interval_statistics(self):
+        module = load("sl_editor_test", "Content/Python/init_unreal.py")
+        data = module.timing([.12, .10, .07, .05, .04, .035, .031] + [.02]*113)
+        self.assertEqual((data["median_ms"], data["p95_ms"], data["p99_ms"], data["max_ms"]),
+                         (20., 31., 100., 120.))
+        self.assertRaises(ValueError, module.timing, [0.] * 120)
+        self.assertRaises(ValueError, module.timing, [.01] * 119)
+
     def test_sdk_patch_range(self):
         key = load("studio", "Tools/studio.py").version_key
         self.assertEqual(key("27.3"), key("27.3.0"))

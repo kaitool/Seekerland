@@ -12,6 +12,19 @@ def requested(root, command_line):
             and (root / "Seekerland.uproject").is_file())
 
 
+def timing(intervals):
+    """Wall clock between editor ticker calls. Includes editor scheduling and background stalls."""
+    if len(intervals) != 120 or min(intervals) <= 0:
+        raise ValueError("Expected 120 positive editor tick intervals")
+    values = sorted(intervals)
+    return {"intervals": len(values), "elapsed_s": round(sum(values), 3),
+            "ticks_s": round(len(values)/sum(values), 2),
+            "median_ms": round(500*(values[59]+values[60]), 2),
+            "p95_ms": round(1000*values[113], 2),
+            "p99_ms": round(1000*values[118], 2),
+            "max_ms": round(1000*values[119], 2)}
+
+
 def arm():
     import unreal as u
     root = Path(u.Paths.convert_relative_path_to_full(u.Paths.project_dir())).resolve()
@@ -34,13 +47,13 @@ def arm():
             pawn = u.GameplayStatics.get_player_pawn(world, 0)
             if not pawn or pawn.get_class().get_name() != "SLRunner":
                 raise RuntimeError("No possessed Seekerland runner")
-            u.SystemLibrary.execute_console_command(world, "Shot filename=Bern")
+            u.SystemLibrary.execute_console_command(world, "Shot filename=BernSurvey")
             actors = u.GameplayStatics.get_all_actors_of_class(world, u.Actor)
             cells = [a.get_component_by_class(u.ProceduralMeshComponent) for a in actors]
             cells = [c for c in cells if c]
             starts = [a for a in actors if isinstance(a, u.PlayerStart)]
             pos = pawn.get_actor_location()
-            yaw = pawn.get_control_rotation().yaw
+            yaw = u.GameplayStatics.get_player_controller(world, 0).get_control_rotation().yaw
             status = (f"cells={len(cells)} starts={len(starts)} pawn={pawn.get_class().get_name()} "
                       f"x={pos.x:.1f} y={pos.y:.1f} z={pos.z:.1f} yaw={yaw:.1f}")
             with report.open("a", encoding="utf8") as out:
@@ -51,6 +64,31 @@ def arm():
             if not all(c.get_material(0) and c.get_num_sections() for c in cells):
                 raise RuntimeError("Unassigned terrain")
             u.log("SL_BERN_INSPECTION_OK")
+            samples = []
+            last = None
+            warmup = 20
+
+            def profile(delta):
+                nonlocal last, warmup
+                if not levels.is_in_play_in_editor():
+                    return False
+                now = monotonic()
+                if warmup > 0:
+                    warmup -= 1
+                    last = now
+                    return True
+                samples.append(now - last)
+                last = now
+                if len(samples) < 120:
+                    return True
+                import json
+                result = json.dumps(timing(samples), sort_keys=True)
+                with report.with_name("ticks.json").open("x", encoding="ascii") as out:
+                    out.write(result + "\\n")
+                u.log("SL_BERN_EDITOR_TICKS " + result)
+                return False
+
+            u.register_ticker_callback(profile)
         except Exception:
             u.log_error(traceback.format_exc())
         return False
