@@ -103,6 +103,7 @@ def stage(args):
     command(sys.executable, "Tests/national_test.py", legacy/"geodata")
     mode = ["--full"] if args.full else []
     command(sys.executable, "Tests/geo_test.py", legacy, *mode)
+    command(sys.executable, "Tests/start_test.py", legacy, *mode)
     command(sys.executable, "Tools/prepare_world.py", legacy, "--out", OUT, *mode)
     verify_data()
     command(sys.executable, "Tools/field_map.py", OUT)

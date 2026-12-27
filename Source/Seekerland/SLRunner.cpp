@@ -4,6 +4,8 @@
 #include "SLFootstepComponent.h"
 #include "Animation/AnimInstance.h"
 #include "Camera/CameraComponent.h"
+#include "Camera/CameraTypes.h"
+#include "GameFramework/PlayerController.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/InputComponent.h"
 #include "Components/SceneCaptureComponent2D.h"
@@ -20,6 +22,21 @@
 #include "Misc/ConfigCacheIni.h"
 #include "Net/UnrealNetwork.h"
 #include "TextureResource.h"
+
+FVector USLFollowArm::BlendLocations(const FVector& Desired, const FVector& Hit, bool bBlocked, float Dt)
+{
+    const FVector Safe = Super::BlendLocations(Desired, Hit, bBlocked, Dt);
+    const auto* Pawn = Cast<APawn>(GetOwner());
+    if (!Pawn || !Pawn->IsLocallyControlled()) return Safe;
+
+    // Move only along the ray already swept by USpringArmComponent this frame.
+    // Never interpolate between two world positions around a wall corner.
+    const FVector Pivot = GetComponentLocation() + TargetOffset;
+    const FVector Span = Safe - Pivot;
+    const double Length = Span.Size();
+    const double Allowed = Recovery.travel(Length, bBlocked, 1. - FMath::Exp(-11. * Dt));
+    return Length > .001 && Allowed < Length ? Pivot + Span * (Allowed / Length) : Safe;
+}
 
 ASLRunner::ASLRunner()
 {
@@ -39,7 +56,7 @@ ASLRunner::ASLRunner()
     Move->BrakingDecelerationWalking = 1200;
     Move->bOrientRotationToMovement = true;
     Move->RotationRate = FRotator(0,480,0);
-    Arm = CreateDefaultSubobject<USpringArmComponent>(TEXT("Shoulder"));
+    Arm = CreateDefaultSubobject<USLFollowArm>(TEXT("Shoulder"));
     Arm->SetupAttachment(RootComponent);
     Arm->bUsePawnControlRotation = true;
     Arm->bDoCollisionTest = true;
@@ -48,6 +65,8 @@ ASLRunner::ASLRunner()
     Arm->TargetOffset = FVector(0,0,60);
     Arm->SocketOffset = FVector(0,38,0);
     Arm->bEnableCameraLag = true;
+    Arm->bUseCameraLagSubstepping = true;
+    Arm->CameraLagMaxTimeStep = 1.f / 90.f;
     Arm->CameraLagSpeed = 15;
     Arm->CameraLagMaxDistance = 25;
     View = CreateDefaultSubobject<UCameraComponent>(TEXT("Eyes"));
@@ -78,14 +97,77 @@ void ASLRunner::BeginPlay()
 void ASLRunner::Tick(float Dt)
 {
     Super::Tick(Dt);
-    if (!IsLocallyControlled()) return;
+    if (!IsLocallyControlled())
+    {
+        SetLocalOcclusion(nullptr);
+        return;
+    }
     auto* Field = GetWorld()->GetGameState<ASLFieldState>();
     if (!bSentReady && bHasAvatar && Field && Field->bSurveyLoaded)
     {
         ServerReady();
         bSentReady = true;
     }
-    Arm->TargetOffset.Z = FMath::FInterpTo(Arm->TargetOffset.Z, bIsCrouched ? 35.0 : 60.0, double(Dt), 10.0);
+    UpdateCameraRig(Dt);
+}
+
+bool ASLRunner::IsFocusing() const { return bFocusHeld && !bPhone && !Pocket.bOut; }
+void ASLRunner::FocusIn() { bFocusHeld = true; }
+void ASLRunner::FocusOut() { bFocusHeld = false; }
+void ASLRunner::ToggleInertia() { Rig.damped = !Rig.damped; }
+
+void ASLRunner::UpdateCameraRig(float Dt)
+{
+    const FVector Eye = GetPawnViewLocation();
+    FHitResult Ceiling;
+    const bool bRoof = GetWorld()->LineTraceSingleByChannel(Ceiling, Eye, Eye + FVector(0,0,145),
+        ECC_Camera, FCollisionQueryParams(NAME_None, false, this));
+    const double Alpha = 1. - FMath::Exp(-13. * Dt);
+    Rig.update(Alpha, bRoof ? Ceiling.Distance : 145., IsFocusing());
+
+    // Use the real capsule and crouched eye height. Keep the sweep origin
+    // inside the capsule even on the frame its half-height changes.
+    const double Top = FMath::Max(0., double(GetCapsuleComponent()->GetScaledCapsuleHalfHeight()) - Arm->ProbeSize);
+    const double WantedZ = Eye.Z - GetActorLocation().Z;
+    Arm->TargetOffset.Z = FMath::Clamp(Arm->TargetOffset.Z + (WantedZ - Arm->TargetOffset.Z) * Alpha, 0., Top);
+    Arm->TargetArmLength = float(Rig.length);
+    Arm->SocketOffset.Y = Rig.shoulder;
+    Arm->bEnableCameraLag = Rig.damped;
+    Arm->CameraLagSpeed = float(15 + 20 * Rig.focus);
+    Arm->CameraLagMaxDistance = float(21 - 17 * Rig.focus);
+    View->SetFieldOfView(float(Rig.fov));
+}
+
+void ASLRunner::CalcCamera(float DeltaTime, FMinimalViewInfo& OutResult)
+{
+    Super::CalcCamera(DeltaTime, OutResult);
+    auto* PC = Cast<APlayerController>(GetController());
+    if (!PC || !PC->IsLocalController()) return;
+    const FVector Offset = OutResult.Location - GetActorLocation();
+    const double Half = GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+    const double Radius = OccludedView.IsValid() ? 52. : 43.;
+    const bool bInside = Offset.SizeSquared2D() < Radius*Radius && FMath::Abs(Offset.Z) < Half + 18.;
+    SetLocalOcclusion(bInside ? PC : nullptr);
+}
+
+void ASLRunner::SetLocalOcclusion(APlayerController* Viewer)
+{
+    if (OccludedView.Get() == Viewer) return;
+    // The view's hidden list leaves remote characters and the selfie capture alone.
+    const TWeakObjectPtr<UPrimitiveComponent> Body(GetMesh());
+    if (auto* Old = OccludedView.Get()) Old->HiddenPrimitiveComponents.Remove(Body);
+    OccludedView.Reset();
+    if (Viewer && !Viewer->HiddenPrimitiveComponents.Contains(Body))
+    {
+        Viewer->HiddenPrimitiveComponents.Add(Body);
+        OccludedView = Viewer;
+    }
+}
+
+void ASLRunner::EndPlay(const EEndPlayReason::Type Reason)
+{
+    SetLocalOcclusion(nullptr);
+    Super::EndPlay(Reason);
 }
 
 void ASLRunner::ServerReady_Implementation()
@@ -109,6 +191,9 @@ void ASLRunner::SetupPlayerInputComponent(UInputComponent* Input)
     Input->BindAxis(TEXT("SLStickX"), this, &ASLRunner::StickX);
     Input->BindAxis(TEXT("SLStickY"), this, &ASLRunner::StickY);
     Input->BindAxis(TEXT("SLZoom"), this, &ASLRunner::Zoom);
+    Input->BindAction(TEXT("SLFocus"), IE_Pressed, this, &ASLRunner::FocusIn);
+    Input->BindAction(TEXT("SLFocus"), IE_Released, this, &ASLRunner::FocusOut);
+    Input->BindAction(TEXT("SLInertia"), IE_Pressed, this, &ASLRunner::ToggleInertia);
     Input->BindAction(TEXT("SLMap"), IE_Pressed, this, &ASLRunner::Map);
     Input->BindAction(TEXT("SLPhone"), IE_Pressed, this, &ASLRunner::Phone);
     Input->BindAction(TEXT("SLTag"), IE_Pressed, this, &ASLRunner::TagTarget);
@@ -141,28 +226,51 @@ void ASLRunner::YawInput(float V) { AddControllerYawInput(V); }
 void ASLRunner::PitchInput(float V) { AddControllerPitchInput(V); }
 void ASLRunner::StickX(float V) { YawInput(V * 95 * GetWorld()->GetDeltaSeconds()); }
 void ASLRunner::StickY(float V) { PitchInput(V * 65 * GetWorld()->GetDeltaSeconds()); }
-void ASLRunner::Zoom(float V) { Arm->TargetArmLength = FMath::Clamp(Arm->TargetArmLength-25*V, 110.f, 420.f); }
-void ASLRunner::Closer() { Zoom(1); }
-void ASLRunner::Further() { Zoom(-1); }
-void ASLRunner::Fov() { View->SetFieldOfView(View->FieldOfView < 80 ? 90.f : 74.f); }
-void ASLRunner::Shoulder() { Arm->SocketOffset.Y *= -1; }
+void ASLRunner::Zoom(float V) { if (!bPhone && V != 0) Rig.zoom(V); }
+void ASLRunner::Closer()
+{
+    if (bPhone) { ReadClue(-1); return; }
+    Zoom(1);
+}
+void ASLRunner::Further()
+{
+    if (bPhone) { ReadClue(1); return; }
+    Zoom(-1);
+}
+void ASLRunner::Fov() { Rig.wideFov = Rig.wideFov < 80 ? 90 : 74; }
+void ASLRunner::Shoulder() { Rig.right = !Rig.right; }
 void ASLRunner::ToggleCrouch() { if (bIsCrouched) UnCrouch(); else Crouch(); }
 void ASLRunner::Phone() { bPhone = !bPhone; bMap = false; }
 void ASLRunner::Map() { bMap = !bMap; bPhone = true; }
-void ASLRunner::ClientPing_Implementation(FVector2D LocalMetres)
+void ASLRunner::ClientPing_Implementation(FVector2D LocalMetres, double ServerExpiry)
 {
+    const auto* State = GetWorld()->GetGameState<ASLFieldState>();
+    if (!State) return;
+    const double Remaining = ServerExpiry - State->GetServerWorldTimeSeconds();
+    if (Remaining <= 0 || ServerExpiry <= LastPingDeadline) return;
+    LastPingDeadline = ServerExpiry;
     LivePoint = LocalMetres;
-    LivePointUntil = GetWorld()->GetRealTimeSeconds()+1.5;
+    LivePointUntil = GetWorld()->GetRealTimeSeconds() + FMath::Min(Remaining, 1.5);
 }
-void ASLRunner::Prev() { if (bPhone) Choice = (Choice+2)%3; }
-void ASLRunner::Next() { if (bPhone) Choice = (Choice+1)%3; }
-void ASLRunner::Confirm() { if (bPhone && !bMap && !Pocket.bOut) ServerAction(Choice); }
+void ASLRunner::Prev() { if (bPhone && !bMap) Choice = (Choice+seeker::FieldCount-1)%seeker::FieldCount; }
+void ASLRunner::Next() { if (bPhone && !bMap) Choice = (Choice+1)%seeker::FieldCount; }
+void ASLRunner::Confirm()
+{
+    if (!bPhone || bMap || Pocket.bOut) return;
+    const ASLFieldState* Field = GetWorld()->GetGameState<ASLFieldState>();
+    if (!Field || Field->Phase != ESLRound::Hunting)
+    {
+        ClientNotice_Implementation(TEXT("Teilen ist nur im Duell möglich"));
+        return;
+    }
+    ServerAction(seeker::slotFor(Choice));
+}
 void ASLRunner::TagTarget() { if (!bPhone && !Pocket.bOut) ServerAction(-1); }
 
 void ASLRunner::ServerAction_Implementation(int32 Id)
 {
     const double Now = GetWorld()->GetRealTimeSeconds();
-    if (Id < -1 || Id > 2 || Now < NextInput) return;
+    if ((Id != -1 && !seeker::supported(Id)) || Now < NextInput) return;
     if (Id == 0)
     {
         if (Now < NextCapture) return;
@@ -179,9 +287,9 @@ void ASLRunner::Sync(double Now)
     Pocket.bOut = !Rules.alive();
     Pocket.OutsideCountdown = Rules.outsideSince < 0 ? -1 : FMath::CeilToInt32(Rules.outsideSince+20-Now);
     auto Wait = [&](int32 Id) { return FMath::Max(0,FMath::CeilToInt32(FMath::Max(Rules.ready[Id],Rules.publishAt)-Now)); };
-    Pocket.PhotoWait = Wait(0);
-    Pocket.CantonWait = Wait(1);
-    Pocket.LiveWait = Wait(2);
+    Pocket.Waits.SetNum(seeker::FieldCount);
+    for (int32 Index = 0; Index < seeker::FieldCount; ++Index)
+        Pocket.Waits[Index] = Wait(seeker::FieldContracts[Index]);
     if (Pocket.bOut && !IsHidden())
     {
         SetActorEnableCollision(false);
@@ -192,12 +300,25 @@ void ASLRunner::Sync(double Now)
 
 void ASLRunner::ClientClue_Implementation(const FString& Body, const TArray<uint8>& Photo)
 {
-    Feed = Body;
-    if (Photo.Num() > 0)
+    FSLClue Entry;
+    Entry.Message = Body;
+    Entry.Received = GetWorld()->GetRealTimeSeconds();
+    if (!Photo.IsEmpty())
     {
-        LastPhoto = FImageUtils::ImportBufferAsTexture2D(TArrayView64<const uint8>(Photo.GetData(),Photo.Num()));
+        Entry.Photo = FImageUtils::ImportBufferAsTexture2D(TArrayView64<const uint8>(Photo.GetData(), Photo.Num()));
+        if (!Entry.Photo) Entry.Message = TEXT("Foto konnte nicht geladen werden");
     }
+    Inbox.Insert(MoveTemp(Entry), 0);
+    if (Inbox.Num() > 8) Inbox.Pop(EAllowShrinking::No);
+    // Do not interrupt someone reviewing an older clue.
+    OpenClue = bPhone && !bMap && OpenClue > 0 ? FMath::Min(OpenClue + 1, Inbox.Num() - 1) : 0;
     ClientNotice_Implementation(TEXT("Neuer Hinweis im Handy"));
+}
+
+void ASLRunner::ReadClue(int32 Offset)
+{
+    if (bMap || Inbox.IsEmpty()) return;
+    OpenClue = (OpenClue + Offset + Inbox.Num()) % Inbox.Num();
 }
 
 void ASLRunner::ClientNotice_Implementation(const FString& Body)

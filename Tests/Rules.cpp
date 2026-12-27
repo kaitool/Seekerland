@@ -58,6 +58,27 @@ constexpr bool tagTests()
     return tag(a,c,21.25,1,0,-1,true) && a.kills==2;
 }
 
+constexpr bool fieldContracts()
+{
+    Player p;
+    int expected = 0;
+    for (int i = 0; i < FieldCount; ++i)
+    {
+        const int id = slotFor(i);
+        if (!supported(id) || p.publish(id, i*3, true) != Catalog[id].reward) return false;
+        expected += Catalog[id].reward;
+    }
+    Player shortSignal;
+    return !supported(-1) && !supported(40) && !supported(15) &&
+           slotFor(-1) == -2 && slotFor(FieldCount) == -2 &&
+           p.cash == expected && p.liveUntil == 606 &&
+           shortSignal.publish(39, 100, true) == 42 && shortSignal.live(159.99) &&
+           !shortSignal.live(160) && !shortSignal.publish(39, 160, true);
+}
+static_assert(fieldContracts());
+static_assert(grid20(-.01) == -20 && grid20(1199499.) == 1199480 && grid20(2601040.) == 2601040);
+static_assert(compass8(-90) == 0 && compass8(0) == 2 && compass8(90) == 4 &&
+              compass8(180) == 6 && compass8(-135) == 7 && compass8(-45) == 1);
 static_assert(wallTests());
 static_assert(economyTests());
 static_assert(tagTests());

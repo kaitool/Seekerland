@@ -10,13 +10,15 @@
 | Default export | 16 cells, 416 building groups, 64,009 distinct grid vertices, 9,963,636 bytes | Decoded all cells and verified heights, indices, normals, shared edges and group 484 |
 | Full export | 128 cells, 1,599 building groups, 509,545 distinct grid vertices, 49,200,328 bytes | Same checks passed, including 9,545 padded samples |
 | Phone relief map | Decoded the 504 × 504 RGB scanlines in memory for each export | 80,999 roof pixels for the inner export, 90,526 for full data with additional boundary buildings |
-| C++20 game rules | Apple Clang 21 syntax check with warnings as errors | 7 compile-time assertions for rules and 5 for evidence passed |
+| Bern spawn geometry | Both player capsules, eight camera sweeps and line between settled pivots in exported triangles | 24.95 and 20.99 cm drops to support. Slopes 2.92° and 1.43°. Smallest camera clearance 124.56 cm to terrain and 341.16 cm to buildings. Shoulder line clear over 447.43 cm. Offline default poses only |
+| C++20 portable checks | Apple Clang 21 syntax check with warnings as errors | Rules, seven field contracts, camera, atmosphere (841 time samples) and evidence assertions passed |
+| Earlier UE 5.9 import revision | [Both hosted jobs](https://github.com/kaitool/Seekerland/actions/runs/52162879451) | Apple Silicon macOS 15 and Windows Server 2025 passed 7 timetable tests, 5 editor helper tests and the two original C++ executables. No engine was installed on the runners |
 | GTFS | Seven synthetic Python unittest cases | Passed. No validation against an entire live feed |
 | Hosted Windows | [Windows Server 2025 job](https://github.com/kaitool/Seekerland/actions/runs/52160713351/job/161292734085) | Passed timetable tests and executed both portable C++ programs after isolating the in-memory feed fixture from Windows time zone reads |
 | Hosted Apple Silicon | [macOS 26 ARM64 job](https://github.com/kaitool/Seekerland/actions/runs/52160506767/job/161292074057) | Earlier rule executable and timetable tests passed. See CI for the latest revision |
 | Editor helper scripts | Syntax checks, selected mocked material, WAV and avatar validation paths | No editor execution or compilation of the game materials |
 
-The UE 5.9 offline editor import was also checked in memory using the original raster and building JSON as flat inputs. The default SHA matched. The phone map counted 80,999 covered roof pixels. A damaged raster was refused. Publishing, package safety and level creation require separate tests.
+The UE 5.9 offline editor import was also checked in memory using the original raster and building JSON as flat inputs. The default SHA matched. The phone map counted 80,999 covered roof pixels. A damaged raster was refused. The isolated helper tests cover publishing, conflicts and dirty-session guards. Real level creation still requires the editor.
 
 The original data was never overwritten. A generated binary is a structural preview of surveyed surfaces. This verification gives no measurement of how it looks or plays. The tooling and all generated content require a real editor run before acceptance.
 

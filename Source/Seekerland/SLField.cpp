@@ -1,6 +1,6 @@
 #include "SLField.h"
 
-#include "BernPreview.h"
+#include "SLWeather.h"
 #include "SLRunner.h"
 #include "SLWitness.h"
 #include "EngineUtils.h"
@@ -35,7 +35,7 @@ void ASLFieldState::PostInitializeComponents()
 {
     Super::PostInitializeComponents();
     if (!GetWorld() || !GetWorld()->IsGameWorld() || !GetWorld()->GetMapName().EndsWith(TEXT("Bern"))) return;
-    bSurveyLoaded = BuildBern(GetWorld(), Surface(TEXT("M_BernSoil")),
+    bSurveyLoaded = SLWeather::BuildSurvey(this, Surface(TEXT("M_BernSoil")),
                               Surface(TEXT("M_BernClayRoof")), Surface(TEXT("M_BernSandstone")));
     if (!bSurveyLoaded) UE_LOG(LogTemp, Error, TEXT("SL: missing or invalid Geo/Bern/preview.bin"));
 }
@@ -157,7 +157,8 @@ void ASLGameMode::Advance(double Elapsed)
                 const FVector Pos = P->GetActorLocation();
                 for (const auto& Other : Roster)
                     if (Other.IsValid() && Other.Get()!=P && Other->Rules.alive())
-                        Other->ClientPing(FVector2D(Pos.X*.01,Pos.Y*.01));
+                        Other->ClientPing(FVector2D(Pos.X*.01,Pos.Y*.01),
+                            Field->GetServerWorldTimeSeconds() + FMath::Min(1.5, P->Rules.liveUntil - Now));
             }
     }
 }
@@ -199,7 +200,11 @@ void ASLGameMode::Act(ASLRunner* Sender, int32 Action)
             Advance(Now);
         return;
     }
-    if (Action < 0 || Action > 2 || Now < Sender->Rules.publishAt || Now < Sender->Rules.ready[Action]) return;
+    if (!seeker::supported(Action) || Now < Sender->Rules.publishAt || Now < Sender->Rules.ready[Action]) return;
+    if (!Roster.ContainsByPredicate([Sender](const auto& Ref) {
+            auto* Recipient = Ref.Get();
+            return Recipient && Recipient != Sender && Recipient->GetController() && Recipient->Rules.alive();
+        })) return;
     TArray<uint8> Frame;
     FString Clue;
     const FVector Position = Sender->GetActorLocation();
@@ -215,12 +220,37 @@ void ASLGameMode::Act(ASLRunner* Sender, int32 Action)
         Clue = TEXT("Selfie aus dem Duell");
         break;
     case 1: Clue = TEXT("Aktueller Kanton  ·  Bern"); break; // Entire regional fixture lies in BE.
-    case 2: Clue = SwissPosition(Position); break;
+    case 2:
+    case 39:
+        Clue = SwissPosition(Position);
+        break;
+    case 5:
+    {
+        const int32 E = seeker::grid20(2601001.0 + Position.X * .01);
+        const int32 N = seeker::grid20(1199499.0 - Position.Y * .01);
+        Clue = FString::Printf(TEXT("20-m-Feld ab E %d / N %d"), E, N);
+        break;
+    }
+    case 28:
+    {
+        const FVector Delta = Position - ASLFieldState::Centre();
+        const TCHAR* Dirs[] = {TEXT("N"), TEXT("NO"), TEXT("O"), TEXT("SO"),
+                               TEXT("S"), TEXT("SW"), TEXT("W"), TEXT("NW")};
+        const TCHAR* Sector = Delta.Size2D() < 100.0 ? TEXT("Mitte") : Dirs[seeker::compass8(Delta.Rotation().Yaw)];
+        const TCHAR* Look = Dirs[seeker::compass8(Sender->GetControlRotation().GetNormalized().Yaw)];
+        Clue = FString::Printf(TEXT("Sektor %s   ·   Blick nach %s"), Sector, Look);
+        break;
+    }
+    case 34:
+        Clue = FString::Printf(TEXT("%d m bis zur Zonenmitte"),
+            FMath::RoundToInt32(FVector::Dist2D(Position, ASLFieldState::Centre()) * .01));
+        break;
     default: return;
     }
     const int32 Reward = Sender->Rules.publish(Action, Now, !Clue.IsEmpty());
     if (Reward > 0)
     {
+        if (Action == 2 || Action == 39) NextSignal = Now;
         Signal(Sender,Clue,Frame);
         Sender->Sync(Now);
         Sender->ClientNotice(FString::Printf(TEXT("Hinweis geteilt   + CHF %d"),Reward));
@@ -301,7 +331,7 @@ void ASLHud::DrawHUD()
     Super::DrawHUD();
     const auto* P = PlayerOwner ? Cast<ASLRunner>(PlayerOwner->GetPawn()) : nullptr;
     const auto* Field = GetWorld()->GetGameState<ASLFieldState>();
-    if (!Field || !P || !Canvas) return;
+    if (!Field || !P || !Canvas || Canvas->SizeX <= 0 || Canvas->SizeY <= 0) return;
     const float S = FMath::Min(Canvas->SizeX/1000.f, Canvas->SizeY/650.f);
     const float W = Canvas->SizeX/S;
     const FLinearColor Ink(.009f,.014f,.018f,.94f), White(.96f,.95f,.91f), Red(1.f,.17f,.085f);
@@ -333,7 +363,25 @@ void ASLHud::DrawHUD()
         DrawRect(Ink,22*S,158*S,355*S,40*S);
         Label(P->Notice,38,170,1,White);
     }
-    if (!P->bPhone) return;
+    if (!P->bPhone)
+    {
+        if (P->IsFocusing() && Field->bSurveyLoaded)
+        {
+            // The shoulder view has parallax. Mark the eye ray, never the identity of the target.
+            const FVector Eye = P->GetPawnViewLocation();
+            const FVector End = Eye + P->GetControlRotation().Vector() * 700.0;
+            FHitResult Hit;
+            const bool bBlocked = GetWorld()->LineTraceSingleByChannel(
+                Hit, Eye, End, ECC_Visibility, FCollisionQueryParams(NAME_None, true, P));
+            FVector2D Screen;
+            if (PlayerOwner->ProjectWorldLocationToScreen(bBlocked ? Hit.ImpactPoint : End, Screen, true))
+            {
+                DrawRect(Ink, Screen.X - 3*S, Screen.Y - 3*S, 6*S, 6*S);
+                DrawRect(White, Screen.X - 1.5f*S, Screen.Y - 1.5f*S, 3*S, 3*S);
+            }
+        }
+        return;
+    }
     const float X = W-387;
     DrawRect(Ink,X*S,22*S,365*S,605*S);
     DrawRect(Red,X*S,22*S,68*S,5*S);
@@ -386,23 +434,44 @@ void ASLHud::DrawHUD()
         return;
     }
     Label(TEXT("Hinweise"),X+22,45,2,White);
+    Label(FString::Printf(TEXT("%d / %d"), P->Choice+1, seeker::FieldCount),X+282,53,1,White);
     Label(SwissPosition(P->GetActorLocation()),X+22,92,1.1f,White);
-    int32 Waits[] = {Bag.PhotoWait,Bag.CantonWait,Bag.LiveWait};
+    const int32 First = FMath::Clamp(P->Choice - 1, 0, seeker::FieldCount - 3);
     for (int32 I=0; I<3; ++I)
     {
         const float Y = 130+I*51;
-        const auto& Term = seeker::Catalog[I];
-        if (P->Choice==I) DrawRect(Red,(X+12)*S,Y*S,340*S,43*S);
-        const auto Colour = P->Choice==I ? Ink : White;
+        const int32 Slot = First + I;
+        const int32 Wait = Bag.Waits.IsValidIndex(Slot) ? Bag.Waits[Slot] : 0;
+        const auto& Term = seeker::Catalog[seeker::FieldContracts[Slot]];
+        if (P->Choice==Slot) DrawRect(Red,(X+12)*S,Y*S,340*S,43*S);
+        const auto Colour = P->Choice==Slot ? Ink : White;
         Label(UTF8_TO_TCHAR(Term.title),X+23,Y+12,1.1f,Colour);
-        Label(Waits[I] ? FString::Printf(TEXT("%d s"),Waits[I]) : FString::Printf(TEXT("CHF %d"),Term.reward),
+        Label(Wait ? FString::Printf(TEXT("%d:%02d"),Wait/60,Wait%60) : FString::Printf(TEXT("CHF %d"),Term.reward),
               X+260,Y+12,1.1f,Colour);
     }
-    Label(TEXT("Pfeile  ·  Eingabe teilen  ·  M Karte"),X+22,293,1,White);
-    Label(TEXT("LETZTER HINWEIS"),X+22,339,1,Red);
-    Label(P->Feed.IsEmpty() ? FString(TEXT("Noch keine Meldung")) : P->Feed,X+22,364,1.06f,White);
-    if (P->LastPhoto) DrawTextureSimple(P->LastPhoto.Get(),(X+22)*S,395*S,S,false);
-    Label(FString::Printf(TEXT("Zone  %d m   /   Ziel  12 m"),Field->RadiusCm/100),X+22,570,1.1f,White);
-    Label(Field->SecondsToShrink ? FString::Printf(TEXT("Verkleinerung in %d s"), Field->SecondsToShrink)
-                                  : FString(TEXT("Zone wird kleiner")),X+22,596,1,White);
+    Label(Field->Phase == ESLRound::Hunting ? TEXT("Hoch / runter   ·   Eingabe teilt") : TEXT("Teilen ist nur im Duell möglich"),X+22,293,1,White);
+    if (P->Inbox.IsValidIndex(P->OpenClue))
+    {
+        const FSLClue& Entry = P->Inbox[P->OpenClue];
+        const int32 Age = FMath::Max(0, FMath::FloorToInt32(GetWorld()->GetRealTimeSeconds() - Entry.Received));
+        const FString Since = Age < 60 ? FString::Printf(TEXT("vor %d s"), Age)
+            : FString::Printf(TEXT("vor %d min"), Age/60);
+        Label(FString::Printf(TEXT("Hinweis %d / %d    ·    %s"), P->OpenClue+1, P->Inbox.Num(), *Since),
+              X+22,325,1.12f,Red);
+        Label(Entry.Message, X+22,353,1.05f,White);
+        if (Entry.Photo) DrawTextureSimple(Entry.Photo.Get(),(X+22)*S,380*S,S,false);
+        if (P->Inbox.Num()>1) Label(TEXT("Links / rechts   ·   Blättern"), X+22,548,.95f,White);
+    }
+    else
+    {
+        Label(TEXT("POSTEINGANG"),X+22,334,1,Red);
+        Label(TEXT("Noch keine Meldung"),X+22,362,1.04f,White);
+    }
+    if (Field->Phase == ESLRound::Hunting)
+    {
+        Label(FString::Printf(TEXT("Zone  %d m   /   Ziel  12 m"),Field->RadiusCm/100),X+22,577,1.04f,White);
+        Label(Field->SecondsToShrink ? FString::Printf(TEXT("Verkleinerung in %d s"), Field->SecondsToShrink)
+                                      : FString(TEXT("Zone wird kleiner")),X+22,600,1,White);
+    }
+    else Label(TEXT("M  ·  Karte      Tab  ·  Schliessen"),X+22,590,1,White);
 }

@@ -67,6 +67,29 @@ inline constexpr Contract Catalog[] = {
 inline constexpr int Count = sizeof(Catalog) / sizeof(Contract);
 static_assert(Count == 40);
 
+// Slots index the Bern phone. The wire protocol carries the original stable catalogue ID.
+inline constexpr int FieldContracts[] = {0, 1, 2, 5, 28, 34, 39};
+inline constexpr int FieldCount = sizeof(FieldContracts) / sizeof(int);
+constexpr bool supported(int id)
+{
+    for (int key : FieldContracts) if (id == key) return true;
+    return false;
+}
+constexpr int slotFor(int selection)
+{
+    return selection >= 0 && selection < FieldCount ? FieldContracts[selection] : -2;
+}
+constexpr int grid20(double metres)
+{
+    const int truncated = static_cast<int>(metres / 20.);
+    return truncated * 20 - (metres < truncated * 20 ? 20 : 0);
+}
+constexpr int compass8(double yaw)
+{
+    // UE east is 0 degrees, positive yaw turns south. Input in [-360,360].
+    return static_cast<int>((yaw + 472.5) / 45.) % 8;
+}
+
 struct Player
 {
     int hearts = 5;
