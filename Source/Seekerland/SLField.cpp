@@ -7,6 +7,7 @@
 #include "ImageUtils.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
+#include "Misc/PackageName.h"
 #include "Components/CapsuleComponent.h"
 #include "Engine/Canvas.h"
 #include "Engine/Texture2D.h"
@@ -26,7 +27,12 @@ FString SwissPosition(const FVector& Position)
 
 UMaterialInterface* Surface(const TCHAR* Name)
 {
-    const FString Path = FString::Printf(TEXT("/Game/Seekerland/Materials/%s.%s"),Name,Name);
+    // Upgraded surveys keep V1 intact. Resolve each surface independently.
+    const FString Family(Name);
+    const FString Revision = Family + TEXT("_V2");
+    const FString Folder = TEXT("/Game/Seekerland/Materials/");
+    const FString Asset = FPackageName::DoesPackageExist(Folder + Revision) ? Revision : Family;
+    const FString Path = Folder + Asset + TEXT(".") + Asset;
     return LoadObject<UMaterialInterface>(nullptr,*Path);
 }
 }
@@ -56,6 +62,24 @@ ASLGameMode::ASLGameMode()
     DefaultPawnClass = ASLRunner::StaticClass();
     GameStateClass = ASLFieldState::StaticClass();
     HUDClass = ASLHud::StaticClass();
+}
+
+void ASLGameMode::FinishRestartPlayer(AController* NewPlayer, const FRotator& StartRotation)
+{
+    // Correct old Bern starts without touching the static start actors or the saved map.
+    FRotator Heading = StartRotation;
+    APawn* Runner = NewPlayer->GetPawn();
+    if (Runner && GetWorld()->GetMapName().EndsWith(TEXT("Bern")) &&
+        FMath::IsNearlyEqual(double(Heading.Yaw),170.,.02))
+    {
+        const FVector Spot = Runner->GetActorLocation();
+        if (Spot.Equals(FVector(3200,-8400,3480),1.) || Spot.Equals(FVector(3400,-8000,3490),1.))
+        {
+            Heading.Yaw = -100.;
+            Runner->SetActorRotation(Heading);
+        }
+    }
+    Super::FinishRestartPlayer(NewPlayer,Heading);
 }
 
 void ASLGameMode::PreLogin(const FString& Options, const FString& Address,
@@ -338,8 +362,32 @@ void ASLHud::DrawHUD()
     const auto Label = [&](const FString& Value,float X,float Y,float Size,FLinearColor Tint)
     { DrawText(Value,Tint,X*S,Y*S,nullptr,Size*S,false); };
     const auto& Bag = P->Pocket;
-    DrawRect(Ink,22*S,22*S,355*S,85*S);
-    Label(TEXT("SEEKERLAND    /    BERN"),38,34,1.25f,White);
+    const bool Explore = Field->Phase == ESLRound::Explore && Field->bSurveyLoaded;
+    const FLinearColor Quiet(.64f,.71f,.73f);
+    if (Explore)
+    {
+        // A narrow field strip leaves the centre free. Convert east/south yaw to north-up bearing.
+        const int32 Azimuth = (FMath::RoundToInt(FRotator::ClampAxis(P->GetControlRotation().Yaw+90.0)) + 360) % 360;
+        static const TCHAR* const Directions[] = { TEXT("N"), TEXT("NO"), TEXT("O"), TEXT("SO"),
+                                                 TEXT("S"), TEXT("SW"), TEXT("W"), TEXT("NW") };
+        DrawRect(Ink,20*S,20*S,262*S,52*S);
+        DrawRect(Red,20*S,20*S,3*S,52*S);
+        Label(TEXT("BERN   /   ALTSTADT"),34,28,1.14f,White);
+        Label(P->bHasAvatar ? TEXT("Freie Erkundung") : TEXT("Erkundung ohne Avatar"),34,50,.90f,Quiet);
+        DrawRect(Quiet,194*S,32*S,S,28*S);
+        Label(FString::Printf(TEXT("%03d°  %s"),Azimuth,Directions[((Azimuth+22)/45)%8]),207,38,1.02f,White);
+        if (!P->bPhone)
+        {
+            const float Bottom = Canvas->SizeY/S-48.f;
+            DrawRect(Ink,20*S,Bottom*S,256*S,29*S);
+            Label(TEXT("WASD   Gehen       M   Karte       Tab   Handy"),31,Bottom+8,.91f,White);
+        }
+    }
+    else
+    {
+        DrawRect(Ink,22*S,22*S,355*S,85*S);
+        Label(TEXT("SEEKERLAND    /    BERN"),38,34,1.25f,White);
+    }
     FString Status;
     if (!Field->bSurveyLoaded) Status = TEXT("Geländedaten fehlen");
     else if (!P->bHasAvatar) Status = TEXT("Erkundung  ·  Spielfigur fehlt");
@@ -349,7 +397,7 @@ void ASLHud::DrawHUD()
     else if (Field->Phase == ESLRound::Finished) Status = Bag.bWon ? TEXT("Du hast gewonnen") : TEXT("Ausgeschieden");
     else Status = FString::Printf(TEXT("%d Herzen      CHF %d      %02d:%02d:%02d"),
         Bag.Hearts,Bag.Cash,Field->SecondsLeft/3600,Field->SecondsLeft/60%60,Field->SecondsLeft%60);
-    Label(Status,38,68,1.12f,White);
+    if (!Explore) Label(Status,38,68,1.12f,White);
     if (Field->Phase == ESLRound::Hunting)
     {
         const int32 Gap = FMath::CeilToInt32((FVector::Dist2D(P->GetActorLocation(),ASLFieldState::Centre())-Field->RadiusCm)/100);
@@ -427,7 +475,20 @@ void ASLHud::DrawHUD()
         Dot(FVector2D(Loc.X*.01,Loc.Y*.01),White);
         const bool Live = P->LivePointUntil>GetWorld()->GetRealTimeSeconds() && Field->Phase==ESLRound::Hunting;
         if (Live) Dot(P->LivePoint,Red);
-        Label(TEXT("Weiss  ·  Du und die sichere Zone"),X+22,465,1.f,White);
+        if (FMath::Abs(Loc.X) < 23400 && FMath::Abs(Loc.Y) < 23400)
+        {
+            const FVector2D Origin = Project(FVector2D(Loc.X*.01,Loc.Y*.01));
+            const FVector Face = FRotator(0,P->GetControlRotation().Yaw,0).Vector();
+            const FVector2D Forward(Face.X,Face.Y), Right(-Face.Y,Face.X);
+            const FVector2D Tip = Origin+Forward*12.*S;
+            for (double Sign : {-1.,1.})
+            {
+                const FVector2D Base = Origin + (Forward*7. + Right*(Sign*4.))*S;
+                DrawLine(Base.X,Base.Y,Tip.X,Tip.Y,Red,2*S);
+            }
+        }
+        Label(Field->Phase==ESLRound::Hunting ? TEXT("Weiss  ·  Du und die sichere Zone") :
+              TEXT("Weiss  ·  Deine Position"),X+22,465,1.f,White);
         Label(Live ? TEXT("Rot  ·  Freigegebener Standort") : TEXT("Kein Live-Standort"),X+22,493,1.f,Live?Red:White);
         Label(TEXT("M  ·  Hinweise      Tab  ·  Schliessen"),X+22,541,1,White);
         Label(TEXT("Gelände und Gebäude © swisstopo"),X+22,585,.9f,White);

@@ -72,6 +72,20 @@ ASLRunner::ASLRunner()
     View = CreateDefaultSubobject<UCameraComponent>(TEXT("Eyes"));
     View->SetupAttachment(Arm, USpringArmComponent::SocketName);
     View->SetFieldOfView(78);
+    // Protect sunlit limestone and allow a slower return into shadow.
+    FPostProcessSettings& Grade = View->PostProcessSettings;
+    Grade.bOverride_AutoExposureBias = true;
+    Grade.AutoExposureBias = -.45f;
+    Grade.bOverride_AutoExposureSpeedUp = true;
+    Grade.AutoExposureSpeedUp = 5.f;
+    Grade.bOverride_AutoExposureSpeedDown = true;
+    Grade.AutoExposureSpeedDown = 1.8f;
+    Grade.bOverride_LocalExposureHighlightContrastScale = true;
+    Grade.LocalExposureHighlightContrastScale = .77f;
+    Grade.bOverride_WhiteTemp = true;
+    Grade.WhiteTemp = 6950.f;
+    Grade.bOverride_BloomIntensity = true;
+    Grade.BloomIntensity = .17f;
     CreateDefaultSubobject<USLFootstepComponent>(TEXT("Footsteps"));
 }
 
@@ -222,8 +236,8 @@ void ASLRunner::Right(float V)
 {
     if (AllowsMovement()) AddMovementInput(FRotator(0, GetControlRotation().Yaw+90, 0).Vector(), V);
 }
-void ASLRunner::YawInput(float V) { AddControllerYawInput(V); }
-void ASLRunner::PitchInput(float V) { AddControllerPitchInput(V); }
+void ASLRunner::YawInput(float V) { if (!bPhone) AddControllerYawInput(V); }
+void ASLRunner::PitchInput(float V) { if (!bPhone) AddControllerPitchInput(V); }
 void ASLRunner::StickX(float V) { YawInput(V * 95 * GetWorld()->GetDeltaSeconds()); }
 void ASLRunner::StickY(float V) { PitchInput(V * 65 * GetWorld()->GetDeltaSeconds()); }
 void ASLRunner::Zoom(float V) { if (!bPhone && V != 0) Rig.zoom(V); }

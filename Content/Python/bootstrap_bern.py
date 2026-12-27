@@ -39,7 +39,7 @@ def generate():
     daylight()
     for i, xyz in enumerate(STARTS):
         spawn = actors.spawn_actor_from_class(
-            u.PlayerStart, u.Vector(*xyz), u.Rotator(pitch=0, yaw=170, roll=0))
+            u.PlayerStart, u.Vector(*xyz), u.Rotator(pitch=0, yaw=-100, roll=0))
         if not spawn:
             raise RuntimeError("Cannot create player start")
         spawn.set_actor_label("Muensterplattform " + str(i+1))

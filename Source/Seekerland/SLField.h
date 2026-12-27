@@ -41,6 +41,7 @@ class SEEKERLAND_API ASLGameMode : public AGameModeBase
     GENERATED_BODY()
 public:
     ASLGameMode();
+    virtual void FinishRestartPlayer(AController* NewPlayer, const FRotator& StartRotation) override;
     virtual void Tick(float DeltaSeconds) override;
     virtual void Logout(AController* Exiting) override;
     virtual void PreLogin(const FString& Options, const FString& Address, const FUniqueNetIdRepl& Id, FString& Error) override;

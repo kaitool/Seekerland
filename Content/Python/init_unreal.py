@@ -40,8 +40,9 @@ def arm():
             cells = [c for c in cells if c]
             starts = [a for a in actors if isinstance(a, u.PlayerStart)]
             pos = pawn.get_actor_location()
+            yaw = pawn.get_control_rotation().yaw
             status = (f"cells={len(cells)} starts={len(starts)} pawn={pawn.get_class().get_name()} "
-                      f"x={pos.x:.1f} y={pos.y:.1f} z={pos.z:.1f}")
+                      f"x={pos.x:.1f} y={pos.y:.1f} z={pos.z:.1f} yaw={yaw:.1f}")
             with report.open("a", encoding="utf8") as out:
                 out.write(status + "\n")
             u.log("SL_BERN_VIEW " + status)
@@ -49,6 +50,7 @@ def arm():
                 raise RuntimeError("Unexpected Bern geometry or spawn height")
             if not all(c.get_material(0) and c.get_num_sections() for c in cells):
                 raise RuntimeError("Unassigned terrain")
+            u.log("SL_BERN_INSPECTION_OK")
         except Exception:
             u.log_error(traceback.format_exc())
         return False
@@ -69,6 +71,11 @@ def arm():
                 out.write("Requested Bern in-editor inspection\n")
             target = root / "Content/Seekerland/Generated/Bern.umap"
             if target.is_file() and target.with_suffix(".receipt").read_bytes().strip() == b"SL_BERN_MAP_SAVED":
+                # Use new package names, preserving any earlier materials and authored map.
+                import sl_art
+                sl_art.material("M_BernSandstone")
+                sl_art.material("M_BernSetts", True)
+                sl_art.surfaces()
                 if not levels.load_level("/Game/Seekerland/Generated/Bern"):
                     raise RuntimeError("Failed to open Bern")
             else:
@@ -84,7 +91,20 @@ def arm():
             settings.set_editor_property("play_number_of_clients", 1)
             settings.set_editor_property("run_under_one_process", True)
             levels.editor_request_begin_play_with_settings(settings)
-            u.register_ticker_callback(check_view, 8.0)
+            # Wait in game frames. Import time can count towards an engine ticker delay.
+            frames = 0
+
+            def settle(delta):
+                nonlocal frames
+                if monotonic() > deadline + 90:
+                    u.log_error("Timed out waiting for a stable Bern view")
+                    return False
+                if not levels.is_in_play_in_editor():
+                    return frames == 0
+                frames += 1
+                return True if frames < 100 else check_view(delta)
+
+            u.register_ticker_callback(settle)
             u.log("SL_BERN_PLAY_REQUESTED")
         except Exception:
             u.log_error(traceback.format_exc())
