@@ -4,9 +4,18 @@
 #include "GameFramework/GameModeBase.h"
 #include "GameFramework/GameStateBase.h"
 #include "GameFramework/HUD.h"
+#include "SeekerEvidence.h"
 #include "SLField.generated.h"
 
 class ASLRunner;
+class USLWitness;
+
+struct FSLIncident
+{
+    seeker::Evidence Evidence;
+    TWeakObjectPtr<ASLRunner> Subject;
+    TArray<TWeakObjectPtr<USLWitness>> DirectOfficers;
+};
 
 UENUM()
 enum class ESLRound : uint8 { Waiting, Hunting, Finished, Draw, Explore };
@@ -42,6 +51,9 @@ private:
     double Epoch = 0;
     double NextSignal = 0;
     TArray<TWeakObjectPtr<ASLRunner>> Roster;
+    TArray<FSLIncident> Incidents;
+    void Mistake(ASLRunner* Sender, USLWitness* Victim, double Now);
+    void Investigate(double Now);
     void Advance(double Elapsed);
     void Signal(ASLRunner* Sender, const FString& Body, const TArray<uint8>& Image);
 };

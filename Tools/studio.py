@@ -123,14 +123,15 @@ def test():
     command(sys.executable,"-B","-m","unittest","discover","-s","Tests","-p","gtfs_test.py","-v")
     folder = ROOT/"Saved/Tests"
     folder.mkdir(exist_ok=True,parents=True)
-    if MAC:
-        binary = folder/"Rules"
-        command("clang++","-std=c++20","-Wall","-Wextra","-Werror","-ISource/Seekerland","Tests/Rules.cpp","-o",binary)
-    else:
-        binary = folder/"Rules.exe"
-        command("cl.exe","/nologo","/std:c++20","/EHsc","/utf-8","/ISource/Seekerland","Tests/Rules.cpp",
-                "/Fo"+str(folder/"Rules.obj"),"/Fe"+str(binary))
-    command(binary)
+    for src in sorted((ROOT/"Tests").glob("*.cpp")):
+        if MAC:
+            binary = folder/src.stem
+            command("clang++","-std=c++20","-Wall","-Wextra","-Werror","-ISource/Seekerland",src,"-o",binary)
+        else:
+            binary = folder/(src.stem+".exe")
+            command("cl.exe","/nologo","/std:c++20","/EHsc","/utf-8","/ISource/Seekerland",src,
+                    "/Fo"+str(folder/(src.stem+".obj")),"/Fe"+str(binary))
+        command(binary)
 
 
 def play(duel):

@@ -2,6 +2,8 @@
 
 #include "BernPreview.h"
 #include "SLRunner.h"
+#include "SLWitness.h"
+#include "EngineUtils.h"
 #include "Components/CapsuleComponent.h"
 #include "Engine/Canvas.h"
 #include "Engine/Texture2D.h"
@@ -120,6 +122,7 @@ void ASLGameMode::Advance(double Elapsed)
     // Regional test only. The national wall requires a validated transit graph.
     const double U = FMath::Clamp((Now-60.0)/(seeker::Limit-60.0),0.0,1.0);
     Field->RadiusCm = FMath::RoundToInt32(14000.0 - U*12800.0);
+    Investigate(Now);
     ASLRunner* Last = nullptr;
     int32 Survivors = 0;
     for (const auto& Ref : Roster)
@@ -173,6 +176,12 @@ void ASLGameMode::Act(ASLRunner* Sender, int32 Action)
         FHitResult Hit;
         const FCollisionQueryParams Params(NAME_None, true, Sender);
         if (!GetWorld()->LineTraceSingleByChannel(Hit, Eye, Eye+Facing*700.0, ECC_Visibility, Params)) return;
+        if (Hit.GetActor() && !Cast<ASLRunner>(Hit.GetActor()))
+        {
+            if (auto* Resident = Hit.GetActor()->FindComponentByClass<USLWitness>())
+                Mistake(Sender, Resident, Now);
+            return;
+        }
         auto* Other = Cast<ASLRunner>(Hit.GetActor());
         if (!Other || !Roster.ContainsByPredicate([Other](const auto& Ref){ return Ref.Get()==Other; })) return;
         const FVector Delta = Other->GetActorLocation() - Sender->GetActorLocation();
@@ -207,6 +216,75 @@ void ASLGameMode::Act(ASLRunner* Sender, int32 Action)
         Signal(Sender,Clue,Frame);
         Sender->Sync(Now);
         Sender->ClientNotice(FString::Printf(TEXT("Hinweis geteilt   + CHF %d"),Reward));
+    }
+}
+
+void ASLGameMode::Mistake(ASLRunner* Sender, USLWitness* Victim, double Now)
+{
+    if (Victim->Role != ESLWitnessRole::Civilian || Victim->bRemoved || Now < Sender->Rules.tagAt) return;
+    auto* Civilian = Victim->GetOwner();
+    const FVector Delta = Civilian->GetActorLocation() - Sender->GetActorLocation();
+    if (Delta.Size2D()>550 || FMath::Abs(Delta.Z)>300) return;
+    Sender->Rules.tagAt = Now + 1.25;
+    Sender->ClientNotice(TEXT("Verwechslung mit einer Zivilperson"));
+    FSLIncident Case;
+    Case.Subject = Sender;
+    // All characters in this fixture share an outfit category. Only direct
+    // police witnesses with continuous visual contact can make an arrest.
+    Case.Evidence.begin(Now,1);
+    for (TActorIterator<AActor> It(GetWorld()); It; ++It)
+    {
+        auto* Witness = It->FindComponentByClass<USLWitness>();
+        if (!Witness || Witness==Victim) continue;
+        double Range, Dot, VictimRange, VictimDot;
+        if (!Witness->See(Sender, Range, Dot) || !Witness->See(Civilian, VictimRange, VictimDot)) continue;
+        const auto Role = Witness->Role == ESLWitnessRole::Camera ? seeker::Observer::Camera :
+            Witness->Role == ESLWitnessRole::Police ? seeker::Observer::Police : seeker::Observer::Civilian;
+        if (Case.Evidence.observe(Now,Witness->GetUniqueID(),Role,FMath::Max(Range,VictimRange),
+                                  FMath::Min(Dot,VictimDot),true,Witness->Visibility,Witness->Reliability))
+        {
+            if (Role == seeker::Observer::Police) Case.DirectOfficers.Add(Witness);
+            Witness->OnObservedIncident(Sender->GetActorLocation());
+        }
+    }
+    Victim->bRemoved = true;
+    Civilian->SetActorEnableCollision(false);
+    Civilian->SetActorHiddenInGame(true);
+    Civilian->SetLifeSpan(.25f);
+    if (Case.Evidence.stage(Now)!=seeker::Stage::None) Incidents.Add(MoveTemp(Case));
+}
+
+void ASLGameMode::Investigate(double Now)
+{
+    for (int32 I = Incidents.Num()-1; I>=0; --I)
+    {
+        FSLIncident& Case = Incidents[I];
+        ASLRunner* Subject = Case.Subject.Get();
+        if (!Subject || !Subject->Rules.alive() || Case.Evidence.stage(Now)==seeker::Stage::Expired)
+        {
+            Incidents.RemoveAtSwap(I);
+            continue;
+        }
+        for (int32 J=Case.DirectOfficers.Num()-1; J>=0; --J)
+        {
+            USLWitness* Officer = Case.DirectOfficers[J].Get();
+            double Range, Dot;
+            if (!Officer || !Officer->See(Subject, Range, Dot) || Officer->Visibility<.25f ||
+                Officer->Reliability<.7f || Range>=23*(.35+.65*Officer->Visibility))
+            {
+                Case.DirectOfficers.RemoveAtSwap(J);
+                continue;
+            }
+            if (Case.Evidence.police(Now, Officer->GetUniqueID(), 1, Range, Dot, true,
+                                     Officer->Visibility,Officer->Reliability))
+            {
+                Subject->Rules.cause = seeker::Exit::Arrest;
+                Subject->ClientNotice(TEXT("Von der Polizei festgenommen"));
+                break;
+            }
+            if (Case.Evidence.stage(Now)==seeker::Stage::Pursuit)
+                Officer->OnVisibleSuspect(Subject->GetActorLocation());
+        }
     }
 }
 

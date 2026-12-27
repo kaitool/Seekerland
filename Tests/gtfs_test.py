@@ -3,7 +3,6 @@ from contextlib import redirect_stdout
 from datetime import date, datetime, timezone
 import io
 import json
-from pathlib import Path
 import sys
 import unittest
 from unittest.mock import patch
@@ -92,10 +91,20 @@ class Timetable(unittest.TestCase):
             self.assertEqual((solar.day, solar.hour), (day - 1, hour))
 
     def test_cli(self):
+        # Scope the synthetic file to the CLI argument. tzdata also uses pathlib on Windows.
+        class FixturePath:
+            def __init__(self, name):
+                self.name = name
+
+            def open(self, mode):
+                if self.name != "synthetic.zip" or mode != "rb":
+                    raise ValueError("Unexpected fixture read")
+                return fixture()
+
         for start, status in [("23:47:00", 0), ("24:00:00", 1)]:
             args = ["gtfs", "synthetic.zip", "2027-01-04", "P", "C", "--ready", start]
             out = io.StringIO()
-            with patch.object(Path, "open", return_value=fixture()), patch.object(sys, "argv", args):
+            with patch.object(gtfs, "Path", FixturePath), patch.object(sys, "argv", args):
                 with redirect_stdout(out):
                     self.assertEqual(gtfs.main(), status)
             self.assertEqual(len(json.loads(out.getvalue())["source_sha256"]), 64)
