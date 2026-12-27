@@ -1,0 +1,26 @@
+# Unreal local products and locally generated Bern data
+Binaries/
+DerivedDataCache/
+Intermediate/
+Saved/
+.vs/
+.vscode/
+.idea/
+*.sln
+*.xcworkspace/
+*.xcodeproj/
+*.user
+*.suo
+*.pdb
+.DS_Store
+__pycache__/
+*.pyc
+Content/Geo/
+Content/Seekerland/Generated/
+Content/Seekerland/Materials/
+Content/Seekerland/People/
+Content/Seekerland/Audio/
+Builds/
+.env
+*.p12
+*.mobileprovision
