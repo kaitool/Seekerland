@@ -1,0 +1,260 @@
+#include "SLField.h"
+
+#include "BernPreview.h"
+#include "SLRunner.h"
+#include "Components/CapsuleComponent.h"
+#include "Engine/Canvas.h"
+#include "Engine/Texture2D.h"
+#include "Engine/World.h"
+#include "GameFramework/CharacterMovementComponent.h"
+#include "GameFramework/PlayerController.h"
+#include "Net/UnrealNetwork.h"
+
+namespace
+{
+FString SwissPosition(const FVector& Position)
+{
+    const int32 East = FMath::RoundToInt(2601001.0 + Position.X/100.0);
+    const int32 North = FMath::RoundToInt(1199499.0 - Position.Y/100.0);
+    return FString::Printf(TEXT("LV95   E %d   N %d"), East, North);
+}
+
+UMaterialInterface* Surface(const TCHAR* Name)
+{
+    const FString Path = FString::Printf(TEXT("/Game/Seekerland/Materials/%s.%s"),Name,Name);
+    return LoadObject<UMaterialInterface>(nullptr,*Path);
+}
+}
+
+void ASLFieldState::PostInitializeComponents()
+{
+    Super::PostInitializeComponents();
+    if (!GetWorld() || !GetWorld()->IsGameWorld() || !GetWorld()->GetMapName().EndsWith(TEXT("Bern"))) return;
+    bSurveyLoaded = BuildBern(GetWorld(), Surface(TEXT("M_BernSoil")),
+                              Surface(TEXT("M_BernClayRoof")), Surface(TEXT("M_BernSandstone")));
+    if (!bSurveyLoaded) UE_LOG(LogTemp, Error, TEXT("SL: missing or invalid Geo/Bern/preview.bin"));
+}
+
+void ASLFieldState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out) const
+{
+    Super::GetLifetimeReplicatedProps(Out);
+    DOREPLIFETIME(ASLFieldState, Phase);
+    DOREPLIFETIME(ASLFieldState, SecondsLeft);
+    DOREPLIFETIME(ASLFieldState, RadiusCm);
+    DOREPLIFETIME(ASLFieldState, SecondsToShrink);
+}
+
+ASLGameMode::ASLGameMode()
+{
+    PrimaryActorTick.bCanEverTick = true;
+    PrimaryActorTick.bStartWithTickEnabled = true;
+    DefaultPawnClass = ASLRunner::StaticClass();
+    GameStateClass = ASLFieldState::StaticClass();
+    HUDClass = ASLHud::StaticClass();
+}
+
+void ASLGameMode::PreLogin(const FString& Options, const FString& Address,
+                          const FUniqueNetIdRepl& Id, FString& Error)
+{
+    Super::PreLogin(Options,Address,Id,Error);
+    const auto* Field = GetGameState<ASLFieldState>();
+    if (Error.IsEmpty() && (GetNumPlayers() >= 2 || (Field && Field->Phase != ESLRound::Waiting)))
+        Error = TEXT("Dieses Duell ist bereits belegt.");
+}
+
+void ASLGameMode::Logout(AController* Exiting)
+{
+    if (Exiting)
+        for (const auto& Ref : Roster)
+            if (ASLRunner* P = Ref.Get(); P && P->GetController() == Exiting) P->Rules.forfeit();
+    Super::Logout(Exiting);
+}
+
+void ASLGameMode::Tick(float Dt)
+{
+    Super::Tick(Dt);
+    auto* Field = GetGameState<ASLFieldState>();
+    if (!Field || !Field->bSurveyLoaded) return;
+    if (GetNetMode() == NM_Standalone)
+    {
+        Field->Phase = ESLRound::Explore;
+        return;
+    }
+    if (Field->Phase == ESLRound::Waiting)
+    {
+        Roster.Reset();
+        for (auto It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
+        {
+            auto* PC = It->Get();
+            auto* Runner = PC ? Cast<ASLRunner>(PC->GetPawn()) : nullptr;
+            if (Runner && Runner->bReady) Roster.Add(Runner);
+        }
+        if (Roster.Num() != 2) return;
+        Epoch = GetWorld()->GetRealTimeSeconds();
+        Field->Phase = ESLRound::Hunting;
+    }
+    if (Field->Phase == ESLRound::Hunting) Advance(GetWorld()->GetRealTimeSeconds()-Epoch);
+}
+
+void ASLGameMode::Advance(double Elapsed)
+{
+    auto* Field = GetGameState<ASLFieldState>();
+    if (!Field || Field->Phase != ESLRound::Hunting) return;
+    const double Now = FMath::Clamp(Elapsed,0.0,seeker::Limit);
+    Field->SecondsLeft = FMath::CeilToInt(seeker::Limit-Now);
+    Field->SecondsToShrink = FMath::Max(0, FMath::CeilToInt(60.0-Now));
+    // Regional test only. The national wall requires a validated transit graph.
+    const double U = FMath::Clamp((Now-60.0)/(seeker::Limit-60.0),0.0,1.0);
+    Field->RadiusCm = FMath::RoundToInt(14000.0 - U*12800.0);
+    ASLRunner* Last = nullptr;
+    int32 Survivors = 0;
+    for (const auto& Ref : Roster)
+    {
+        if (ASLRunner* P = Ref.Get())
+        {
+            if (!P->GetController()) P->Rules.forfeit();
+            const double D = FVector::Dist2D(P->GetActorLocation(), ASLFieldState::Centre());
+            P->Rules.wall(Now, D > Field->RadiusCm);
+            P->Sync(Now);
+            if (P->Rules.alive()) { Last = P; ++Survivors; }
+        }
+    }
+    const auto Outcome = seeker::result(Now,Survivors);
+    if (Outcome != seeker::Result::Running)
+    {
+        Field->Phase = Last && Outcome == seeker::Result::Winner ? ESLRound::Finished : ESLRound::Draw;
+        if (Field->Phase == ESLRound::Finished) Last->Pocket.bWon = true;
+        for (const auto& Ref : Roster)
+            if (ASLRunner* P = Ref.Get()) P->GetCharacterMovement()->DisableMovement();
+        return;
+    }
+    if (Now >= NextSignal)
+    {
+        NextSignal = Now + 1;
+        for (const auto& Ref : Roster)
+            if (ASLRunner* P = Ref.Get(); P && P->Rules.live(Now))
+                Signal(P, SwissPosition(P->GetActorLocation()), {});
+    }
+}
+
+void ASLGameMode::Signal(ASLRunner* Sender, const FString& Body, const TArray<uint8>& Image)
+{
+    for (const auto& Ref : Roster)
+        if (ASLRunner* P = Ref.Get(); P && P != Sender && P->Rules.alive())
+            P->ClientClue(Body,Image);
+}
+
+void ASLGameMode::Act(ASLRunner* Sender, int32 Action)
+{
+    auto* Field = GetGameState<ASLFieldState>();
+    if (!Sender || !Field || Field->Phase != ESLRound::Hunting ||
+        !Roster.ContainsByPredicate([Sender](const auto& Ref){ return Ref.Get()==Sender; })) return;
+    const double Now = GetWorld()->GetRealTimeSeconds()-Epoch;
+    Advance(Now);
+    if (Field->Phase != ESLRound::Hunting || !Sender->Rules.active(Now)) return;
+    if (Action == -1)
+    {
+        const FVector Eye = Sender->GetPawnViewLocation();
+        const FVector Facing = Sender->GetControlRotation().Vector();
+        FHitResult Hit;
+        const FCollisionQueryParams Params(NAME_None, true, Sender);
+        if (!GetWorld()->LineTraceSingleByChannel(Hit, Eye, Eye+Facing*700.0, ECC_Visibility, Params)) return;
+        auto* Other = Cast<ASLRunner>(Hit.GetActor());
+        if (!Other || !Roster.ContainsByPredicate([Other](const auto& Ref){ return Ref.Get()==Other; })) return;
+        const FVector Delta = Other->GetActorLocation() - Sender->GetActorLocation();
+        const double Dot = FVector::DotProduct(Delta.GetSafeNormal2D(),Facing.GetSafeNormal2D());
+        if (seeker::tag(Sender->Rules, Other->Rules, Now, Delta.Size2D()*.01,
+                        FMath::Abs(Delta.Z)*.01, FMath::Clamp(Dot,-1.0,1.0),true))
+            Advance(Now);
+        return;
+    }
+    if (Action < 0 || Action > 2 || Now < Sender->Rules.publishAt || Now < Sender->Rules.ready[Action]) return;
+    TArray<uint8> Frame;
+    FString Clue;
+    const FVector Position = Sender->GetActorLocation();
+    if (FMath::Abs(Position.X)>25200 || FMath::Abs(Position.Y)>25200) return;
+    switch (Action)
+    {
+    case 0:
+        if (!Sender->TakeSelfie(Frame))
+        {
+            Sender->ClientNotice(TEXT("Kein brauchbares Foto. Keine Gutschrift."));
+            return;
+        }
+        Clue = TEXT("Selfie aus dem Duell");
+        break;
+    case 1: Clue = TEXT("Aktueller Kanton  ·  Bern"); break; // Entire regional fixture lies in BE.
+    case 2: Clue = SwissPosition(Position); break;
+    default: return;
+    }
+    const int32 Reward = Sender->Rules.publish(Action, Now, !Clue.IsEmpty());
+    if (Reward > 0)
+    {
+        Signal(Sender,Clue,Frame);
+        Sender->Sync(Now);
+        Sender->ClientNotice(FString::Printf(TEXT("Hinweis geteilt   + CHF %d"),Reward));
+    }
+}
+
+void ASLHud::DrawHUD()
+{
+    Super::DrawHUD();
+    const auto* P = PlayerOwner ? Cast<ASLRunner>(PlayerOwner->GetPawn()) : nullptr;
+    const auto* Field = GetWorld()->GetGameState<ASLFieldState>();
+    if (!Field || !P || !Canvas) return;
+    const float S = FMath::Min(Canvas->SizeX/1000.f, Canvas->SizeY/650.f);
+    const float W = Canvas->SizeX/S;
+    const FLinearColor Ink(.009f,.014f,.018f,.94f), White(.96f,.95f,.91f), Red(1.f,.17f,.085f);
+    const auto Label = [&](const FString& Value,float X,float Y,float Size,FLinearColor Tint)
+    { DrawText(Value,Tint,X*S,Y*S,nullptr,Size*S,false); };
+    const auto& Bag = P->Pocket;
+    DrawRect(Ink,22*S,22*S,355*S,85*S);
+    Label(TEXT("SEEKERLAND    /    BERN"),38,34,1.25f,White);
+    FString Status;
+    if (!Field->bSurveyLoaded) Status = TEXT("Geländedaten fehlen");
+    else if (!P->bHasAvatar) Status = TEXT("Erkundung  ·  Spielfigur fehlt");
+    else if (Field->Phase == ESLRound::Waiting) Status = TEXT("Warte auf zweite Person");
+    else if (Field->Phase == ESLRound::Explore) Status = TEXT("Freie Erkundung");
+    else if (Field->Phase == ESLRound::Draw) Status = TEXT("Unentschieden");
+    else if (Field->Phase == ESLRound::Finished) Status = Bag.bWon ? TEXT("Du hast gewonnen") : TEXT("Ausgeschieden");
+    else Status = FString::Printf(TEXT("%d Herzen      CHF %d      %02d:%02d:%02d"),
+        Bag.Hearts,Bag.Cash,Field->SecondsLeft/3600,Field->SecondsLeft/60%60,Field->SecondsLeft%60);
+    Label(Status,38,68,1.12f,White);
+    if (Field->Phase == ESLRound::Hunting)
+    {
+        const int32 Gap = FMath::CeilToInt((FVector::Dist2D(P->GetActorLocation(),ASLFieldState::Centre())-Field->RadiusCm)/100);
+        DrawRect(Ink,22*S,110*S,355*S,40*S);
+        if (Bag.OutsideCountdown >= 0)
+            Label(FString::Printf(TEXT("%d m bis zur Zone   ·   Herz in %d s"),Gap,Bag.OutsideCountdown),38,121,1.1f,Red);
+        else Label(FString::Printf(TEXT("Sicher   ·   %d m bis zum Rand"),FMath::Max(0,-Gap)),38,121,1.1f,White);
+    }
+    if (P->NoticeUntil > GetWorld()->GetRealTimeSeconds())
+    {
+        DrawRect(Ink,22*S,158*S,355*S,40*S);
+        Label(P->Notice,38,170,1,White);
+    }
+    if (!P->bPhone) return;
+    const float X = W-387;
+    DrawRect(Ink,X*S,22*S,365*S,605*S);
+    DrawRect(Red,X*S,22*S,68*S,5*S);
+    Label(TEXT("Hinweise"),X+22,45,2,White);
+    Label(SwissPosition(P->GetActorLocation()),X+22,92,1.1f,White);
+    int32 Waits[] = {Bag.PhotoWait,Bag.CantonWait,Bag.LiveWait};
+    for (int32 I=0; I<3; ++I)
+    {
+        const float Y = 130+I*51;
+        const auto& Term = seeker::Catalog[I];
+        if (P->Choice==I) DrawRect(Red,(X+12)*S,Y*S,340*S,43*S);
+        const auto Colour = P->Choice==I ? Ink : White;
+        Label(UTF8_TO_TCHAR(Term.title),X+23,Y+12,1.1f,Colour);
+        Label(Waits[I] ? FString::Printf(TEXT("%d s"),Waits[I]) : FString::Printf(TEXT("CHF %d"),Term.reward),
+              X+260,Y+12,1.1f,Colour);
+    }
+    Label(TEXT("Pfeile  ·  Eingabe zum Teilen"),X+22,293,1,White);
+    Label(TEXT("LETZTER HINWEIS"),X+22,339,1,Red);
+    Label(P->Feed.IsEmpty() ? FString(TEXT("Noch keine Meldung")) : P->Feed,X+22,364,1.06f,White);
+    if (P->LastPhoto) DrawTextureSimple(P->LastPhoto.Get(),(X+22)*S,395*S,S,false);
+    Label(FString::Printf(TEXT("Zone  %d m   /   Ziel  12 m"),Field->RadiusCm/100),X+22,570,1.1f,White);
+    Label(Field->SecondsToShrink ? FString::Printf(TEXT("Verkleinerung in %d s"), Field->SecondsToShrink)
+                                  : FString(TEXT("Zone wird kleiner")),X+22,596,1,White);
+}
