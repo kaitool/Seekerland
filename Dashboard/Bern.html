@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="de-CH">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Seekerland · Bern im Spieltest</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f0f0eb;color:#132922;font:16px/1.48 -apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif}main,header div,footer{margin:auto;width:min(94%,1460px)}header{background:#122821;color:#fff}header div,nav,.brand,.headline,footer{display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap}header div{padding:18px 0}.brand{letter-spacing:.01em;font-weight:800}.brand:before{content:"";width:20px;height:20px;background:linear-gradient(#fff,#fff) 50% 50%/12px 4px no-repeat,linear-gradient(#fff,#fff) 50% 50%/4px 12px no-repeat,#eb4c37}small,.eyebrow,time,.num{font:600 12px/1.4 ui-monospace,Menlo,monospace;letter-spacing:.055em}h1,h2,h3,p,figure{margin:0}h1{font-size:clamp(34px,4vw,64px);line-height:1.08;letter-spacing:-.055em}.headline{padding:36px 0 25px}.eyebrow{color:#af3928;margin-bottom:9px}.flag{border:1px solid #bf4431;color:#a63122;padding:6px 10px;border-radius:3px;font-size:14px;font-weight:640}.stage{display:grid;grid-template-columns:minmax(0,2.4fr) minmax(280px,1fr);background:#122821;color:white;border-radius:8px;overflow:hidden}.media{display:grid;place-items:center;background:#091713;align-self:stretch;min-width:0;min-height:240px}.media img{display:block;width:100%;height:auto}.media a{display:block;width:100%}.media p{padding:22px;color:#c3d4c9;max-width:42ch}aside{padding:clamp(18px,2.2vw,36px);display:flex;flex-direction:column;justify-content:space-between;gap:25px}aside p{color:#c7d9d1}h2{font-size:clamp(24px,2.2vw,35px);line-height:1.12;letter-spacing:-.038em;margin:13px 0}aside small{color:#ff9c89}button{font:inherit;cursor:pointer;border:0;color:inherit;background:transparent;text-align:left}nav button{border:1px solid #547368;padding:8px 14px;border-radius:5px}nav button:hover{background:#244337}button:focus-visible,a:focus-visible{outline:3px solid #e86443;outline-offset:2px}.film{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px;margin:13px 0 30px}.film button{border:1px solid #c4cec8;border-radius:5px;padding:13px;background:#fafaf6;line-height:1.22;font-size:15px;font-weight:600;overflow-wrap:anywhere}.num{display:block;color:#51645d;margin-bottom:6px}.film button[aria-pressed=true]{background:#18382f;color:white;border-color:#18382f}.film button[aria-pressed=true] .num{color:#ffaf9e}.film button:hover{border-color:#194c3c}.metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border-block:1px solid #c1c9c4;padding:20px 0;gap:15px}.metrics b{display:block;font-size:clamp(26px,3vw,42px);letter-spacing:-.045em;line-height:1.14}.metrics span{font-size:14px;color:#51645d}.notes{display:grid;grid-template-columns:1fr 1fr;gap:3vw;padding:25px 0}.notes p{color:#3d574e;margin-top:6px;max-width:70ch}.notes h3{letter-spacing:-.02em}footer{font-size:13px;color:#43584f;border-top:1px solid #c1c9c4;padding:18px 0 28px}footer a{color:inherit}[hidden]{display:none!important}@media(max-width:900px){.stage{grid-template-columns:1fr}.film{grid-template-columns:repeat(3,1fr)}.notes{grid-template-columns:1fr;gap:18px}.metrics{grid-template-columns:1fr 1fr}aside{gap:15px}.media{min-height:120px}.headline{padding-top:23px}}
+</style>
+<header><div><span class="brand">SEEKERLAND</span><time datetime="2026-12-27">27.12.2026 · MAC / ARM64</time></div></header>
+<main>
+<div class="headline"><div><div class="eyebrow">SPIELTEST 02 &nbsp; / &nbsp; UNREAL ENGINE 5.9.0</div><h1>Zu Fuss durch Bern</h1></div><span class="flag">Grafik noch nicht freigegeben</span></div>
+<section class="stage" aria-label="Lokale Spielaufnahmen">
+<figure class="media"><a id="raw" hidden target="_blank" rel="noopener"><img id="screen" alt=""></a><p id="missing">Die Aufnahmen bleiben lokal. Öffne diese Seite neben den sechs Originalbildern oder im Dashboard des getesteten Projekts.</p></figure>
+<aside><div aria-live="polite"><small id="position"></small><h2 id="title"></h2><p id="description"></p></div><nav aria-label="Bilder wechseln"><button id="prev">← Zurück</button><button id="next">Weiter →</button></nav></aside>
+</section>
+<div class="film" id="film"></div>
+<section class="metrics" aria-label="Gemessene Werte">
+<div><b>504 × 504 m</b><span>Gelände im Massstab 1:1</span></div>
+<div><b>416</b><span>Gebäudegruppen in 16 Zellen</span></div>
+<div><b>32,26 ms</b><span>Median der Editor-Intervalle</span></div>
+<div><b>33,50 ms</b><span>95. Perzentil der Intervalle</span></div>
+</section>
+<section class="notes">
+<div><h3>Was sich seit dem ersten Test geändert hat</h3><p>Die Kamera zeigt neu fast genau nach Norden, der Kompass nennt die Blickrichtung. Die breiten Streifen am Boden sind im zweiten Test verschwunden. Im Sonnenlicht sind die Sandsteinfugen erkennbar. Die Fassaden haben noch keine Fenster, Türen oder Lauben. Der Stadt fehlen Menschen und Vegetation.</p></div>
+<div><h3>Was die Messung aussagt</h3><p>Auf einem Apple M5 mit 16 GB und einem Spielfenster von 2027 × 1090 Pixeln vergingen 3,788 Sekunden über 120 Editor-Intervalle. Das längste dauerte 37,42 ms. Für eine Aussage zur Bildrate braucht es einen längeren Lauf im fertig gepackten Spiel. Die zwei unabhängigen Spieler und Windows 11 stehen noch aus.</p></div>
+</section>
+</main><footer><span>Gelände und Gebäude © swisstopo · Spielaufnahmen lokal gespeichert</span><a href="https://github.com/kaitool/Seekerland/blob/main/Docs/Verification.md" rel="noreferrer">Prüfbericht auf GitHub ↗</a></footer>
+<script>
+const entries=[
+['Start','BernSurvey00000.png','Die Erkundung beginnt','Die Kamera steht bei der Münsterplattform und schaut in Richtung 350°. Die Gebäude folgen dem Vermessungsmodell. Für die Erkundung ist noch kein sichtbarer Avatar vorhanden.'],
+['Karte','ScreenShot00000.png','Wo stehe ich?','Die Karte ist nach Norden ausgerichtet. Weiss markiert die Position, der farbige Pfeil die Blickrichtung. Am Start zeigt das Handy E 2’601’033 und N 1’199’583.'],
+['Laufweg','ScreenShot00001.png','Acht Meter weiter','Nach der ersten Bewegung mit W zeigt das Handy E 2’601’032 und N 1’199’591. Der Marker ist mitgewandert. Die Koordinaten sind auf ganze Meter gerundet.'],
+['Hinweise','ScreenShot00002.png','Sieben Hinweise im Menü','Das Handy zeigt CHF 10 für ein Selfie, CHF 30 für den Kanton und CHF 55 für zehn Minuten Live-Standort. In der Erkundung ist das Teilen gesperrt. Auszahlung und Übertragung im Duell sind noch ungeprüft.'],
+['Fassade','ScreenShot00003.png','An der Mauer','Rund 25 Meter vom Start entfernt endet der Weg an dieser Fassade bei E 2’601’028 und N 1’199’608. Die Nahaufnahme zeigt die überarbeiteten Steinfugen und den Schattenverlauf.'],
+['Kollision','ScreenShot00004.png','Die Fassade hält stand','Ein weiterer Schrittversuch in gleicher Richtung lässt die gerundeten Koordinaten unverändert. Die Figur gelangte hier nicht durch die Wand. Weitere Gebäude und die Ränder des Gebiets sind noch zu testen.']
+];
+const byId=id=>document.getElementById(id);
+let active=0,revision=0;
+function display(n){
+ active=(n+entries.length)%entries.length;
+ const item=entries[active], ticket=++revision;
+ byId('position').textContent='0'+(active+1)+'   /   06';
+ byId('title').textContent=item[2];byId('description').textContent=item[3];
+ Array.from(byId('film').children).forEach((btn,i)=>btn.setAttribute('aria-pressed',String(active===i)));
+ byId('raw').hidden=true;byId('missing').hidden=false;
+ if(location.protocol!=='file:')return;
+ const img=new Image(); img.alt=item[2]+' · Originalaufnahme aus dem Unreal Editor';
+ const candidates=[item[1],'../Saved/Screenshots/MacEditor/'+item[1]];
+ img.onerror=()=>{if(ticket===revision&&candidates.length)img.src=candidates.shift()};
+ img.onload=()=>{if(ticket!==revision)return;
+  byId('raw').replaceChildren(img);byId('raw').href=img.src;byId('raw').hidden=false;byId('missing').hidden=true};
+ img.src=candidates.shift();
+}
+entries.forEach((e,i)=>{const btn=document.createElement('button'), num=document.createElement('span');num.className='num';num.textContent='0'+(i+1);btn.append(num,e[0]);btn.onclick=()=>display(i);byId('film').append(btn)});
+byId('prev').onclick=()=>display(active-1);
+byId('next').onclick=()=>display(active+1);
+document.addEventListener('keydown',e=>{if(e.altKey||e.ctrlKey||e.metaKey)return;if(e.key==='ArrowLeft')display(active-1);if(e.key==='ArrowRight')display(active+1)});
+display(0);
+</script></html>

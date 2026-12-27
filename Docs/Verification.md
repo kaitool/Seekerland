@@ -29,13 +29,31 @@ The original data was never overwritten. A generated binary is a structural prev
 
 The Epic launcher marked the UE 5.7 download complete. The installed release metadata identifies UE 5.7.4, changelist 51494982. Its editor binary includes arm64, and all 44 non-generated engine include paths in this project resolved under the installation. After this source-path check the native build used 5.9.0.
 
+## Second Mac session · [72e90e8](https://github.com/kaitool/Seekerland/commit/72e90e81e5fdb9efd038bb52bf8c6977f8ba0bb2)
+
+All 56 checkout files matched the revision archive before launch. Only the two verified local Bern inputs were staged. The new Development Editor module built and loaded on macOS 26.6, ARM64, UE 5.9.0 CL 61469031. The editor saved the map and four versioned material packages. The new [portable checks](https://github.com/kaitool/Seekerland/actions/runs/52167659023) passed on macOS 15 and Windows Server 2025 with seven timetable and seven editor helper tests plus four C++ programs on each host.
+
+The solo inspection logged `SL_BERN_INSPECTION_OK`. It observed 16 procedural cells with terrain sections and assigned materials, two starts and the controlled SLRunner in the Bern game world. The recorded location in centimetres was (3200, −8400, 3457.2). Yaw −100° corresponds to the displayed 350° bearing. This test does not replace the separate automation test.
+
+| Local capture | Observed result |
+| --- | --- |
+| BernSurvey00000.png | Game-only capture, 2027 × 1090. No broad green stripes visible. Mortar detail persists in the sunlit wall. The generic walls, roof edges, dark ground and missing street dressing still fail the requested production standard |
+| ScreenShot00000.png | M opened the north-up map at E 2,601,033 N 1,199,583 |
+| ScreenShot00001.png | After W input the map moved to E 2,601,032 N 1,199,591 |
+| ScreenShot00002.png | Seven hints available. First three prices visible. Sharing disabled in solo mode |
+| ScreenShot00003.png and ScreenShot00004.png | At the wall, both images read E 2,601,028 N 1,199,608 despite further forward input. Displacement from start about 25.5 m at metre resolution. This single approach showed no traversal through the facade |
+
+The first session used another start and camera direction. Its captures were no longer present at the original location. This is a qualitative review across two sessions, without a matched before/after image pair. The six second-session captures were kept local. Use Dashboard/Bern.html in the tested checkout or next to the six PNGs.
+
+At rest, after the initial capture and 20 further warm-up ticks, the editor recorded 120 wall-clock intervals in 3.788 s. Mean cadence was 31.68 ticks/s. Median 32.26 ms, p95 33.50 ms, p99 36.70 ms, maximum 37.42 ms. This includes editor scheduling. It is neither GPU timing nor a packaged-game FPS benchmark. Fourteen anonymous startup condition errors were logged before this test. No material compilation errors were reported during the observed session.
+
 ## Blockers and known defects
 
 - The command environment is read-only. GitHub is the durable source workspace. UE 5.7.4 caps Xcode at 26.9.0. The new 5.9.0 target uses Epic's version 8 build settings and 5.9 include order. Its Apple SDK range includes the installed Xcode 27.3 (27C47). No SDK overrides were used. A standalone Metal test kernel compiled to AIR intermediate code with the mounted Apple compiler 32023.928 and module caching disabled. The isolated command environment's xcrun shim still failed to locate the component. UE 5.9 launched and rendered via the Epic launcher. The native launch log also contained unnamed engine startup test failures before the map loaded and an audio sample-rate warning. These require investigation.
 - The terrain steps at the LV95 easting boundary 2,601,000 near northings 1,199,487 and 1,199,485 are 7.51 and 13.62 m across two metres. Compare them to the original elevation surface before changing collision. Never smooth genuine cliff faces just to pass a test.
 - A fresh checkout requires local content generation. The Bern map is a runtime survey import with generic surface assignments. The actual distribution of vegetation, sandstone, roads, water and other materials needs authoring. There are no finished meshes for people or animals, no recordings, no authored NPC routes and no licence-cleared character set.
 - Camera probe behaviour, movement prediction, network join timing, actor relevancy, photographic evidence, in-game hints and RPC image size limits require live verification. Rotation and aim use the server view. Gameplay timing uses real elapsed seconds on the server. The test wall has no transit-aware reachability check.
-- A synthetic GTFS fixture cannot prove real service coverage. There is no transit runtime or HTTP service. No performance measurements, approved gameplay images or packaged game exist.
+- A synthetic GTFS fixture cannot prove real service coverage. There is no transit runtime or HTTP service. No packaged performance test, production art approval or game package exists.
 
 ## Next field test
 

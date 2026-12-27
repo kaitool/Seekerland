@@ -2,9 +2,9 @@
 
 **Unreal Engine 5.9.0 · Bern, Switzerland · native C++ · development source**
 
-The editor module compiled on Apple Silicon. In a local UE 5.9.0 session the Bern survey spawned a controlled player and rendered the LV95 phone map. The first visual review identified a wall-facing start, striped ground and clipped highlights. No packaged game, imported character, cooked level or verified gameplay footage is included. The editor script builds the level locally. Unreal may add local Android connection settings to DefaultEngine.ini. Review tracked changes before committing and keep machine-generated keys and local connection settings private. A licensed human rig and matching Animation Blueprint are required for a duel. The standalone path allows a survey inspection without a visible character.
+The editor module compiled on Apple Silicon. In a local UE 5.9.0 session the Bern survey spawned a controlled player and rendered the LV95 phone map. A second build improved the heading, ground and highlights. A 25 m walk, hint menu and a wall contact were checked in play. Visual production approval remains open. No packaged game, imported character, cooked level or verified gameplay footage is included. The editor script builds the level locally. Unreal may add local Android connection settings to DefaultEngine.ini. Review tracked changes before committing and keep machine-generated keys and local connection settings private. A licensed human rig and matching Animation Blueprint are required for a duel. The standalone path allows a survey inspection without a visible character.
 
-[Project dashboard](Dashboard/index.html) · [Verification](Docs/Verification.md) · [Asset register](Docs/Assets.md) · [Portable CI](https://github.com/kaitool/Seekerland/actions/workflows/portable.yml)
+[Project dashboard](Dashboard/index.html) · [Mac playtest gallery](Dashboard/Bern.html) · [Verification](Docs/Verification.md) · [Asset register](Docs/Assets.md) · [Portable CI](https://github.com/kaitool/Seekerland/actions/workflows/portable.yml)
 
 Open `Dashboard/index.html` from a local checkout for the interactive German dashboard. The dashboard is a dated snapshot. GitHub shows HTML source.
 
