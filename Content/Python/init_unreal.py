@@ -84,7 +84,7 @@ def arm():
                 import json
                 result = json.dumps(timing(samples), sort_keys=True)
                 with report.with_name("ticks.json").open("x", encoding="ascii") as out:
-                    out.write(result + "\\n")
+                    out.write(result + "\n")
                 u.log("SL_BERN_EDITOR_TICKS " + result)
                 return False
 
