@@ -26,7 +26,7 @@ class SEEKERLAND_API ASLFieldState : public AGameStateBase
     GENERATED_BODY()
 public:
     virtual void PostInitializeComponents() override;
-    virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out) const override;
+    virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
     bool bSurveyLoaded = false;
     UPROPERTY(Replicated) ESLRound Phase = ESLRound::Waiting;
     UPROPERTY(Replicated) int32 SecondsLeft = 10800;

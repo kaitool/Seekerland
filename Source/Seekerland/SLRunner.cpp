@@ -175,9 +175,9 @@ void ASLRunner::ServerReady_Implementation()
     bReady = bHasAvatar;
 }
 
-void ASLRunner::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out) const
+void ASLRunner::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
 {
-    Super::GetLifetimeReplicatedProps(Out);
+    Super::GetLifetimeReplicatedProps(OutLifetimeProps);
     DOREPLIFETIME_CONDITION(ASLRunner, Pocket, COND_OwnerOnly);
 }
 

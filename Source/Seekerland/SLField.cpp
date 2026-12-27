@@ -40,9 +40,9 @@ void ASLFieldState::PostInitializeComponents()
     if (!bSurveyLoaded) UE_LOG(LogTemp, Error, TEXT("SL: missing or invalid Geo/Bern/preview.bin"));
 }
 
-void ASLFieldState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out) const
+void ASLFieldState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
 {
-    Super::GetLifetimeReplicatedProps(Out);
+    Super::GetLifetimeReplicatedProps(OutLifetimeProps);
     DOREPLIFETIME(ASLFieldState, Phase);
     DOREPLIFETIME(ASLFieldState, SecondsLeft);
     DOREPLIFETIME(ASLFieldState, RadiusCm);
