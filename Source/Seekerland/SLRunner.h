@@ -53,6 +53,8 @@ public:
 private:
     bool bSentReady = false;
     double NextInput = 0;
+    double NextCapture = 0;
+    bool AllowsMovement() const;
     UFUNCTION(Server, Reliable) void ServerReady();
     UFUNCTION(Server, Reliable) void ServerAction(int32 Id);
     void Forward(float Value);

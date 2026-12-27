@@ -14,8 +14,8 @@ namespace
 {
 FString SwissPosition(const FVector& Position)
 {
-    const int32 East = FMath::RoundToInt(2601001.0 + Position.X/100.0);
-    const int32 North = FMath::RoundToInt(1199499.0 - Position.Y/100.0);
+    const int32 East = FMath::RoundToInt32(2601001.0 + Position.X/100.0);
+    const int32 North = FMath::RoundToInt32(1199499.0 - Position.Y/100.0);
     return FString::Printf(TEXT("LV95   E %d   N %d"), East, North);
 }
 
@@ -62,6 +62,18 @@ void ASLGameMode::PreLogin(const FString& Options, const FString& Address,
         Error = TEXT("Dieses Duell ist bereits belegt.");
 }
 
+APlayerController* ASLGameMode::Login(UPlayer* NewPlayer, ENetRole RemoteRole, const FString& Portal,
+                                      const FString& Options, const FUniqueNetIdRepl& Id, FString& Error)
+{
+    const auto* Field = GetGameState<ASLFieldState>();
+    if (GetNumPlayers() >= 2 || (Field && Field->Phase != ESLRound::Waiting && Field->Phase != ESLRound::Explore))
+    {
+        Error = TEXT("Dieses Duell ist bereits belegt.");
+        return nullptr;
+    }
+    return Super::Login(NewPlayer,RemoteRole,Portal,Options,Id,Error);
+}
+
 void ASLGameMode::Logout(AController* Exiting)
 {
     if (Exiting)
@@ -90,6 +102,8 @@ void ASLGameMode::Tick(float Dt)
             if (Runner && Runner->bReady) Roster.Add(Runner);
         }
         if (Roster.Num() != 2) return;
+        for (const auto& Ref : Roster)
+            if (ASLRunner* P = Ref.Get()) P->GetCharacterMovement()->SetMovementMode(MOVE_Walking);
         Epoch = GetWorld()->GetRealTimeSeconds();
         Field->Phase = ESLRound::Hunting;
     }
@@ -101,11 +115,11 @@ void ASLGameMode::Advance(double Elapsed)
     auto* Field = GetGameState<ASLFieldState>();
     if (!Field || Field->Phase != ESLRound::Hunting) return;
     const double Now = FMath::Clamp(Elapsed,0.0,seeker::Limit);
-    Field->SecondsLeft = FMath::CeilToInt(seeker::Limit-Now);
-    Field->SecondsToShrink = FMath::Max(0, FMath::CeilToInt(60.0-Now));
+    Field->SecondsLeft = FMath::CeilToInt32(seeker::Limit-Now);
+    Field->SecondsToShrink = FMath::Max(0, FMath::CeilToInt32(60.0-Now));
     // Regional test only. The national wall requires a validated transit graph.
     const double U = FMath::Clamp((Now-60.0)/(seeker::Limit-60.0),0.0,1.0);
-    Field->RadiusCm = FMath::RoundToInt(14000.0 - U*12800.0);
+    Field->RadiusCm = FMath::RoundToInt32(14000.0 - U*12800.0);
     ASLRunner* Last = nullptr;
     int32 Survivors = 0;
     for (const auto& Ref : Roster)
@@ -222,7 +236,7 @@ void ASLHud::DrawHUD()
     Label(Status,38,68,1.12f,White);
     if (Field->Phase == ESLRound::Hunting)
     {
-        const int32 Gap = FMath::CeilToInt((FVector::Dist2D(P->GetActorLocation(),ASLFieldState::Centre())-Field->RadiusCm)/100);
+        const int32 Gap = FMath::CeilToInt32((FVector::Dist2D(P->GetActorLocation(),ASLFieldState::Centre())-Field->RadiusCm)/100);
         DrawRect(Ink,22*S,110*S,355*S,40*S);
         if (Bag.OutsideCountdown >= 0)
             Label(FString::Printf(TEXT("%d m bis zur Zone   ·   Herz in %d s"),Gap,Bag.OutsideCountdown),38,121,1.1f,Red);

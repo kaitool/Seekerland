@@ -35,6 +35,8 @@ public:
     virtual void Tick(float DeltaSeconds) override;
     virtual void Logout(AController* Exiting) override;
     virtual void PreLogin(const FString& Options, const FString& Address, const FUniqueNetIdRepl& Id, FString& Error) override;
+    virtual APlayerController* Login(UPlayer* NewPlayer, ENetRole RemoteRole, const FString& Portal,
+        const FString& Options, const FUniqueNetIdRepl& Id, FString& Error) override;
     void Act(ASLRunner* Sender, int32 Action);
 private:
     double Epoch = 0;

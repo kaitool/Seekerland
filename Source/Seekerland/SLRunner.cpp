@@ -59,6 +59,8 @@ ASLRunner::ASLRunner()
 void ASLRunner::BeginPlay()
 {
     Super::BeginPlay();
+    if (HasAuthority() && GetNetMode() != NM_Standalone)
+        GetCharacterMovement()->DisableMovement();
     FString MeshPath, AnimPath;
     GConfig->GetString(TEXT("Seekerland.Avatar"), TEXT("Mesh"), MeshPath, GGameIni);
     GConfig->GetString(TEXT("Seekerland.Avatar"), TEXT("Animation"), AnimPath, GGameIni);
@@ -119,13 +121,20 @@ void ASLRunner::SetupPlayerInputComponent(UInputComponent* Input)
     Input->BindAction(TEXT("SLFov"), IE_Pressed, this, &ASLRunner::Fov);
 }
 
+bool ASLRunner::AllowsMovement() const
+{
+    const ASLFieldState* State = GetWorld()->GetGameState<ASLFieldState>();
+    return State && State->bSurveyLoaded && !Pocket.bOut &&
+        (State->Phase == ESLRound::Hunting || State->Phase == ESLRound::Explore);
+}
+
 void ASLRunner::Forward(float V)
 {
-    if (!Pocket.bOut) AddMovementInput(FRotator(0, GetControlRotation().Yaw, 0).Vector(), V);
+    if (AllowsMovement()) AddMovementInput(FRotator(0, GetControlRotation().Yaw, 0).Vector(), V);
 }
 void ASLRunner::Right(float V)
 {
-    if (!Pocket.bOut) AddMovementInput(FRotator(0, GetControlRotation().Yaw+90, 0).Vector(), V);
+    if (AllowsMovement()) AddMovementInput(FRotator(0, GetControlRotation().Yaw+90, 0).Vector(), V);
 }
 void ASLRunner::YawInput(float V) { AddControllerYawInput(V); }
 void ASLRunner::PitchInput(float V) { AddControllerPitchInput(V); }
@@ -147,6 +156,11 @@ void ASLRunner::ServerAction_Implementation(int32 Id)
 {
     const double Now = GetWorld()->GetRealTimeSeconds();
     if (Id < -1 || Id > 2 || Now < NextInput) return;
+    if (Id == 0)
+    {
+        if (Now < NextCapture) return;
+        NextCapture = Now + 5.0;
+    }
     NextInput = Now + .25;
     if (auto* GM = GetWorld()->GetAuthGameMode<ASLGameMode>()) GM->Act(this, Id);
 }
@@ -156,12 +170,12 @@ void ASLRunner::Sync(double Now)
     Pocket.Hearts = Rules.hearts;
     Pocket.Cash = Rules.cash;
     Pocket.bOut = !Rules.alive();
-    Pocket.OutsideCountdown = Rules.outsideSince < 0 ? -1 : FMath::CeilToInt(Rules.outsideSince+20-Now);
-    auto Wait = [&](int32 Id) { return FMath::Max(0,FMath::CeilToInt(FMath::Max(Rules.ready[Id],Rules.publishAt)-Now)); };
+    Pocket.OutsideCountdown = Rules.outsideSince < 0 ? -1 : FMath::CeilToInt32(Rules.outsideSince+20-Now);
+    auto Wait = [&](int32 Id) { return FMath::Max(0,FMath::CeilToInt32(FMath::Max(Rules.ready[Id],Rules.publishAt)-Now)); };
     Pocket.PhotoWait = Wait(0);
     Pocket.CantonWait = Wait(1);
     Pocket.LiveWait = Wait(2);
-    if (Pocket.bOut)
+    if (Pocket.bOut && !IsHidden())
     {
         SetActorEnableCollision(false);
         GetCharacterMovement()->DisableMovement();
@@ -216,7 +230,7 @@ bool ASLRunner::TakeSelfie(TArray<uint8>& Out)
     }
     if (High-Low < 8) return false;
     TArray64<uint8> Bytes;
-    const FImageView Image(Pixels.GetData(),240,160);
+    const FImageView Image(Pixels.GetData(),240,160,EGammaSpace::sRGB);
     if (!FImageUtils::CompressImage(Bytes,TEXT("jpg"),Image,72) ||
         Bytes.Num() <= 0 || Bytes.Num() > 24576) return false;
     Out.Append(Bytes.GetData(), int32(Bytes.Num()));
