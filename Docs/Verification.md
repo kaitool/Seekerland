@@ -14,7 +14,9 @@
 | GTFS | Seven synthetic Python unittest cases | Passed. No validation against an entire live feed |
 | Hosted Windows | [Windows Server 2025 job](https://github.com/kaitool/Seekerland/actions/runs/52160713351/job/161292734085) | Passed timetable tests and executed both portable C++ programs after isolating the in-memory feed fixture from Windows time zone reads |
 | Hosted Apple Silicon | [macOS 26 ARM64 job](https://github.com/kaitool/Seekerland/actions/runs/52160506767/job/161292074057) | Earlier rule executable and timetable tests passed. See CI for the latest revision |
-| Editor helper scripts | Syntax checks, selected mocked material, WAV and avatar validation paths | No editor execution or shader compilation |
+| Editor helper scripts | Syntax checks, selected mocked material, WAV and avatar validation paths | No editor execution or compilation of the game materials |
+
+The UE 5.9 offline editor import was also checked in memory using the original raster and building JSON as flat inputs. The default SHA matched. The phone map counted 80,999 covered roof pixels. A damaged raster was refused. Publishing, package safety and level creation require separate tests.
 
 The original data was never overwritten. A generated binary is a structural preview of surveyed surfaces. This verification gives no measurement of how it looks or plays. The tooling and all generated content require a real editor run before acceptance.
 
@@ -22,7 +24,7 @@ The Epic launcher marked the UE 5.7 download complete. The installed release met
 
 ## Blockers and known defects
 
-- The local coding environment is read-only. GitHub is the durable code workspace. Full Xcode and Metal compiler preflight remain outstanding. UE 5.7.4's installed SDK file has a maximum Xcode version of 26.9.0. The App Store offered 27.3. The project has no SDK override.
+- The command environment is read-only. GitHub is the durable source workspace. UE 5.7.4 caps Xcode at 26.9.0. The new 5.9.0 target uses Epic's version 8 build settings and 5.9 include order. Its Apple SDK range includes the installed Xcode 27.3 (27C47). No SDK overrides were used. A standalone Metal test kernel compiled to AIR intermediate code with the mounted Apple compiler 32023.928 and module caching disabled. The isolated command environment's xcrun shim still failed to locate the component. This is separate from compiling game materials or building the UE project.
 - The terrain steps at the LV95 easting boundary 2,601,000 near northings 1,199,487 and 1,199,485 are 7.51 and 13.62 m across two metres. Compare them to the original elevation surface before changing collision. Never smooth genuine cliff faces just to pass a test.
 - Default game content requires local generation. The Bern map is a runtime survey import with generic surface assignments. The actual distribution of vegetation, sandstone, roads, water and other materials needs authoring. There are no finished meshes for people or animals, no recordings, no authored NPC routes and no licence-cleared character set.
 - Camera probe behaviour, movement prediction, network join timing, actor relevancy, photographic evidence, in-game hints and RPC image size limits require live verification. Rotation and aim use the server view. Gameplay timing uses real elapsed seconds on the server. The test wall has no transit-aware reachability check.

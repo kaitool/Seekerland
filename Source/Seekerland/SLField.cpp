@@ -357,7 +357,7 @@ void ASLHud::DrawHUD()
             FVector2D A;
             for (int I=0; I<=96; ++I)
             {
-                const float Theta = float(I)*2*PI/96.f;
+                const float Theta = float(I)*2*UE_PI/96.f;
                 const auto B = Project(FVector2D(32+Radius*FMath::Cos(Theta),-84+Radius*FMath::Sin(Theta)));
                 if (I) DrawLine(A.X,A.Y,B.X,B.Y,Tint,S*1.8f);
                 A = B;

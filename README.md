@@ -1,6 +1,6 @@
 # Seekerland
 
-**Unreal Engine 5.7.4 · Bern, Switzerland · native C++ · development source**
+**Unreal Engine 5.9.0 · Bern, Switzerland · native C++ · development source**
 
 This checkout contains the first Unreal implementation and offline survey tools. No packaged game, imported character, cooked level or verified gameplay footage is included. The editor script builds the level locally. A licensed human rig and matching Animation Blueprint are required for a duel. The standalone path allows a survey inspection without a visible character.
 
@@ -10,11 +10,11 @@ Open `Dashboard/index.html` from a local checkout for the interactive German das
 
 ## Build a local field test
 
-Use a fresh writable checkout on an internal disk. Keep the earlier game in a different directory. Install the Epic Games Launcher distribution of **5.7.4**, including C++ support, and Python 3.9 or later. Set `UE_ROOT` to the folder containing `Engine` if the launcher paths differ.
+Use a fresh writable checkout on an internal disk. Keep the earlier game in a different directory. Install the Epic Games Launcher distribution of **5.9.0**, including C++ support, and Python 3.9 or later. Set `UE_ROOT` to the folder containing `Engine` if the launcher paths differ.
 
-- **Mac** — use native arm64 Python and a complete compatible Xcode, including the Metal toolchain. The shipped Apple SDK table in 5.7.4 declares 15.2–26.9. On macOS Tahoe 26.6 use [Xcode 26.6 from Apple](https://developer.apple.com/download/all/?q=Xcode%2026.6). Open Xcode once, complete its setup and install the Metal compiler under Components. If necessary set `DEVELOPER_DIR` for this shell only. No system-wide developer path change is required.
-- **Windows 11 x64** — use the VS 2022 17.14 x64 Native Tools command prompt with Game development with C++, MSVC 14.44 and Windows SDK 10.0.22621 or newer. Use `py -3` in place of `python3`. Run `py -3 -m pip install tzdata` if system IANA time zones are unavailable.
-- See [Epic Mac requirements](https://dev.epicgames.com/documentation/en-us/unreal-engine/macos-development-requirements-for-unreal-engine?application_version=5.7), [Epic Windows requirements](https://dev.epicgames.com/documentation/en-us/unreal-engine/setting-up-visual-studio-development-environment-for-cplusplus-projects-in-unreal-engine?application_version=5.7) and the local engine's platform SDK configuration.
+- **Mac** — use native arm64 Python and a complete compatible Xcode, including the Metal toolchain. The 5.9.0 Apple SDK table accepts Xcode 15.2.0 through 27.9.0. Open Xcode once, finish setup and install the Metal Toolchain in Settings → Components. The build helper honors an explicit `DEVELOPER_DIR` and otherwise uses /Applications/Xcode.app. It tests a Metal kernel via xcrun. A path to a Metal stub is insufficient.
+- **Windows 11 x64** — use the VS 2022 17.14 x64 Native Tools command prompt with Game development with C++, MSVC 14.44.35211 or later in the 14.44 series and Windows SDK 10.0.26100.0. Use `py -3` in place of `python3`. Run `py -3 -m pip install tzdata` if system IANA time zones are unavailable.
+- See [Epic Mac requirements](https://dev.epicgames.com/documentation/en-us/unreal-engine/macos-development-requirements-for-unreal-engine?application_version=5.9), [Epic Windows requirements](https://dev.epicgames.com/documentation/en-us/unreal-engine/setting-up-visual-studio-development-environment-for-cplusplus-projects-in-unreal-engine?application_version=5.9) and the local engine's platform SDK configuration.
 
 Run the following in the directory containing `Seekerland.uproject`.
 
@@ -32,6 +32,12 @@ python3 Tools/studio.py setup --legacy "/path/to/legacy-project"
 ```
 
 The legacy directory must contain `geodata` and `UnrealImport`. No legacy executable or script is run. Use `stage` instead of `setup` to generate data without an engine. Append `--full` for the entire padded Bern export. Run `test` for just the portable checks or `compile` for just the editor build. The generated level is `/Game/Seekerland/Generated/Bern`. The editor starts on Entry, so open Bern explicitly for editing. Survey cells are constructed when play starts. Keep generated content private and back it up before editing. A build failure leaves its logs in `Saved/Logs`.
+
+## Offline setup inside Unreal Editor
+
+For a fresh source download with the original, checked Bern inputs available locally, open `Seekerland.uproject` with UE 5.9.0 and rebuild the project module when prompted. Stop Play and save any unsaved work. Copy just `Bern_1009x505.r16` and `build.json` into the project's `Saved/BernInputs` folder. Keep this data local.
+
+In the editor use **File → Execute Python Script** and select `Content/Python/build_bern.py` from this checkout. This is an explicit alternative to the CLI setup for the inner survey. It checks input hashes, verifies the reconstructed geometry and phone map coverage, refuses conflicting data and existing levels, then creates the materials, lighting, two player starts and map receipt. It does not run CI or the automation test. Wait for the save marker in the Output Log and shaders to finish, then press Play. The unpopulated editor viewport does not contain the runtime survey. Run `smoke` separately.
 
 ## Two-player test
 

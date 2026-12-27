@@ -1,6 +1,6 @@
 # Recorded footsteps
 
-The source includes an Unreal 5.7 animation notify, a reusable actor component and a local recording importer. This repository contains no audio recordings or imported audio assets. Real recordings, skeletal meshes, animation clips, surface assignments and listening tests are outstanding. The system stays silent until those inputs are available.
+The source includes an Unreal 5.9 animation notify, a reusable actor component and a local recording importer. This repository contains no audio recordings or imported audio assets. Real recordings, skeletal meshes, animation clips, surface assignments and listening tests are outstanding. The system stays silent until those inputs are available.
 
 ## Local source register
 

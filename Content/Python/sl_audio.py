@@ -1,4 +1,4 @@
-"""Validate local recorded footsteps with CPython or import them inside UE 5.7."""
+"""Validate local recorded footsteps with CPython or import them inside UE 5.9."""
 from hashlib import sha256
 import json
 from pathlib import Path

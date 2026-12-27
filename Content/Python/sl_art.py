@@ -1,4 +1,4 @@
-"""Build in a new UE 5.7 editor level. UV0 units are metres. Caller saves the map."""
+"""Build in a new UE 5.9 editor level. UV0 units are metres. Caller saves the map."""
 import unreal as u
 
 ROOT = "/Game/Seekerland/Materials"

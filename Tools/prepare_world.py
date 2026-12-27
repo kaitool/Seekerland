@@ -27,10 +27,12 @@ def read(path, sha):
     return data
 
 
-def prepare(root, full=False):
-    raw = read(root / "UnrealImport/Bern_1009x505.r16",
+def prepare(root, full=False, *, flat=False):
+    raster = "Bern_1009x505.r16" if flat else "UnrealImport/Bern_1009x505.r16"
+    buildings = "build.json" if flat else "geodata/build.json"
+    raw = read(root / raster,
                "4e3206d106754115f76b9ce940dcdb4d4a177b3ba4914e25132bd405f7d0f456")
-    groups = json.loads(read(root / "geodata/build.json",
+    groups = json.loads(read(root / buildings,
                "e87d6e712a3b25beaee13d4cd27ec3e551b1b2b88827fa63a4c51979fef8e5a5"))
 
     def h(i, j):

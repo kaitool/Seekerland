@@ -1,4 +1,4 @@
-"""Read-only avatar preflight for the Seekerland 5.7 editor. No gameplay proof."""
+"""Read-only avatar preflight for the Seekerland 5.9 editor. No gameplay proof."""
 import json
 import math
 import unreal as u
@@ -74,7 +74,7 @@ def _clips(component, skeleton, report):
             continue
         if not isinstance(clip, u.AnimSequenceBase):
             continue
-        length = clip.get_editor_property("sequence_length")
+        length = clip.get_play_length()
         if not math.isfinite(length) or length <= 0:
             report["errors"].append("Empty animation " + package)
             continue

@@ -1,4 +1,4 @@
-"""Native UE 5.7.4 build, map creation, play and packaging entry point."""
+"""Native UE 5.9.0 build, map creation, play and packaging entry point."""
 import argparse
 import hashlib
 import json
@@ -18,7 +18,7 @@ MAP = ROOT / "Content/Seekerland/Generated/Bern.umap"
 MAP_URL = "/Game/Seekerland/Generated/Bern"
 MAC = sys.platform == "darwin"
 TARGET = "Mac" if MAC else "Win64"
-DEFAULT = "/Users/Shared/Epic Games/UE_5.7" if MAC else r"C:\Program Files\Epic Games\UE_5.7"
+DEFAULT = "/Users/Shared/Epic Games/UE_5.9" if MAC else r"C:\Program Files\Epic Games\UE_5.9"
 ENGINE = Path(os.environ.get("UE_ROOT", DEFAULT)) / "Engine"
 BATCH = ENGINE / "Build/BatchFiles"
 EDITOR = ENGINE / ("Binaries/Mac/UnrealEditor.app/Contents/MacOS/UnrealEditor" if MAC
@@ -39,6 +39,19 @@ def command(*args, launch=False):
     subprocess.run(argv, cwd=ROOT, env=ENV, check=True)
 
 
+SHADER = """#include <metal_stdlib>
+using namespace metal;
+kernel void sl_probe(device float* output [[buffer(0)]], uint i [[thread_position_in_grid]]) {
+    output[i] = 1.0f;
+}
+"""
+
+
+def version_key(text):
+    parts = [int(i) for i in text.split(".")]
+    return tuple((parts + [0, 0])[:3])
+
+
 def doctor():
     errors = []
     def expect(condition, label):
@@ -52,22 +65,31 @@ def doctor():
         expect(required.is_file(), str(required))
     version = ENGINE/"Build/Build.version"
     info = json.loads(version.read_text(encoding="utf-8-sig")) if version.is_file() else {}
-    expect([info.get(k+"Version") for k in ("Major","Minor","Patch")] == [5,7,4], "UE 5.7.4")
+    expect([info.get(k+"Version") for k in ("Major","Minor","Patch")] == [5,9,0], "UE 5.9.0")
     expect(os.access(ROOT,os.W_OK), "Writable project root")
     if MAC:
-        default_dev = "/Applications/Xcode.app/Contents/Developer"
-        pinned_dev = "/Applications/Xcode_26.6.app/Contents/Developer"
-        ENV.setdefault("DEVELOPER_DIR", pinned_dev if Path(pinned_dev).is_dir() else default_dev)
+        ENV.setdefault("DEVELOPER_DIR", "/Applications/Xcode.app/Contents/Developer")
         def probe(*args):
             run = subprocess.run(args,env=ENV,capture_output=True,text=True)
             return run.stdout.strip() if not run.returncode else ""
         installed = probe("xcodebuild","-version")
-        match = re.search(r"Xcode (\d+)\.(\d+)",installed)
-        version_pair = tuple(map(int,match.groups())) if match else (0,0)
-        expect((15,2) <= version_pair <= (26,9), "Xcode 15.2–26.9, found " + (installed or "no full Xcode"))
-        expect(bool(probe("xcrun","--sdk","macosx","--find","metal")), "Metal compiler")
+        match = re.search(r"Xcode (\d+\.\d+(?:\.\d+)?)", installed)
+        sdk = ENGINE / "Config/Apple/Apple_SDK.json"
+        if sdk.is_file() and match:
+            bounds = json.loads(sdk.read_text(encoding="utf-8-sig"))
+            low, high = bounds["MinVersion"], bounds["MaxVersion"]
+            expect(version_key(low) <= version_key(match[1]) <= version_key(high),
+                   f"UE Xcode range {low}–{high}, found {match[1]}")
+        else:
+            expect(False, "Full Xcode and engine Apple SDK configuration")
+        metal = subprocess.run(
+            ["xcrun", "--sdk", "macosx", "metal", "-x", "metal", "-fsyntax-only", "-"],
+            input=SHADER, capture_output=True, text=True, env=ENV)
+        expect(metal.returncode == 0, "Compile Metal probe via Xcode")
+        if metal.returncode:
+            print(metal.stderr.strip()[-800:])
     else:
-        expect(bool(shutil.which("cl.exe")), "MSVC in a VS 2022 x64 Native Tools prompt")
+        expect(bool(shutil.which("cl.exe")), "MSVC in a Visual Studio x64 Native Tools prompt")
     print("Free GiB", shutil.disk_usage(ROOT).free//(1024**3))
     if errors:
         raise RuntimeError("Preflight failed. Resolve the FAIL entries above.")
@@ -109,19 +131,19 @@ def ready():
 def create_level():
     if ready():
         return
-    if MAP.exists():
+    if MAP.exists() or MAP.with_suffix(".receipt").exists():
         raise RuntimeError("Unconfirmed map exists. Inspect it in the editor. Back it up and move it before regenerating.")
     script = ROOT / "Content/Python/bootstrap_bern.py"
     LOGS.mkdir(parents=True,exist_ok=True)
     log = LOGS / ("BernSetup-" + str(time.time_ns()) + ".log")
     command(EDITOR,PROJECT,"-ExecutePythonScript="+str(script),"-unattended","-nop4","-nosplash","-abslog="+str(log))
-    if not MAP.is_file() or not log.is_file() or "SL_BERN_MAP_SAVED" not in log.read_text(errors="replace"):
+    if not ready() or not log.is_file() or "SL_BERN_MAP_SAVED" not in log.read_text(errors="replace"):
         raise RuntimeError("Map creation did not complete. Check " + str(log))
-    MAP.with_suffix(".receipt").write_text("SL_BERN_MAP_SAVED\n")
 
 
 def test():
-    command(sys.executable,"-B","-m","unittest","discover","-s","Tests","-p","gtfs_test.py","-v")
+    for pattern in ("gtfs_test.py","editor_test.py"):
+        command(sys.executable,"-B","-m","unittest","discover","-s","Tests","-p",pattern,"-v")
     folder = ROOT/"Saved/Tests"
     folder.mkdir(exist_ok=True,parents=True)
     for src in sorted((ROOT/"Tests").glob("*.cpp")):
