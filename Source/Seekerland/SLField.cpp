@@ -4,6 +4,9 @@
 #include "SLRunner.h"
 #include "SLWitness.h"
 #include "EngineUtils.h"
+#include "ImageUtils.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
 #include "Components/CapsuleComponent.h"
 #include "Engine/Canvas.h"
 #include "Engine/Texture2D.h"
@@ -150,7 +153,12 @@ void ASLGameMode::Advance(double Elapsed)
         NextSignal = Now + 1;
         for (const auto& Ref : Roster)
             if (ASLRunner* P = Ref.Get(); P && P->Rules.live(Now))
-                Signal(P, SwissPosition(P->GetActorLocation()), {});
+            {
+                const FVector Pos = P->GetActorLocation();
+                for (const auto& Other : Roster)
+                    if (Other.IsValid() && Other.Get()!=P && Other->Rules.alive())
+                        Other->ClientPing(FVector2D(Pos.X*.01,Pos.Y*.01));
+            }
     }
 }
 
@@ -329,6 +337,54 @@ void ASLHud::DrawHUD()
     const float X = W-387;
     DrawRect(Ink,X*S,22*S,365*S,605*S);
     DrawRect(Red,X*S,22*S,68*S,5*S);
+    if (P->bMap)
+    {
+        if (!bTriedMap)
+        {
+            bTriedMap = true;
+            TArray<uint8> PNG;
+            const FString Path = FPaths::ProjectContentDir() / TEXT("Geo/Bern/field.png");
+            if (FFileHelper::LoadFileToArray(PNG,*Path)) PhoneMap = FImageUtils::ImportBufferAsTexture2D(PNG);
+        }
+        Label(TEXT("Bern    /    Nord oben"),X+22,45,1.6f,White);
+        Label(SwissPosition(P->GetActorLocation()),X+22,92,1.1f,White);
+        if (!PhoneMap) { Label(TEXT("Kartendaten fehlen"),X+22,139,1,Red); return; }
+        DrawTextureSimple(PhoneMap.Get(),(X+22)*S,130*S,S*320.f/504.f,false);
+        const auto Project = [X,S](FVector2D M)
+        { return FVector2D(X+182+M.X*320./504.,290+M.Y*320./504.) * S; };
+        const auto Ring = [&](float Radius, const FLinearColor& Tint)
+        {
+            FVector2D A;
+            for (int I=0; I<=96; ++I)
+            {
+                const float Theta = float(I)*2*PI/96.f;
+                const auto B = Project(FVector2D(32+Radius*FMath::Cos(Theta),-84+Radius*FMath::Sin(Theta)));
+                if (I) DrawLine(A.X,A.Y,B.X,B.Y,Tint,S*1.8f);
+                A = B;
+            }
+        };
+        if (Field->Phase==ESLRound::Hunting)
+        {
+            Ring(Field->RadiusCm*.01f, White);
+            Ring(12.f, FLinearColor(.3f,.85f,.69f));
+        }
+        const auto Dot = [&](FVector2D Metres, FLinearColor Tint)
+        {
+            if (FMath::Abs(Metres.X)>252 || FMath::Abs(Metres.Y)>252) return;
+            const auto Centre = Project(Metres);
+            DrawRect(Ink,Centre.X-6*S,Centre.Y-6*S,12*S,12*S);
+            DrawRect(Tint,Centre.X-4*S,Centre.Y-4*S,8*S,8*S);
+        };
+        const FVector Loc = P->GetActorLocation();
+        Dot(FVector2D(Loc.X*.01,Loc.Y*.01),White);
+        const bool Live = P->LivePointUntil>GetWorld()->GetRealTimeSeconds() && Field->Phase==ESLRound::Hunting;
+        if (Live) Dot(P->LivePoint,Red);
+        Label(TEXT("Weiss  ·  Du und die sichere Zone"),X+22,465,1.f,White);
+        Label(Live ? TEXT("Rot  ·  Freigegebener Standort") : TEXT("Kein Live-Standort"),X+22,493,1.f,Live?Red:White);
+        Label(TEXT("M  ·  Hinweise      Tab  ·  Schliessen"),X+22,541,1,White);
+        Label(TEXT("Gelände und Gebäude © swisstopo"),X+22,585,.9f,White);
+        return;
+    }
     Label(TEXT("Hinweise"),X+22,45,2,White);
     Label(SwissPosition(P->GetActorLocation()),X+22,92,1.1f,White);
     int32 Waits[] = {Bag.PhotoWait,Bag.CantonWait,Bag.LiveWait};
@@ -342,7 +398,7 @@ void ASLHud::DrawHUD()
         Label(Waits[I] ? FString::Printf(TEXT("%d s"),Waits[I]) : FString::Printf(TEXT("CHF %d"),Term.reward),
               X+260,Y+12,1.1f,Colour);
     }
-    Label(TEXT("Pfeile  ·  Eingabe zum Teilen"),X+22,293,1,White);
+    Label(TEXT("Pfeile  ·  Eingabe teilen  ·  M Karte"),X+22,293,1,White);
     Label(TEXT("LETZTER HINWEIS"),X+22,339,1,Red);
     Label(P->Feed.IsEmpty() ? FString(TEXT("Noch keine Meldung")) : P->Feed,X+22,364,1.06f,White);
     if (P->LastPhoto) DrawTextureSimple(P->LastPhoto.Get(),(X+22)*S,395*S,S,false);

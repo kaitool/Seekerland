@@ -83,6 +83,7 @@ def stage(args):
     command(sys.executable, "Tests/geo_test.py", legacy, *mode)
     command(sys.executable, "Tools/prepare_world.py", legacy, "--out", OUT, *mode)
     verify_data()
+    command(sys.executable, "Tools/field_map.py", OUT)
 
 
 def verify_data():
@@ -157,7 +158,7 @@ def play(duel):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action",choices=["doctor","stage","test","compile","setup","solo","duel","package"])
+    parser.add_argument("action",choices=["doctor","stage","test","compile","setup","solo","duel","smoke","package"])
     parser.add_argument("--legacy",type=Path,help="Existing read-only Bern project root instead of downloading survey data")
     parser.add_argument("--full",action="store_true",help="Stage all 128 padded cells")
     args = parser.parse_args()
@@ -180,6 +181,16 @@ def main():
     verify_data()
     if not ready():
         raise RuntimeError("No confirmed map. Run setup first.")
+    if args.action == "smoke":
+        LOGS.mkdir(parents=True,exist_ok=True)
+        log = LOGS / ("SurveyTest-" + str(time.time_ns()) + ".log")
+        command(EDITOR,PROJECT,MAP_URL,"-game","-unattended","-nop4","-nosplash",
+                "-ExecCmds=Automation RunTests Seekerland.Bern.Survey",
+                "-TestExit=Automation Test Queue Empty","-abslog="+str(log))
+        text = log.read_text(errors="replace")
+        if not any("Result={Success}" in line and "Seekerland.Bern.Survey" in line for line in text.splitlines()):
+            raise RuntimeError("No successful automation result. Review " + str(log))
+        return
     if args.action in ("duel","solo"):
         return play(args.action=="duel")
     command(UAT,"BuildCookRun","-project="+str(PROJECT),"-platform="+TARGET,"-clientconfig=Development",

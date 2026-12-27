@@ -41,6 +41,10 @@ public:
     bool bHasAvatar = false;
     bool bReady = false;
     bool bPhone = false;
+    bool bMap = false;
+    FVector2D LivePoint = FVector2D::ZeroVector;
+    double LivePointUntil = 0;
+    UFUNCTION(Client, Unreliable) void ClientPing(FVector2D LocalMetres);
     int32 Choice = 0;
     FString Feed;
     FString Notice;
@@ -70,6 +74,7 @@ private:
     void Shoulder();
     void ToggleCrouch();
     void Phone();
+    void Map();
     void Prev();
     void Next();
     void Confirm();

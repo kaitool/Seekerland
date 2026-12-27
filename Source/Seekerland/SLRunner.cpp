@@ -109,6 +109,7 @@ void ASLRunner::SetupPlayerInputComponent(UInputComponent* Input)
     Input->BindAxis(TEXT("SLStickX"), this, &ASLRunner::StickX);
     Input->BindAxis(TEXT("SLStickY"), this, &ASLRunner::StickY);
     Input->BindAxis(TEXT("SLZoom"), this, &ASLRunner::Zoom);
+    Input->BindAction(TEXT("SLMap"), IE_Pressed, this, &ASLRunner::Map);
     Input->BindAction(TEXT("SLPhone"), IE_Pressed, this, &ASLRunner::Phone);
     Input->BindAction(TEXT("SLTag"), IE_Pressed, this, &ASLRunner::TagTarget);
     Input->BindAction(TEXT("SLShoulder"), IE_Pressed, this, &ASLRunner::Shoulder);
@@ -146,10 +147,16 @@ void ASLRunner::Further() { Zoom(-1); }
 void ASLRunner::Fov() { View->SetFieldOfView(View->FieldOfView < 80 ? 90.f : 74.f); }
 void ASLRunner::Shoulder() { Arm->SocketOffset.Y *= -1; }
 void ASLRunner::ToggleCrouch() { if (bIsCrouched) UnCrouch(); else Crouch(); }
-void ASLRunner::Phone() { bPhone = !bPhone; }
+void ASLRunner::Phone() { bPhone = !bPhone; bMap = false; }
+void ASLRunner::Map() { bMap = !bMap; bPhone = true; }
+void ASLRunner::ClientPing_Implementation(FVector2D LocalMetres)
+{
+    LivePoint = LocalMetres;
+    LivePointUntil = GetWorld()->GetRealTimeSeconds()+1.5;
+}
 void ASLRunner::Prev() { if (bPhone) Choice = (Choice+2)%3; }
 void ASLRunner::Next() { if (bPhone) Choice = (Choice+1)%3; }
-void ASLRunner::Confirm() { if (bPhone && !Pocket.bOut) ServerAction(Choice); }
+void ASLRunner::Confirm() { if (bPhone && !bMap && !Pocket.bOut) ServerAction(Choice); }
 void ASLRunner::TagTarget() { if (!bPhone && !Pocket.bOut) ServerAction(-1); }
 
 void ASLRunner::ServerAction_Implementation(int32 Id)

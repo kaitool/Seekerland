@@ -64,4 +64,7 @@ class SEEKERLAND_API ASLHud : public AHUD
     GENERATED_BODY()
 public:
     virtual void DrawHUD() override;
+private:
+    UPROPERTY(Transient) TObjectPtr<UTexture2D> PhoneMap;
+    bool bTriedMap = false;
 };
