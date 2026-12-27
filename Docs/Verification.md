@@ -1,0 +1,40 @@
+# Verification record · 2026-12-27
+
+## Executed
+
+| Scope | Evidence | Result |
+| --- | --- | --- |
+| Original Bern import | Read-only legacy verification against XYZ, R16, PNG, mesh data and GLB | Passed |
+| Independent reconstruction | Rebuilt the height raster (1,019,090 bytes) and building JSON (13,161,328 bytes) in memory from the three local source archives | Both SHA-256 digests match the originals |
+| LV95 and LN02 | 500,000 observed heights, 500 seam pairs, malformed input and missing-tile checks | Passed with two sharp height changes flagged for inspection |
+| Default export | 16 cells, 416 building groups, 64,009 distinct grid vertices, 9,963,636 bytes | Decoded all cells and verified heights, indices, normals, shared edges and group 484 |
+| Full export | 128 cells, 1,599 building groups, 509,545 distinct grid vertices, 49,200,328 bytes | Same checks passed, including 9,545 padded samples |
+| Phone relief map | Decoded the 504 × 504 RGB scanlines in memory for each export | 80,999 roof pixels for the inner export, 90,526 for full data with additional boundary buildings |
+| C++20 game rules | Apple Clang 21 syntax check with warnings as errors | 7 compile-time assertions for rules and 5 for evidence passed |
+| GTFS | Seven synthetic Python unittest cases | Passed. No validation against an entire live feed |
+| Hosted Windows | [Windows Server 2025 job](https://github.com/kaitool/Seekerland/actions/runs/52160713351/job/161292734085) | Passed timetable tests and executed both portable C++ programs after isolating the in-memory feed fixture from Windows time zone reads |
+| Hosted Apple Silicon | [macOS 26 ARM64 job](https://github.com/kaitool/Seekerland/actions/runs/52160506767/job/161292074057) | Earlier rule executable and timetable tests passed. See CI for the latest revision |
+| Editor helper scripts | Syntax checks, selected mocked material, WAV and avatar validation paths | No editor execution or shader compilation |
+
+The original data was never overwritten. A generated binary is a structural preview of surveyed surfaces. This verification gives no measurement of how it looks or plays. The tooling and all generated content require a real editor run before acceptance.
+
+The Epic launcher marked the UE 5.7 download complete. The installed release metadata identifies UE 5.7.4, changelist 51494982. Its editor binary includes arm64, and all 44 non-generated engine include paths in this project resolved under the installation. This was a source-path check. UHT and the game module still require compilation.
+
+## Blockers and known defects
+
+- The local coding environment is read-only. GitHub is the durable code workspace. Full Xcode and Metal compiler preflight remain outstanding. UE 5.7.4's installed SDK file has a maximum Xcode version of 26.9.0. The App Store offered 27.3. The project has no SDK override.
+- The terrain steps at the LV95 easting boundary 2,601,000 near northings 1,199,487 and 1,199,485 are 7.51 and 13.62 m across two metres. Compare them to the original elevation surface before changing collision. Never smooth genuine cliff faces just to pass a test.
+- Default game content requires local generation. The Bern map is a runtime survey import with generic surface assignments. The actual distribution of vegetation, sandstone, roads, water and other materials needs authoring. There are no finished meshes for people or animals, no recordings, no authored NPC routes and no licence-cleared character set.
+- Camera probe behaviour, movement prediction, network join timing, actor relevancy, photographic evidence, in-game hints and RPC image size limits require live verification. Rotation and aim use the server view. Gameplay timing uses real elapsed seconds on the server. The test wall has no transit-aware reachability check.
+- A synthetic GTFS fixture cannot prove real service coverage. There is no transit runtime or HTTP service. No performance measurements, approved gameplay images or packaged game exist.
+
+## Next field test
+
+1. From a clean clone run the README commands. Require successful UnrealBuildTool, header generation, shader compilation, map marker and in-engine survey test. Save logs with engine changelist, platform and commit.
+2. Inspect both starts, the tower and the seam. Test occlusion, stairs, walls, roof collision, escape paths and the camera from both shoulders. Check the minimap position and both rings against LV95 coordinates.
+3. Install approved human rigs and animations. Record foot contact, eye direction, idle behaviour, sleeves, hair, hands, face and shoulder clearance while walking, crouching and turning. Compare to a nearby civilian at identical lighting and range.
+4. Use separate client processes. Try direct tags before the grace period, through a wall, at 5.50 and 5.51 m, with a vertical separation over 3 m, during a draw and after elimination. Confirm that a successful direct tag leaves the five environmental hearts independent. Check repeated zone crossings. Exercise disconnection and simultaneous arrivals.
+5. Record sender and receiver for each contract. Test insufficient render data, blocked camera, lost sight, short network stalls, a repeated request during cooldown and a failed capture with no payment. Check CHF 10, CHF 30 and CHF 55 on the authoritative player. Verify the last map sample expires after the ten-minute live window. Check that only an authorised opponent receives clues.
+6. Stage an observed civilian mistake, repeat behind solid occlusion and test interruption of police visual tracking. Use only real attached witness actors. Validate sound attenuation and occlusion at the same positions.
+7. For visual approval shoot actual in-engine street-level arcades after summer rain, walking into daylight, passing a pedestrian and cyclist, roof runoff, distant bells, a real selfie and an uninterrupted pursuit. Repeat the material, ground, close-up and architecture views in daylight, rain and at night. Reject clipped cameras, sliding feet, displaced geometry, stretched textures, conspicuously repeated details or implausible reflections.
+8. Produce a native Development package per platform and profile identical routes with Unreal Insights. Record device, build, resolution, upscaler, quality, mean and 1% low FPS, p95/p99 frame time, worst spikes, peak memory and thermal conditions. Cross-play, network stress, accessibility, save validation and asset redistribution review remain release gates.
