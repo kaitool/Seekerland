@@ -37,7 +37,11 @@ The legacy directory must contain `geodata` and `UnrealImport`. No legacy execut
 
 For a fresh source download with the original, checked Bern inputs available locally, open `Seekerland.uproject` with UE 5.9.0 and rebuild the project module when prompted. Stop Play and save any unsaved work. Copy just `Bern_1009x505.r16` and `build.json` into the project's `Saved/BernInputs` folder. Keep this data local.
 
-In the editor use **File → Execute Python Script** and select `Content/Python/build_bern.py` from this checkout. This is an explicit alternative to the CLI setup for the inner survey. It checks input hashes, verifies the reconstructed geometry and phone map coverage, refuses conflicting data and existing levels, then creates the materials, lighting, two player starts and map receipt. It does not run CI or the automation test. Wait for the save marker in the Output Log and shaders to finish, then press Play. The unpopulated editor viewport does not contain the runtime survey. Run `smoke` separately.
+In the editor use **Tools → Execute Python Script** and select `Content/Python/build_bern.py` from this checkout. This is an explicit alternative to the CLI setup for the inner survey. It checks input hashes, verifies the reconstructed geometry and phone map coverage, refuses conflicting data and existing levels, then creates the materials, lighting, two player starts and map receipt. It does not run CI or the automation test. Wait for the save marker in the Output Log and shaders to finish, then press Play. The unpopulated editor viewport does not contain the runtime survey. Run `smoke` separately.
+
+### Optional one-shot inspection in UE 5.9
+
+To request a local standalone session, with the editor closed, create an **empty** directory named `Saved/PlayBern` in this checkout. Open the project normally on Entry with the two source files staged as above, or with a previously saved Bern map and matching receipt. The project editor startup hook checks for a clean session, records the request in that directory, builds or opens Bern, requests one local player and takes a game viewport screenshot after eight seconds. Look for `SL_BERN_VIEW` in the editor log and check the screenshot under Saved/Screenshots. The log line reports measurements before assertions. Inspect subsequent errors too. No screenshot is uploaded. A nonempty or absent request directory disables this workflow. To repeat it, rename the previous directory and create a fresh empty one. This inspection is separate from the automation test.
 
 ## Two-player test
 

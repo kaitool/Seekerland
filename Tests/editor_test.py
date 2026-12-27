@@ -28,6 +28,17 @@ class EditorTest(unittest.TestCase):
         self.target = self.root / "Content/Geo/Bern"
         self.payload = {"preview.bin": b"cells", "manifest.json": b"{}", "field.png": b"png"}
 
+    def test_explicit_inspection(self):
+        checker = load("sl_editor_test", "Content/Python/init_unreal.py")
+        self.assertFalse(checker.requested(self.root, ""))
+        flag = self.root / "Saved/PlayBern"
+        flag.mkdir(parents=True)
+        self.assertTrue(checker.requested(self.root, ""))
+        for option in ("-Unattended", "-game", "-server", "-run=Cook", "-ExecutePythonScript=x.py"):
+            self.assertFalse(checker.requested(self.root, option))
+        (flag / "inspection.txt").touch()
+        self.assertFalse(checker.requested(self.root, ""))
+
     def test_publish_twice(self):
         self.builder.publish(self.payload)
         self.builder.publish(self.payload)
