@@ -270,7 +270,7 @@ class Station(unittest.TestCase):
                 if min(s, t, 1-s-t) >= -1e-6:
                     yield a[2] + s * uz + t * vz
         field = (SRC / 'SLField.cpp').read_text(encoding='utf-8')
-        spawn, = re.findall(r'\{\{(-?\d+),(-?\d+),(\d+)\},[-.\d]+,TEXT\("Welle Bern"\)', field)
+        spawn, = re.findall(r'[-{](-?\d+),(-?\d+),(\d+)\},[-.\d]+,TEXT\("Welle Bern"\)', field)
         u, v, level = local(*map(float, spawn))
         self.assertAlmostEqual(v, 3100, delta=2)
         self.assertIn('Lane(Slate,1900,3600,-6500,5200,0)', self.station)
@@ -282,6 +282,81 @@ class Station(unittest.TestCase):
                 hits = list(heights(x, y))
                 self.assertTrue(any(abs(z-level) < 1 for z in hits), (x, y, hits))
                 self.assertFalse(any(level+2 < z < level+205 for z in hits), (x, y, hits))
+
+
+    def test_passage_and_stairs(self):
+        # Read the same controls that determine the rails and platform edge on each end.
+        span = self.station.split('static double Island(', 1)[1].split('void Concourse()', 1)[0]
+        def values(label):
+            decl = label + ('[][2]=' if label == 'Nodes' else '[]=')
+            body = span.split(decl, 1)[1].split(';', 1)[0]
+            return [float(x) for x in re.findall(r'-?\d+(?:\.\d+)?', body)]
+        banks = [values(label) for label in ('West', 'Mid', 'East')]
+        for bank in banks:
+            self.assertEqual(len(bank), 6)
+            for a, b in segments(bank):
+                # Adjacent tracks are offset by 457 cm from the island centre.
+                self.assertGreater(b-a-2*457, 360)
+        centres = list(zip(values('Nodes')[::2], values('Nodes')[1::2]))
+        self.assertEqual(centres[0], (6000, banks[2][-1]))
+        self.assertTrue(all(x2>x1 for (x1,_),(x2,_) in segments(centres)))
+        # Transform east end from Welle basis to the axis of the station hall.
+        a,b = centres[-1]
+        east = -115764 + .963460613*a + .267850046*b
+        south = -21138 - .267850046*a + .963460613*b
+        u = .971014*(east+92110) - .239022*(south+21346)
+        v = .239022*(east+92110) + .971014*(south+21346)
+        self.assertTrue(2450<u<3400 and -7300<v<-6070, (u,v))
+        for centre, west in zip(banks[1], banks[0]):
+            shift = abs(centre-west)*2078/5000
+            # A 70 cm capsule must have a path past both stair edges.
+            self.assertGreater(286-139-shift, 70)
+        self.assertLess(658/38, 18)
+        self.assertAlmostEqual(-710-38*36, -2078)
+
+    def test_vehicle_spawn_and_lanes(self):
+        source = (SRC / 'SLField.cpp').read_text(encoding='utf-8')
+        x,y,z = map(int, re.search(r'\{\{(-?\d+),(-?\d+),(\d+)\},[-.\d]+,TEXT\("Schanzenbrücke"\)', source).groups())
+        u = .963460613*(x+115764) - .267850046*(y+21138)
+        v = .267850046*(x+115764) + .963460613*(y+21138)
+        self.assertTrue(3290+35<u<3588-35, (u,v))
+        self.assertLess(abs(5294-(v+6500)*629/11700-z), 6)
+        gate = float(re.search(r'Dist2D\(Local->GetActorLocation\(\),P\)>([0-9.]+)',source).group(1))
+        hide = float(re.search(r'DistSquared2D\(P,Local->GetActorLocation\(\)\)<FMath::Square\(([0-9.]+)',source).group(1))
+        self.assertLess(hide, gate)
+        for end in (-17400,13400):
+            for lane in (2299,2571,2929,3201):
+                self.assertGreater(math.hypot(lane-u,end-v)-40,gate)
+        profile = source.split('Profile[][2]=', 1)[1].split(';',1)[0]
+        pairs = [tuple(map(int, row)) for row in re.findall(r'(-?\d+),(\d+)',profile)]
+        self.assertIn((-6500,5294), pairs)
+        self.assertIn((5200,4665), pairs)
+        for (a,h),(b,k) in segments(pairs):
+            self.assertGreater(b,a)
+            self.assertLess(abs(k-h)/(b-a), .085)
+
+    def test_articulated_route(self):
+        survey = points('BernPreview.h', 'TramRoute')
+        def direction(a,b):
+            length = math.dist(a[:2], b[:2])
+            return ((b[0]-a[0])/length, (b[1]-a[1])/length)
+        legs = [direction(a,b) for a,b in segments(survey)]
+        pos = [(-86663.30,-11770.21)]
+        for i,(x,y,_) in enumerate(survey[:16]):
+            a,b = legs[max(0,i-1)]
+            c,d = legs[i]
+            factor = 200/(1+a*c+b*d)
+            pos.append((x-(b+d)*factor,y+(a+c)*factor))
+        route = sum(math.dist(a,b) for a,b in segments(pos[:-1]))
+        self.assertAlmostEqual(route,28185,delta=9)
+        self.assertGreater(math.dist(*pos[-2:]), 3*538+269)
+        for p,q,r in zip(pos,pos[1:],pos[2:]):
+            a,b=direction(p,q)
+            c,d=direction(q,r)
+            # Opposite corners cannot intersect and the extended bellows cover the gap.
+            gap=114*math.hypot(c-a,d-b)
+            self.assertLess(gap,29)
+            self.assertLess(30+gap,59)
 
 
 if __name__ == '__main__':
