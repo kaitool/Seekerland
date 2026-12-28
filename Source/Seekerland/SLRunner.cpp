@@ -143,7 +143,10 @@ ASLRunner::ASLRunner(const FObjectInitializer& Initializer)
         FSoftObjectPath(TEXT("/Game/Characters/UEFN_Mannequin/Animations/Walk/M_Relaxed_Walk_Slope_down_Loop_F.M_Relaxed_Walk_Slope_down_Loop_F")),
         FSoftObjectPath(TEXT("/Game/Characters/UEFN_Mannequin/Animations/Slide/M_Relaxed_Slide_FootOut_Into_Sprint_Lfoot.M_Relaxed_Slide_FootOut_Into_Sprint_Lfoot")),
         FSoftObjectPath(TEXT("/Game/Characters/UEFN_Mannequin/Animations/Slide/M_Relaxed_Slide_FootOut_Loop.M_Relaxed_Slide_FootOut_Loop")),
-        FSoftObjectPath(TEXT("/Game/Characters/UEFN_Mannequin/Animations/Slide/M_Relaxed_Slide_FootOut_Out_Moving_Run.M_Relaxed_Slide_FootOut_Out_Moving_Run"))
+        FSoftObjectPath(TEXT("/Game/Characters/UEFN_Mannequin/Animations/Slide/M_Relaxed_Slide_FootOut_Out_Moving_Run.M_Relaxed_Slide_FootOut_Out_Moving_Run")),
+        FSoftObjectPath(TEXT("/Game/Characters/UEFN_Mannequin/Animations/LookAtPOI/LookAtPOI_test_relaxed_gesture_come_on_in.LookAtPOI_test_relaxed_gesture_come_on_in")),
+        FSoftObjectPath(TEXT("/Game/Characters/UEFN_Mannequin/Animations/LookAtPOI/LookAtPOI_test_relaxed_gesture_agree_v2.LookAtPOI_test_relaxed_gesture_agree_v2")),
+        FSoftObjectPath(TEXT("/Game/Characters/UEFN_Mannequin/Animations/LookAtPOI/LookAtPOI_test_relaxed_gesture_disagree_v2.LookAtPOI_test_relaxed_gesture_disagree_v2"))
     };
     bReplicates = true;
     bUseControllerRotationYaw = false;
@@ -440,6 +443,10 @@ void ASLRunner::UpdateStreetMotion()
         Index=PitchGrade>Threshold?22:PitchGrade<-Threshold?23:1;
         Rate=float(Speed/149.);
     }
+    if(GestureClip>=27){
+        if(Index!=0 || bPhone || bInRiver || !AllowsMovement() || Now>=GestureUntil) GestureClip=-1;
+        else if(BernLoaded.IsValidIndex(GestureClip)) Index=GestureClip;
+    }
     UAnimSequence* Sequence = Cast<UAnimSequence>(BernLoaded[Index].Get());
     if(!Sequence && Index>=11){
         Index=bSeated?0:Air?(GetVelocity().Z>0.?6:7):Speed>478.?3:Speed>170.?2:Speed>10.?1:0;
@@ -479,6 +486,11 @@ void ASLRunner::Tick(float Dt)
     {
         auto Press=[PC](const FKey& K){return PC->WasInputKeyJustPressed(K);};
         if(!bJoinAddress && Press(EKeys::E)) ServerBench(bSeated);
+        if(!bJoinAddress && !bMap && !bSeated && !bInRiver && !bIsCrouched && GetVelocity().Size2D()<10.){
+            if(Press(EKeys::BackSpace)) ServerGesture(0);
+            else if(Press(EKeys::Period)) ServerGesture(1);
+            else if(Press(EKeys::Comma)) ServerGesture(2);
+        }
         const FName Bern(TEXT("/Game/Seekerland/Generated/Bern"));
         if(GetNetMode()!=NM_Standalone)
         {
@@ -809,7 +821,7 @@ void ASLRunner::ServerBench_Implementation(bool Leave)
     const int Seat=SLRegion::NearestSeat(Origin);
     if(Seat==INDEX_NONE) return;
     if(GetNetMode()==NM_Standalone && (!BernLoaded.IsValidIndex(11) || !BernLoaded[11])) { ClientNotice(TEXT("Sitzanimation fehlt")); return; }
-    const FRotator Face(0,Seat<4?84.857:-95.143,0);
+    const FRotator Face(0,Seat>=15?(Seat<19?14.596:-165.404):(Seat<4?84.857:-95.143),0);
     const FVector Goal=SLRegion::Seats[Seat]+Face.Vector()*67.-Face.RotateVector(FVector::RightVector)*(Seat==1?43.:0.);
     FCollisionQueryParams Q(NAME_None,false,this);
     FHitResult Hit;
@@ -949,6 +961,25 @@ void ASLRunner::Confirm()
     ServerAction(seeker::slotFor(Choice));
 }
 void ASLRunner::TagTarget() { if (!bPhone && !Pocket.bOut) ServerAction(-1); }
+
+void ASLRunner::ServerGesture_Implementation(uint8 Kind)
+{
+    const double Now=GetWorld()->GetTimeSeconds();
+    if(Kind>2 || Now<NextGesture || bSeated || bInRiver || bIsCrouched || !AllowsMovement() ||
+        !GetCharacterMovement()->IsMovingOnGround() || GetVelocity().Size2D()>=10.) return;
+    NextGesture=Now+1.;
+    ShowGesture(Kind);
+}
+
+void ASLRunner::ShowGesture_Implementation(uint8 Kind)
+{
+    if(Kind>2 || GetNetMode()==NM_DedicatedServer || !BernLoaded.IsValidIndex(27+Kind)) return;
+    auto* Sequence=Cast<UAnimSequence>(BernLoaded[27+Kind].Get());
+    if(!Sequence || Sequence->GetPlayLength()<=0.f) return;
+    GestureClip=27+Kind; GestureUntil=GetWorld()->GetTimeSeconds()+Sequence->GetPlayLength();
+    if(StreetClip==GestureClip) StreetClip=-1;
+    UE_LOG(LogTemp,Display,TEXT("SL_GESTURE kind=%d length=%.2f"),int(Kind),Sequence->GetPlayLength());
+}
 
 void ASLRunner::ServerAction_Implementation(int32 Id)
 {

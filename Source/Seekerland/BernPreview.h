@@ -62,7 +62,9 @@ inline const FVector Seats[]={
     {-2230,-2549,3408},{-400,-2714,3386},{541,-2799,3383},{2455,-2971,3386},
     {-2230,-1259,3374},{-1322,-1341,3372},{541,-1509,3363},{2455,-1681,3353},
     {-37600,17840,213},{-35200,16310,206},{-31400,14080,196},{-25000,11600,159},
-    {-23300,11620,145},{-20900,11560,124},{-18600,11670,113}
+    {-23300,11620,145},{-20900,11560,124},{-18600,11670,113},
+    {-106524,-2031,4099},{-107028,-95,4037},{-107532,1840,3969},{-108036,3776,3907},
+    {-105894,-1660,4074},{-106398,276,4021},{-106902,2211,3959},{-107406,4147,3911}
 };
 inline int NearestSeat(const FVector& P)
 {
@@ -90,6 +92,12 @@ struct FGrid
     TArray<FCell> Cells;
     TArray<uint8> Cover;
     TMap<FIntPoint,TArray<FVector>> Crowns;
+    // Survey coordinates across and along Hirschengraben, in centimetres.
+    static bool InAllee(double X,double Y){
+        const double A=X+105550.,B=Y+4400.;
+        const double Cross=(4*A+B)/FMath::Sqrt(17.),Length=(4*B-A)/FMath::Sqrt(17.);
+        return FMath::Abs(Cross)<960. && Length>0. && Length<11500.;
+    }
     void ReadCanopy(const FString& Dir)
     {
         if(!FApp::CanEverRender() || !FFileHelper::LoadFileToArray(Cover,*(Dir/TEXT("crowns.bin")))) return;
@@ -102,9 +110,21 @@ struct FGrid
             const int X=(D[0]+256*D[1]-1000)*200, Y=(D[2]+256*D[3]-250)*200;
             if(FMath::Abs(X+24100)<1350 && Y>-300 && Y<13500 && D[4]>110) continue;
             // Give three crown centres on the new trail clearance on the uphill side.
+            if(InAllee(X,Y))continue;
             const bool InTrail=(X==-27400 && Y==11600)||(X==-32400 && Y==14400)||(X==-33400 && Y==15200);
             const int PlotY=Y+(InTrail?500:0);
             Crowns.FindOrAdd(FIntPoint(FMath::FloorToInt(X/12600.),FMath::FloorToInt(PlotY/12600.))).Emplace(X,PlotY,D[4]*20.);
+        }
+        // Crown local maxima from swissSURFACE3D less the terrain surface. Exclude the pavilion.
+        const FVector Allee[]={
+            {-500,160,686},{-510,1020,753},{-520,1930,839},{-510,2800,874},{-530,3720,832},{-555,4650,874},
+            {-585,5510,864},{-510,6400,1214},{-595,7860,809},{-610,9170,890},{-625,10100,717},{-580,11130,846},
+            {655,175,824},{590,1110,804},{495,2020,802},{550,2860,809},{535,3760,857},{490,4650,861},
+            {450,5580,871},{455,6460,900},{540,7310,1315},{455,8340,856},{440,9200,871},{395,10110,854},{355,11080,870}};
+        for(FVector Q:Allee){
+            const double East=-105550.+(4.*Q.X-Q.Y)/FMath::Sqrt(17.);
+            const double South=-4400.+(Q.X+4.*Q.Y)/FMath::Sqrt(17.);
+            Crowns.FindOrAdd(FIntPoint(FMath::FloorToInt(East/12600.),FMath::FloorToInt(South/12600.))).Emplace(East,South,Q.Z);
         }
         UE_LOG(LogTemp,Display,TEXT("SL_CANOPY measured=%d cells=%d"),Num,Crowns.Num());
     }
@@ -150,7 +170,8 @@ struct FGrid
                    (U> -3200. && U<8000. && FMath::Abs(L+.0859652*U-11058.)<420.) ||
                    (Side> -720. && Side<3630. && Run> -6500. && Run<5200.)) continue;
             }
-            const int BaseType=Q.Z>870.?0:Q.Z>440.?1:2;
+            const bool Promenade=InAllee(Q.X,Q.Y);
+            const int BaseType=Promenade || Q.Z>870.?0:Q.Z>440.?1:2;
             const int Mix=FMath::Abs(FMath::RoundToInt32(Q.X/200.)*37+FMath::RoundToInt32(Q.Y/200.)*73)%7;
             int K=BaseType+((!BySeat && !OverSeat && Mix<3)?3:0);
             if(!Trees[K]) Trees[K]=LoadObject<UStaticMesh>(nullptr,Paths[K],nullptr,LOAD_NoWarn | LOAD_Quiet);
@@ -159,7 +180,7 @@ struct FGrid
             const auto Box=Trees[K]->GetBoundingBox();
             const double Scale=FMath::Min(Q.Z,2390.)/FMath::Max(1.,Box.Max.Z-Box.Min.Z);
             FRandomStream RNG(FMath::RoundToInt32(Q.X*71.+Q.Y*223.));
-            const double Width=Scale*RNG.FRandRange(.76f,1.05f)*(BySeat?.68:OverSeat?.62:1.);
+            const double Width=Scale*(Promenade?FMath::Min(.89,780./Q.Z):RNG.FRandRange(.76f,1.05f)*(BySeat?.68:OverSeat?.62:1.));
             Beds[K].Emplace(FRotator(0.,RNG.FRand()*360.,0.),H.ImpactPoint-O-FVector(0,0,Box.Min.Z*Scale+11.),FVector(Width,Width,Scale));
         }
         for(int K=0;K<6;++K) if(Trees[K] && Beds[K].Num())
@@ -365,24 +386,39 @@ struct FGrid
             Mesh->SetMaterial(11+Id,Finish);
         }
     }
+    // Centre line interpolated between the measured station exit and the two tram stops.
+    inline static const FVector TramRoute[]={
+        {-92508,-9577,4246},{-95400,-8596,4248},{-98000,-7910,4234},{-100500,-7340,4219},{-103500,-6560,4210},
+        {-104700,-6220,4204},{-105208,-6028,4194},{-105676,-5752,4186},{-106090,-5400,4176},{-106438,-4984,4164},
+        {-106711,-4514,4147},{-106899,-4004,4133},{-107132,-3157,4110},{-108000,0,4008},{-108447,1624,3959},
+        {-109100,4000,3888},{-109650,6000,3828},{-110200,8000,3766}};
+    inline static const FVector RoadRoute[]={
+        {-111723,-16864,4665},{-110900,-14000,4492},{-110350,-12000,4360},{-109800,-10000,4255},
+        {-109250,-8000,4194},{-108900,-7060,4169},{-108100,-6620,4181},{-107300,-5940,4189},{-106980,-5300,4179}};
     void PlatformLines(UProceduralMeshComponent* Mesh,const TArray<FVector>& P,const TArray<int32>& Tris,int32 X,int32 Y)
     {
-        struct FInk { TArray<FVector> Points; TArray<int32> Triangles; } Marks[3];
-        auto Site=[X,Y](FVector A){
-            const double U=A.X+X+92110.,V=A.Y+Y+21346.;
-            return FVector(.971014*U-.239022*V,.239022*U+.971014*V,A.Z);
-        };
-        for(int32 J=0;J<Tris.Num();J+=3){
-            const FVector A=Site(P[Tris[J]]),B=Site(P[Tris[J+1]]),C=Site(P[Tris[J+2]]);
-            const double L=FMath::Min3(A.X,B.X,C.X),R=FMath::Max3(A.X,B.X,C.X),Lo=FMath::Min3(A.Y,B.Y,C.Y),Hi=FMath::Max3(A.Y,B.Y,C.Y);
-            if(Hi<300 || Lo>12900 || L>8100 || R< -3300) continue;
+        struct FInk { TArray<FVector> Points; TArray<int32> Triangles; } Marks[6];
+        auto Segment=[&](FVector Start,FVector End,int Mode,double Entry=0.,double Exit=0.){
+            const double Border=Mode==0?14000.:1450.;
+            if(FMath::Min(Start.X,End.X)>X+12600.+Border || FMath::Max(Start.X,End.X)<X-Border ||
+               FMath::Min(Start.Y,End.Y)>Y+12600.+Border || FMath::Max(Start.Y,End.Y)<Y-Border) return;
+            const double Len=FVector::Dist2D(Start,End);
+            const FVector BasePoint(Start.X-X,Start.Y-Y,0),Dir=(End-Start).GetSafeNormal2D(),Across(-Dir.Y,Dir.X,0);
+            auto Site=[&](FVector Q){Q-=BasePoint;return FVector(FVector::DotProduct(Q,Dir),FVector::DotProduct(Q,Across),Q.Z);};
+            for(int32 J=0;J<Tris.Num();J+=3){
+                const FVector A=Site(P[Tris[J]]),B=Site(P[Tris[J+1]]),C=Site(P[Tris[J+2]]);
+                const double L=FMath::Min3(A.X,B.X,C.X),R=FMath::Max3(A.X,B.X,C.X),Lo=FMath::Min3(A.Y,B.Y,C.Y),Hi=FMath::Max3(A.Y,B.Y,C.Y);
+                if(!Mode && (Hi<300 || Lo>12900 || L>8100 || R< -3300)) continue;
+                if(Mode && (R< -520 || L>Len+520 || Hi< -1380 || Lo>1380)) continue;
             auto Paint=[&](int Ink,double MinX,double MaxX,double MinY,double MaxY,double Slope=0.){
-                if(R<MinX || L>MaxX || Hi+Slope*R<MinY || Lo+Slope*L>MaxY) return;
+                const bool Joined=Mode==1 || Mode==2;
+                const double Pad=Joined?490.:0.;
+                if(R<MinX-Pad || L>MaxX+Pad || Hi+Slope*R<MinY || Lo+Slope*L>MaxY) return;
                 TArray<FVector,TInlineAllocator<10>> Polygon={A,B,C},Clipped;
                 auto Cut=[&](int Axis,double Limit,double Sign){
                     if(Polygon.Num()<3) return;
                     Clipped.Reset();
-                    auto D=[&](FVector Q){return Sign*((Axis==0?Q.X:Q.Y+Slope*Q.X)-Limit);};
+                    auto D=[&](FVector Q){return Sign*((Axis==0?Q.X+(Joined?Q.Y*(Sign>0.?-Entry:Exit):0.):Q.Y+Slope*Q.X)-Limit);};
                     FVector Prev=Polygon.Last(); double From=D(Prev);
                     for(FVector Q:Polygon){
                         const double To=D(Q);
@@ -395,9 +431,35 @@ struct FGrid
                 Cut(0,MinX,1.); Cut(0,MaxX,-1.); Cut(1,MinY,1.); Cut(1,MaxY,-1.);
                 if(Polygon.Num()<3) return;
                 auto& Batch=Marks[Ink]; const int32 Base=Batch.Points.Num();
-                for(auto& Q:Polygon) Batch.Points.Emplace(.971014*Q.X+.239022*Q.Y-X-92110.,-.239022*Q.X+.971014*Q.Y-Y-21346.,Q.Z+(Ink==0?1.4:Ink==1?1.0:1.7));
+                const double Levels[]={2.9,1.7,2.65,.78,1.05,1.55};
+                for(const auto& Q:Polygon) Batch.Points.Add(BasePoint+Dir*Q.X+Across*Q.Y+FVector(0,0,Q.Z+Levels[Ink]));
                 for(int32 K=2;K<Polygon.Num();++K) Batch.Triangles.Append({Base,Base+K-1,Base+K});
             };
+            if(Mode==1){
+                Paint(3,0,Len,-470,470);
+                for(double D:{-200.,200.})for(double S:{-50.,50.}){
+                    const double T=D+S;
+                    Paint(1,0,Len,T-8,T+8);
+                    Paint(2,0,Len,T-3,T+3);
+                }
+                for(double D:{-395.,395.})Paint(5,0,Len,D-5,D+5);
+                continue;
+            }
+            if(Mode==2){
+                Paint(3,0,Len,-544,544);
+                for(double D:{-513.,513.})Paint(5,0,Len,D-6,D+6);
+                for(double U=0;U<Len;U+=485.)Paint(5,U,FMath::Min(U+182.,Len),-5,5);
+                continue;
+            }
+            if(Mode==3){
+                Paint(4,-494,Len+262,-737,737);
+                for(double D:{-745.,745.}){
+                    Paint(5,-494,Len+262,D-9,D+9);
+                    Paint(3,-494,Len+262,D<0?-1240:757,D<0?-757:1240);
+                }
+                for(double U=720.;U<Len;U+=920.)Paint(5,U,U+12,-731,731);
+                continue;
+            }
             if(Lo<3200 && Hi>1400) for(int K=0;K<15;++K) Paint(0,2200.+100.*K,2250.+100.*K,1460.,2900.);
             if(Lo<12800 && Hi>8700){
                 for(double Line:{10478.,11638.}){
@@ -411,17 +473,35 @@ struct FGrid
                 Paint(2,-3200.,8000.,H-3,H+3,.0859652);
             }
         }
-        for(int32 Id=0;Id<3;++Id){
+        };
+        Segment(FVector(-92110,-21346,0),FVector(-86451,-22739,0),0);
+        if(X<=-88200 && Y>=-25200){
+            auto Corridor=[&](const auto& Line,int Kind){
+                const int Last=int(UE_ARRAY_COUNT(Line))-1;
+                auto Mitre=[&](int K){
+                    if(K<1 || K>=Last) return 0.;
+                    const FVector A=(Line[K]-Line[K-1]).GetSafeNormal2D(),B=(Line[K+1]-Line[K]).GetSafeNormal2D();
+                    return (A.X*B.Y-A.Y*B.X)/(1.+FVector::DotProduct(A,B));
+                };
+                for(int K=1;K<=Last;++K)Segment(Line[K-1],Line[K],Kind,Mitre(K-1),Mitre(K));
+            };
+            Corridor(TramRoute,1); Corridor(RoadRoute,2);
+            Segment(FVector(-105700,-3800,0),FVector(-108500,6700,0),3);
+        }
+        for(int32 Id=0;Id<6;++Id){
             auto& Layer=Marks[Id]; if(Layer.Points.IsEmpty())continue;
             auto* TemplateMat=LoadObject<UMaterialInterface>(nullptr,TEXT("/Engine/TemplateResources/M_Template_Master.M_Template_Master"));
             if(!TemplateMat) continue;
             auto* Colour=UMaterialInstanceDynamic::Create(TemplateMat,Mesh);
-            const FLinearColor Tone=Id==0?FLinearColor(.88,.47,.033):Id==1?FLinearColor(.027,.03,.035):FLinearColor(.39,.41,.43);
+            const FLinearColor Tone=Id==3?FLinearColor(.099f,.094f,.089f):Id==4?FLinearColor(.34f,.267f,.174f):Id==5?FLinearColor(.64f,.603f,.506f):Id==0?FLinearColor(.88,.47,.033):Id==1?FLinearColor(.027,.03,.035):FLinearColor(.39,.41,.43);
             Colour->SetVectorParameterValue(TEXT("DiffuseColor"),Tone); Colour->SetVectorParameterValue(TEXT("Color"),Tone);
             Colour->SetScalarParameterValue(TEXT("Roughness"),Id==2?.26f:.7f); Colour->SetScalarParameterValue(TEXT("Metallic"),Id==2?.78f:0.f);
             TArray<FVector> N;N.Init(FVector::UpVector,Layer.Points.Num());
-            Mesh->CreateMeshSection(8+Id,Layer.Points,Layer.Triangles,N,{},{},{},{},{},{},false);
-            Mesh->SetMaterial(8+Id,Colour);
+            const int Section=Id<3?8+Id:14+Id;
+            TArray<FVector2D> Mapping; Mapping.Reserve(Layer.Points.Num());
+            for(const auto& Q:Layer.Points)Mapping.Emplace((Q.X+X)/325.,(Q.Y+Y)/325.);
+            Mesh->CreateMeshSection(Section,Layer.Points,Layer.Triangles,N,Mapping,{},{},{},{},{},false);
+            Mesh->SetMaterial(Section,Colour);
         }
     }
     bool Load(FCell& C)
@@ -472,6 +552,15 @@ struct FGrid
                 Normals.Emplace(V[3],V[4],V[5]);
                 if(S==0){
                     const double East=X+V[0], South=Y+V[1];
+                    // The open excavation point cloud protruded into the public pavement east of Schanzenstrasse.
+                    if(East>=-108600. && East<=-103200. && South>=-12600. && South<=-9000. && P.Last().Z<4080.){
+                        P.Last().Z=4207.-.018*(South+9000.)-.008*(East+103200.);
+                        Normals.Last()=FVector::UpVector;
+                    }
+                    // Remove isolated survey spikes under the two monument plinths before building collision and road strips.
+                    if(East==-105600. && South==-3600.) {P.Last().Z=4140.;Normals.Last()=FVector::UpVector;}
+                    if(East==-105600. && South==-4200.) {P.Last().Z=4156.;Normals.Last()=FVector::UpVector;}
+                    if(East==-108600. && South==6600.) {P.Last().Z=3852.;Normals.Last()=FVector::UpVector;}
                     // Residual low ridge beneath Kirchenfeldbrücke, inside the measured channel only.
                     if(East>=-21001. && East<=-19599. && South>=6799. && South<=10601. && P.Last().Z>21.01 && P.Last().Z<52.){
                         P.Last().Z=21.; Normals.Last()=FVector::UpVector;
@@ -550,7 +639,12 @@ struct FGrid
                     if(S==1){
                         Mesh->CreateMeshSection(6,P,Special,Normals,UV,Canopy,{},{},{},Tangents,true);
                         if(FApp::CanEverRender()){
-                            if(auto* Pane=LoadObject<UMaterialInterface>(nullptr,TEXT("/Engine/EngineMaterials/Widget3DPassThrough_Translucent.Widget3DPassThrough_Translucent"))){
+                            if(auto* RoofGlass=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/AdvancedGlassPack/Materials/01_Clean/M_Glass_CleanMaster.M_Glass_CleanMaster"),nullptr,LOAD_NoWarn)){
+                                auto* Clean=UMaterialInstanceDynamic::Create(RoofGlass,Mesh);
+                                Clean->SetScalarParameterValue(TEXT("ReflectionBoost"),.55f);
+                                Mesh->SetMaterial(6,Clean);
+                                UE_LOG(LogTemp,Display,TEXT("SL_CANOPY_GLASS translucent=1 pack=AdvancedGlass"));
+                            }else if(auto* Pane=LoadObject<UMaterialInterface>(nullptr,TEXT("/Engine/EngineMaterials/Widget3DPassThrough_Translucent.Widget3DPassThrough_Translucent"))){
                                 auto* Tint=UMaterialInstanceDynamic::Create(Pane,Mesh);
                                 Tint->SetScalarParameterValue(TEXT("OpacityFromTexture"),0.f);
                                 Tint->SetVectorParameterValue(TEXT("TintColorAndOpacity"),FLinearColor(.21f,.37f,.42f,.19f));
@@ -575,9 +669,10 @@ struct FGrid
         int32 Loaded=0;
         for(auto& C:Cells)
         {
-            if(!C.bCore && FVector::DistSquared2D(P,C.Centre)>FMath::Square(Boot?47000.:31200.)) continue;
+            // The core persists. On travel, build collision only for the near ring first.
+            if(!C.bCore && FVector::DistSquared2D(P,C.Centre)>FMath::Square(Boot?47000.:16800.)) continue;
             if(!Load(C)) return false;
-            if(!C.Planted && FVector::DistSquared2D(P,C.Centre)<FMath::Square(15800.)) PlantCell(C);
+            if(Boot && !C.Planted && FVector::DistSquared2D(P,C.Centre)<FMath::Square(15800.)) PlantCell(C);
             ++Loaded;
         }
         UE_LOG(LogTemp,Display,TEXT("SL_REGION cells=%d near=%d x=%.0f y=%.0f"),Cells.Num(),Loaded,P.X,P.Y);
@@ -603,8 +698,10 @@ struct FGrid
             else if(D>FMath::Square(75000.) && !Dropped)
             { C.Owner->Destroy(); C.Owner.Reset(); C.Planted=false; Dropped=true; }
         }
-        if(Grove) PlantCell(*Grove);
-        if(Next && !Dropped) Load(*Next);
+        // Give preceding frames time to release stale physics bodies after teleport.
+        if(Next && Best<FMath::Square(22600.))Load(*Next);
+        else if(Grove)PlantCell(*Grove);
+        else if(Next)Load(*Next);
     }
 };
 #if WITH_EDITOR
@@ -648,7 +745,7 @@ inline bool BuildBern(UWorld* World, UMaterialInterface* Terrain = nullptr,
         SLRegion::EditorGrids.Add(TWeakObjectPtr<UWorld>(World),TWeakPtr<SLRegion::FGrid>(Grid));
 #endif
         FTimerHandle Timer;
-        World->GetTimerManager().SetTimer(Timer,FTimerDelegate::CreateLambda([Grid](){ Grid->Stream(); }),.09f,FTimerManagerTimerParameters{true,true,1.5f});
+        World->GetTimerManager().SetTimer(Timer,FTimerDelegate::CreateLambda([Grid](){ Grid->Stream(); }),.055f,FTimerManagerTimerParameters{true,true,1.5f});
     }
     return true;
 }

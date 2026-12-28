@@ -122,6 +122,10 @@ private:
     void StartSlide();
     UFUNCTION(Server, Reliable) void ServerSlide();
     UFUNCTION(NetMulticast, Unreliable) void ShowSlide();
+    UFUNCTION(Server, Reliable) void ServerGesture(uint8 Kind);
+    UFUNCTION(NetMulticast, Unreliable) void ShowGesture(uint8 Kind);
+    int32 GestureClip=-1;
+    double NextGesture=0.,GestureUntil=0.;
     virtual void OnJumped_Implementation() override;
     void UpdateStreetMotion();
     seeker::CameraRig Rig;

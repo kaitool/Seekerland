@@ -23,7 +23,7 @@ class FSeekerlandEditorModule final : public FDefaultGameModuleImpl
         IFileManager::Get().FindFiles(Entries, *(Request / TEXT("*")), true, true);
         for (const auto& Entry : Entries) if (Entry != TEXT(".DS_Store")) return;
         const FString Project = FPaths::ConvertRelativePathToFull(FPaths::GetProjectFilePath());
-        const FString Archive = FPaths::ConvertRelativePathToFull(FPaths::ProjectDir() / TEXT("Builds/Welle"));
+        const FString Archive = FPaths::ConvertRelativePathToFull(FPaths::ProjectDir() / TEXT("Builds/Hirschengraben"));
         if (FPaths::GetCleanFilename(Project) != TEXT("Seekerland.uproject") ||
             FPaths::DirectoryExists(Archive / TEXT("Mac")) ||
             !FPaths::FileExists(FPaths::ProjectContentDir() / TEXT("Seekerland/Generated/Bern.umap")) ||

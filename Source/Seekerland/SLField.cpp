@@ -25,6 +25,7 @@
 #include "Engine/World.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/PlayerController.h"
+#include "GameFramework/PlayerInput.h"
 #include "Net/UnrealNetwork.h"
 
 namespace
@@ -148,7 +149,7 @@ namespace SLLanes
         if (!Type || !Step) { UE_LOG(LogTemp,Warning,TEXT("SL_CITY missing crowd assets")); return; }
         const TCHAR* Looks[]={TEXT("MHI_g0_bbody_1_fface_7_v0"),TEXT("MHI_g10_bbody_5_fface_26_v10"),TEXT("MHI_g0_bbody_9_fface_45_v0"),TEXT("MHI_g3_bbody_4_fface_20_v3")};
         static const FFootway Walk;
-        for (int32 I=0;I<27;++I)
+        for (int32 I=0;I<31;++I)
         {
             const FString Path=FString::Printf(TEXT("/MetaHumanCrowdContent/Instances/%s.%s"),Looks[I%4],Looks[I%4]);
             UObject* Outfit=LoadObject<UObject>(nullptr,*Path);
@@ -158,16 +159,17 @@ namespace SLLanes
             const bool Social=I==9 || I==10 || I==13 || I==14;
             const bool Bridge=I>=15 && I<19;
             const bool WestEnd=I>=19 && I<21;
-            const bool Riverside=I>=21;
+            const bool Riverside=I>=21 && I<27;
+            const bool Avenue=I>=27;
             // Opposite walkers share a lap time so nobody catches the person ahead.
-            const double Speed=Riverside?122.:I<4?(I%2?133.:116.):111.+((I*7)%35);
-            const FVector Centre=Riverside?FVector(-27950,14650,170):Bridge?FVector(49500,-21050,1995):WestEnd?FVector(-11930,-9880,3620):AtRail?FVector(-88845,-20269,4106):Palace?FVector(-57500,-5600,4250):FVector(0,I<4?-10100.:I>=13?-4170.:-2050.,3390);
-            auto Road=[W,Speed,I,AtRail,Palace,Social,Bridge,WestEnd,Riverside](double Time, FVector& Pos,FRotator& Rotation)
+            const double Speed=Avenue?128.:Riverside?122.:I<4?(I%2?133.:116.):111.+((I*7)%35);
+            const FVector Centre=Avenue?FVector(-107061,1426,3986):Riverside?FVector(-27950,14650,170):Bridge?FVector(49500,-21050,1995):WestEnd?FVector(-11930,-9880,3620):AtRail?FVector(-88845,-20269,4106):Palace?FVector(-57500,-5600,4250):FVector(0,I<4?-10100.:I>=13?-4170.:-2050.,3390);
+            auto Road=[W,Speed,I,AtRail,Palace,Social,Bridge,WestEnd,Riverside,Avenue](double Time, FVector& Pos,FRotator& Rotation)
             {
                 // Rounded ends keep the torso facing into each turn.
-                const double Run=Riverside?Walk.D[FFootway::Count-1]:Bridge?7860.:WestEnd?4010.:AtRail?4790.:Palace?3460.:I>=4?5200.:6420.;
+                const double Run=Avenue?9600.:Riverside?Walk.D[FFootway::Count-1]:Bridge?7860.:WestEnd?4010.:AtRail?4790.:Palace?3460.:I>=4?5200.:6420.;
                 const double TrailPhase[]={.094,.394,.682,1.109,1.351,1.742};
-                const double Phase=Riverside?TrailPhase[I-21]:.175+I*.327;
+                const double Phase=Avenue?.12+.5*(I-27):Riverside?TrailPhase[I-21]:.175+I*.327;
                 const double U=FMath::Fmod(Phase*Run+Time*Speed,2.*Run);
                 const double Forward=U<Run?1.:-1.;
                 const double Along=FMath::Min(U,2.*Run-U);
@@ -180,7 +182,11 @@ namespace SLLanes
                 if(Ease<1.) Dist+=(Along<Run*.5?1.:-1.)*(Radius*1.570796327-Radius*FMath::Cos(Angle)-Turn);
                 const double Drift=9.*FMath::Sin(Time*.54+I*3.56);
                 double X,Y,Z,Heading;
-                if(Riverside){
+                if(Avenue){
+                    const double L=600.+Dist,D=Offset+Drift;
+                    X=-105700.-.252*L-.967727237*D; Y=-3800.+.967727237*L-.252*D;
+                    Z=4142.-.029*L; Heading=104.596;
+                }else if(Riverside){
                     const FVector Tangent=(Walk.Sample(Dist+165.)-Walk.Sample(Dist-165.)).GetSafeNormal2D();
                     const FVector Foot=Walk.Sample(Dist)+FVector(-Tangent.Y,Tangent.X,0.)*(Offset+Drift);
                     X=Foot.X; Y=Foot.Y; Z=Foot.Z;
@@ -218,6 +224,7 @@ namespace SLLanes
                 for(TActorIterator<ASLRunner> It(W);It;++It) Params.AddIgnoredActor(*It);
                 if(W->LineTraceSingleByChannel(Hit,FVector(X,Y,Z+170),FVector(X,Y,Z-170),ECC_Visibility,Params) && Hit.ImpactNormal.Z>.78){Pos=Hit.ImpactPoint;
                     if(Riverside) Pos.Z+=1.85;
+                    if(Avenue) Pos.Z+=1.05;
                     if(Bridge)Pos.Z+=6.; // Non-blocking curb finish above the collision deck.
                     return true;}
                 Pos=FVector(X,Y,Z);
@@ -305,7 +312,7 @@ namespace SLLanes
                 }
                 const auto* PC=W->GetFirstPlayerController();
                 const APawn* Local=PC?PC->GetPawn():nullptr;
-                if(Local && FVector::DistSquared2D(Local->GetActorLocation(),Centre)>FMath::Square(I>=21?19700.:11400.))
+                if(Local && FVector::DistSquared2D(Local->GetActorLocation(),Centre)>FMath::Square(I>=21 && I<27?19700.:11400.))
                 {
                     if(!A->IsHidden() || LastTime<0.) { A->SetActorHiddenInGame(true); LastTime=Age; TInlineComponentArray<USkeletalMeshComponent*> Parts(A); for(auto* Part:Parts) Part->SetComponentTickEnabled(false); }
                     return;
@@ -313,17 +320,21 @@ namespace SLLanes
                 if(A->IsHidden()) { TInlineComponentArray<USkeletalMeshComponent*> Parts(A); for(auto* Part:Parts) Part->SetComponentTickEnabled(true); }
                 if(Social){
                     // Take turns. Leave a pause after each gesture rather than looping it.
-                    const double Beat=FMath::Fmod(Age+(I<11?4.8:1.6),I<11?17.1:14.7);
-                    const double Cue=I%2?0.0:(I<11?7.25:6.1);
-                    const bool Signalling=Beat>=Cue && Beat<Cue+2.35;
-                    if(Gesturing!=Signalling){
+                    const double Beat=FMath::Fmod(Age+(I<11?4.8:1.6),I<11?21.:22.7);
+                    const double Cue=I%2?0.:10.;
+                    const bool OpenArms=I==10 || I==13;
+                    const bool Signalling=Beat>=Cue && Beat<Cue+(OpenArms?8.:7.);
+                    if(Gesturing!=Signalling || A->IsHidden()){
+                        const TCHAR* Clip=OpenArms?TEXT("/MetaHumanCrowdContent/Animations/AS_Ta_Da.AS_Ta_Da"):TEXT("/MetaHumanCrowdContent/Animations/AS_Thumbs_Up.AS_Thumbs_Up");
                         auto* Talker=Visual.Get();
-                        auto* Act=LoadObject<UAnimSequence>(nullptr,Signalling?TEXT("/MetaHumanCrowdContent/Animations/AS_Thumbs_Up.AS_Thumbs_Up"):TEXT("/MetaHumanCrowdContent/Animations/AS_MH_Neutral_Stand_Idle_Loop.AS_MH_Neutral_Stand_Idle_Loop"));
+                        auto* Act=LoadObject<UAnimSequence>(nullptr,Signalling?Clip:TEXT("/MetaHumanCrowdContent/Animations/AS_MH_Neutral_Stand_Idle_Loop.AS_MH_Neutral_Stand_Idle_Loop"));
                         if(Talker && Act){
                             Talker->PlayAnimation(Act,!Signalling);
                             if(auto* Node=Talker->GetSingleNodeInstance()){
                                 Node->SetRootMotionMode(ERootMotionMode::IgnoreRootMotion);
-                                Node->SetPlayRate(Signalling?FMath::Max(.1f,float(Act->GetPlayLength()/2.35)):.88f);
+                                // Use only the source ranges selected in the matching crowd montages.
+                                if(Signalling)Node->SetPosition(float((OpenArms?0.:5.7)+(Beat-Cue)),false);
+                                Node->SetPlayRate(Signalling?1.f:.88f);
                             }
                             Gesturing=Signalling;
                         }
@@ -495,9 +506,11 @@ namespace SLPlaces
         {{-111861,-17739,4712},-148.,TEXT("Schanzenbrücke")},
         {{-115223,-18071,4748},-105.52,TEXT("Welle Bern")},
         {{-88364,-18303,4156},76.17,TEXT("Baldachin")},
-        {{-89585,-12133,4223},14.5,TEXT("Tramperron")}
+        {{-89585,-12133,4223},14.5,TEXT("Tramperron")},
+        {{-105417,-4863,4168},102.95,TEXT("Bubenbergdenkmal")},
+        {{-108081,5345,3886},104.60,TEXT("Widmannbrunnen")}
     };
-    static const TCHAR* const Codes[]={TEXT("1"),TEXT("2"),TEXT("3"),TEXT("4"),TEXT("5"),TEXT("6"),TEXT("7"),TEXT("8"),TEXT("9"),TEXT("0"),TEXT("N"),TEXT("I"),TEXT("T"),TEXT("Y"),TEXT("F6"),TEXT("F7"),TEXT("F3"),TEXT("F4"),TEXT("F5"),TEXT("F8")};
+    static const TCHAR* const Codes[]={TEXT("1"),TEXT("2"),TEXT("3"),TEXT("4"),TEXT("5"),TEXT("6"),TEXT("7"),TEXT("8"),TEXT("9"),TEXT("0"),TEXT("N"),TEXT("I"),TEXT("T"),TEXT("Y"),TEXT("F6"),TEXT("F7"),TEXT("F3"),TEXT("F4"),TEXT("F5"),TEXT("F8"),TEXT("F1"),TEXT("F2")};
     static_assert(UE_ARRAY_COUNT(Codes)==UE_ARRAY_COUNT(Stops));
     int32 Nearby(const FVector& P)
     {
@@ -526,7 +539,7 @@ namespace SLPlaces
             P->GetCharacterMovement()->SetMovementMode(MOVE_Walking);
             P->UpdateRiver(.95f);
         }
-        const FRotator Look(I==3?13.3:I==4?6.3:I==7?-8.:I==1?5.:I==6?1.8:I==9?-6.:I==10?3.:I==11?7.5:I==12?8.:I==13?5.:I==14?-13.:I==15?-7.:I==16?3.:I==17?7.5:I==18?5.2:I==19?4.:I>=3?2.:-6.,Stop.Yaw,0);
+        const FRotator Look(I==3?13.3:I==4?6.3:I==7?-8.:I==1?5.:I==6?1.8:I==9?-6.:I==10?3.:I==11?7.5:I==12?8.:I==13?5.:I==14?-13.:I==15?-7.:I==16?3.:I==17?7.5:I==18?5.2:I==19?4.:I==20?9.:I==21?3.:I>=3?2.:-6.,Stop.Yaw,0);
         PC->SetControlRotation(Look);
         if(P->HasAuthority() && !PC->IsLocalController())
         {
@@ -543,6 +556,18 @@ namespace SLPlaces
         auto* PC=World->GetFirstPlayerController();
         auto* Player=PC?Cast<ASLRunner>(PC->GetPawn()):nullptr;
         if(!Player || Player->bJoinAddress) return;
+        // Development builds inherit view-mode shortcuts from BaseInput.ini. Reserve
+        // our local exploration keys on the live input object, including after travel.
+        static TWeakObjectPtr<UPlayerInput> CheckedInput;
+        if(PC->PlayerInput && CheckedInput.Get()!=PC->PlayerInput){
+            CheckedInput=PC->PlayerInput;
+            const int Removed=PC->PlayerInput->DebugExecBindings.RemoveAll([](const FKeyBind& Binding){
+                const FKey& K=Binding.Key;
+                return (K==EKeys::F1 || K==EKeys::F2 || K==EKeys::F3 || K==EKeys::F4 || K==EKeys::F5) &&
+                        Binding.Command.StartsWith(TEXT("viewmode "));
+            });
+            UE_LOG(LogTemp,Display,TEXT("SL_EXPLORE disabled_view_shortcuts=%d"),Removed);
+        }
         const FVector Pos=Player->GetActorLocation();
         if(Pos.X< -199800. || Pos.X>99600. || Pos.Y< -49800. || Pos.Y>249600. || Pos.Z< -2000.)
         {
@@ -552,7 +577,7 @@ namespace SLPlaces
             return;
         }
         if(Player->bPhone && !Player->bMap) return;
-        static const FKey Keys[]={EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,EKeys::Five,EKeys::Six,EKeys::Seven,EKeys::Eight,EKeys::Nine,EKeys::Zero,EKeys::N,EKeys::I,EKeys::T,EKeys::Y,EKeys::F6,EKeys::F7,EKeys::F3,EKeys::F4,EKeys::F5,EKeys::F8};
+        static const FKey Keys[]={EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,EKeys::Five,EKeys::Six,EKeys::Seven,EKeys::Eight,EKeys::Nine,EKeys::Zero,EKeys::N,EKeys::I,EKeys::T,EKeys::Y,EKeys::F6,EKeys::F7,EKeys::F3,EKeys::F4,EKeys::F5,EKeys::F8,EKeys::F1,EKeys::F2};
         static_assert(UE_ARRAY_COUNT(Keys)==UE_ARRAY_COUNT(Stops));
         for(int I=0;I<int(UE_ARRAY_COUNT(Keys));++I) if(PC->WasInputKeyJustPressed(Keys[I]))
         {
@@ -1021,14 +1046,14 @@ void ASLHud::DrawHUD()
                 const auto A=Mark(SLRegion::AarePath[I-1]),B=Mark(SLRegion::AarePath[I]);
                 DrawLine(A.X,A.Y,B.X,B.Y,FLinearColor(1.f,.72f,.25f),1.8f*S);
             }
-            const int Rows=Explore?10:5;
+            const int Rows=Explore?11:5;
             for(int I=0;I<(Explore?int(UE_ARRAY_COUNT(SLPlaces::Stops)):9);++I)
             {
                 const auto& Stop=SLPlaces::Stops[I];
                 const FVector2D Centre=Project(FVector2D(Stop.Ground.X*.01,Stop.Ground.Y*.01));
                 const FLinearColor C=SLPlaces::Nearby(P->GetActorLocation())==I?FLinearColor(.1f,1.f,.64f):White;
                 DrawRect(Red,Centre.X-2*S,Centre.Y-2*S,4*S,4*S);
-                const float Y=456+float(I%Rows)*(Explore?11:20);
+                const float Y=453+float(I%Rows)*(Explore?10:20);
                 Label(FString::Printf(TEXT("%s   %s"),SLPlaces::Codes[I],Stop.Name),X+22+(I/Rows)*164,Y,.83f,C);
             }
         }
@@ -1074,7 +1099,7 @@ void ASLHud::DrawHUD()
         }
         if(Regional)
         {
-            Label(Explore?TEXT("0–9, N, I, T, Y, F3–F8     ·     M   Schliessen"):TEXT("1–9   Fahrt CHF 10   ·   75 s Pause"),X+22,568,.91f,White);
+            Label(Explore?TEXT("0–9, N, I, T, Y, F1–F8     ·     M   Schliessen"):TEXT("1–9   Fahrt CHF 10   ·   75 s Pause"),X+22,568,.91f,White);
             Label(Live ? TEXT("Rot   Live-Standort    ·    © swisstopo") : TEXT("3 × 3 km    ·    Nord oben    ·    © swisstopo"),X+22,594,.82f,Quiet);
             return;
         }

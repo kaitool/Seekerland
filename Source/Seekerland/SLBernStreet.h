@@ -25,7 +25,7 @@ using V = FVector;
 enum EFinish : int32
 {
     Stone, Cap, Slate, Bronze, Pine, Oxblood, Chalk, Glass, DeepGlass, Oak, Brass,
-    Vermilion, Canvas, Recess, Honey, Lead, Myrtle, Thyme, Lime, Grey, Ridge, Hill, Haze, Linen, Amber, Copper, CopperShade, RailBlue, RailShade, Alloy, Count
+    Vermilion, Canvas, Recess, Honey, Lead, Myrtle, Thyme, Lime, Grey, Ridge, Hill, Haze, Linen, Amber, Copper, CopperShade, RailBlue, RailShade, Alloy, Masonry, Count
 };
 struct FBatch
 {
@@ -999,7 +999,7 @@ struct FBuilder
     }
     void AareWalk()
     {
-        for(int I=8;I<int(UE_ARRAY_COUNT(SLRegion::Seats));++I) Bench(SLRegion::Seats[I],-1.);
+        for(int I=8;I<15;++I) Bench(SLRegion::Seats[I],-1.);
         // Light the dry side, with the overhanging lantern turned towards the footway.
         const V Posts[]={ {-36760,17220,213},{-33300,15225,206},{-30000,13175,191},
             {-27400,12015,181},{-24100,11625,154},{-20500,11525,122},{-17700,11675,110} };
@@ -1702,8 +1702,8 @@ struct FBuilder
                     }
                 }
                 if(I%2==0) for(double K:{X-81,X+81}){
-                    Rod(Recess,V(K,65*S,Z+32),V(K,107*S,Z+32),29,16);
-                    Rod(Lead,V(K,107*S,Z+32),V(K,108*S,Z+32),18,16);
+                    Rod(Recess,V(K,43*S,Z+32),V(K,57*S,Z+32),29,16);
+                    Rod(Lead,V(K,57*S,Z+32),V(K,62*S,Z+32),18,16);
                 }
             }
             if(I==1 || I==5) Letter(TEXT("BERNMOBIL"),V(X,117,Z+283),27,FColor::White);
@@ -1802,14 +1802,45 @@ struct FBuilder
                 for(double S:{-1.,1.})Rod(Lead,V(X+S*112,41,1725),V(X,41,1780),10,6);
             }
         }
-        for(double X:{539.,Span*.5,Span-539.}){
-            const double W=X==Span*.5?654.:523.;
-            const V L(X-W,68,1550),A(X,68,1887),R(X+W,68,1550);
+        for(double X:{539.,Span-539.}){
+            const V L(X-523,68,1550),A(X,68,1887),R(X+523,68,1550);
             Face(Cap,L,R,A+V(1,0,0),A,V::RightVector);
             Rod(Stone,L,A,25,8);Rod(Stone,A,R,25,8);Rod(Stone,L,R,27,8);
-            Rod(Lead,V(X,69,1664),V(X,79,1664),69,24);Rod(Chalk,V(X,80,1664),V(X,86,1664),55,24);
-            Rod(Lead,V(X,88,1664),V(X-29,89,1684),4,5);Rod(Lead,V(X,89,1664),V(X+11,89,1709),3,5);
+            Rod(Brass,A,A+V(0,0,79),4,8);
         }
+        // Curved central pediment, flanking pilasters, dark dormer clock and open copper lantern.
+        const double Mid=Span*.5;
+        for(double S:{-1.,1.}){
+            const double A=Mid+S*505.;
+            Box(Stone,A-46,A+46,20,105,100,1555);
+            Box(Cap,A-63,A+63,23,116,1459,1555);
+            Box(Cap,A-64,A+64,23,116,106,249);
+            for(int I=0;I<13;++I)Box(Cap,A-47,A+47,105,108,257+91*I,259+91*I);
+        }
+        for(int J=0;J<24;++J){
+            auto Pediment=[&](int I){const double T=I/12.-1.;return V(Mid+544*T,108,1549.+219.*(1.-T*T));};
+            const V P=Pediment(J),Q=Pediment(J+1);
+            Face(Cap,V(P.X,108,1546),V(Q.X,108,1546),Q,P,V::RightVector);
+            Rod(Stone,P,Q,27.,8);Rod(Cap,P+V(0,8,24),Q+V(0,8,24),12.,8);
+        }
+        Rod(Stone,V(Mid-554,108,1543),V(Mid+554,108,1543),26,8);
+        Box(Slate,Mid-209,Mid+209,-486,-59,1530,1992);
+        Box(Lead,Mid-219,Mid+219,-490,-47,1977,2011);
+        Rod(Bronze,V(Mid,-60,1875),V(Mid,-35,1875),104,36);
+        for(int J=0;J<12;++J){const double T=PI*J/6.;
+            Rod(Brass,V(Mid+83*FMath::Cos(T),-30,1875+83*FMath::Sin(T)),V(Mid+96*FMath::Cos(T),-30,1875+96*FMath::Sin(T)),4.5,5);}
+        Rod(Chalk,V(Mid,-28,1875),V(Mid-50,-28,1904),5,6);Rod(Chalk,V(Mid,-28,1875),V(Mid+11,-28,1952),4.,5);
+        const V AxisPoint(Mid,-262,2010);
+        auto Ring=[&](double J,double R,double Height){return AxisPoint+V(R*FMath::Cos(J*PI/12.),R*FMath::Sin(J*PI/12.),Height);};
+        for(int I=0;I<8;++I)Rod(CopperShade,Ring(3*I,127,0),Ring(3*I,127,189),16,10);
+        Rod(Bronze,AxisPoint+V(0,0,89),AxisPoint+V(0,0,172),54,16);
+        const double Rims[]={167,164,112,90,92,31,5}, Heights[]={183,203,226,251,307,362,369};
+        for(int I=0;I<24;++I)for(int J=0;J<6;++J){
+            auto P=[&](int K,int M){return Ring(K,Rims[M],Heights[M]);};
+            Face(J==0?CopperShade:Copper,P(I,J),P(I+1,J),P(I+1,J+1),P(I,J+1),Ring(I+.5,1,1)-AxisPoint);
+            if(I%3==0)Rod(CopperShade,P(I,J),P(I,J+1),3,5);
+        }
+        Rod(Brass,AxisPoint+V(0,0,369),AxisPoint+V(0,0,479),4,8);
     }
     // Schanzenbrücke. Cross sections sampled on the six swissBUILDINGS3D roof bands.
     // X follows the tracks, Y points towards Bubenbergplatz. The deck is at 547.48 m.
@@ -1875,6 +1906,31 @@ struct FBuilder
             }
             Block(X,(A+B)*.5,57,5,(B-A)*.5,57);
         };
+        // The northern exit crosses a short depression above the tracks. Match both edges to the ground triangles.
+        for(int K=0;K<2;++K){
+            const V Left[]={{231,-5708,410},{231,-5880,447},{231,-6040,442}};
+            const V Right[]={{688,-5708,410},{688,-5880,466},{688,-6040,465}};
+            Face(Slate,Left[K],Right[K],Right[K+1],Left[K+1],V::UpVector);
+        }
+        for(double X:{248.,669.}){
+            auto Landing=[&](int J){
+                if(J==10)return V(X,-5880,X<400?447.:466.);
+                if(J==11)return V(X,-6040,X<400?442.:465.);
+                const double Run=1267.*J/9.;
+                return V(X,-4441.-Run,FMath::Min(410.,Run*.481));
+            };
+            for(int J=0;J<11;++J){
+                const V P=Landing(J),Q=Landing(J+1),T(0,0,113);
+                for(double Bar:{15.,65.,112.})Rod(Lead,P+V(0,0,Bar),Q+V(0,0,Bar),3.5,6);
+                Rod(Alloy,P,P+T,4.,6);
+                if(J==10)Rod(Alloy,Q,Q+T,4.,6);
+                Block(X,(P.Y+Q.Y)*.5,(P.Z+Q.Z)*.5+55.,6.,(P.Y-Q.Y)*.5+1.,57.+FMath::Abs(P.Z-Q.Z)*.5);
+                if(X<400.)Face(Masonry,P-V(0,0,606),Q-V(0,0,606),Q,P,-V::ForwardVector);
+            }
+        }
+        Block(-500,-4550,56,158,5,56);
+        for(double Bar:{15.,65.,112.})Rod(Lead,V(-658,-4550,Bar),V(-342,-4550,Bar),4.,6);
+        for(double X:{-658.,-500.,-342.})Rod(Alloy,V(X,-4550,0),V(X,-4550,113),4.,6);
         Rail(-658,-4560,-1840); Rail(-658,-1330,4380); Rail(660,-4400,2780); Rail(660,3420,4450);
         for(double X:{-315.,401.}){
             for(int J=-1;J<=1;++J)Box(Chalk,X+J*10-2,X+J*10+2,-4380,4360,1,2);
@@ -1940,6 +1996,241 @@ struct FBuilder
         }
         for(double X:{1970.,2020.,2070.,2120.})Lane(Chalk,X,X+8,2780,3420,4);
         UE_LOG(LogTemp,Display,TEXT("SL_WELLE roofs=6 ribs=30 bridge=117"));
+    }
+    // Hirschengraben. Landmark positions are in the terrain frame, centimetres.
+    void StationAssets()
+    {
+        if(!FApp::CanEverRender() || Host->GetNetMode()==NM_DedicatedServer)return;
+        auto* LampMesh=LoadObject<UStaticMesh>(nullptr,TEXT("/Game/CitySampleBuildings/Building/SF/B/Kit_Prop_SFB/Mesh/SM_BLDG_Prop_Lamp_SFB_A01.SM_BLDG_Prop_Lamp_SFB_A01"),nullptr,LOAD_NoWarn);
+        auto* ClockMesh=LoadObject<UStaticMesh>(nullptr,TEXT("/Game/CitySampleBuildings/Building/CH/C/Kit_Prop_CHC/Mesh/SM_BLDG_Prop_Clock_Walll_A03_N1.SM_BLDG_Prop_Clock_Walll_A03_N1"),nullptr,LOAD_NoWarn);
+        auto Install=[&](UStaticMesh* Model,V Position,double Yaw,double Scale){
+            if(!Model)return;
+            auto* Item=NewObject<UStaticMeshComponent>(Host);
+            Host->AddInstanceComponent(Item);
+            Item->SetupAttachment(Host->GetRootComponent());
+            Item->SetStaticMesh(Model);
+            Item->SetRelativeTransform(FTransform(FRotator(0,Yaw,0),Position-Host->GetActorLocation(),V(Scale)));
+            Item->SetGenerateOverlapEvents(false); Item->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+            Item->SetCullDistance(16500.f);Item->RegisterComponent();
+        };
+        // The SFB mast pivot is at its foot, its curved bracket points down local +X.
+        Frame(V(-105700,-3800,0),V(-108472,6845,0));
+        const double Levels[2][4]={{4108,4057,3979,3898},{4128,4069,3979,3891}};
+        for(int K=0;K<2;++K){
+            const double S=K?1.:-1.;
+            for(int J=0;J<4;++J){
+                const double A=510.+J*3000.,Z=Levels[K][J]-9.;
+                Install(LampMesh,At(V(A,S*767,Z)),S>0?14.596:-165.404,.92);
+                if(LampMesh)Block(A,S*767,Z+157,12,12,170);
+            }
+        }
+        Frame(V(-92110,-21346,4090),V(-86451,-22739,4090));
+        const double C=Span*.5;
+        // Clock above the central departures board, supported from behind.
+        if(ClockMesh){
+            Box(Lead,C-12,C+12,-1044,-1021,314,450);
+            Install(ClockMesh,At(V(C,-1019,335)),Out.Rotation().Yaw,.93);
+        }
+        Frame(V(-115764,-21138,4748),V(-114800,-21406,4748));
+        if(ClockMesh){
+            Box(Lead,349,371,1544,1558,310,420);
+            Install(ClockMesh,At(V(360,1560,318)),Out.Rotation().Yaw,.70);
+            Install(ClockMesh,At(V(360,1542,318)),(-Out).Rotation().Yaw,.70);
+        }
+        auto Prop=[](const TCHAR* Asset){return LoadObject<UStaticMesh>(nullptr,Asset,nullptr,LOAD_NoWarn);};
+        auto* TableMesh=Prop(TEXT("/Game/RestaurantScene/Meshes/SM_Table.SM_Table"));
+        auto* ChairMesh=Prop(TEXT("/Game/RestaurantScene/Meshes/SM_Chair.SM_Chair"));
+        auto* MugMesh=Prop(TEXT("/Game/RestaurantScene/Meshes/SM_CoffeMug.SM_CoffeMug"));
+        auto* PlantMesh=Prop(TEXT("/Game/RestaurantScene/Meshes/SM_PlantPot.SM_PlantPot"));
+        auto* SmallCar=Prop(TEXT("/Game/VehicleVarietyPack/Meshes/SM_Hatchback.SM_Hatchback"));
+        auto* EstateCar=Prop(TEXT("/Game/VehicleVarietyPack/Meshes/SM_SUV.SM_SUV"));
+        // The cafe is removable set dressing along the south end of the east frontage.
+        Frame(V(-90963,-12539,4090),V(-92784,-20000,4090));
+        const double LevelsCafe[]={109.,110.,108.,104.};
+        for(int J=0;J<4;++J){
+            const double A=425.+J*300.,Z=LevelsCafe[J];
+            const V P(A,272,Z);
+            if(TableMesh){
+                Install(TableMesh,At(P),Along.Rotation().Yaw,1.);
+                Block(A,272,Z+40,58,36,40);
+                for(double S:{-1.,1.}){
+                    Install(ChairMesh,At(P+V(S*10,S*71,0)),(-S*Out).Rotation().Yaw+((J*5)%9-4),1.);
+                    if((S<0 || J%2==0) && MugMesh)Install(MugMesh,At(P+V(-23*S,15*S,79.4)),J*39.+S*65.,1.);
+                }
+            }
+        }
+        Install(PlantMesh,At(V(260,264,109)),46.,.74);Install(PlantMesh,At(V(1480,264,102)),151.,.81);
+        auto Park=[&](UStaticMesh* Model,V P,double Pitch,double Yaw,double Lift){
+            if(!Model)return;
+            Frame(P,P+FRotator(0,Yaw,0).Vector()*100.);
+            auto* Car=NewObject<UStaticMeshComponent>(Host);Host->AddInstanceComponent(Car);
+            Car->SetupAttachment(Host->GetRootComponent()); Car->SetStaticMesh(Model);
+            Car->SetRelativeRotation(FRotator(Pitch,Yaw,0)); Car->SetRelativeLocation(P+V(0,0,Lift)-Host->GetActorLocation());
+            Car->SetCollisionEnabled(ECollisionEnabled::NoCollision);Car->SetGenerateOverlapEvents(false);
+            Car->SetCullDistance(18500.f);Car->RegisterComponent();
+            const V Half=Model->GetBoundingBox().GetExtent();Block(0,0,Half.Z*.85,Half.X*.95,Half.Y*.94,Half.Z*.89);
+        };
+        Park(EstateCar,V(-112052,-15550,4601),-3.53,74.624,-2.5);
+        Park(SmallCar,V(-110225,-14186,4492),2.86,-105.376,0.);
+        UE_LOG(LogTemp,Display,TEXT("SL_BERN_CAFE tables=%d chairs=%d mugs=%d pots=%d cars=%d"),TableMesh?4:0,ChairMesh&&TableMesh?8:0,MugMesh&&TableMesh?6:0,PlantMesh?2:0,int(SmallCar!=nullptr)+int(EstateCar!=nullptr));
+        UE_LOG(LogTemp,Display,TEXT("SL_STATION_PACK lanterns=%d clocks=%d"),LampMesh?8:0,ClockMesh?3:0);
+    }
+    void Hirschengraben()
+    {
+        auto Circle=[](double A,double R,double H){return V(R*FMath::Cos(A),R*FMath::Sin(A),H);};
+        auto Disc=[&](int Mat,double R,double Low,double High){Rod(Mat,V(0,0,Low),V(0,0,High),R,48);};
+        auto Band=[&](int Mat,double R0,double H0,double R1,double H1,int Seg=48){
+            for(int J=0;J<Seg;++J){
+                const double A=2.*PI*J/Seg,B=2.*PI*(J+1)/Seg;
+                Face(Mat,Circle(A,R0,H0),Circle(B,R0,H0),Circle(B,R1,H1),Circle(A,R1,H1),Circle((A+B)*.5,H1-H0,R0-R1));
+            }
+        };
+        // Widmannbrunnen, north-facing inscription, open colonnade.
+        Frame(V(-108500,6700,3849),V(-108600,6674,3849));
+        Disc(Stone,256,-85,9); Disc(Stone,234,9,21); Disc(Stone,213,21,33);
+        for(int J=0;J<8;++J){
+            const double A=(J+.5)*PI/4.; const V D=Circle(A,165,0);
+            auto Shaft=[&](int Mat,double Radius,double Bottom,double Top){Rod(Mat,D+V(0,0,Bottom),D+V(0,0,Top),Radius,16);};
+            Shaft(Stone,25,32,45); Shaft(Cap,21,45,50); Shaft(Stone,17,50,59); Shaft(Cap,15,59,64);
+            Shaft(Stone,13,64,289); Shaft(Cap,15,284,289); Shaft(Stone,18,289,299); Shaft(Cap,24,299,307);
+            for(int K=0;K<12;++K){const V E=D+Circle(PI*K/6.,12.8,0);Rod(Cap,E+V(0,0,66),E+V(0,0,282),.93,4);}
+        }
+        Disc(Cap,203,307,317); Disc(Bronze,198,317,348); Disc(Cap,205,348,355);
+        Rod(Cap,V(0,0,308),V(0,0,306),202,48);
+        Box(Bronze,-105,105,164,201,316,349);
+        Letter(TEXT("1852   J. V. WIDMANN   1911"),V(0,202,332),15,FColor(232,202,118));
+        Disc(CopperShade,220,355,361); Band(Copper,220,361,204,368);
+        auto Dome=[&](double A,int K){ double T=K*PI/20.;return Circle(A,204*FMath::Cos(T),368+102*FMath::Sin(T));};
+        for(int K=0;K<10;++K){
+            const V D=Dome(0,K),E=Dome(0,K+1);
+            Band(K==0?CopperShade:Copper,D.X,D.Z,E.X,E.Z);
+            for(int J=0;J<16;++J)Rod(CopperShade,Dome(J*PI/8,K),Dome(J*PI/8,K+1),2.35,5);
+        }
+        Disc(CopperShade,19,467,475); Disc(Brass,4,475,492);
+        Band(Brass,4,477,11,485); Band(Brass,11,485,8,494); Band(Brass,8,494,.1,498);
+        Disc(Stone,61,33,44); Disc(Stone,37,44,89); Band(Stone,36,77,88,103);
+        Disc(Cap,89,103,115); Disc(Ridge,79,115,117); Band(Grey,89,115,79,121); Band(Grey,79,121,78,116);
+        Disc(Slate,18,116,156); Disc(Bronze,24,156,163); Disc(Brass,10,163,171);
+        for(int I=0;I<4;++I){
+            const double A=I*PI/2.;Rod(Bronze,Circle(A,10,145),Circle(A,41,145),3.1);
+            auto Jet=[&](int K){return Circle(A,41.+K*3.,145.-.58*K*K);};
+            for(int K=0;K<7;++K)Rod(Haze,Jet(K),Jet(K+1),.93,5);
+            for(double R:{4.,9.})for(int K=0;K<16;++K){const V P=Circle(A,62,117.3);Rod(Haze,P+Circle(K*PI/8,R,0),P+Circle((K+1)*PI/8,R,0),.3,3);}
+        }
+        // Bubenberg monument, plinth and bronze folds in local cross-sections.
+        Frame(V(-105700,-3800,4146),V(-105800,-3826,4146));
+        auto Tier=[&](int Mat,double W,double D,double Lo,double Hi){Box(Mat,-W,W,-D,D,Lo,Hi);};
+        Tier(Stone,176,156,-100,26); Tier(Stone,154,134,26,43); Tier(Stone,137,117,43,58);
+        Tier(Slate,115,101,58,85); Tier(Cap,112,98,85,92); Tier(Slate,100,86,92,106);
+        Tier(Stone,89,75,106,296); Tier(Cap,96,82,296,304); Tier(Slate,107,93,304,321); Tier(Bronze,94,79,321,334);
+        Tier(Bronze,75,76,124,278);
+        const FColor Gold(230,203,146);
+        Letter(TEXT("ADRIAN"),V(0,78,215),21,Gold); Letter(TEXT("VON"),V(0,78,189),15,Gold);
+        Letter(TEXT("BUBENBERG"),V(0,78,165),20,Gold); Letter(TEXT("1434   1479"),V(0,78,138),14,Gold);
+        for(double S:{-1.,1.}){
+            Rod(Brass,V(0,79,230),V(S*19,79,245),2);Rod(Brass,V(S*19,79,245),V(S*19,79,268),2);
+            Rod(Brass,V(S*19,79,268),V(0,79,268),2);
+            for(int J=0;J<7;++J){const double T=.18*J; V P(S*34*FMath::Cos(T),80,263-32*FMath::Sin(T));
+                Rod(CopperShade,P,P+V(S*8,0,7),2.1,5);Rod(CopperShade,P,P+V(-S*4,0,7),1.7,5);}
+        }
+        struct FSlice {double H,X,Y,Width,Depth;};
+        auto Sculpt=[&](int Mat,std::initializer_list<FSlice> Forms,int N=16,double Fold=0.){
+            auto Point=[&](const FSlice& Q,int K){double T=2.*PI*K/N;double R=1.+Fold*FMath::Sin(7*T+.005*Q.H);
+                return V(Q.X+Q.Width*R*FMath::Cos(T),Q.Y+Q.Depth*R*FMath::Sin(T),Q.H);};
+            auto Prev=*Forms.begin();
+            for(auto It=Forms.begin()+1;It!=Forms.end();++It){
+                for(int J=0;J<N;++J)Face(Mat,Point(Prev,J),Point(Prev,J+1),Point(*It,J+1),Point(*It,J),Circle(2.*PI*(J+.5)/N,1,0));
+                Prev=*It;
+            }
+        };
+        Sculpt(Pine,{{335,-20,-49,5,1},{342,-18,-51,49,14},{395,-12,-45,56,19},{483,-7,-36,50,21},{558,0,-20,56,21},{588,1,-11,44,18},{596,0,-9,20,12}},32,.105);
+        for(double S:{-1.,1.}){
+            const double Y=S*16;
+            Sculpt(Bronze,{{333,S*37,Y+12,19,34},{345,S*37,Y+12,18,36},{358,S*35,Y,13,17},{369,S*34,Y,10,12},{396,S*32,Y,16,18},{419,S*30,Y+4,13,16},{428,S*29,Y+7,17,20},{443,S*28,Y+9,16,17},{475,S*22,Y*.7,21,22},{492,S*20,0,22,24}});
+            Sculpt(Pine,{{416,S*30,Y+7,14,17},{430,S*29,Y+10,19,19},{443,S*28,Y+9,16,17}});
+        }
+        Sculpt(Bronze,{{464,0,0,44,34},{478,1,0,48,35},{508,2,0,35,26},{530,3,0,34,26},{556,4,3,42,31},{573,3,3,47,31},{588,1,1,40,24},{597,0,0,18,15},{608,0,0,13,13}},24,.035);
+        Sculpt(Pine,{{509,2,0,37,28},{520,2,0,36,27},{521,2,0,34,25}});
+        Sculpt(Pine,{{596,-5,14,3,3},{603,-4,7,12,17},{616,-2,4,18,21},{631,-2,2,20,21},{643,-1,0,17,18},{650,0,0,6,7},{652,0,0,.1,.1}},20);
+        Sculpt(Bronze,{{609,0,-7,19,19},{636,0,-4,23,23},{645,0,-5,20,22},{654,-4,-3,15,12},{658,-4,-3,.1,.1}},24,.09);
+        Rod(Pine,V(-6,23,629),V(-10,28,617),4,14);
+        for(double S:{-1.,1.}){
+            const double X=S>0?55.:-33.,Y=S>0?44.:26.;
+            Sculpt(Bronze,{{500,X,Y,6,4},{507,X,Y,10,9},{523,X,Y,11,12},{535,S*62,17,15,15},{548,S*60,6,15,17},{573,S*47,1,17,19},{585,S*44,0,14,15},{590,S*41,1,5,5}});
+            Sculpt(Pine,{{557,S*54,1,19,20},{572,S*50,1,21,22},{585,S*43,1,17,18},{592,S*39,1,4,4}});
+        }
+        Rod(Bronze,V(70,54,334),V(55,44,536),5,14);Rod(Pine,V(35,44,493),V(75,44,493),3,14);
+        Rod(Bronze,V(55,44,529),V(55,44,540),8,14);
+        // A pair of staggered lines of benches, bins and cycle hoops, clear of the central sightline.
+        const V Base(-105700,-3800,0),U=V(-2772,10645,0).GetSafeNormal2D();
+        for(double S:{-1.,1.}){
+            Frame(Base,Base+U*S*100.);
+            int BenchIndex=S<0?15:19;
+            for(int I:{2,4,6,8}){
+                const double A=S*(1000*I+(S>0?120.:-80.)),B=-352.,Z=SLRegion::Seats[BenchIndex++].Z;
+                for(double J:{-72.,72.}){
+                    for(double K:{-18.,18.})Rod(Bronze,V(A+J,B+K,Z-26),V(A+J,B+K*.8,Z+43),3.5);
+                    Rod(Bronze,V(A+J,B-17,Z+37),V(A+J,B-33,Z+91),3.2);
+                    Rod(Bronze,V(A+J,B+18,Z+42),V(A+J,B+18,Z+64),2.3);
+                    Rod(Bronze,V(A+J,B+18,Z+64),V(A+J,B-23,Z+64),2.3);
+                }
+                for(int K=-2;K<=2;++K)Box(Pine,A-96,A+96,B+10*K-4.4,B+10*K+4.4,Z+43,Z+47);
+                for(int K=0;K<4;++K)Box(Pine,A-96,A+96,B-23-K*2,B-19-K*2,Z+54+9*K,Z+61+9*K);
+                Block(A,B,Z+22,95,24,23);
+                if(I%4==0){const V D(A+174,B,Z);Rod(Lead,D-V(0,0,24),D+V(0,0,82),21,16);
+                    Rod(Recess,D+V(0,0,82),D+V(0,0,83),18,16);Rod(Alloy,D+V(0,0,86),D+V(0,0,91),24,16);}
+            }
+            for(int J=0;J<10;++J){
+                const double A=S*(2320.+105.*J),B=940.,Z=(S<0?4065.:4074.)-(S<0?3.4:3.5)*J;
+                auto Rack=[&](double D,double K){return V(A+D*.38,B+D*.925,Z+K);};
+                Rod(Alloy,Rack(-41,-35),Rack(-41,77),2.5); Rod(Alloy,Rack(41,-35),Rack(41,77),2.5);
+                Rod(Alloy,Rack(-41,77),Rack(41,77),2.5);
+                if(J%3==0){
+                    for(double X:{-56.,56.}){
+                        auto Rim=[&](int K){return Rack(X+33*FMath::Cos(K*PI/12),33+33*FMath::Sin(K*PI/12))+V(23,-9,0);};
+                        for(int K=0;K<24;++K)Rod(Recess,Rim(K),Rim(K+1),2.1,5);
+                        for(int K=0;K<12;++K)Rod(Alloy,Rim(K),Rim(K+12),.32,3);
+                    }
+                    const V Side(23,-9,0),Rear=Rack(-56,33)+Side,Pedal=Rack(-8,30)+Side,Saddle=Rack(-20,90)+Side,
+                        Stem=Rack(39,89)+Side,Hub=Rack(56,33)+Side;
+                    const int Colour=J%2?Vermilion:RailBlue;
+                    Rod(Colour,Rear,Pedal,1.9);Rod(Colour,Rear,Saddle,1.6);Rod(Colour,Pedal,Saddle,2.4);
+                    Rod(Colour,Pedal,Stem,2.4);Rod(Colour,Saddle,Stem,2.1);Rod(Colour,Stem,Hub,1.9);
+                    Rod(Lead,Stem,Stem+V(0,0,17),2.);Rod(Lead,Stem+V(-24,10,17),Stem+V(24,-10,17),1.45);
+                    Rod(Recess,Saddle-U*5.,Saddle+U*7.,5,8);
+                }
+            }
+        }
+        // The contact wire follows the two tracks through the bend. No per-frame actors.
+        Frame(V(0,0,0),V(1,0,0));
+        const auto& Line=SLRegion::FGrid::TramRoute;
+        auto Wire=[&](int I,double Side,double High){
+            const V Dir=(Line[FMath::Min(I+1,int(UE_ARRAY_COUNT(Line))-1)]-Line[FMath::Max(I-1,0)]).GetSafeNormal2D();
+            return Line[I]+V(-Dir.Y,Dir.X,0)*Side+V(0,0,High);
+        };
+        for(int I=0;I<int(UE_ARRAY_COUNT(Line));++I){
+            if(I>0)for(double T:{-200.,200.})Rod(Bronze,Wire(I-1,T,614),Wire(I,T,614),1.6,4);
+            if((I>4&&I<8)||(I>8&&I<12)||I==14||I==16)continue;
+            for(double T:{-569.,569.}){
+                Rod(Lead,Wire(I,T,-75),Wire(I,T,702),7,8);Rod(Pine,Wire(I,T,-45),Wire(I,T,105),12,8);
+                Rod(Bronze,Wire(I,T,665),Wire(I,T*.35,614),1.25,4);
+            }
+            Rod(Bronze,Wire(I,-569,626),Wire(I,569,626),1.5,4);
+        }
+        for(int I:{12,14}){
+            const double S=I==12?-1.:1.;const V Pole=Wire(I,S*515,0);
+            Frame(Pole,Pole+V(-26.,95.,0)*S);
+            Rod(Alloy,V(0,0,-55),V(0,0,345),5.2,12);
+            Box(Vermilion,-126,126,-9,9,294,341);Box(Canvas,-126,126,-9,9,237,294);
+            Letter(TEXT("BERNMOBIL"),V(0,10,318),25,FColor::White);
+            Letter(TEXT("Hirschengraben"),V(0,10,267),26,FColor(20,24,26));
+            Box(Lead,-33,33,-9,9,91,188);Box(Canvas,-29,29,9,10,95,184);
+            for(int J=0;J<14;++J)Box(J<2?Vermilion:Grey,-25,24,10,11,170-5*J,172-5*J);
+            Frame(Pole,Pole-V(-26.,95.,0)*S);
+            Letter(TEXT("BERNMOBIL"),V(0,10,318),25,FColor::White);
+            Letter(TEXT("Hirschengraben"),V(0,10,267),26,FColor(20,24,26));
+        }
+        UE_LOG(LogTemp,Display,TEXT("SL_HIRSCHENGRABEN monuments=2 racks=20 bikes=8 benches=8 stops=2"));
     }
     void Parliament()
     {
@@ -2605,7 +2896,7 @@ struct FBuilder
             {.021,.073,.019,.67,0},{.092,.169,.037,.61,0},{.47,.38,.27,.8,0},{.36,.38,.32,.8,0},
             {.018,.235,.214,.145,.27},{.16,.228,.249,.97,0},{.31,.38,.42,.99,0},{.42,.32,.21,.55,0},{.55,.41,.25,.5,0},
             {.082,.278,.206,.54,.24},{.041,.177,.144,.47,.32},
-            {.112,.239,.345,.125,.22},{.258,.411,.525,.145,.19},{.42,.513,.55,.315,.35}};
+            {.112,.239,.345,.125,.22},{.258,.411,.525,.145,.19},{.42,.513,.55,.315,.35},{.315,.289,.234,.9,0}};
         int32 Triangles=0;
         for(int32 Id=0;Id<Count;++Id)
         {
@@ -2633,6 +2924,12 @@ struct FBuilder
                     else Mesh->SetMaterial(Id,Surface);
                     continue;
                 }
+            }
+            if(Id==Masonry){
+                auto* Finish=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/FreeStoneWall01A/Materials/MI_FreeStoneWall01A.MI_FreeStoneWall01A"),nullptr,LOAD_NoWarn);
+                Mesh->SetMaterial(Id,Finish?Finish:Sandstone);
+                UE_LOG(LogTemp,Display,TEXT("SL_RAMP stone=%d"),int(Finish!=nullptr));
+                continue;
             }
             if (Id==Stone || !Master) Mesh->SetMaterial(Id,Sandstone);
             else
@@ -2727,7 +3024,7 @@ inline void Build(AGameStateBase* Clock, UMaterialInterface* Paving)
     Square.Commit(StoneMat,Master);
     FBuilder Towpath; Towpath.Host=B.Host; Towpath.AareWalk(); Towpath.Commit(StoneMat,Master);
     FBuilder RailHall; RailHall.Host=B.Host; RailHall.Station(); RailHall.Tram(); RailHall.BahnhofFlanks(); RailHall.Commit(StoneMat,Master);
-    FBuilder Passage; Passage.Host=B.Host; Passage.Welle(); Passage.Commit(StoneMat,Master);
+    FBuilder Passage; Passage.Host=B.Host; Passage.Welle(); Passage.Hirschengraben(); Passage.StationAssets(); Passage.Commit(StoneMat,Master);
     FBuilder Palace; Palace.Host=B.Host; Palace.Parliament(); Palace.Commit(StoneMat,Master);
     auto Cross=[&](V A,V End,double Width,int N,bool Steel){
         FBuilder Bridge; Bridge.Host=B.Host; Bridge.Crossing(A,End,Width,N,Steel); Bridge.Commit(StoneMat,Master);
