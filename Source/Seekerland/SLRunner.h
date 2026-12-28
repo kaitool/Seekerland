@@ -101,6 +101,13 @@ private:
     int32 StreetClip = -1;
     double GroundedAt = -20., FallRate = 0., HadImpact = 0., SeatOffset = 0.;
     bool bAirClip = false;
+    double PitchGrade = 0., SlideStart = -10., SlideDuration = 0., SlideEntry = 0.;
+    FVector SlideAlong = FVector::ZeroVector;
+    bool IsSliding() const;
+    double GroundGrade() const;
+    void StartSlide();
+    UFUNCTION(Server, Reliable) void ServerSlide();
+    UFUNCTION(NetMulticast, Unreliable) void ShowSlide();
     virtual void OnJumped_Implementation() override;
     void UpdateStreetMotion();
     seeker::CameraRig Rig;

@@ -77,7 +77,12 @@ ASLRunner::ASLRunner()
         FSoftObjectPath(TEXT("/Game/Characters/UEFN_Mannequin/Animations/Jump/M_Neutral_Jump_F_Land_Run_Heavy_Lfoot.M_Neutral_Jump_F_Land_Run_Heavy_Lfoot")),
         FSoftObjectPath(TEXT("/Game/Characters/UEFN_Mannequin/Animations/Jump/M_Neutral_Jump_F_Land_Sprint_Heavy_Lfoot.M_Neutral_Jump_F_Land_Sprint_Heavy_Lfoot")),
         FSoftObjectPath(TEXT("/MetaHumanCrowdContent/Animations/AS_MH_Neutral_Stand_Idle_Loop.AS_MH_Neutral_Stand_Idle_Loop")),
-        FSoftObjectPath(TEXT("/MetaHumanCrowdContent/Animations/AS_Thumbs_Up.AS_Thumbs_Up"))
+        FSoftObjectPath(TEXT("/MetaHumanCrowdContent/Animations/AS_Thumbs_Up.AS_Thumbs_Up")),
+        FSoftObjectPath(TEXT("/Game/Characters/UEFN_Mannequin/Animations/Walk/M_Relaxed_Walk_Slope_up_Loop_F.M_Relaxed_Walk_Slope_up_Loop_F")),
+        FSoftObjectPath(TEXT("/Game/Characters/UEFN_Mannequin/Animations/Walk/M_Relaxed_Walk_Slope_down_Loop_F.M_Relaxed_Walk_Slope_down_Loop_F")),
+        FSoftObjectPath(TEXT("/Game/Characters/UEFN_Mannequin/Animations/Slide/M_Relaxed_Slide_FootOut_Into_Sprint_Lfoot.M_Relaxed_Slide_FootOut_Into_Sprint_Lfoot")),
+        FSoftObjectPath(TEXT("/Game/Characters/UEFN_Mannequin/Animations/Slide/M_Relaxed_Slide_FootOut_Loop.M_Relaxed_Slide_FootOut_Loop")),
+        FSoftObjectPath(TEXT("/Game/Characters/UEFN_Mannequin/Animations/Slide/M_Relaxed_Slide_FootOut_Out_Moving_Run.M_Relaxed_Slide_FootOut_Out_Moving_Run"))
     };
     bReplicates = true;
     bUseControllerRotationYaw = false;
@@ -243,9 +248,46 @@ void ASLRunner::BeginPlay()
 }
 
 
+double ASLRunner::GroundGrade() const
+{
+    const auto* Motor=GetCharacterMovement();
+    if(!Motor || !Motor->IsMovingOnGround() || !Motor->CurrentFloor.IsWalkableFloor()) return 0.;
+    // Project the uphill direction on the direction of travel, ignoring side slopes.
+    const FVector N=Motor->CurrentFloor.HitResult.ImpactNormal;
+    return -FVector::DotProduct(N,GetVelocity().GetSafeNormal2D())/FMath::Max(.5,double(N.Z));
+}
+
+bool ASLRunner::IsSliding() const
+{
+    return SlideDuration>0. && GetWorld()->GetTimeSeconds()-SlideStart<SlideDuration &&
+        !bSeated && !bIsCrouched && !bPhone && GetCharacterMovement()->IsMovingOnGround();
+}
+
+void ASLRunner::StartSlide()
+{
+    SlideAlong=GetVelocity().GetSafeNormal2D();
+    SlideEntry=FMath::Clamp(GetVelocity().Size2D(),410.,828.);
+    SlideStart=GetWorld()->GetTimeSeconds();
+    SlideDuration=1.12+FMath::Clamp(-GroundGrade()*1.8,-.24,.58);
+    if(IsLocallyControlled()) UE_LOG(LogTemp,Display,TEXT("SL_SLIDE entry=%.0f grade=%.3f seconds=%.2f"),SlideEntry,GroundGrade(),SlideDuration);
+}
+
+void ASLRunner::ServerSlide_Implementation()
+{
+    if(!AllowsMovement() || bSeated || bIsCrouched || !GetCharacterMovement()->IsMovingOnGround() ||
+       GetVelocity().Size2D()<470. || GetWorld()->GetTimeSeconds()-SlideStart<2.) return;
+    StartSlide();
+    ShowSlide();
+}
+
+void ASLRunner::ShowSlide_Implementation()
+{
+    if(!HasAuthority() && !IsLocallyControlled() && GetVelocity().Size2D()>170.) StartSlide();
+}
+
 void ASLRunner::UpdateStreetMotion()
 {
-    if (BernLoaded.Num() < 20) return;
+    if (BernLoaded.Num() < 27) return;
     auto* Node = GetMesh()->GetSingleNodeInstance();
     if (!Node) return;
     const double Speed = GetVelocity().Size2D();
@@ -253,6 +295,8 @@ void ASLRunner::UpdateStreetMotion()
     float Rate = 1.f;
     const double Now=GetWorld()->GetTimeSeconds();
     const bool Air=GetCharacterMovement()->IsFalling();
+    const double Delta=GetWorld()->GetDeltaSeconds();
+    PitchGrade=FMath::FInterpTo(PitchGrade,Speed>25.?GroundGrade():0.,Delta,8.);
     if(Air) FallRate=FMath::Min(FallRate,double(GetVelocity().Z));
     if(bAirClip && !Air){
         if(FallRate<-230.) {GroundedAt=Now;HadImpact=-FallRate;}
@@ -278,6 +322,10 @@ void ASLRunner::UpdateStreetMotion()
         else if(StreetClip==12||StreetClip==13||StreetClip==6) Index=StreetClip;
         else Index=Speed<98.?12:Speed>485.?13:6;
     }
+    else if(IsSliding() && Speed>110.){
+        const double Since=Now-SlideStart;
+        Index=Since<.36?24:(SlideDuration-Since<.32?26:25);
+    }
     else if(!bIsCrouched && Elapsed < (Speed<40.?(Heavy?.51:.27):(Heavy?.285:.152))){
         if(StreetClip>=14 && StreetClip<=19) Index=StreetClip;
         else Index=(Heavy?17:14)+(Speed<50.?0:Speed>478.?2:1);
@@ -285,31 +333,38 @@ void ASLRunner::UpdateStreetMotion()
     else if (bIsCrouched) { Index = Speed>9. ? 5 : 4; if (Index==5) Rate=float(Speed/125.); }
     else if (Speed > (StreetClip==3 ? 478. : 530.)) { Index=3; Rate=float(Speed/662.); }
     else if (Speed > (StreetClip==2 ? 181. : 215.)) { Index=2; Rate=float(Speed/355.); }
-    else if (Speed > 10.) { Index=1; Rate=float(Speed/149.); }
+    else if (Speed > 10.) {
+        const double Threshold=(StreetClip==22 || StreetClip==23)?.042:.078;
+        Index=PitchGrade>Threshold?22:PitchGrade<-Threshold?23:1;
+        Rate=float(Speed/149.);
+    }
     UAnimSequence* Sequence = Cast<UAnimSequence>(BernLoaded[Index].Get());
     if(!Sequence && Index>=11){
         Index=bSeated?0:Air?(GetVelocity().Z>0.?6:7):Speed>478.?3:Speed>170.?2:Speed>10.?1:0;
         Sequence=Cast<UAnimSequence>(BernLoaded[Index].Get());
     }
     if (!Sequence) return;
+    if(Index==24 || Index==26) Rate=Sequence->GetPlayLength()/(Index==24?.36f:.32f);
     if (StreetClip != Index || Node->GetCurrentAsset() != Sequence)
     {
         float Phase = 0.f;
-        if (StreetClip>=1 && StreetClip<=3 && Index>=1 && Index<=3 && Node->GetLength()>.01f)
+        const auto IsStride=[](int32 I){return (I>=1 && I<=3) || I==22 || I==23;};
+        if (IsStride(StreetClip) && IsStride(Index) && Node->GetLength()>.01f)
             Phase = Node->GetCurrentTime()/Node->GetLength();
-        Node->SetAnimationAsset(Sequence,Index<=5 || Index==7 || Index==11,1.f);
+        Node->SetAnimationAsset(Sequence,Index<=5 || Index==7 || Index==11 || Index==22 || Index==23 || Index==25,1.f);
         Node->SetRootMotionMode(ERootMotionMode::IgnoreRootMotion);
         Node->SetPosition(Phase*Sequence->GetPlayLength(),false);
         Node->SetPlaying(true);
         StreetClip = Index;
         UE_LOG(LogTemp,Display,TEXT("SL_STREET clip=%s"),*Sequence->GetName());
     }
-    Node->SetPlayRate(FMath::Clamp(Rate,.65f,1.32f));
+    Node->SetPlayRate(FMath::Clamp(Rate,.65f,(Index==24 || Index==26)?4.f:1.32f));
 }
 
 void ASLRunner::Tick(float Dt)
 {
     Super::Tick(Dt);
+    if(SlideDuration>0. && (!IsSliding() || GetVelocity().Size2D()<110. || !AllowsMovement())) SlideDuration=0.;
     if (StreetLook && bHasAvatar) UpdateStreetMotion();
     if (!IsLocallyControlled())
     {
@@ -463,11 +518,11 @@ void ASLRunner::UpdateCameraRig(float Dt)
     }
     const double CycleLength=FMath::Lerp(70.,174.,FMath::SmoothStep(100.,828.,V));
     const double OldStep=Stride;
-    if(OnGround) Stride+=FMath::Min(.8,double(Dt)*V/CycleLength);
+    if(OnGround && !IsSliding()) Stride+=FMath::Min(.8,double(Dt)*V/CycleLength);
     if(FMath::FloorToInt(Stride)!=FMath::FloorToInt(OldStep) && V>55.)
         PlayContact(float(bIsCrouched?.115:.2+.28*V/828.),false);
     const double Ease = 1.-FMath::Exp(-10.*Dt);
-    FootBlend+=((OnGround ? Moving : 0.)-FootBlend)*Ease;
+    FootBlend+=((OnGround && !IsSliding() ? Moving : 0.)-FootBlend)*Ease;
     PaceFov+=((bIsCrouched || bPhone ? 0. : Sprint)-PaceFov)*(1.-FMath::Exp(-6.5*Dt));
     Landing*=FMath::Exp(-13.*Dt);
     const double Wave=Stride*PI;
@@ -587,6 +642,17 @@ void ASLRunner::Forward(float V)
     if (!AllowsMovement() || bJoinAddress || bSeated) return;
     auto* PC = Cast<APlayerController>(GetController());
     if (!PC) return;
+    if(IsSliding()){
+        if(V<-.25f) SlideDuration=0.;
+        else {
+            const double T=FMath::Clamp((GetWorld()->GetTimeSeconds()-SlideStart)/SlideDuration,0.,1.);
+            const double Pace=FMath::Lerp(SlideEntry,320.,T*(2.-T));
+            const double Side=GetInputAxisValue(TEXT("SLRight"));
+            const FVector Lateral(-SlideAlong.Y,SlideAlong.X,0.);
+            AddMovementInput((SlideAlong+Lateral*Side*.24).GetSafeNormal2D(),float(Pace/828.));
+            return;
+        }
+    }
     // One-key forward sprint also works on keyboards without a usable Shift chord.
     const bool SingleWalk=PC->IsInputKeyDown(EKeys::Z) && !bPhone;
     const bool FastForward=PC->IsInputKeyDown(EKeys::X) && !bPhone && !IsFocusing() && !bIsCrouched;
@@ -613,6 +679,7 @@ void ASLRunner::Forward(float V)
 void ASLRunner::OnJumped_Implementation()
 {
     Super::OnJumped_Implementation();
+    SlideDuration=0.;
     FallRate=0.;
     StreetClip=-1;
     BufferedJump=0.f;
@@ -745,7 +812,18 @@ void ASLRunner::Further()
 }
 void ASLRunner::Fov() { Rig.wideFov = Rig.wideFov < 80 ? 90 : 74; }
 void ASLRunner::Shoulder() { Rig.right = !Rig.right; }
-void ASLRunner::ToggleCrouch() { if(bSeated) return; if (bIsCrouched) UnCrouch(); else Crouch(); }
+void ASLRunner::ToggleCrouch()
+{
+    if(bSeated || bJoinAddress || bPhone || IsSliding()) return;
+    if(bIsCrouched){ UnCrouch(); return; }
+    if(AllowsMovement() && GetCharacterMovement()->IsMovingOnGround() && GetVelocity().Size2D()>525.
+        && GetWorld()->GetTimeSeconds()-SlideStart>2.){
+        if(!HasAuthority()) StartSlide();
+        ServerSlide();
+        return;
+    }
+    Crouch();
+}
 void ASLRunner::Phone() { if(bJoinAddress) return; bPhone = bMap || !bPhone; bMap = false; }
 void ASLRunner::Map() { if(bJoinAddress) return; bMap = !bMap; bPhone = bMap; }
 void ASLRunner::ClientPing_Implementation(FVector2D LocalMetres, double ServerExpiry)

@@ -149,7 +149,8 @@ namespace SLLanes
             const bool Social=I==9 || I==10 || I==13 || I==14;
             const bool Bridge=I>=15 && I<19;
             const bool WestEnd=I>=19;
-            const double Speed=111.+((I*7)%35);
+            // Opposite walkers share a lap time so nobody catches the person ahead.
+            const double Speed=I<4?(I%2?133.:116.):111.+((I*7)%35);
             const FVector Centre=Bridge?FVector(49500,-21050,1995):WestEnd?FVector(-11930,-9880,3620):AtRail?FVector(-88845,-20269,4106):Palace?FVector(-57500,-5600,4250):FVector(0,I<4?-10100.:I>=13?-4170.:-2050.,3390);
             auto Road=[W,Speed,I,AtRail,Palace,Social,Bridge,WestEnd](double Time, FVector& Pos,FRotator& Rotation)
             {
@@ -188,7 +189,9 @@ namespace SLLanes
                 }else if(I>=4){
                     X=-2460.+Dist; Y=-2100.-X*.09+Offset+Drift+(I==4?-95.:97.); Z=3390.; Heading=-5.14;
                 }else{
-                    X=-4360.+Dist; Y=-10175.-X*.067+(I%2?173.:-173.)+Offset+Drift+(I>=2?34.:-34.); Z=3390.; Heading=-3.83;
+                    // Two inner loops pass between the two terraces and the bicycle racks.
+                    // Keep the near edge clear even when a pedestrian turns around.
+                    X=-4360.+Dist; Y=-9990.-X*.067+(I%2?130.:-130.)+Offset+Drift*.7; Z=3390.; Heading=-3.83;
                 }
                 const double Yaw=Social?(I%2?23.:203.)+6.*FMath::Sin(Time*.93+I):
                     (Forward<0.?180.:0.)+(1.-Ease)*90.*(Along<Run*.5?Forward:-Forward);
@@ -241,7 +244,7 @@ namespace SLLanes
             A->ProcessEvent(Set,&Choice);
             const double Start=W->GetTimeSeconds();
             FTimerHandle Timer;
-            FTimerDelegate Move=FTimerDelegate::CreateWeakLambda(A,[A,Holder,Step,Road,Speed,Start,W,I,Centre,Social,Visual=TWeakObjectPtr<USkeletalMeshComponent>(),Ready=false,Reported=false,Gesturing=true,Height=90.,LastTime=-1.]() mutable
+            FTimerDelegate Move=FTimerDelegate::CreateWeakLambda(A,[A,Holder,Step,Road,Speed,Start,W,I,Centre,Social,Visual=TWeakObjectPtr<USkeletalMeshComponent>(),Ready=false,Reported=false,Gesturing=false,Height=90.,LastTime=-1.]() mutable
             {
                 const double Age=W->GetTimeSeconds()-Start;
                 if (!Ready)
@@ -269,7 +272,7 @@ namespace SLLanes
                     Body->SetComponentTickEnabled(true);
                     UAnimSequence* Clip=Step;
                     if(Social){
-                        Clip=LoadObject<UAnimSequence>(nullptr,I%2?TEXT("/MetaHumanCrowdContent/Animations/AS_MH_Neutral_Stand_Idle_Loop.AS_MH_Neutral_Stand_Idle_Loop"):TEXT("/MetaHumanCrowdContent/Animations/AS_Thumbs_Up.AS_Thumbs_Up"));
+                        Clip=LoadObject<UAnimSequence>(nullptr,TEXT("/MetaHumanCrowdContent/Animations/AS_MH_Neutral_Stand_Idle_Loop.AS_MH_Neutral_Stand_Idle_Loop"));
                         if(!Clip) { Holder->Destroy(); return; }
                     }
                     Body->PlayAnimation(Clip,true);
@@ -290,9 +293,11 @@ namespace SLLanes
                     return;
                 }
                 if(A->IsHidden()) { TInlineComponentArray<USkeletalMeshComponent*> Parts(A); for(auto* Part:Parts) Part->SetComponentTickEnabled(true); }
-                if(Social && !(I%2)){
-                    // Brief gesture, then listen. Give the two groups independent rhythms.
-                    const bool Signalling=FMath::Fmod(Age+I*.73,I==10?13.1:9.7)<2.35;
+                if(Social){
+                    // Take turns. Leave a pause after each gesture rather than looping it.
+                    const double Beat=FMath::Fmod(Age+(I<11?4.8:1.6),I<11?17.1:14.7);
+                    const double Cue=I%2?0.0:(I<11?7.25:6.1);
+                    const bool Signalling=Beat>=Cue && Beat<Cue+2.35;
                     if(Gesturing!=Signalling){
                         auto* Talker=Visual.Get();
                         auto* Act=LoadObject<UAnimSequence>(nullptr,Signalling?TEXT("/MetaHumanCrowdContent/Animations/AS_Thumbs_Up.AS_Thumbs_Up"):TEXT("/MetaHumanCrowdContent/Animations/AS_MH_Neutral_Stand_Idle_Loop.AS_MH_Neutral_Stand_Idle_Loop"));
