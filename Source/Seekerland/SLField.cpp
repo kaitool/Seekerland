@@ -1,6 +1,7 @@
 #include "SLField.h"
 
 #include "SLWeather.h"
+#include "HAL/IConsoleManager.h"
 #include "Components/ChildActorComponent.h"
 #include "SLBernStreet.h"
 #include "SLRunner.h"
@@ -138,20 +139,22 @@ namespace SLLanes
         auto* Step=LoadObject<UAnimSequence>(nullptr,TEXT("/MetaHumanCrowdContent/Animations/AS_MH_Neutral_Walk_Loop_F.AS_MH_Neutral_Walk_Loop_F"));
         if (!Type || !Step) { UE_LOG(LogTemp,Warning,TEXT("SL_CITY missing crowd assets")); return; }
         const TCHAR* Looks[]={TEXT("MHI_g0_bbody_1_fface_7_v0"),TEXT("MHI_g10_bbody_5_fface_26_v10"),TEXT("MHI_g0_bbody_9_fface_45_v0"),TEXT("MHI_g3_bbody_4_fface_20_v3")};
-        for (int32 I=0;I<15;++I)
+        for (int32 I=0;I<21;++I)
         {
             const FString Path=FString::Printf(TEXT("/MetaHumanCrowdContent/Instances/%s.%s"),Looks[I%4],Looks[I%4]);
             UObject* Outfit=LoadObject<UObject>(nullptr,*Path);
             if (!Outfit) continue;
             const bool AtRail=I>=6 && I<=10;
             const bool Palace=I==11 || I==12;
-            const bool Social=I==9 || I==10 || I>=13;
+            const bool Social=I==9 || I==10 || I==13 || I==14;
+            const bool Bridge=I>=15 && I<19;
+            const bool WestEnd=I>=19;
             const double Speed=111.+((I*7)%35);
-            const FVector Centre=AtRail?FVector(-88845,-20269,4106):Palace?FVector(-57500,-5600,4250):FVector(0,I<4?-10100.:I>=13?-4170.:-2050.,3390);
-            auto Road=[W,Speed,I,AtRail,Palace,Social](double Time, FVector& Pos,FRotator& Rotation)
+            const FVector Centre=Bridge?FVector(49500,-21050,1995):WestEnd?FVector(-11930,-9880,3620):AtRail?FVector(-88845,-20269,4106):Palace?FVector(-57500,-5600,4250):FVector(0,I<4?-10100.:I>=13?-4170.:-2050.,3390);
+            auto Road=[W,Speed,I,AtRail,Palace,Social,Bridge,WestEnd](double Time, FVector& Pos,FRotator& Rotation)
             {
                 // Rounded ends keep the torso facing into each turn.
-                const double Run=AtRail?4790.:Palace?3460.:I>=4?5200.:6420.;
+                const double Run=Bridge?7860.:WestEnd?4010.:AtRail?4790.:Palace?3460.:I>=4?5200.:6420.;
                 const double U=FMath::Fmod((.175+I*.327)*Run+Time*Speed,2.*Run);
                 const double Forward=U<Run?1.:-1.;
                 const double Along=FMath::Min(U,2.*Run-U);
@@ -164,7 +167,17 @@ namespace SLLanes
                 if(Ease<1.) Dist+=(Along<Run*.5?1.:-1.)*(Radius*1.570796327-Radius*FMath::Cos(Angle)-Turn);
                 const double Drift=9.*FMath::Sin(Time*.54+I*3.56);
                 double X,Y,Z,Heading;
-                if(AtRail){
+                if(Bridge){
+                    // Unit tangent of the 171 m crossing. Keep clear of the curb and the lamp posts.
+                    const double L=(I<17?260.:8550.)+Dist;
+                    const double D=(I%2?550.:-550.)+Offset*.43+Drift*.43;
+                    X=41000.+.99503719*L-.09950372*D;
+                    Y=-21900.+.09950372*L+.99503719*D;
+                    Z=2025.-60.*L/17084.79; Heading=5.71059;
+                }else if(WestEnd){
+                    X=-14030.+Dist; Y=-9880.+(I==19?-136.:139.)+Offset+Drift;
+                    Z=3740.-.044*Dist; Heading=0.;
+                }else if(AtRail){
                     const double L=Social?(I==9?3984.:4115.):380.+Dist;
                     const double D=Social?(I==9?2955.:3016.):1150.+(I-6)*592.+Offset+Drift;
                     X=-92110.+L*.971014+D*.239022; Y=-21346.-L*.239022+D*.971014; Z=4125.; Heading=-13.83;
@@ -183,7 +196,9 @@ namespace SLLanes
                 FHitResult Hit;
                 FCollisionQueryParams Params(NAME_None,false);
                 for(TActorIterator<ASLRunner> It(W);It;++It) Params.AddIgnoredActor(*It);
-                if(W->LineTraceSingleByChannel(Hit,FVector(X,Y,Z+170),FVector(X,Y,Z-170),ECC_Visibility,Params) && Hit.ImpactNormal.Z>.78){Pos=Hit.ImpactPoint;return true;}
+                if(W->LineTraceSingleByChannel(Hit,FVector(X,Y,Z+170),FVector(X,Y,Z-170),ECC_Visibility,Params) && Hit.ImpactNormal.Z>.78){Pos=Hit.ImpactPoint;
+                    if(Bridge)Pos.Z+=6.; // Non-blocking curb finish above the collision deck.
+                    return true;}
                 Pos=FVector(X,Y,Z);
                 return false;
             };
@@ -226,7 +241,7 @@ namespace SLLanes
             A->ProcessEvent(Set,&Choice);
             const double Start=W->GetTimeSeconds();
             FTimerHandle Timer;
-            FTimerDelegate Move=FTimerDelegate::CreateWeakLambda(A,[A,Holder,Step,Road,Speed,Start,W,I,Centre,Social,Visual=TWeakObjectPtr<USkeletalMeshComponent>(),Ready=false,Reported=false,Height=90.,LastTime=-1.]() mutable
+            FTimerDelegate Move=FTimerDelegate::CreateWeakLambda(A,[A,Holder,Step,Road,Speed,Start,W,I,Centre,Social,Visual=TWeakObjectPtr<USkeletalMeshComponent>(),Ready=false,Reported=false,Gesturing=true,Height=90.,LastTime=-1.]() mutable
             {
                 const double Age=W->GetTimeSeconds()-Start;
                 if (!Ready)
@@ -261,7 +276,7 @@ namespace SLLanes
                     if (auto* Node=Body->GetSingleNodeInstance())
                     {
                         Node->SetRootMotionMode(ERootMotionMode::IgnoreRootMotion);
-                        Node->SetPlayRate(Social?.92f:float(Speed/142.));
+                        Node->SetPlayRate(Social?(.82f+.05f*(I%4)):float(Speed/142.));
                         Node->SetPosition(Clip->GetPlayLength()*FMath::Fmod(.273f*I,1.f),false);
                     }
                     Ready=true;
@@ -275,6 +290,22 @@ namespace SLLanes
                     return;
                 }
                 if(A->IsHidden()) { TInlineComponentArray<USkeletalMeshComponent*> Parts(A); for(auto* Part:Parts) Part->SetComponentTickEnabled(true); }
+                if(Social && !(I%2)){
+                    // Brief gesture, then listen. Give the two groups independent rhythms.
+                    const bool Signalling=FMath::Fmod(Age+I*.73,I==10?13.1:9.7)<2.35;
+                    if(Gesturing!=Signalling){
+                        auto* Talker=Visual.Get();
+                        auto* Act=LoadObject<UAnimSequence>(nullptr,Signalling?TEXT("/MetaHumanCrowdContent/Animations/AS_Thumbs_Up.AS_Thumbs_Up"):TEXT("/MetaHumanCrowdContent/Animations/AS_MH_Neutral_Stand_Idle_Loop.AS_MH_Neutral_Stand_Idle_Loop"));
+                        if(Talker && Act){
+                            Talker->PlayAnimation(Act,!Signalling);
+                            if(auto* Node=Talker->GetSingleNodeInstance()){
+                                Node->SetRootMotionMode(ERootMotionMode::IgnoreRootMotion);
+                                Node->SetPlayRate(Signalling?FMath::Max(.1f,float(Act->GetPlayLength()/2.35)):.88f);
+                            }
+                            Gesturing=Signalling;
+                        }
+                    }
+                }
                 FVector Feet; FRotator Facing;
                 if(!Road(Age,Feet,Facing)) {
                     if(LastTime<0. || Age-LastTime>.35)A->SetActorHiddenInGame(true);
@@ -325,6 +356,10 @@ void ASLFieldState::PostInitializeComponents()
                               Surface(TEXT("M_BernClayRoof")), Surface(TEXT("M_BernSandstone")));
     if (bSurveyLoaded)
     {
+        // Keep bright skies within the cached lighting range without changing camera exposure.
+        if(FApp::CanEverRender() && !GIsEditor)
+            if(auto* Cache=IConsoleManager::Get().FindConsoleVariable(TEXT("r.EyeAdaptation.CachedLightingPreExposure")))
+                Cache->Set(8.f,ECVF_SetByProjectSetting);
         SLBernStreet::Build(this, Surface(TEXT("M_BernSetts")));
         if (GetNetMode()!=NM_DedicatedServer)
         {

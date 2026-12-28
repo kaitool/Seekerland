@@ -905,6 +905,103 @@ struct FBuilder
             Sheet.T[J]=FProcMeshTangent(V(1.,0.,-N.X/N.Z).GetSafeNormal(),false);
         }
     }
+    // West tower, site frame and profile stations from the LV95 survey (cm).
+    // The underlying mass remains the collision proxy. The smaller tracery is interpretive.
+    void BellTower()
+    {
+        if(!FApp::CanEverRender()) return;
+        const V Centre(-4524.,-7290.,0.);
+        auto Ring=[&](double Radius,double Degrees,double Z=0.){
+            const double A=Degrees*PI/180.;
+            return Centre+V(Radius*FMath::Cos(A),Radius*FMath::Sin(A),Z);
+        };
+        auto Light=[&](double C,double Y,double Base,double Spring,double R,double Rise,bool Slats){
+            const V N(0,1,0);
+            Face(Recess,V(C-R,Y,Base),V(C+R,Y,Base),V(C+R,Y,Spring),V(C-R,Y,Spring),N);
+            Box(Grey,C-R-23,C+R+23,Y-14,Y+27,Base-23,Base);
+            for(double S:{-1.,1.}){
+                const double U=C+S*R;
+                Box(Lime,U-12,U+12,Y-12,Y+14,Base,Spring);
+                V Last(U,Y,Spring);
+                for(int K=1;K<=6;++K){
+                    const double T=K/6.;
+                    const V P(C+S*R*(1.-T)*(.998+.68*T),Y,Spring+Rise*T);
+                    Face(Recess,V(C,Y,Last.Z),Last,P,V(C,Y,P.Z),N);
+                    Rod(Cap,Last,P,13,5); Last=P;
+                }
+            }
+            if(Slats) for(double H=Base+27.;H<Spring-8.;H+=43.)
+                Box(Bronze,C-R+9,C+R-9,Y,Y+6,H,H+12.);
+            Box(Cap,C-9,C+9,Y-2,Y+17,Base,Spring+Rise*.36);
+            for(double S:{-1.,1.}) Rod(Grey,V(C,Y+7,Spring+Rise*.36),V(C+S*R*.95,Y+7,Spring-18),9.,5);
+        };
+        auto Gallery=[&](double Z,double D,int N){
+            Box(Grey,-23,Span+23,-45,D,Z-45,Z-15);
+            Box(Lime,-36,Span+36,-45,D+18,Z-15,Z+5);
+            Box(Cap,-23,Span+23,D-14,D+9,Z+81,Z+98);
+            for(int I=0;I<=N;++I){
+                const double X=Span*I/N;
+                Box(Cap,X-8,X+8,D-14,D+4,Z,Z+81);
+            }
+        };
+        for(int I=0;I<4;++I){
+            const double A=40.96-90.*I;
+            Frame(Ring(887,A),Ring(887,A-90));
+            Gallery(8112,91,20);
+            for(double U:{0.,Span}){
+                Box(Grey,U-77,U+77,-35,68,6190,8135);
+                Box(Cap,U-44,U+44,68,99,6230,8100);
+                for(double Z:{6450.,7540.,7860.})Box(Lime,U-87,U+87,-12,104,Z,Z+23);
+            }
+            Box(Cap,0,Span,0,56,6345,6391);
+            for(double T:{.28,.5,.72}) Light(Span*T,24,6530,7370,103,272,true);
+        }
+        for(int I=0;I<8;++I){
+            const double A=18.46-45.*I;
+            Frame(Ring(677,A),Ring(677,A-45));
+            Box(Grey,-48,48,-46,57,8120,10128);
+            Box(Cap,-18,18,55,75,8120,10128);
+            Box(Lime,0,Span,0,62,8430,8474);
+            for(double T:{.33,.67})Light(Span*T,21,8540,9325,68.,244.,true);
+            const V CentreRose(Span*.5,27.,9740.);
+            for(int K=0;K<12;++K){
+                auto Rim=[&](int J){return CentreRose+V(95.*FMath::Cos(J*PI/6.),0.,95.*FMath::Sin(J*PI/6.));};
+                Rod(Cap,Rim(K),Rim(K+1),14,5);
+                if(K%2==0)Rod(Grey,CentreRose,Rim(K),9,5);
+                Face(Recess,CentreRose,Rim(K),Rim(K+1),CentreRose,V::RightVector);
+            }
+            Gallery(10046,70,10);
+        }
+        Frame(V::ZeroVector,V(100,0,0));
+        // Sandstone openwork outlines over the plain survey roof.
+        struct FTier { double Z, R; };
+        const FTier Spire[]={{10060,559},{10260,492},{10666,413},{11105,351},{11630,266},{11900,229},{12300,181},{12700,131},{13100,81},{13536,10}};
+        for(int I=0;I<8;++I){
+            const double A=18.46-45.*I;
+            const V N=(Ring(1,A-22.5)-Centre);
+            const V Pin=Ring(694,A,10040);
+            Rod(Grey,Pin,Pin+V(0,0,250),46.,6);
+            Rod(Cap,Pin+V(0,0,236),Pin+V(0,0,423),26.,6);
+            Rod(Lime,Pin+V(0,0,423),Pin+V(0,0,528),11.,5);
+            for(int J=1;J<int(UE_ARRAY_COUNT(Spire));++J){
+                const auto B=Spire[J-1],T=Spire[J];
+                const V P=Ring(B.R,A,B.Z),Q=Ring(B.R,A-45.,B.Z);
+                const V R=Ring(T.R,A-45.,T.Z),S=Ring(T.R,A,T.Z);
+                const double Radius=FMath::Min(23.,B.R*.135);
+                Face(Grey,P,Q,R,S,N); Rod(Cap,P,S,Radius,6);
+                Rod(Lime,P,Q,Radius*.92,6);
+                if(J>=9) continue;
+                auto Trace=[&](double U,double H){return FMath::Lerp(FMath::Lerp(P,Q,U),FMath::Lerp(S,R,U),H)+N*5.;};
+                for(double Mid:{.33,.67}){
+                    const V L=Trace(Mid-.124,.12),D=Trace(Mid+.124,.12);
+                    const V H=Trace(Mid-.124,.64),E=Trace(Mid+.124,.64),Top=Trace(Mid,.90);
+                    Face(Recess,L,D,E,H,N);Face(Recess,H,E,Top,Top,N);
+                    Rod(Cap,H,Top,Radius*.36,5);Rod(Cap,Top,E,Radius*.36,5);
+                }
+            }
+        }
+        Rod(Brass,Centre+V(0,0,13500),Centre+V(0,0,13606),11.,8);
+    }
     void Choir()
     {
         const V South[][2]={
@@ -1479,6 +1576,7 @@ inline void Build(AGameStateBase* Clock, UMaterialInterface* Paving)
     }
     if(!B.Host || !StoneMat) { UE_LOG(LogTemp,Warning,TEXT("SL Bern lane requires the central survey cell")); return; }
     B.District();
+    B.BellTower();
     B.Fronts(World);
     UMaterialInterface* Master=nullptr;
     if(FApp::CanEverRender())

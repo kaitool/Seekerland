@@ -63,7 +63,11 @@ struct FGrid
         FCollisionQueryParams Ray(NAME_None,true); Ray.bReturnFaceIndex=true;
         for(const FVector& Q:*Points)
         {
-            const FVector Top(Q.X,Q.Y,21200.);
+            // The survey gives canopy centres on a 2 m grid. Keep both mature trunks;
+            // offset the small hazel behind the shared bench and clear the sight line.
+            const bool BySeat=Q.X==-400. && Q.Y==-2800.;
+            const bool OverSeat=(Q.X==200. && Q.Y==-2600.) || (Q.X==800. && Q.Y==-2800.);
+            const FVector Top(Q.X,Q.Y-(BySeat?205.:0.),21200.);
             FHitResult H;
             if(!Mesh->LineTraceComponent(H,Top,Top-FVector(0,0,24600),Ray) || H.ImpactNormal.Z<.62 || H.FaceIndex>=Mesh->GetProcMeshSection(0)->ProcIndexBuffer.Num()/3) continue;
             const double Z=H.ImpactPoint.Z;
@@ -78,7 +82,7 @@ struct FGrid
             const auto Box=Trees[K]->GetBoundingBox();
             const double Scale=FMath::Min(Q.Z,2390.)/FMath::Max(1.,Box.Max.Z-Box.Min.Z);
             FRandomStream RNG(FMath::RoundToInt32(Q.X*71.+Q.Y*223.));
-            const double Width=Scale*RNG.FRandRange(.76f,1.05f);
+            const double Width=Scale*RNG.FRandRange(.76f,1.05f)*(BySeat?.68:OverSeat?.62:1.);
             Beds[K].Emplace(FRotator(0.,RNG.FRand()*360.,0.),H.ImpactPoint-O-FVector(0,0,Box.Min.Z*Scale+11.),FVector(Width,Width,Scale));
         }
         for(int K=0;K<3;++K) if(Trees[K] && Beds[K].Num())
