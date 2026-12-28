@@ -4,7 +4,6 @@
 Stand 28. Dezember 2026 · Unreal Engine 5.9 · Region Bern–Wabern
 
 Du bist gleichzeitig auf der Suche und auf der Flucht. Willst du für eine Fahrt deinen Standort verraten? Ein Selfie bringt dir das erste Billett. Vielleicht erkennt dein Gegenüber im Hintergrund das Münster.
-Drücke im Sprint kurz G, um zu rutschen. Bergab gleitest du weiter. Mit A und D lenkst du leicht nach, mit S bremst du ab. Die Leertaste beendet das Rutschen mit einem Sprung. Bei geringerem Tempo duckst du dich mit G. Mit Z gehst du langsam und siehst am Hang die kürzeren Schritte.
 
 ## Eine Partie starten
 
@@ -26,7 +25,9 @@ Du hast fünf Herzen. Die Zone beginnt nach einer Minute zu schrumpfen. Alle 20 
 
 ## Bern erkunden
 
-**WASD** bewegen · **Shift + W** oder **X** sprinten · **Leertaste** springen, in der Luft nochmals drücken für den Doppelsprung · **E** hinsetzen und aufstehen · **G** ducken · **C** Kamera · **M** Karte · **H** Anzeigen · **L** Abendlicht · **F9** Bildschirmfoto. Die Ortswahl ist ausserhalb der Partie kostenlos.
+**WASD** bewegen · **Shift + W** oder **X** sprinten · **Leertaste** springen, in der Luft nochmals drücken für den Doppelsprung · **E** hinsetzen und aufstehen · **G** ducken oder im Sprint rutschen · **C** Kamera · **M** Karte · **H** Anzeigen · **L** Abendlicht · **F9** Bildschirmfoto. Die Ortswahl ist ausserhalb der Partie kostenlos.
+
+Drücke im Sprint kurz G, um zu rutschen. Bergab gleitest du weiter. Mit A und D lenkst du leicht nach, mit S bremst du ab. Die Leertaste beendet das Rutschen mit einem Sprung. Bei geringerem Tempo duckst du dich mit G. Mit Z gehst du langsam und siehst am Hang die kürzeren Schritte.
 
 | Taste | Ort |
 | --- | --- |
@@ -39,21 +40,41 @@ Du hast fünf Herzen. Die Zone beginnt nach einer Minute zu schrumpfen. Alle 20 
 | 7 | Aare beim Kirchenfeld |
 | 8 | Aare bei Wabern |
 | 9 | Wabern |
+| 0 | Aareweg West, nur in der freien Erkundung |
+
+## Eine Runde am Wasser
+
+Starte mit **0**, lauf Richtung Kirchenfeldbrücke und wähle bei der ersten Verzweigung die Seite am Haus. Nach knapp 46 Metern treffen sich die Wege wieder. Auf dem Hauptweg kannst du dem Fluss rund 304 Meter folgen. **M** zeigt seinen Verlauf auf der regionalen Karte in Gold.
+
+Mit **7** erreichst du direkt den Blick aufs Münster. Tritt an eine der sieben Bänke heran und drücke **E**. Mit **L** wechselst du das Licht. Der westliche Einstieg ist nur zum Erkunden da. Im Duell bleiben die neun bisherigen Fahrtziele und ihre Kosten bestehen.
 
 ## Was du im Stadtmodell ausprobieren kannst
 
 - **2** startet an einer Bank auf der Münsterplattform. Tritt nah an die Bank, bleib stehen und drücke **E**. Beim Aufstehen bleibt die Figur vor der Sitzfläche. Zum Aufstehen drückst du nochmals **E** oder die **Leertaste**.
 - **4** zeigt die Bundeshausfront mit drei nach dem Höhenprofil rekonstruierten Kuppeln. **5** richtet die Kamera auf den Bahnhof. Die Mitte der Front hat drei Öffnungen und einen rund zehn Meter tiefen Vorraum. Die Abfahrtstafel verwendet fiktive Zeiten. Billettautomaten und Gleise sind Kulisse. Es gibt noch keinen Zugang zu den Perrons.
 - Der Sprint erreicht 8,28 m/s. Die Spielfigur hat eigene Clips für den Absprung aus dem Stand und im Sprint, für den freien Fall und für leichte und schwere Landungen. Für den zweiten Sprung wird der Absprung erneut angesetzt.
-- Bis zu 21 lokale Passanten verteilen sich auf die Münstergasse, die Münsterplattform, den Bundesplatz, den Bahnhofplatz, die Nydeggbrücke und die westliche Altstadt. Zwei Paare wechseln zwischen Gesten und Pausen. Ein weiterer Besucher sitzt auf der Münsterplattform. Passanten werden ausserhalb der Umgebung ausgeblendet. Sie haben keine Dialoge oder eigene Reiserouten durchs ganze Stadtgebiet.
+- Bis zu 27 lokale Passanten verteilen sich auf die Münstergasse, die Münsterplattform, die westliche Altstadt, den Bundesplatz, den Bahnhofplatz, die Nydeggbrücke und das Aareufer. Sechs davon gehen am Fluss auf einem gemeinsamen Weg hin und zurück. Zwei Paare wechseln zwischen Gesten und Pausen. Ein weiterer Besucher sitzt auf der Münsterplattform. Passanten werden ausserhalb der Umgebung ausgeblendet. Sie haben keine Dialoge oder eigene Reiserouten durchs ganze Stadtgebiet.
 
 ## Vom Münster zur Aare
 
 Mit **2** kommst du auf die Münsterplattform. Gehe von der Startposition rund zehn Meter nach links, um mit **E** neben dem Gast Platz zu nehmen. Mit **6** erreichst du die Nydeggbrücke. Über **7** siehst du das Münster vom Aareufer. Der Turm folgt den vermessenen Höhen und Querschnitten. Die Fenster, Galerien und Steinrippen sind gestalterische Ergänzungen. Für die Sicht an den Bänken wurden zwei Baumkronen schmaler modelliert und ein Haselstrauch rund zwei Meter zurückversetzt.
 
+## Ausbauplan für Bern
+
+1. **Ufer und Altstadt verbinden.** Zuerst die öffentlich zugänglichen Aufgänge mit Höhenprofil und Kartendaten abgleichen. Eine Strecke gilt als verbunden, wenn man sie zu Fuss in beiden Richtungen ohne Ortswechsel per Taste und ohne Hängenbleiben schafft. Am Wasser auch die Sicht von der Brücke prüfen.
+2. **Verstecke im Quartier prüfen.** An jeder Abzweigung testen, wo der Sichtkontakt abreisst und wo er wieder möglich ist. Lauben und erste begehbare Erdgeschosse bekommen geprüfte Türbreiten, Kollisionen und einen zweiten Fluchtweg, wo der Grundriss das zulässt.
+3. **Alltag und Verkehr.** Passanten an Übergängen ausweichen lassen und Sitzplätze belegen. Velos und Autos erst nach der Prüfung zulässiger Wege einsetzen. Am Bahnhof zuerst die Zugänge und Wege zu den Perrons bauen, danach eine kurze fahrbare ÖV-Verbindung testen.
+4. **Das Duell im Netz testen.** Mit zwei Spielern dieselbe Strecke über verschiedene Zugänge ausprobieren. Hinweise, Sichtkontakt und Fahrtkosten prüfen. Erst nach diesem Test das Netz quartierweise nach Wabern und in die Agglomeration ausdehnen.
+
+Für jede neue Strecke den Weg bei Tag und am Abend ablaufen, die Kamera an Mauern und unter Brücken prüfen und beim Wechsel der Geländekacheln auf Ruckler achten. Die geplanten Verbindungen und Verkehrsmittel sind noch offen.
+
+### Automatischer Streckentest
+
+Mit `python3 -B Tests/riverside_test.py` prüfst du die Weganschlüsse und den Abstand der Wegmitten zu den Bänken und Masten. Liegt `Content/Geo/Bern/region.bin` lokal vor, prüft das Skript zusätzlich die Geländedreiecke und die Aufstehpositionen. Der Test läuft ohne Unreal. Kollisionen, Animation und Sichtlinien prüfst du im Spiel.
+
 ## Daten und Grenzen
 
-Gelände, Gebäude und Oberflächen © swisstopo. Die Region erstreckt sich über 3 × 3 km in LV95 von E 2 599 000 bis 2 602 000 und N 1 197 000 bis 1 200 000. Die Quellen sind swissALTI3D 2025, swissBUILDINGS3D 3.0 von 2021 und swissSURFACE3D Raster 2023. Die 24 979 möglichen Kronen beruhen auf Oberflächenhöhen und einem Dachfilter. Stammpositionen, Baumarten und Formen sind angenähert. Der Bahnhof, die drei Brücken, das Bundeshaus, die Münsterfenster und die Ladenfronten sind gestalterische Rekonstruktionen. Es fehlen unter anderem vollständige Strassenbeläge, begehbare Geschäfte, ein zusammenhängendes Verkehrsnetz, synchronisierte Passanten und weitere Quartiere. Die Ausbaurichtung ist der Kanton Bern, zuerst Stadt und Agglomeration.
+Gelände, Gebäude und Oberflächen © swisstopo. Die Region erstreckt sich über 3 × 3 km in LV95 von E 2 599 000 bis 2 602 000 und N 1 197 000 bis 1 200 000. Die Quellen sind swissALTI3D 2025, swissBUILDINGS3D 3.0 von 2021 und swissSURFACE3D Raster 2023. Die 24 979 möglichen Kronen beruhen auf Oberflächenhöhen und einem Dachfilter. Stammpositionen, Baumarten und Formen sind angenähert. Der Bahnhof, die drei Brücken, das Bundeshaus, die Münsterfenster, die Details der Westportale, die Ladenfronten sowie der Aareweg mit seinen Sitzplätzen sind gestalterische Rekonstruktionen. Es fehlen unter anderem vollständige Strassenbeläge, begehbare Geschäfte, ein zusammenhängendes Verkehrsnetz, synchronisierte Passanten und weitere Quartiere. Die Ausbaurichtung ist der Kanton Bern, zuerst Stadt und Agglomeration.
 
 Das lokale Quellarchiv enthält Kartendaten, die Generatoren für die Materialien und den Projektcode. Im öffentlichen Repository werden die grossen regionalen Datendateien und die binären Inhalte nicht mitgeliefert. Die separat lizenzierten Epic- und Fab-Originaldateien bleiben im installierten Projekt. Für einen neuen Rechner braucht es zusätzlich das Game Animation Sample mit Kellan, das MetaHuman Crowd Sample sowie die Pakete Norway Maple und Common Hazel in den Pfaden aus Config/DefaultEditor.ini. Die Mac-App ist ein separates lokales Build. Ausserhalb dieser Umgebung ist ein neuer Build erforderlich.
 
