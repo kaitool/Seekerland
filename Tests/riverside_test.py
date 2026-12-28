@@ -314,6 +314,81 @@ class Station(unittest.TestCase):
         self.assertLess(658/38, 18)
         self.assertAlmostEqual(-710-38*36, -2078)
 
+    def test_hall_assets_are_packaged(self):
+        config = (ROOT / 'Config' / 'DefaultEditor.ini').read_text().splitlines()
+        models = self.station.split('UStaticMesh* Decor[]={', 1)[1].split('};', 1)[0]
+        paths = re.findall(r'Prop\(TEXT\("(/Game/[^."]+)\.', models)
+        self.assertEqual(len(set(paths)), 15)
+        for asset in paths:
+            self.assertEqual(config.count('+Map=' + asset), 1, asset)
+            if (ROOT / 'Content/RestaurantScene').is_dir():
+                self.assertTrue((ROOT / 'Content' / (asset[6:] + '.uasset')).is_file(), asset)
+
+    def test_gallery_opening(self):
+        hall = self.station.split('void Atrium()', 1)[1].split('void Concourse()', 1)[0]
+        centre, deck, top = map(float, re.search(r'C=([\d.]+),Deck=([\d.]+),Top=([\d.]+)', hall).groups())
+        rail_l, rail_r = map(float, re.search(r'E=S<0\?([\d.]+):([\d.]+)', hall).groups())
+        left, right = map(float, re.search(r'Box\(Lead,C-([\d.]+),C\+([\d.]+),Y-33', hall).groups())
+        self.assertGreater(centre-left, rail_l + 12)
+        self.assertLess(centre+right, rail_r - 12)
+        east = hall.split('if(S>0. && Z==Top){')[1].split('}else Box(Slate', 1)[0]
+        opening = re.findall(r'Box\(Slate,(?:E|\d+),(?:X|\d+),(-?\d+),(-?\d+),Z-38,Z\)', east)
+        self.assertEqual(len(opening), 4)
+        self.assertEqual(opening[2], opening[3])
+        count, entry, run, divisor = map(float, re.search(
+            r'J<(\d+);\+\+J\)\{\s+const double D=(-?[\d.]+)-([\d.]+)\*J,H=Deck\+\(Top-Deck\)\*\(J\+1\)/([\d.]+)', east).groups())
+        self.assertEqual(count, divisor)
+        self.assertEqual((entry-count*run, entry), tuple(map(float, opening[2])))
+        self.assertEqual(opening[0][1], opening[2][0])
+        self.assertEqual(opening[1][0], opening[2][1])
+        self.assertLess((top-deck)/count, 18.)
+        self.assertGreater(run, 29.)
+
+    def test_atrium_access(self):
+        hall = self.station.split('void Atrium()', 1)[1].split('void Concourse()', 1)[0]
+        field = (SRC / 'SLField.cpp').read_text()
+        x1, x2 = map(float, re.search(r'for\(double X:\{([\d.]+),([\d.]+)\}\)\{\s+for\(double Side:', hall).groups())
+        treads, start, run, base, rise, divisor = map(float, re.search(
+            r'for\(int K=0;K<(\d+);\+\+K\)\{\s+double Y=(-?[\d.]+)-([\d.]+)\*K,Z=([\d.]+)\+([\d.]+)\*\(K\+1\)/([\d.]+)', hall).groups())
+        self.assertEqual(treads, divisor)
+        self.assertAlmostEqual(start - treads*run, -4800.)
+        self.assertAlmostEqual(base + rise, float(re.search(r'Deck=([\d.]+)', hall)[1]))
+        self.assertLess(rise / treads, 18.)
+        self.assertGreater(run, 29.)
+        centre, spacing = map(float, re.search(r'397\.,([\d.]+)\+\(I-35\)\*([\d.]+),Merge',field).groups())
+        for walker in range(4):
+            for offset in (-62., 62.):
+                x = centre + spacing * walker + offset
+                self.assertTrue(x1 + 146 + 35 < x < x2 - 146 - 35)
+        self.assertGreater(x2 - x1 - 292., 700.)
+
+    @unittest.skipUnless(REGION.exists(), 'local Bern region not installed')
+    def test_station_roof_cut(self):
+        # The roof and the Baldachin share a survey section. Only two old faces are replaced.
+        region = (SRC / 'BernPreview.h').read_text().split('auto OldCeiling=', 1)[1].split('return true;', 1)[0]
+        height, eps, left, right, back, front = map(float, re.search(
+            r'Q.Z-([\d.]+)\)>([\d.]+).*?U<([\d.]+).*?U>([\d.]+).*?D< *(-[\d.]+).*?D> *(-[\d.]+)', region).groups())
+        hits = []
+        with REGION.open('rb') as stream:
+            magic, count = struct.unpack('<4sI', stream.read(8))
+            self.assertEqual(magic, b'SL01')
+            for _ in range(count):
+                ox, oy = struct.unpack('<ii', stream.read(8))
+                for section in range(3):
+                    nv, ni = struct.unpack('<II', stream.read(8))
+                    if section != 1 or not (-113400 <= ox <= -63000 and -50400 <= oy <= 0):
+                        stream.seek(nv*32 + ni*4, 1)
+                        continue
+                    inside = []
+                    for x, y, z, *_ in struct.iter_unpack('<8f', stream.read(nv*32)):
+                        x, y = x + ox + 92110, y + oy + 21346
+                        u, v = .971014*x - .239022*y, .239022*x + .971014*y
+                        inside.append(abs(z-height)<=eps and left<=u<=right and back<=v<=front)
+                    for a,b,c in struct.iter_unpack('<III', stream.read(ni*4)):
+                        if inside[a] and inside[b] and inside[c]:
+                            hits.append((ox,oy))
+        self.assertEqual(hits, [(-100800, -37800)] * 2)
+
     def test_vehicle_spawn_and_lanes(self):
         source = (SRC / 'SLField.cpp').read_text(encoding='utf-8')
         x,y,z = map(int, re.search(r'\{\{(-?\d+),(-?\d+),(\d+)\},[-.\d]+,TEXT\("Schanzenbrücke"\)', source).groups())
