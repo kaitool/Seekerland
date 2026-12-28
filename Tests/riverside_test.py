@@ -1,4 +1,4 @@
-"""Geometry checks for the Bern riverside. Run python3 -B Tests/riverside_test.py.
+"""Geometry checks for the Bern riverside and station. Run python3 -B Tests/riverside_test.py.
 
 Route checks also work in a source-only checkout. Survey checks require the local
 region.bin. These checks do not replace gameplay tests with Unreal collision.
@@ -154,6 +154,96 @@ class Survey(unittest.TestCase):
             floor, normal_z = self.floor(x + 67 * math.cos(yaw), y + 67 * math.sin(yaw))
             self.assertLess(abs(floor - z), 28, (x, y))
             self.assertGreater(normal_z, .8, (x, y))
+
+
+class Station(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        code = (SRC / 'SLBernStreet.h').read_text(encoding='utf-8')
+        cls.station = code.split('void Station()', 1)[1].split('void Parliament()', 1)[0]
+
+    def test_roof_and_tram_clearance(self):
+        tiles = self.station.split('Tiles[]={', 1)[1].split('}', 1)[0]
+        widths = list(map(int, tiles.split(',')))
+        self.assertEqual((len(widths), sum(widths)), (66, 528))
+        posts = self.station.split('Supports[][5]=', 1)[1].split(';', 1)[0]
+        pairs = [list(map(float, row.split(','))) for row in re.findall(r'\{([\d,]+)\}', posts)]
+        self.assertEqual(len(pairs), 6)
+        route = self.station.split('void Tram()', 1)[1].split('Frame(A,B)', 1)[0]
+        a, b = [(float(x), float(y)) for x, y in re.findall(r'At\(V\(([\d.]+),([\d.]+),0\)\)', route)]
+        dx, dy = b[0] - a[0], b[1] - a[1]
+        self.assertAlmostEqual(math.hypot(dx, dy), 3814, delta=1)
+        for x1, y1, x2, y2, h in pairs:
+            self.assertGreater(h, 500)
+            for x, y in ((x1, y1), (x2, y2)):
+                offset = abs((x - a[0]) * dy - (y - a[1]) * dx) / math.hypot(dx, dy)
+                self.assertGreater(offset, 136 + 29 + 70, (x, y))  # mirror, column, pedestrian
+
+    @unittest.skipUnless(REGION.exists(), 'local Bern region not installed')
+    def test_station_survey(self):
+        # Decode local survey triangles in the same frame as the hand-modelled roof.
+        step = math.hypot(964, 268)
+        def local(x, y, z):
+            u, v = x + 115764, y + 21138
+            return (u * 964 - v * 268) / step, (u * 268 + v * 964) / step, z
+        triangles, lows = [], []
+        with REGION.open('rb') as stream:
+            magic, count = struct.unpack('<4sI', stream.read(8))
+            self.assertEqual(magic, b'SL01')
+            for _ in range(count):
+                ox, oy = struct.unpack('<ii', stream.read(8))
+                for section in range(3):
+                    nv, ni = struct.unpack('<II', stream.read(8))
+                    wave = section and -126000 <= ox <= -100800 and -37800 <= oy <= -12600
+                    plaza = not section and -100800 <= ox <= -75600 and -25200 <= oy <= 0
+                    if not wave and not plaza:
+                        stream.seek(32 * nv + 4 * ni, 1)
+                        continue
+                    pts = [(x+ox, y+oy, z) for x, y, z, *_ in struct.iter_unpack('<8f', stream.read(32 * nv))]
+                    if plaza:
+                        stream.seek(ni * 4, 1)
+                        for x, y, z in pts:
+                            u = .971014*(x+92110) - .239022*(y+21346)
+                            v = .239022*(x+92110) + .971014*(y+21346)
+                            if 2440 < u < 4540 and 11920 < v < 13300 and z < 4215:
+                                self.assertTrue(-92200 < x < -82500 and -17500 < y < -9000)
+                                lows.append(z)
+                        continue
+                    pts = [local(*p) for p in pts]
+                    for ids in struct.iter_unpack('<3I', stream.read(ni * 4)):
+                        tri = [pts[j] for j in ids]
+                        xx, yy, zz = zip(*tri)
+                        if min(xx) < 2050 and max(xx) > -700 and max(zz) > 4745 and min(yy) < 4400 and max(yy) > -4500:
+                            triangles.append(tri)
+        self.assertTrue(lows)
+        self.assertLess(min(lows), 4000)
+        patch = (SRC / 'BernPreview.h').read_text(encoding='utf-8')
+        self.assertIn('U>2440 && U<4540 && L>11920 && L<13300', patch)
+        self.assertIn('P.Last().Z=4226.-(U-3200.)*.006', patch)
+        def heights(x, y):
+            for a, b, c in triangles:
+                ux, uy, uz = (v - w for v, w in zip(b, a))
+                vx, vy, vz = (v - w for v, w in zip(c, a))
+                det = ux * vy - uy * vx
+                if abs(det) < .00001:
+                    continue
+                s = ((x - a[0]) * vy - (y - a[1]) * vx) / det
+                t = (ux * (y - a[1]) - uy * (x - a[0])) / det
+                if min(s, t, 1-s-t) >= -1e-6:
+                    yield a[2] + s * uz + t * vz
+        field = (SRC / 'SLField.cpp').read_text(encoding='utf-8')
+        spawn, = re.findall(r'\{\{(-?\d+),(-?\d+),(\d+)\},[-.\d]+,TEXT\("Welle Bern"\)', field)
+        u, v, level = local(*map(float, spawn))
+        self.assertAlmostEqual(v, 3100, delta=2)
+        self.assertIn('Lane(Slate,1900,3600,-6500,5200,0)', self.station)
+        self.assertIn('Rail(660,-4400,2780); Rail(660,3420,4450)', self.station)
+        for offset in (-35, 0, 35):
+            path = [(u + offset, y) for y in range(-4190, 4101, 35)]
+            path += [(x, v + offset) for x in range(-300, 1901, 20)]
+            for x, y in path:
+                hits = list(heights(x, y))
+                self.assertTrue(any(abs(z-level) < 1 for z in hits), (x, y, hits))
+                self.assertFalse(any(level+2 < z < level+205 for z in hits), (x, y, hits))
 
 
 if __name__ == '__main__':
