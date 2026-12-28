@@ -41,10 +41,10 @@ Du hast fünf Herzen. Die Zone beginnt nach einer Minute zu schrumpfen. Alle 20 
 
 ## Was du im Stadtmodell ausprobieren kannst
 
-- **2** startet an einer Bank auf der Münsterplattform. Tritt nah an die Bank, bleib stehen und drücke **E**. Beim Aufstehen bleibt die Figur vor der Sitzfläche. Die Steuerung funktioniert auch mit **Leertaste** zum Aufstehen.
-- **4** zeigt die Bundeshausfront mit drei nach dem Höhenprofil rekonstruierten Kuppeln. **5** richtet die Kamera auf den Bahnhof. Die Mitte der Front hat drei Öffnungen und einen rund zehn Meter tiefen Vorraum. Die Anzeige in der Halle ist dekorativ. Es gibt noch keinen Zugang zu den Perrons.
+- **2** startet an einer Bank auf der Münsterplattform. Tritt nah an die Bank, bleib stehen und drücke **E**. Beim Aufstehen bleibt die Figur vor der Sitzfläche. Zum Aufstehen drückst du nochmals **E** oder die **Leertaste**.
+- **4** zeigt die Bundeshausfront mit drei nach dem Höhenprofil rekonstruierten Kuppeln. **5** richtet die Kamera auf den Bahnhof. Die Mitte der Front hat drei Öffnungen und einen rund zehn Meter tiefen Vorraum. Die Abfahrtstafel verwendet fiktive Zeiten. Billettautomaten und Gleise sind Kulisse. Es gibt noch keinen Zugang zu den Perrons.
 - Der Sprint erreicht 8,28 m/s. Die Spielfigur hat eigene Clips für den Absprung aus dem Stand und im Sprint, für den freien Fall und für leichte und schwere Landungen. Für den zweiten Sprung wird der Absprung erneut angesetzt.
-- Bis zu 15 lokale Passanten verteilen sich auf die Münstergasse, Münsterplattform, den Bundesplatz und Bahnhofplatz. Zwei Paare gestikulieren. Passanten werden ausserhalb der Umgebung ausgeblendet. Sie haben keine Dialoge oder eigene Reiserouten durchs ganze Stadtgebiet.
+- Bis zu 15 lokale Passanten verteilen sich auf die Münstergasse, Münsterplattform, den Bundesplatz und Bahnhofplatz. Zwei Paare gestikulieren. Ein weiterer Besucher sitzt auf der Münsterplattform. Passanten werden ausserhalb der Umgebung ausgeblendet. Sie haben keine Dialoge oder eigene Reiserouten durchs ganze Stadtgebiet.
 
 ## Daten und Grenzen
 
