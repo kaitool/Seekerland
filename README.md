@@ -7,7 +7,7 @@ Du bist gleichzeitig auf der Suche und auf der Flucht. Willst du für eine Fahrt
 
 ## Eine Partie starten
 
-1. Öffnet auf beiden Macs denselben Build. Die lokale App liegt im Projekt unter **Builds/Hirschengraben/Mac/Seekerland.app**. Ihr startet in der freien Erkundung, bis ihr eine LAN-Partie eröffnet oder beitretet.
+1. Öffnet auf beiden Macs denselben Build. Die lokale App liegt im Projekt unter **Builds/BernMobil/Mac/Seekerland.app**. Ihr startet in der freien Erkundung, bis ihr eine LAN-Partie eröffnet oder beitretet.
 2. Eine Person drückt **K** und wartet, bis das Spiel auf den zweiten Teilnehmer wartet. Die lokale IPv4-Adresse des Hosts steht in macOS unter Systemeinstellungen → Netzwerk → aktive Verbindung → Details → TCP/IP.
 3. Die andere Person drückt **J**, tippt die lokale IPv4 mit Punkten ein und bestätigt mit **Eingabe**. J bricht die Eingabe ab. Verwendet die Zahlenreihe. Das Spiel nutzt den Unreal-Standardport 7777. Es gibt keine öffentliche Spielersuche. Nutzt ein vertrauenswürdiges lokales Netz.
 4. Sobald beide Figuren bereit sind, beginnt die Runde mit 20 Sekunden Schutzzeit. Danach kannst du die andere Person im Sichtfeld aus höchstens 5,5 Metern mit **F** fangen. Wände blockieren den Zugriff. Ein Fang beendet das Duell. **O** verlässt die Partie.
@@ -20,7 +20,7 @@ Du hast fünf Herzen. Die Zone beginnt nach einer Minute zu schrumpfen. Alle 20 
 - **Selfie** bringt CHF 10, mit zehn Minuten Pause. Der Host fotografiert die Spielfigur und ihre Umgebung. Scheitert die Aufnahme, gibt es keine Gutschrift.
 - **Kanton** bringt CHF 30, mit 20 Minuten Pause. Aktuell liegt die ganze Karte im Kanton Bern. Dieser Hinweis verrät daher sehr wenig.
 - **Live-Ort** bringt CHF 55. Für zehn Minuten sieht die Gegenseite deine aktuelle Position auf der Karte. Die Sperrzeit ab Aktivierung beträgt 15 Minuten.
-- **M** öffnet die Karte. 1 bis 9 lösen im Duell für CHF 10 eine sofortige Fahrt aus. Zwischen Fahrten liegen 75 Sekunden. Ein Ziel muss mindestens 50 Meter entfernt und innerhalb der Zone sein. Fahrzeuge und die eigentliche Fahrt sind noch nicht simuliert.
+- **M** öffnet die Karte. 1 bis 9 lösen im Duell für CHF 10 eine sofortige Fahrt aus. Zwischen Fahrten liegen 75 Sekunden. Ein Ziel muss mindestens 50 Meter entfernt und innerhalb der Zone sein. Das Billett versetzt dich direkt zum Ziel. Tram und Strassenverkehr dienen der Stadtszene.
 - **U** kostet CHF 25 und gibt eine grobe Himmelsrichtung und die Distanz in 25-Meter-Schritten. Die andere Person wird gewarnt. Wartezeit 60 Sekunden. Fahrten und Peilungen sind während der Schutzzeit gesperrt.
 
 ## Bern erkunden
@@ -52,27 +52,31 @@ Drücke im Sprint kurz G, um zu rutschen. Bergab gleitest du weiter. Mit A und D
 | F5 | Bahnhofplatz mit Blick zum Baldachin, nur in der freien Erkundung |
 | F6 | Am Aareweg oberhalb der Treppe, nur in der freien Erkundung |
 | F7 | Mitten in der Aare, nur in der freien Erkundung |
-| F8 | Beim roten Tram am Bahnhof, nur in der freien Erkundung |
+| F8 | Tramhaltestelle am Bahnhof, freie Erkundung |
+| B | Bahnhofhalle mit Läden und Abfahrtstafeln, freie Erkundung |
+| V | Perron 1/2 auf der Seite der Welle, freie Erkundung |
 
 ## Vom Bubenbergdenkmal zum Widmannbrunnen
 
 Starte in der freien Erkundung mit **F1**. Geh am Sockel vorbei und folge dem Mittelweg zwischen den beiden Baumreihen. Vier Passanten gehen hier in beide Richtungen. **E** setzt dich auf eine der acht seitlichen Bänke und lässt dich wieder aufstehen. Mit **F2** siehst du den Pavillon am anderen Ende der Allee. Die Tasten ändern die neun Reiseziele im Duell nicht.
 
-Die beiden Denkmäler sind von Hand modelliert. Die 25 Baumstandorte sind eine Schätzung aus den Oberflächenhöhen. Die Spitzahorne stehen hier für die Kastanien. Die Tramkurve ist zwischen Haltepunkten interpoliert. Das Café, die Standorte der parkierten Autos und die Laternen sind gestalterische Ergänzungen. Autos, Velos und Tram stehen still.
+Die beiden Denkmäler sind von Hand modelliert. Die 25 Baumstandorte sind eine Schätzung aus den Oberflächenhöhen. Die Spitzahorne stehen hier für die Kastanien. Die Tramkurve ist zwischen Haltepunkten interpoliert. Das Café, die Standorte der parkierten Autos und die Laternen sind gestalterische Ergänzungen. Die abgestellten Fahrzeuge am Platz bleiben stehen. Auf der Schanzenbrücke fahren zwei Autos und zwei Velos.
 
-Für den Bau werden die lokal lizenzierten Inhalte aus City Sample Buildings, FreeStoneWall01A, Advanced Glass Pack, RestaurantScene, Vehicle Variety Pack, Game Animation Sample und MetaHuman Crowd benötigt. Die Projektkonfiguration nennt die verwendeten Pakete. Die kommerziellen Quelldateien liegen ausserhalb des Git-Repositorys. Die neue Passerellenrampe überbrückt die Senke am Nordende. Am Trottoir der Schanzenstrasse ist die Grube im Höhenmodell geschlossen.
+Für den Bau werden die lokal lizenzierten Inhalte aus City Sample Buildings, FreeStoneWall01A, Advanced Glass Pack, RestaurantScene, Vehicle Variety Pack, European Beech, European Hornbeam, Game Animation Sample und MetaHuman Crowd benötigt. Die Projektkonfiguration nennt die verwendeten Pakete. Die kommerziellen Quelldateien liegen ausserhalb des Git-Repositorys. Die neue Passerellenrampe überbrückt die Senke am Nordende. Am Trottoir der Schanzenstrasse ist die Grube im Höhenmodell geschlossen.
 
 ## Vom Bahnhofplatz zur Welle
 
-Über **5** schaust du zum Bahnhofseingang. **F5** dreht den Blick zum Glasdach. Lauf zwischen den Rundstützen hindurch bis zum Tram. Mit **F8** stehst du seitlich am Perron. Der Zug ist eine stehende Kulisse. Die Anzeigen, die Position der einzelnen Stützen und die Einrichtung der Schaufenster sind angenähert.
+Mit **5** blickst du zum Bahnhofseingang, mit **F5** zum Glasdach und mit **F8** zum Tramhalt. Das siebenteilige Tram pendelt auf rund 282 Metern zwischen Bahnhofplatz und Hirschengraben. Warte am Halt, wenn das Tram gerade unterwegs ist. In der freien Erkundung bremst es bei Hindernissen auf dem Gleis. Im Netz folgen Tram und Strassenverkehr der Serverzeit und blockieren den Weg nicht. Mitfahren ist noch nicht möglich.
 
-Mit **F4** beginnst du unter der Welle. Mit **W** gehst du der Reihe nach unter den Holzdächern durch. Drücke nochmals **F4** und geh mit **D** nach rechts durch die Geländeröffnung zur Schanzenbrücke. **F3** zeigt die Dachfolge von der Brücke. Die Lifte, der Abgang zu den Gleisen und der Fahrbetrieb sind noch nicht spielbar. Die neun Reiseziele im Duell bleiben unverändert.
+Drücke **B** für die Bahnhofhalle. Die Passage hinter den Läden führt auf der Südseite zum Perron 1/2. **V** bringt dich direkt zum Perron. Sechs Inselperrons sind über Treppen mit der Welle verbunden. **F4** führt auf die Passerelle und **F3** aufs Trottoir der Schanzenbrücke. Die Lenker und Velofahrer bewegen sich mit ihren Fahrzeugen. Die neun Reiseziele im Duell bleiben unverändert.
 
-Die Dachprofile folgen dem lokalen swisstopo-Modell. Für die Konstruktion dienten Fotos und Pläne der [Welle](https://www.holzbaukultur.ch/de/bauten/welle-von-bern-bern.php), des [Baldachins](https://beeldbank-nl.bouwenmetstaal.nl/pdf/CH970_1.pdf) und des [Burgerspitals](https://www.bgbern.ch/standort-burgerspital) als Vorbild. Das Fugenraster der 528 Glasfelder, die Brückenfahrbahn und die Fassade am Bollwerk sind von Hand an die Vermessung angepasst. Zwei Vertiefungen an den südlichen Zugängen sind bis zum Bau der Treppen geschlossen. Die Fab-Modelle von Tauben und Steinplatten kommen auch am Bahnhof zum Einsatz. Das Spiel verteilt die zusätzlichen Varianten von Spitzahorn und Hasel anhand der Kronenhöhen.
+Als Orientierung dient der [Bahnhofsbeschrieb der SBB](https://www.sbb.ch/de/reiseinformationen/bahnhoefe/bahnhof-finden/bahnhof-bern/bahnhofsbeschrieb.html). Der ausgebaute Abschnitt umfasst je rund 110 Meter der zwölf Gleise. Die südliche Verbindung, das Innere der Halle, Läden, Signale und Anzeigen sind gestalterische Annäherungen. Der östliche Gleisbereich, die RBS-Ebene, betriebsfähige Lifte und der Zugverkehr fehlen.
+
+Die Dachprofile folgen dem lokalen swisstopo-Modell. Für die Konstruktion dienten Fotos und Pläne der [Welle](https://www.holzbaukultur.ch/de/bauten/welle-von-bern-bern.php), des [Baldachins](https://beeldbank-nl.bouwenmetstaal.nl/pdf/CH970_1.pdf) und des [Burgerspitals](https://www.bgbern.ch/standort-burgerspital) als Vorbild. Das Fugenraster der 528 Glasfelder, die Brückenfahrbahn und die Fassade am Bollwerk sind von Hand an die Vermessung angepasst. Die Fab-Modelle von Tauben und Steinplatten kommen auch am Bahnhof zum Einsatz. Das Spiel verteilt die zusätzlichen Varianten von Spitzahorn und Hasel anhand der Kronenhöhen.
 
 ## In die Aare
 
-Drücke **F6** und gehe mit **W** zwischen den Handläufen hinunter. Die Kamera blickt bereits zum anderen Ufer. Nach ungefähr sieben Metern beginnt die Figur zu schwimmen. Lass die Richtungstaste los, um Wasser zu treten. Mit **W** schwimmst du weiter, mit **Umschalt + W** kraulst du schneller. Nach rund 38 Metern im Wasser geht die Figur am gegenüberliegenden Ufer wieder zu Fuss. **F7** bringt dich direkt ins Wasser. Wenn dein Mac die Funktionstasten für die Mediensteuerung nutzt, halte zusätzlich **fn** gedrückt.
+Drücke **F6** und gehe mit **W** zwischen den Handläufen hinunter. Die Kamera blickt bereits zum anderen Ufer. Nach ungefähr sieben Metern beginnt die Figur zu schwimmen. Lass die Richtungstaste los, um Wasser zu treten. Mit **W** schwimmst du weiter, mit **Umschalt + W** erhöhst du das Schwimmtempo von 2,19 auf bis zu 3,88 m/s. Nach rund 38 Metern im Wasser geht die Figur am gegenüberliegenden Ufer wieder zu Fuss. **F7** bringt dich direkt ins Wasser. Wenn dein Mac die Funktionstasten für die Mediensteuerung nutzt, halte zusätzlich **fn** gedrückt.
 
 Die Treppe ist ein entworfener Zugang an der vermessenen Böschung. Die beiden Flussarme teilen ihre Mittellinien mit der Bewegungserkennung. Die Spielfigur schwimmt an der Oberfläche. Die Kollision bleibt auf dem Höhenmodell. Armzug, Beinschlag und Körperneigung entstehen im Skelett des Spielers vor der Übertragung auf den MetaHuman. Strömung, Tauchen, Spritzwasser und die Tiefe des Flussbetts werden noch nicht simuliert. Die beiden neuen Zugänge sind keine Fahrziele im Duell.
 
@@ -100,9 +104,9 @@ Mit **7** erreichst du direkt den Blick aufs Münster. Tritt an eine der sieben 
 ## Was du im Stadtmodell ausprobieren kannst
 
 - **2** startet an einer Bank auf der Münsterplattform. Tritt nah an die Bank, bleib stehen und drücke **E**. Beim Aufstehen bleibt die Figur vor der Sitzfläche. Zum Aufstehen drückst du nochmals **E** oder die **Leertaste**.
-- **4** zeigt die Bundeshausfront mit drei nach dem Höhenprofil rekonstruierten Kuppeln. **5** richtet die Kamera auf den Bahnhof. Die Mitte der Front hat drei Öffnungen und einen rund zehn Meter tiefen Vorraum. Die Abfahrtstafel verwendet fiktive Zeiten. Billettautomaten und Gleise sind Kulisse. Es gibt noch keinen Zugang zu den Perrons.
+- **4** zeigt die Bundeshausfront mit drei nach dem Höhenprofil rekonstruierten Kuppeln. **5** richtet die Kamera auf den Bahnhof. Mit **B** gelangst du in die Halle. Abfahrtszeiten sind fiktiv. Die Automaten verkaufen keine Billette.
 - Der Sprint erreicht 8,28 m/s. Die Spielfigur hat eigene Clips für den Absprung aus dem Stand und im Sprint, für den freien Fall und für leichte und schwere Landungen. Für den zweiten Sprung wird der Absprung erneut angesetzt.
-- Bis zu 31 lokale Passanten verteilen sich auf die Münstergasse, die Münsterplattform, die westliche Altstadt, den Bundesplatz, den Bahnhofplatz, den Hirschengraben, die Nydeggbrücke und das Aareufer. Sechs davon gehen am Fluss auf einem gemeinsamen Weg hin und zurück. Zwei Paare wechseln zwischen Gesten und Pausen. Ein weiterer Besucher sitzt auf der Münsterplattform. Passanten werden ausserhalb der Umgebung ausgeblendet. Sie haben keine Dialoge oder eigene Reiserouten durchs ganze Stadtgebiet.
+- Bis zu 39 lokale Passanten verteilen sich auf die Münstergasse, die Münsterplattform, die westliche Altstadt, den Bundesplatz, die Bahnhofhalle, die Perrons, den Bahnhofplatz, den Hirschengraben, die Nydeggbrücke und das Aareufer. Sechs davon gehen am Fluss auf einem gemeinsamen Weg hin und zurück. Zwei Paare wechseln zwischen Gesten und Pausen. Ein weiterer Besucher sitzt auf der Münsterplattform. Passanten werden ausserhalb der Umgebung ausgeblendet. Sie haben keine Dialoge oder eigene Reiserouten durchs ganze Stadtgebiet. Bei jedem Start ändern sich die Ausgangspositionen auf den vorgegebenen Wegen. Die Passanten sind lokale Figuren und können je nach Client an unterschiedlichen Stellen sein.
 
 ## Vom Münster zur Aare
 
@@ -112,14 +116,14 @@ Mit **2** kommst du auf die Münsterplattform. Gehe von der Startposition rund z
 
 1. **Ufer und Altstadt verbinden.** Zuerst die öffentlich zugänglichen Aufgänge mit Höhenprofil und Kartendaten abgleichen. Eine Strecke gilt als verbunden, wenn man sie zu Fuss in beiden Richtungen ohne Ortswechsel per Taste und ohne Hängenbleiben schafft. Am Wasser auch die Sicht von der Brücke prüfen.
 2. **Verstecke im Quartier prüfen.** An jeder Abzweigung testen, wo der Sichtkontakt abreisst und wo er wieder möglich ist. Lauben und erste begehbare Erdgeschosse bekommen geprüfte Türbreiten, Kollisionen und einen zweiten Fluchtweg, wo der Grundriss das zulässt.
-3. **Alltag und Verkehr.** Passanten an Übergängen ausweichen lassen und Sitzplätze belegen. Fahrende Velos und Autos erst nach der Prüfung zulässiger Wege einsetzen. Am Bahnhof zuerst die Zugänge und Wege zu den Perrons bauen, danach eine kurze fahrbare ÖV-Verbindung testen.
+3. **Alltag und Verkehr.** Die Wege vom Perron bis zum östlichen Ausgang mit Ortsaufnahmen abgleichen, den Verkehr an den Anschlussstrassen fortsetzen und das Einsteigen in ein Tram testen.
 4. **Das Duell im Netz testen.** Mit zwei Spielern dieselbe Strecke über verschiedene Zugänge ausprobieren. Hinweise, Sichtkontakt und Fahrtkosten prüfen. Erst nach diesem Test das Netz quartierweise nach Wabern und in die Agglomeration ausdehnen.
 
 Für jede neue Strecke den Weg bei Tag und am Abend ablaufen, die Kamera an Mauern und unter Brücken prüfen und beim Wechsel der Geländekacheln auf Ruckler achten. Die geplanten Verbindungen und Verkehrsmittel sind noch offen.
 
 ### Automatischer Streckentest
 
-Mit `python3 -B Tests/riverside_test.py` prüfst du Weganschlüsse, die Abstände zu Bänken und Masten sowie den Abstand zwischen Tram und Dachstützen. Liegt `Content/Geo/Bern/region.bin` lokal vor, prüft das Skript zusätzlich die Geländedreiecke, Aufstehpositionen und die freie Höhe der Passerelle bis zum Abzweiger zur Brücke. Der Test läuft ohne Unreal. Kollisionen, Animation und Sichtlinien prüfst du im Spiel.
+Mit `python3 -B Tests/riverside_test.py` prüfst du den Anschluss der Treppen an die Perrons, den Fahrzeugumlauf, die Tramkurve, Weganschlüsse, die Abstände zu Bänken und Masten sowie den Abstand zwischen Tram und Dachstützen. Liegt `Content/Geo/Bern/region.bin` lokal vor, prüft das Skript zusätzlich die Geländedreiecke, Aufstehpositionen und die freie Höhe der Passerelle bis zum Abzweiger zur Brücke. Der Test läuft ohne Unreal. Kollisionen, Animation und Sichtlinien prüfst du im Spiel.
 
 ## Daten und Grenzen
 
