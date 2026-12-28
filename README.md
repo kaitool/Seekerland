@@ -44,7 +44,11 @@ Du hast fünf Herzen. Die Zone beginnt nach einer Minute zu schrumpfen. Alle 20 
 - **2** startet an einer Bank auf der Münsterplattform. Tritt nah an die Bank, bleib stehen und drücke **E**. Beim Aufstehen bleibt die Figur vor der Sitzfläche. Zum Aufstehen drückst du nochmals **E** oder die **Leertaste**.
 - **4** zeigt die Bundeshausfront mit drei nach dem Höhenprofil rekonstruierten Kuppeln. **5** richtet die Kamera auf den Bahnhof. Die Mitte der Front hat drei Öffnungen und einen rund zehn Meter tiefen Vorraum. Die Abfahrtstafel verwendet fiktive Zeiten. Billettautomaten und Gleise sind Kulisse. Es gibt noch keinen Zugang zu den Perrons.
 - Der Sprint erreicht 8,28 m/s. Die Spielfigur hat eigene Clips für den Absprung aus dem Stand und im Sprint, für den freien Fall und für leichte und schwere Landungen. Für den zweiten Sprung wird der Absprung erneut angesetzt.
-- Bis zu 15 lokale Passanten verteilen sich auf die Münstergasse, Münsterplattform, den Bundesplatz und Bahnhofplatz. Zwei Paare gestikulieren. Ein weiterer Besucher sitzt auf der Münsterplattform. Passanten werden ausserhalb der Umgebung ausgeblendet. Sie haben keine Dialoge oder eigene Reiserouten durchs ganze Stadtgebiet.
+- Bis zu 21 lokale Passanten verteilen sich auf die Münstergasse, die Münsterplattform, den Bundesplatz, den Bahnhofplatz, die Nydeggbrücke und die westliche Altstadt. Zwei Paare wechseln zwischen Gesten und Pausen. Ein weiterer Besucher sitzt auf der Münsterplattform. Passanten werden ausserhalb der Umgebung ausgeblendet. Sie haben keine Dialoge oder eigene Reiserouten durchs ganze Stadtgebiet.
+
+## Vom Münster zur Aare
+
+Mit **2** kommst du auf die Münsterplattform. Gehe von der Startposition rund zehn Meter nach links, um mit **E** neben dem Gast Platz zu nehmen. Mit **6** erreichst du die Nydeggbrücke. Über **7** siehst du das Münster vom Aareufer. Der Turm folgt den vermessenen Höhen und Querschnitten. Die Fenster, Galerien und Steinrippen sind gestalterische Ergänzungen. Für die Sicht an den Bänken wurden zwei Baumkronen schmaler modelliert und ein Haselstrauch rund zwei Meter zurückversetzt.
 
 ## Daten und Grenzen
 
