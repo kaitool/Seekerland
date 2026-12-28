@@ -1028,13 +1028,50 @@ struct FBuilder
             Box(Vermilion,X-31,X+31,83,86,120,145);
         }
         Box(Pine,C-773,C+773,-25,45,278,353);
-        Letter(TEXT("Bern     |     Gleise   1 – 13       ↑"),V(C,47,314),52,FColor::White);
-        Box(Pine,C-605,C+605,-1043,-1032,163,291);
-        for(int I=0;I<6;++I) for(int J=0;J<5;++J){
-            const double X=C-592+J*235,H=180+I*17;
-            Box(I==0?Honey:Chalk,X,X+56+((I+J*7)%4)*31,-1031,-1029,H,H+6);
+        Letter(TEXT("Bern     |     Gleise   1 - 13"),V(C,47,314),52,FColor::White);
+        Box(Lead,C-615,C+615,-1044,-1032,120,323);
+        Box(RailBlue,C-607,C+607,-1032,-1026,126,316);
+        for(int J=0;J<3;++J){
+            const double X=C+(J-1)*400.;
+            Box(Recess,X-193,X+193,-1026,-1022,132,310);
+            Box(RailShade,X-190,X+190,-1022,-1018,269,307);
+            Letter(J==0?TEXT("Abfahrt"):J==1?TEXT("Bern     /     Abfahrt"):TEXT("Départ"),V(X,-1014,289),28,FColor::White);
+            const TCHAR* Dest[]={TEXT("Thun"),TEXT("Fribourg"),TEXT("Biel/Bienne"),TEXT("Burgdorf"),TEXT("Langnau i.E."),TEXT("Schwarzenburg"),TEXT("Münsingen"),TEXT("Interlaken Ost"),TEXT("Spiez"),TEXT("Luzern"),TEXT("Lausanne"),TEXT("Zürich HB")};
+            for(int K=0;K<4;++K){
+                const double H=250.-K*32.; const int D=J*4+K;
+                const FString Time=FString::Printf(TEXT("10.%02d"),12+D*3);
+                const FString Track=FString::Printf(TEXT("%d"),1+(D*5+2)%12);
+                Letter(*Time,V(X-139,-1016,H),25,FColor(255,205,77));
+                Letter(Dest[D],V(X+5,-1016,H),23,FColor::White);
+                Letter(*Track,V(X+150,-1016,H),25,FColor(255,205,77));
+                Box(Lead,X-184,X+184,-1020,-1017,H-16,H-15);
+            }
         }
-        Glow(V(C,-452,295),3750.,807.,3750.f);
+        for(double D:{-1.,1.}){
+            const double X=C+D*666;
+            Box(Lead,X-62,X+62,-1040,-952,-18,224);
+            Box(Vermilion,X-58,X+58,-952,-936,24,220);
+            Box(Recess,X-49,X+49,-936,-929,87,173);
+            Box(RailShade,X-41,X+41,-929,-924,105,155);
+            Box(Canvas,X-38,X+38,-924,-921,147,152);
+            Box(Honey,X-35,X+11,-924,-921,115,126);
+            Box(Lead,X-31,X+31,-936,-921,53,65);
+            Letter(TEXT("Billette"),V(X,-931,196),23,FColor::White);
+            Block(X,-984,112,62,59,111);
+            for(int I=0;I<2;++I){
+                const double U=C+D*(240+229*I);
+                Box(Grey,U-104,U+104,-1035,-981,2,31);
+                for(int K=0;K<5;++K) Box(Oak,U-109,U+109,-1040+K*12,-1031+K*12,31,43);
+                Block(U,-1009,20,105,29,24);
+            }
+        }
+        Glow(V(C,-562,276),5890.f,840.f,4200.f);
+        for(double S:{-1.,1.}){
+            Glow(V(C+S*571,-528,278),4300.f,730.f,4430.f);
+            Glow(V(C+S*1347,515,409),18500.f,1170.f,4780.f);
+            Box(RailBlue,C+S*1503-362,C+S*1503+362,48,65,392,482);
+            Letter(S<0.?TEXT("Bern    |    Billette"):TEXT("Bern    |    Treffpunkt"),V(C+S*1503,69,436),57,FColor::White);
+        }
         for(double H:{353.,786.,2037.}) Box(Grey,-5,Span+5,-12,104,H,H+47);
         for(int I=0;I<32;++I){
             const double L=Span*I/32.,R=Span*(I+1)/32.;
@@ -1043,6 +1080,8 @@ struct FBuilder
                 const bool Blind=(J==0&&I>=11&&I<25)||(J==1&&(I<6||I>=20))||(J==2&&I>14&&I<23);
                 Box(Blind?Alloy:(I/3+J)%3?RailBlue:RailShade,L,R,7,54,Z,Z+400);
                 if(Blind) for(int K=1;K<=19;++K) Box(Lead,L,R,55,58,Z+K*20,Z+K*20+3);
+                if(!Blind && (I+2*J)%7==1) Box(Glass,L+12,R-12,54,55,Z+12,Z+390);
+                if(!Blind && J==2 && I>=15 && I<26) Box(RailShade,L+12,R-12,54,55,Z+12,Z+390);
                 Box(Lead,L,R,56,78,Z,Z+11);
                 Box(Grey,L,L+7,57,80,Z,Z+402);
             }
@@ -1334,7 +1373,7 @@ struct FBuilder
             {.021,.073,.019,.67,0},{.092,.169,.037,.61,0},{.47,.38,.27,.8,0},{.36,.38,.32,.8,0},
             {.018,.235,.214,.145,.27},{.16,.228,.249,.97,0},{.31,.38,.42,.99,0},{.42,.32,.21,.55,0},{.55,.41,.25,.5,0},
             {.082,.278,.206,.54,.24},{.041,.177,.144,.47,.32},
-            {.056,.132,.196,.135,.42},{.105,.212,.30,.16,.36},{.27,.342,.397,.31,.49}};
+            {.112,.239,.345,.125,.22},{.258,.411,.525,.145,.19},{.42,.513,.55,.315,.35}};
         int32 Triangles=0;
         for(int32 Id=0;Id<Count;++Id)
         {

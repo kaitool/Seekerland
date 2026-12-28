@@ -265,7 +265,12 @@ void ASLRunner::UpdateStreetMotion()
     SeatOffset=FMath::FInterpTo(SeatOffset,bSeated?1.:0.,double(GetWorld()->GetDeltaSeconds()),13.);
     if(StreetLook && (SeatOffset>0. || Previous>0.)){
         // Source local Y points forward. The capsule stays in front of the collision bench.
-        StreetLook->SetRelativeLocation(FVector(0.,-50.*SeatOffset,2.*SeatOffset));
+        const FVector Hip=GetMesh()->GetSocketTransform(FName(TEXT("pelvis")),RTS_Component).GetLocation();
+        const bool Fit=Hip.Z>28. && Hip.Z<86. && FMath::Abs(Hip.Y)<180.;
+        const double Height=Fit?57.-Hip.Z:0.;
+        const double Reach=Fit?-67.-Hip.Y:-50.;
+        StreetLook->SetRelativeLocation(FVector(0.,Reach*SeatOffset,Height*SeatOffset));
+        if(Previous<.98 && SeatOffset>=.98 && IsLocallyControlled()) UE_LOG(LogTemp,Display,TEXT("SL_SEAT player height=%.1f reach=%.1f"),Hip.Z,Reach);
     }
     if(bSeated) Index=11;
     else if(Air){
@@ -282,6 +287,10 @@ void ASLRunner::UpdateStreetMotion()
     else if (Speed > (StreetClip==2 ? 181. : 215.)) { Index=2; Rate=float(Speed/355.); }
     else if (Speed > 10.) { Index=1; Rate=float(Speed/149.); }
     UAnimSequence* Sequence = Cast<UAnimSequence>(BernLoaded[Index].Get());
+    if(!Sequence && Index>=11){
+        Index=bSeated?0:Air?(GetVelocity().Z>0.?6:7):Speed>478.?3:Speed>170.?2:Speed>10.?1:0;
+        Sequence=Cast<UAnimSequence>(BernLoaded[Index].Get());
+    }
     if (!Sequence) return;
     if (StreetClip != Index || Node->GetCurrentAsset() != Sequence)
     {
@@ -604,6 +613,7 @@ void ASLRunner::Forward(float V)
 void ASLRunner::OnJumped_Implementation()
 {
     Super::OnJumped_Implementation();
+    FallRate=0.;
     StreetClip=-1;
     BufferedJump=0.f;
     if(IsLocallyControlled()) UE_LOG(LogTemp,Display,TEXT("SL_LIFT count=%d z=%.1f"),JumpCurrentCount,GetActorLocation().Z);
@@ -632,8 +642,9 @@ void ASLRunner::ServerBench_Implementation(bool Leave)
         if(D<Best && FMath::Abs(Origin.Z-Banks[I].Z-92.)<60.) {Best=D; Seat=I;}
     }
     if(Seat==INDEX_NONE) return;
+    if(GetNetMode()==NM_Standalone && (!BernLoaded.IsValidIndex(11) || !BernLoaded[11])) { ClientNotice(TEXT("Sitzanimation fehlt")); return; }
     const FRotator Face(0,Seat<4?84.857:-95.143,0);
-    const FVector Goal=Banks[Seat]+Face.Vector()*67.;
+    const FVector Goal=Banks[Seat]+Face.Vector()*67.-Face.RotateVector(FVector::RightVector)*(Seat==1?43.:0.);
     FCollisionQueryParams Q(NAME_None,false,this);
     FHitResult Hit;
     if(GetWorld()->LineTraceSingleByChannel(Hit,Origin,Goal+FVector(0,0,91),ECC_Visibility,Q) ||

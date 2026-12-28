@@ -61,10 +61,79 @@ namespace SLLanes
         P=Hit.ImpactPoint;
         return true;
     }
+    bool AtSeat(const FVector& P)
+    {
+        if(P.X< -2510. || P.X>2730. || P.Y> -985. || P.Y< -3310.) return false;
+        for(auto Q:{FVector(-2230,-2549,3408),FVector(-400,-2714,3386),FVector(541,-2799,3383),FVector(2455,-2971,3386),
+                    FVector(-2230,-1259,3374),FVector(-1322,-1341,3372),FVector(541,-1509,3363),FVector(2455,-1681,3353)})
+            if(FVector::Dist2D(P,Q)<240. && FMath::Abs(P.Z-Q.Z-92.)<60.)return true;
+        return false;
+    }
+    // The seated visitor uses the mannequin source and retarget graph, not a walk-only crowd skeleton.
+    void Reader(UWorld* W)
+    {
+        auto* Driver=LoadObject<USkeletalMesh>(nullptr,TEXT("/Game/Characters/UEFN_Mannequin/Meshes/SKM_UEFN_Mannequin.SKM_UEFN_Mannequin"));
+        auto* Clip=LoadObject<UAnimSequence>(nullptr,TEXT("/Game/Characters/UEFN_Mannequin/Animations/Interactions/Bench/M_interaction_bench_idle_loop.M_interaction_bench_idle_loop"));
+        auto* Look=LoadClass<AActor>(nullptr,TEXT("/Game/MetaHumans/Kellan/BP_Kellan.BP_Kellan_C"));
+        auto* Graph=LoadClass<UAnimInstance>(nullptr,TEXT("/Game/Blueprints/RetargetedCharacters/ABP_GenericRetarget.ABP_GenericRetarget_C"));
+        if(!Driver || !Clip || !Look || !Graph) return;
+        auto* Owner=W->SpawnActor<AActor>(); if(!Owner) return;
+        auto* Pose=NewObject<USkeletalMeshComponent>(Owner);
+        Owner->AddInstanceComponent(Pose); Owner->SetRootComponent(Pose);
+        const FVector Seat(-455.,-2709.,3386.);
+        Pose->SetWorldLocationAndRotation(Seat,FRotator(0,-5.143,0));
+        Pose->SetSkeletalMeshAsset(Driver); Pose->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+        Pose->SetCastShadow(false); Pose->SetHiddenInGame(true,false);
+        Pose->VisibilityBasedAnimTickOption=EVisibilityBasedAnimTickOption::AlwaysTickPoseAndRefreshBones;
+        Pose->RegisterComponent(); Pose->PlayAnimation(Clip,true);
+        if(auto* Node=Pose->GetSingleNodeInstance()){
+            Node->SetRootMotionMode(ERootMotionMode::IgnoreRootMotion);
+            Node->SetPosition(8.5f,false); Node->SetPlayRate(.91f);
+        }
+        auto* Child=NewObject<UChildActorComponent>(Owner);
+        Owner->AddInstanceComponent(Child); Child->SetupAttachment(Pose); Child->SetChildActorClass(Look); Child->RegisterComponent();
+        auto* Guest=Child->GetChildActor(); if(!Guest){Owner->Destroy();return;}
+        Guest->SetActorEnableCollision(false); Guest->SetActorHiddenInGame(true);
+        TInlineComponentArray<USkeletalMeshComponent*> Pieces(Guest);
+        UMaterialInterface* Fabric=nullptr; USkeletalMeshComponent* Jacket=nullptr; bool Bound=false;
+        for(auto* Part:Pieces){
+            if(!Part || !Part->GetSkeletalMeshAsset())continue;
+            const FString Model=Part->GetSkeletalMeshAsset()->GetName();
+            if(Model.Contains(TEXT("cargopants"))) Fabric=Part->GetMaterial(0);
+            if(Model.Contains(TEXT("hoodie"))) Jacket=Part;
+            if(Part->GetName()==TEXT("Body") || Model==TEXT("m_med_nrw_body")){
+                Part->ComponentTags.AddUnique(FName(TEXT("RTG_UEFN_to_Metahuman_nrw")));
+                Part->AddTickPrerequisiteComponent(Pose); Part->SetAnimInstanceClass(Graph); Part->InitAnim(true);
+                Bound=Part->GetAnimInstance()!=nullptr;
+            }
+        }
+        if(!Bound){Owner->Destroy();return;}
+        if(Fabric && Jacket) Jacket->SetMaterial(0,Fabric);
+        UE_LOG(LogTemp,Display,TEXT("SL_SEAT guest=1"));
+        FTimerHandle Check;
+        W->GetTimerManager().SetTimer(Check,FTimerDelegate::CreateWeakLambda(Guest,[Guest,Child,W,Pose,Seat,Placed=false,Live=true]()mutable{
+            auto* PC=W->GetFirstPlayerController(); const APawn* P=PC?PC->GetPawn():nullptr;
+            const bool Close=P && FVector::DistSquared2D(P->GetActorLocation(),Seat)<FMath::Square(7600.);
+            if(Live!=Close){
+                Live=Close; Pose->SetComponentTickEnabled(Close);
+                TInlineComponentArray<USkeletalMeshComponent*> Parts(Guest);
+                for(auto* Part:Parts) if(Part->GetSkeletalMeshAsset()) Part->SetComponentTickEnabled(Close);
+            }
+            if(Close && !Placed){
+                const FVector Hip=Pose->GetSocketTransform(FName(TEXT("pelvis")),RTS_Component).GetLocation();
+                if(Hip.Z>28 && Hip.Z<86 && FMath::Abs(Hip.Y)<180){
+                    Child->SetRelativeLocation(FVector(0.,-Hip.Y,57.-Hip.Z)); Placed=true;
+                    UE_LOG(LogTemp,Display,TEXT("SL_SEAT hip=%.1f offset=%.1f"),Hip.Z,Hip.Y);
+                }
+            }
+            Guest->SetActorHiddenInGame(!Placed || !Close);
+        }),.35f,true);
+    }
     // Population on measured paths. Tree batches now belong to streamed survey cells.
     void Residents(ASLFieldState* Field)
     {
         UWorld* W=Field->GetWorld();
+        Reader(W);
         auto* Type=LoadClass<AActor>(nullptr,TEXT("/MetaHumanCrowdContent/Actor_BPs/BP_MassHighRes.BP_MassHighRes_C"));
         auto* Step=LoadObject<UAnimSequence>(nullptr,TEXT("/MetaHumanCrowdContent/Animations/AS_MH_Neutral_Walk_Loop_F.AS_MH_Neutral_Walk_Loop_F"));
         if (!Type || !Step) { UE_LOG(LogTemp,Warning,TEXT("SL_CITY missing crowd assets")); return; }
@@ -207,7 +276,10 @@ namespace SLLanes
                 }
                 if(A->IsHidden()) { TInlineComponentArray<USkeletalMeshComponent*> Parts(A); for(auto* Part:Parts) Part->SetComponentTickEnabled(true); }
                 FVector Feet; FRotator Facing;
-                if (!Road(Age,Feet,Facing)) { A->SetActorHiddenInGame(true); return; }
+                if(!Road(Age,Feet,Facing)) {
+                    if(LastTime<0. || Age-LastTime>.35)A->SetActorHiddenInGame(true);
+                    return;
+                }
                 if(auto* M=Visual.Get(); M && LastTime>=0 && Age-LastTime<.15)
                 {
                     static const FName Left(TEXT("foot_l")), Right(TEXT("foot_r"));
@@ -236,7 +308,7 @@ void ASLRunner::ClientArrive_Implementation(FVector Destination,FRotator Facing)
 {
     if(HasAuthority() || !IsLocallyControlled()) return;
     if(!SLRegion::Focus(GetWorld(),Destination)) { ClientNotice_Implementation(TEXT("Ziel wird geladen")); return; }
-    SetBase(static_cast<UPrimitiveComponent*>(nullptr));
+    SetBase(static_cast<FMovementBaseInterfaceData*>(nullptr));
     GetCharacterMovement()->StopMovementImmediately();
     SetActorLocationAndRotation(Destination,FRotator(0,Facing.Yaw,0),false,nullptr,ETeleportType::TeleportPhysics);
     if(auto* PC=Cast<APlayerController>(GetController())) PC->SetControlRotation(Facing);
@@ -378,11 +450,11 @@ namespace SLPlaces
         const FRotator R(0,Stop.Yaw,0);
         if(!P->TeleportTo(Hit.ImpactPoint+FVector(0,0,102),R)) return false;
         P->GetCharacterMovement()->StopMovementImmediately();
-        const FRotator Look(I==3?10.:I==4?7.:I==7?-8.:I==1?5.:I==6?-3.:I>=3?2.:-6.,Stop.Yaw,0);
+        const FRotator Look(I==3?13.3:I==4?6.3:I==7?-8.:I==1?5.:I==6?1.8:I>=3?2.:-6.,Stop.Yaw,0);
         PC->SetControlRotation(Look);
         if(P->HasAuthority() && !PC->IsLocalController())
         {
-            P->SetBase(static_cast<UPrimitiveComponent*>(nullptr));
+            P->SetBase(static_cast<FMovementBaseInterfaceData*>(nullptr));
             P->ForceNetUpdate();
             P->ClientArrive(P->GetActorLocation(),Look);
         }
@@ -737,7 +809,7 @@ void ASLHud::DrawHUD()
                 Label(TEXT("J   Beitreten"),Left+170,115,1.02f,White);
             }
         }
-        if(!P->bPhone && !P->bSeated && FVector::Dist2D(P->GetActorLocation(),FVector(541,-2799,3383))<240.){
+        if(!P->bPhone && !P->bSeated && SLLanes::AtSeat(P->GetActorLocation())){
             DrawRect(Ink,18*S,78*S,187*S,33*S);
             Label(TEXT("E    Auf die Bank setzen"),30,85,.94f,White);
         }

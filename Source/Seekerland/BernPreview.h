@@ -3,6 +3,7 @@
 #include "Engine/World.h"
 #include "GameFramework/Actor.h"
 #include "Materials/MaterialInterface.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "ProceduralMeshComponent.h"
@@ -213,6 +214,60 @@ struct FGrid
         }
         return !R.IsError() && R.Tell()==R.TotalSize();
     }
+    // Clip markings to the actual triangles, including across cell edges. No extra walkable plane.
+    void PlatformLines(UProceduralMeshComponent* Mesh,const TArray<FVector>& P,const TArray<int32>& Tris,int32 X,int32 Y)
+    {
+        struct FInk { TArray<FVector> Points; TArray<int32> Triangles; } Marks[3];
+        auto Site=[X,Y](FVector A){
+            const double U=A.X+X+92110.,V=A.Y+Y+21346.;
+            return FVector(.971014*U-.239022*V,.239022*U+.971014*V,A.Z);
+        };
+        for(int32 J=0;J<Tris.Num();J+=3){
+            const FVector A=Site(P[Tris[J]]),B=Site(P[Tris[J+1]]),C=Site(P[Tris[J+2]]);
+            const double L=FMath::Min3(A.X,B.X,C.X),R=FMath::Max3(A.X,B.X,C.X),Lo=FMath::Min3(A.Y,B.Y,C.Y),Hi=FMath::Max3(A.Y,B.Y,C.Y);
+            if(Hi<300 || Lo>12900 || L>8100 || R< -3300) continue;
+            auto Paint=[&](int Ink,double MinX,double MaxX,double MinY,double MaxY,double Slope=0.){
+                if(R<MinX || L>MaxX || Hi+Slope*R<MinY || Lo+Slope*L>MaxY) return;
+                TArray<FVector,TInlineAllocator<10>> Polygon={A,B,C},Clipped;
+                auto Cut=[&](int Axis,double Limit,double Sign){
+                    if(Polygon.Num()<3) return;
+                    Clipped.Reset();
+                    auto D=[&](FVector Q){return Sign*((Axis==0?Q.X:Q.Y+Slope*Q.X)-Limit);};
+                    FVector Prev=Polygon.Last(); double From=D(Prev);
+                    for(FVector Q:Polygon){
+                        const double To=D(Q);
+                        if((From<0.)!=(To<0.)) Clipped.Add(FMath::Lerp(Prev,Q,From/(From-To)));
+                        if(To>=0.) Clipped.Add(Q);
+                        From=To; Prev=Q;
+                    }
+                    Polygon=Clipped;
+                };
+                Cut(0,MinX,1.); Cut(0,MaxX,-1.); Cut(1,MinY,1.); Cut(1,MaxY,-1.);
+                if(Polygon.Num()<3) return;
+                auto& Batch=Marks[Ink]; const int32 Base=Batch.Points.Num();
+                for(auto& Q:Polygon) Batch.Points.Emplace(.971014*Q.X+.239022*Q.Y-X-92110.,-.239022*Q.X+.971014*Q.Y-Y-21346.,Q.Z+(Ink==0?1.4:Ink==1?1.0:1.7));
+                for(int32 K=2;K<Polygon.Num();++K) Batch.Triangles.Append({Base,Base+K-1,Base+K});
+            };
+            if(Lo<3200 && Hi>1400) for(int K=0;K<15;++K) Paint(0,2200.+100.*K,2250.+100.*K,1460.,2900.);
+            if(Hi>9550 && Lo<12350) for(double Line:{10600.,11000.}) for(double D:{-50.,50.}){
+                const double H=Line+258.+D;
+                Paint(1,-3200.,8000.,H-8,H+8,.0859652);
+                Paint(2,-3200.,8000.,H-3,H+3,.0859652);
+            }
+        }
+        for(int32 Id=0;Id<3;++Id){
+            auto& Layer=Marks[Id]; if(Layer.Points.IsEmpty())continue;
+            auto* TemplateMat=LoadObject<UMaterialInterface>(nullptr,TEXT("/Engine/TemplateResources/M_Template_Master.M_Template_Master"));
+            if(!TemplateMat) continue;
+            auto* Colour=UMaterialInstanceDynamic::Create(TemplateMat,Mesh);
+            const FLinearColor Tone=Id==0?FLinearColor(.88,.47,.033):Id==1?FLinearColor(.027,.03,.035):FLinearColor(.39,.41,.43);
+            Colour->SetVectorParameterValue(TEXT("DiffuseColor"),Tone); Colour->SetVectorParameterValue(TEXT("Color"),Tone);
+            Colour->SetScalarParameterValue(TEXT("Roughness"),Id==2?.26f:.7f); Colour->SetScalarParameterValue(TEXT("Metallic"),Id==2?.78f:0.f);
+            TArray<FVector> N;N.Init(FVector::UpVector,Layer.Points.Num());
+            Mesh->CreateMeshSection(8+Id,Layer.Points,Layer.Triangles,N,{},{},{},{},{},{},false);
+            Mesh->SetMaterial(8+Id,Colour);
+        }
+    }
     bool Load(FCell& C)
     {
         if(C.Owner.IsValid()) return true;
@@ -261,6 +316,14 @@ struct FGrid
                 Normals.Emplace(V[3],V[4],V[5]);
                 if(S==0){
                     const double East=X+V[0], South=Y+V[1];
+                    if(East>-92200. && East<-82500. && South>-17500. && South<-9000.){
+                        const double U=.971014*(East+92110.)-.239022*(South+21346.);
+                        const double L=.239022*(East+92110.)+.971014*(South+21346.);
+                        if(U>2680 && U<4300 && L>6800 && L<8580 && P.Last().Z<4203.){
+                            P.Last().Z=4203.+(L-6800.)*.008;
+                            Normals.Last()=FVector::UpVector;
+                        }
+                    }
                     UV.Emplace(East*.01,South*.01);
                     const int GX=FMath::Clamp(FMath::RoundToInt32(East/200.)+1000,0,1499);
                     const int GY=FMath::Clamp(FMath::RoundToInt32(South/200.)+250,0,1499);
@@ -287,6 +350,7 @@ struct FGrid
             for (int32 Index : Indices) if (!P.IsValidIndex(Index)) return Abort();
             if(S==0 && X>=-113400 && X<=-37800 && Y>=-50400 && Y<=0 && FApp::CanEverRender()){
                 // Reuse every surveyed vertex. The road skin never offsets or doubles the collision mesh.
+                if(X<=-63000) PlatformLines(Mesh,P,Indices,X,Y);
                 TArray<int32> Square,Other;
                 for(int32 J=0;J<Indices.Num();J+=3){
                     const FVector Q=(P[Indices[J]]+P[Indices[J+1]]+P[Indices[J+2]])/3.+FVector(X,Y,0);
