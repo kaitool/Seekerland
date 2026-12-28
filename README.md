@@ -7,7 +7,7 @@ Du bist gleichzeitig auf der Suche und auf der Flucht. Willst du für eine Fahrt
 
 ## Eine Partie starten
 
-1. Öffnet auf beiden Macs denselben Build. Die lokale App liegt im Projekt unter **Builds/Welle/Mac/Seekerland.app**. Ihr startet in der freien Erkundung, bis ihr eine LAN-Partie eröffnet oder beitretet.
+1. Öffnet auf beiden Macs denselben Build. Die lokale App liegt im Projekt unter **Builds/Hirschengraben/Mac/Seekerland.app**. Ihr startet in der freien Erkundung, bis ihr eine LAN-Partie eröffnet oder beitretet.
 2. Eine Person drückt **K** und wartet, bis das Spiel auf den zweiten Teilnehmer wartet. Die lokale IPv4-Adresse des Hosts steht in macOS unter Systemeinstellungen → Netzwerk → aktive Verbindung → Details → TCP/IP.
 3. Die andere Person drückt **J**, tippt die lokale IPv4 mit Punkten ein und bestätigt mit **Eingabe**. J bricht die Eingabe ab. Verwendet die Zahlenreihe. Das Spiel nutzt den Unreal-Standardport 7777. Es gibt keine öffentliche Spielersuche. Nutzt ein vertrauenswürdiges lokales Netz.
 4. Sobald beide Figuren bereit sind, beginnt die Runde mit 20 Sekunden Schutzzeit. Danach kannst du die andere Person im Sichtfeld aus höchstens 5,5 Metern mit **F** fangen. Wände blockieren den Zugriff. Ein Fang beendet das Duell. **O** verlässt die Partie.
@@ -45,12 +45,22 @@ Drücke im Sprint kurz G, um zu rutschen. Bergab gleitest du weiter. Mit A und D
 | I | Münsterplatz mit Blick auf die drei Portale, nur in der freien Erkundung |
 | T | Westfassade mit Südgiebel, nur in der freien Erkundung |
 | Y | Vom Brunnen zum Münster, nur in der freien Erkundung |
+| F1 / F2 | Bubenbergdenkmal / Widmannbrunnen in der freien Erkundung |
+| Rückschritt / Punkt / Komma | Im Stehen heranwinken, zustimmen oder ablehnen. Bewegung beendet die Geste. |
 | F3 | Schanzenbrücke mit Blick auf die Welle, nur in der freien Erkundung |
 | F4 | Passerelle der Welle, nur in der freien Erkundung |
 | F5 | Bahnhofplatz mit Blick zum Baldachin, nur in der freien Erkundung |
 | F6 | Am Aareweg oberhalb der Treppe, nur in der freien Erkundung |
 | F7 | Mitten in der Aare, nur in der freien Erkundung |
 | F8 | Beim roten Tram am Bahnhof, nur in der freien Erkundung |
+
+## Vom Bubenbergdenkmal zum Widmannbrunnen
+
+Starte in der freien Erkundung mit **F1**. Geh am Sockel vorbei und folge dem Mittelweg zwischen den beiden Baumreihen. Vier Passanten gehen hier in beide Richtungen. **E** setzt dich auf eine der acht seitlichen Bänke und lässt dich wieder aufstehen. Mit **F2** siehst du den Pavillon am anderen Ende der Allee. Die Tasten ändern die neun Reiseziele im Duell nicht.
+
+Die beiden Denkmäler sind von Hand modelliert. Die 25 Baumstandorte sind eine Schätzung aus den Oberflächenhöhen. Die Spitzahorne stehen hier für die Kastanien. Die Tramkurve ist zwischen Haltepunkten interpoliert. Das Café, die Standorte der parkierten Autos und die Laternen sind gestalterische Ergänzungen. Autos, Velos und Tram stehen still.
+
+Für den Bau werden die lokal lizenzierten Inhalte aus City Sample Buildings, FreeStoneWall01A, Advanced Glass Pack, RestaurantScene, Vehicle Variety Pack, Game Animation Sample und MetaHuman Crowd benötigt. Die Projektkonfiguration nennt die verwendeten Pakete. Die kommerziellen Quelldateien liegen ausserhalb des Git-Repositorys. Die neue Passerellenrampe überbrückt die Senke am Nordende. Am Trottoir der Schanzenstrasse ist die Grube im Höhenmodell geschlossen.
 
 ## Vom Bahnhofplatz zur Welle
 
@@ -92,7 +102,7 @@ Mit **7** erreichst du direkt den Blick aufs Münster. Tritt an eine der sieben 
 - **2** startet an einer Bank auf der Münsterplattform. Tritt nah an die Bank, bleib stehen und drücke **E**. Beim Aufstehen bleibt die Figur vor der Sitzfläche. Zum Aufstehen drückst du nochmals **E** oder die **Leertaste**.
 - **4** zeigt die Bundeshausfront mit drei nach dem Höhenprofil rekonstruierten Kuppeln. **5** richtet die Kamera auf den Bahnhof. Die Mitte der Front hat drei Öffnungen und einen rund zehn Meter tiefen Vorraum. Die Abfahrtstafel verwendet fiktive Zeiten. Billettautomaten und Gleise sind Kulisse. Es gibt noch keinen Zugang zu den Perrons.
 - Der Sprint erreicht 8,28 m/s. Die Spielfigur hat eigene Clips für den Absprung aus dem Stand und im Sprint, für den freien Fall und für leichte und schwere Landungen. Für den zweiten Sprung wird der Absprung erneut angesetzt.
-- Bis zu 27 lokale Passanten verteilen sich auf die Münstergasse, die Münsterplattform, die westliche Altstadt, den Bundesplatz, den Bahnhofplatz, die Nydeggbrücke und das Aareufer. Sechs davon gehen am Fluss auf einem gemeinsamen Weg hin und zurück. Zwei Paare wechseln zwischen Gesten und Pausen. Ein weiterer Besucher sitzt auf der Münsterplattform. Passanten werden ausserhalb der Umgebung ausgeblendet. Sie haben keine Dialoge oder eigene Reiserouten durchs ganze Stadtgebiet.
+- Bis zu 31 lokale Passanten verteilen sich auf die Münstergasse, die Münsterplattform, die westliche Altstadt, den Bundesplatz, den Bahnhofplatz, den Hirschengraben, die Nydeggbrücke und das Aareufer. Sechs davon gehen am Fluss auf einem gemeinsamen Weg hin und zurück. Zwei Paare wechseln zwischen Gesten und Pausen. Ein weiterer Besucher sitzt auf der Münsterplattform. Passanten werden ausserhalb der Umgebung ausgeblendet. Sie haben keine Dialoge oder eigene Reiserouten durchs ganze Stadtgebiet.
 
 ## Vom Münster zur Aare
 
@@ -102,7 +112,7 @@ Mit **2** kommst du auf die Münsterplattform. Gehe von der Startposition rund z
 
 1. **Ufer und Altstadt verbinden.** Zuerst die öffentlich zugänglichen Aufgänge mit Höhenprofil und Kartendaten abgleichen. Eine Strecke gilt als verbunden, wenn man sie zu Fuss in beiden Richtungen ohne Ortswechsel per Taste und ohne Hängenbleiben schafft. Am Wasser auch die Sicht von der Brücke prüfen.
 2. **Verstecke im Quartier prüfen.** An jeder Abzweigung testen, wo der Sichtkontakt abreisst und wo er wieder möglich ist. Lauben und erste begehbare Erdgeschosse bekommen geprüfte Türbreiten, Kollisionen und einen zweiten Fluchtweg, wo der Grundriss das zulässt.
-3. **Alltag und Verkehr.** Passanten an Übergängen ausweichen lassen und Sitzplätze belegen. Velos und Autos erst nach der Prüfung zulässiger Wege einsetzen. Am Bahnhof zuerst die Zugänge und Wege zu den Perrons bauen, danach eine kurze fahrbare ÖV-Verbindung testen.
+3. **Alltag und Verkehr.** Passanten an Übergängen ausweichen lassen und Sitzplätze belegen. Fahrende Velos und Autos erst nach der Prüfung zulässiger Wege einsetzen. Am Bahnhof zuerst die Zugänge und Wege zu den Perrons bauen, danach eine kurze fahrbare ÖV-Verbindung testen.
 4. **Das Duell im Netz testen.** Mit zwei Spielern dieselbe Strecke über verschiedene Zugänge ausprobieren. Hinweise, Sichtkontakt und Fahrtkosten prüfen. Erst nach diesem Test das Netz quartierweise nach Wabern und in die Agglomeration ausdehnen.
 
 Für jede neue Strecke den Weg bei Tag und am Abend ablaufen, die Kamera an Mauern und unter Brücken prüfen und beim Wechsel der Geländekacheln auf Ruckler achten. Die geplanten Verbindungen und Verkehrsmittel sind noch offen.
