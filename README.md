@@ -7,7 +7,7 @@ Du bist gleichzeitig auf der Suche und auf der Flucht. Willst du für eine Fahrt
 
 ## Eine Partie starten
 
-1. Öffnet auf beiden Macs denselben Build. Die lokale App liegt im Projekt unter **Builds/Aare/Mac/Seekerland.app**. Ihr startet in der freien Erkundung, bis ihr eine LAN-Partie eröffnet oder beitretet.
+1. Öffnet auf beiden Macs denselben Build. Die lokale App liegt im Projekt unter **Builds/Muensterplatz/Mac/Seekerland.app**. Ihr startet in der freien Erkundung, bis ihr eine LAN-Partie eröffnet oder beitretet.
 2. Eine Person drückt **K** und wartet, bis das Spiel auf den zweiten Teilnehmer wartet. Die lokale IPv4-Adresse des Hosts steht in macOS unter Systemeinstellungen → Netzwerk → aktive Verbindung → Details → TCP/IP.
 3. Die andere Person drückt **J**, tippt die lokale IPv4 mit Punkten ein und bestätigt mit **Eingabe**. J bricht die Eingabe ab. Verwendet die Zahlenreihe. Das Spiel nutzt den Unreal-Standardport 7777. Es gibt keine öffentliche Spielersuche. Nutzt ein vertrauenswürdiges lokales Netz.
 4. Sobald beide Figuren bereit sind, beginnt die Runde mit 20 Sekunden Schutzzeit. Danach kannst du die andere Person im Sichtfeld aus höchstens 5,5 Metern mit **F** fangen. Wände blockieren den Zugriff. Ein Fang beendet das Duell. **O** verlässt die Partie.
@@ -43,10 +43,20 @@ Drücke im Sprint kurz G, um zu rutschen. Bergab gleitest du weiter. Mit A und D
 | 0 | Aareweg West, nur in der freien Erkundung |
 | N | Mosesbrunnen, nur in der freien Erkundung |
 | I | Münsterplatz mit Blick auf die drei Portale, nur in der freien Erkundung |
+| T | Westfassade mit Südgiebel, nur in der freien Erkundung |
+| Y | Vom Brunnen zum Münster, nur in der freien Erkundung |
+| F6 | Am Aareweg oberhalb der Treppe, nur in der freien Erkundung |
+| F7 | Mitten in der Aare, nur in der freien Erkundung |
+
+## In die Aare
+
+Drücke **F6** und gehe mit **W** zwischen den Handläufen hinunter. Die Kamera blickt bereits zum anderen Ufer. Nach ungefähr sieben Metern beginnt die Figur zu schwimmen. Lass die Richtungstaste los, um Wasser zu treten. Mit **W** schwimmst du weiter, mit **Umschalt + W** kraulst du schneller. Nach rund 38 Metern im Wasser geht die Figur am gegenüberliegenden Ufer wieder zu Fuss. **F7** bringt dich direkt ins Wasser. Wenn dein Mac die Funktionstasten für die Mediensteuerung nutzt, halte zusätzlich **fn** gedrückt.
+
+Die Treppe ist ein entworfener Zugang an der vermessenen Böschung. Die beiden Flussarme teilen ihre Mittellinien mit der Bewegungserkennung. Die Spielfigur schwimmt an der Oberfläche. Die Kollision bleibt auf dem Höhenmodell. Armzug, Beinschlag und Körperneigung entstehen im Skelett des Spielers vor der Übertragung auf den MetaHuman. Strömung, Tauchen, Spritzwasser und die Tiefe des Flussbetts werden noch nicht simuliert. Die beiden neuen Zugänge sind keine Fahrziele im Duell.
 
 ## Rund um den Mosesbrunnen
 
-Drücke **N** und gehe am Brunnen vorbei zur Fassade mit den beiden runden Fenstern. Am Tisch siehst du die roten Stühle aus nächster Nähe. Mit **I** blickst du über den Platz zu den Portalen. Mit **H** blendest du die Anzeigen aus, mit **L** wechselst du das Licht. Im Duell bleiben die neun bisherigen Fahrziele und ihre Kosten gleich.
+Drücke **N** und gehe am Brunnen vorbei zur Fassade mit den beiden runden Fenstern. Am Tisch siehst du die roten Stühle aus nächster Nähe. Mit **I** blickst du über den Platz zu den Portalen. **T** zeigt die Tiefe der Gewölbe, **Y** den Blick aus der Sitzgruppe. Hinter dem Brunnen stehen die Lauben mit Holztüren, Lampen und Velos. Mit **H** blendest du die Anzeigen aus, mit **L** wechselst du das Licht. Im Duell bleiben die neun bisherigen Fahrziele und ihre Kosten gleich.
 
 Das Zentrum des Brunnens folgt dem [Schweizer Kulturgüterschutzinventar, Objekt 636](https://api3.geo.admin.ch/rest/services/kgs/MapServer/ch.babs.kulturgueter/636/extendedHtmlPopup) bei E 2 600 909 und N 1 199 591. Die Gebäudekanten und Höhen kommen aus der lokalen Vermessung. Fotos und die Beschreibungen der Stadt Bern zum [Mosesbrunnen](https://www.bern.ch/mediencenter/medienmitteilungen/aktuell_ptk/sanierungsarbeiten-am-mosesbrunnen-abgeschlossen) und zu den [roten Bistrostühlen](https://www.bern.ch/mediencenter/medienmitteilungen/aktuell_ptk/rote-stuehle-und-tische-in-der-innenstadt-stossen-auf-anklang) dienen als Vorbild. Figur, Fassadenschmuck, Wasser und Sitzgruppen sind nachmodelliert. Die beweglichen Stühle stehen beispielhaft und sind vorerst Kulisse.
 
