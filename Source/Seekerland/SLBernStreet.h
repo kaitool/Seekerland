@@ -5,6 +5,8 @@
 #include "ProceduralMeshComponent.h"
 #include "Components/TextRenderComponent.h"
 #include "Components/BoxComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
 #include "Engine/DirectionalLight.h"
 #include "Components/DirectionalLightComponent.h"
 #include "EngineUtils.h"
@@ -1578,6 +1580,373 @@ struct FBuilder
         }
     }
     // Only decorate survey walls whose outward normal and grade survive a visibility trace.
+    // Münsterplatz. The wall frames follow the local LV95 survey, including the
+    // small offsets either side of the west doorway. Joinery follows street photos.
+    void PlatzWalls()
+    {
+        auto Oculus=[&](double X,double Y,double Z,double Rad,int32 Mat,bool Bars)
+        {
+            Rod(Bronze,V(X,Y-3,Z),V(X,Y,Z),Rad,32);
+            for(int K=0;K<32;++K)
+            {
+                auto Arc=[&](double T,double R){return V(X+R*FMath::Cos(T),Y+10,Z+R*FMath::Sin(T));};
+                const double A=K*PI/16.,D=(K+1)*PI/16.;
+                const V P=Arc(A,Rad-1.),Q=Arc(D,Rad-1.);
+                Face(Mat,P,Q,Arc(D,Rad+12),Arc(A,Rad+12),V::RightVector);
+                Face(Cap,P,Q,Q-V(0,12,0),P-V(0,12,0),V(X,Y,Z)-(P+Q)*.5);
+                if(K%4==0) Rod(Brass,V(X,Y+5,Z),Arc(A,Rad*.63),1.6,6);
+            }
+            Rod(Brass,V(X,Y+4,Z),V(X,Y+13,Z),Rad*.19,16);
+            if(Bars) for(int K=-2;K<=2;++K)
+            {
+                const double U=Rad*K*.32,H=FMath::Sqrt(Rad*Rad-U*U);
+                Rod(Bronze,V(X+U,Y+2,Z-H),V(X+U,Y+2,Z+H),1.1,6);
+            }
+        };
+        auto Door=[&](double X,double Z)
+        {
+            Box(Recess,X-94,X+94,6,26,Z,Z+312);
+            Box(Pine,X-79,X+79,26,29,Z,Z+253);
+            for(double S:{-1.,1.})
+            {
+                const double A=X+S*91,B=X+S*39;
+                Box(Cap,A-14,A+14,12,43,Z,Z+312);
+                for(double H:{Z+14.,Z+127.})
+                {
+                    Box(Oak,B-31,B+31,29,31,H,H+95);
+                    Box(Pine,B-28,B+28,31,34,H+4,H+91);
+                }
+                Rod(Brass,V(X+S*12,36,Z+98),V(X+S*12,36,Z+119),2.6);
+            }
+            Box(Cap,X-105,X+105,14,44,Z+251,Z+266);
+            Box(Cap,X-111,X+111,12,48,Z+309,Z+321);
+            Box(Grey,X-123,X+123,8,59,Z+321,Z+330);
+            for(int J=0;J<3;++J) Box(Stone,X-130+J*8,X+130-J*8,5,111.-J*27,Z-47,Z-24.+12*J);
+        };
+        struct FParcel { V A,B; double Eave; int32 Bays; };
+        const FParcel Rows[]={
+            {{-9104,-5477,3636},{-9112,-6064,3636},5190.,2},
+            {{-9079,-6064,3639},{-9095,-6959,3639},5190.,3},
+            {{-9129,-6960,3641},{-9136,-7547,3641},5190.,2},
+            {{-9136,-7547,3657},{-9725,-7536,3657},5190.,2},
+            {{-5178,-4981,3573},{-5859,-4857,3573},4890.,3},
+            {{-5855,-4835,3587},{-6641,-4692,3587},4890.,3},
+            {{-6645,-4713,3603},{-7644,-4534,3603},4895.,5},
+            {{-7674,-4506,3609},{-8423,-4373,3609},4890.,3},
+            {{-8430,-4394,3628},{-9101,-4274,3628},4890.,3},
+            {{-7330,-10313,3560},{-6767,-10321,3560},5000.,2}};
+        for(int32 J=0;J<int32(UE_ARRAY_COUNT(Rows));++J)
+        {
+            const auto& W=Rows[J]; Frame(W.A,W.B);
+            const bool South=J>=4 && J<=8, North=J==9;
+            const double H=W.Eave-Origin.Z, Pitch=Span/W.Bays;
+            Box(South || J==3 ? Chalk:Stone,-1,Span+1,-7,12,-52,H-28);
+            Box(Slate,-1,Span+1,9,19,-51,44);
+            Box(Grey,-1,Span+1,11,25,44,53);
+            Box(Cap,-2,Span+2,7,34,H-51,H-31);
+            Box(Oak,-2,Span+2,8,66,H-30,H-17);
+            Rod(Lead,V(0,70,H-12),V(Span,70,H-12),7.5,12);
+            if(South || J==3 || North)
+            {
+                Box(Cap,0,Span,11,37,355,378);
+                for(double X:{16.,Span-16.})
+                {
+                    Box(Grey,X-16,X+16,12,29,45,H-50);
+                    Box(Cap,X-22,X+22,12,36,H-98,H-61);
+                }
+            }
+            if(J==0 || J==2 || J==4 || J==7 || North)
+            {
+                Rod(Lead,V(38,34,6),V(38,34,H-70),5.,10);
+                Rod(Lead,V(38,34,H-70),V(38,70,H-12),5.,10);
+                for(double Z=37;Z<H-90;Z+=175) Rod(Bronze,V(38,34,Z),V(38,34,Z+5),6.7);
+            }
+            for(int I=0;I<W.Bays;++I)
+            {
+                const double X=(I+.5)*Pitch;
+                if(J==1 && I!=1) Oculus(X,21,211,49,Cap,true);
+                else if((J==1&&I==1)||(J==6&&I==2)) Door(X,31);
+                else if(North)
+                {
+                    const double R=.5*Pitch-22;
+                    Box(Recess,X-R,X+R,12,14,-23,334);
+                    Box(Glass,X-R+12,X+R-12,15,19,33,240);
+                    Box(Pine,X-5,X+5,19,25,25,250);
+                    Arch(X,159,226,R,105,143,358);
+                    Box(Stone,X-R-22,X-R,25,159,-36,358);
+                    Box(Stone,X+R,X+R+22,25,159,-36,358);
+                    Box(Cap,X-Pitch*.5,X+Pitch*.5,10,173,358,382);
+                }
+                else
+                {
+                    Sash(X,16,88,115,204,0,false);
+                    if(!South) for(int R=-3;R<=3;++R) Rod(Bronze,V(X+R*16,41,88),V(X+R*16,41,291),1.65,6);
+                }
+                for(int K=0;K<3;++K)
+                {
+                    const double Tier=(H-430)/3.,Z=427.+K*Tier,T=Tier*(K==2?.53:.69);
+                    const double R=South?53.:62.;
+                    Sash(X,16,Z,2*R,T,3*(K+I+J),false);
+                    const int32 Paint=South?Bronze:Oxblood;
+                    for(double U:{-R,0.,R}) Box(Paint,X+U-3.6,X+U+3.6,25,32,Z,Z+T);
+                    for(int L=1;L<=4;++L)
+                    {
+                        const double A=Z+T*L/5.;
+                        Box(Paint,X-R,X+R,26,31,A-1.6,A+1.6);
+                    }
+                    if((J<=2 && (K+I+J)%3!=0) || (J==5 && K==0)) Herbs(X,49,Z-10,R*.85,891+J*21+I*3+K);
+                }
+            }
+            if(J==6)
+            {
+                const V A(-136,49,H),B(Span+136,49,H),Peak(.5*Span,49,H+238);
+                Face(Grey,A,B,Peak+V(1,0,0),Peak,V::RightVector);
+                for(V End:{A,B})
+                {
+                    Rod(Cap,End,Peak,18,10); Rod(Lead,End+V(0,2,17),Peak+V(0,2,17),8,8);
+                }
+                Rod(Brass,Peak,Peak+V(0,0,102),3);
+                Oculus(Span*.5,57,H+89,57,Brass,false);
+                for(int I=0;I<=W.Bays;++I)
+                {
+                    const double U=I*Pitch;
+                    Box(Cap,U-16,U+16,12,31,378,H-49);
+                    Box(Grey,U-23,U+23,18,39,378,414);
+                    Box(Grey,U-24,U+24,18,42,H-106,H-55);
+                }
+            }
+        }
+    }
+    // Loose red public seating. Project all four feet independently onto the setts.
+    void Bistro(V Seat,double Heading,bool Table)
+    {
+        const V Forward=FRotator(0,Heading,0).Vector();
+        Frame(Seat,Seat+Forward*100.);
+        Origin.Z+=Grade(0,0);
+        if(Table)
+        {
+            Rod(Vermilion,V(0,0,71.5),V(0,0,74),40.,36);
+            Rod(Vermilion,V(0,0,72),V(0,0,71.4),39.,36);
+            for(int I=0;I<4;++I)
+            {
+                const V Dir=FRotator(0,I*90.+45.,0).Vector();
+                V Prev=Dir*31.; Prev.Z=Grade(Prev.X,Prev.Y)-1;
+                for(int J=1;J<=8;++J)
+                {
+                    const double T=J/8.; const V Next=Dir*(11.+20.*FMath::Square(2.*T-1.))+V(0,0,72*T);
+                    Rod(Vermilion,Prev,Next,1.45); Prev=Next;
+                }
+                Rod(Vermilion,Dir*11.+V(0,0,36),V(0,0,36),1.65);
+            }
+            Block(0,0,36,29,29,37);
+            return;
+        }
+        for(double S:{-1.,1.})
+        {
+            for(double U:{-1.,1.})
+            {
+                const double Ground=Grade(U*24,S*22);
+                Rod(Bronze,V(24*U,22*S,Ground-.5),V(24*U,22*S,Ground+2),1.75);
+                Rod(Vermilion,V(24*U,22*S,Ground+1),V(18*U,21*S,44),1.4);
+            }
+            const V Bend[]={{-18,21*S,43},{-19,21*S,60},{-26,21*S,83},{-27,21*S,86}};
+            for(int I=1;I<4;++I) Rod(Vermilion,Bend[I-1],Bend[I],1.36);
+            Rod(Vermilion,V(-21,21*S,43),V(21,21*S,43),1.4);
+            Rod(Vermilion,V(17,21*S,43),V(19,22*S,61),1.24);
+            Rod(Vermilion,V(19,22*S,61),V(16,22*S,64),1.24);
+            Rod(Vermilion,V(16,22*S,64),V(-20,22*S,64),1.24);
+        }
+        for(int I=0;I<5;++I)
+        {
+            const double X=(I-2)*8.4, Z=44.+.004*X*X;
+            Box(Vermilion,X-3.8,X+3.8,-21,21,Z,Z+1.45);
+        }
+        for(int I=0;I<2;++I) for(int J=0;J<8;++J)
+        {
+            auto Slat=[&](double U,double Z){return V(-25.+.006*U*U-.23*(Z-72.),U,Z);};
+            const double U=-22.+J*5.5,Z=68.+I*9.;
+            const V A=Slat(U,Z),B=Slat(U+5.5,Z),C=Slat(U+5.5,Z+8),D=Slat(U,Z+8),T(1.3,0,0);
+            Face(Vermilion,A,B,C,D,-V::ForwardVector);Face(Vermilion,A+T,B+T,C+T,D+T,V::ForwardVector);
+            Face(Vermilion,C,D,D+T,C+T,V::UpVector);
+        }
+        Block(0,0,22.,21,21,23); Block(-23,0,64.,4,21,21);
+    }
+    void PublicSeats()
+    {
+        Bistro(V(-9230,-8530,3628),15,true); Bistro(V(-9275,-8170,3633),-2,true);
+        Bistro(V(-9304,-8548,3628),15,false); Bistro(V(-9184,-8585,3628),133,false);
+        Bistro(V(-9209,-8452,3628),-100,false); Bistro(V(-9351,-8165,3633),-9,false);
+        Bistro(V(-9216,-8124,3633),-145,false); Bistro(V(-9250,-8244,3633),102,false);
+        Bistro(V(-8590,-7590,3605),12,false); Bistro(V(-8630,-7400,3607),4,false);
+        Bistro(V(-8580,-7120,3605),-6,false);
+    }
+    void Mosesbrunnen()
+    {
+        // KGS 636, E 2 600 909 N 1 199 591. Elevation from the survey cell.
+        Frame(V(-9200,-9200,3651),V(-9100,-9200,3651));
+        auto Ring=[&](int32 Id,double R,double Z,double S,double H,int32 N=8)
+        {
+            for(int J=0;J<N;++J)
+            {
+                auto Ray=[&](double K){double A=(K+.5)*2.*PI/N;return V(FMath::Cos(A),FMath::Sin(A),0);};
+                const V A=Ray(J),B=Ray(J+1);
+                const V Normal=(A+B)*(H-Z)+V(0,0,2.*(R-S));
+                Face(Id,A*R+V(0,0,Z),B*R+V(0,0,Z),B*S+V(0,0,H),A*S+V(0,0,H),Normal);
+            }
+        };
+        Ring(Stone,240,-64,240,13); Ring(Stone,240,13,197,13);
+        Ring(Grey,199,13,199,25); Ring(Stone,199,25,170,25);
+        Ring(Cap,171,25,171,37); Ring(Grey,171,37,163,43);
+        Ring(Stone,163,43,166,90); Ring(Cap,166,90,172,97);
+        Ring(Grey,172,97,172,106); Ring(Lime,172,106,145,106);
+        Ring(Cap,145,106,145,79); Ring(Ridge,145,91,1,91);
+        // Four overlapping boxes approximate the octagon while keeping the corners clear.
+        Block(0,0,49,151,64,57); Block(0,0,49,64,151,57);
+        Block(0,0,49,107,107,57); Block(0,0,-10,168,168,23);
+        for(double S:{-1.,1.})
+        {
+            Box(Grey,153,226,51*S-6,51*S+6,13,66);
+            Rod(Bronze,V(152,31*S,110),V(221,31*S,72),2.1);
+            Rod(Bronze,V(154,31*S,109),V(93,31*S,109),2.1);
+        }
+        Box(Stone,215,226,-56,56,13,66); Box(Ridge,152,215,-45,45,45,50);
+        for(double S:{-1.,1.})
+        {
+            Rod(Lead,V(15*S,0,193),V(98*S,0,193),5.3,14);
+            Rod(Brass,V(90*S,0,193),V(101*S,0,193),7.2,14);
+            Rod(Bronze,V(23*S,0,155),V(80*S,0,191),3.6);
+            Rod(Brass,V(45*S,0,186),V(55*S,0,186),9,16);
+            auto Stream=[&](double T){return V(S*(101.+T*35.),0,193.-103.*T*T);};
+            for(int K=0;K<14;++K) Rod(RailShade,Stream(K/14.),Stream((K+1)/14.),1.12-.39*K/14.,6);
+            for(double R:{3.,5.5,8.5}) for(int K=0;K<16;++K)
+            {
+                auto Ripple=[&](double I){return V(130*S+R*FMath::Cos(I*PI/8.),R*FMath::Sin(I*PI/8.),91.7);};
+                Rod(Haze,Ripple(K),Ripple(K+1),.35,4);
+            }
+        }
+        Ring(Grey,47,79,47,132,16); Ring(Cap,47,132,33,149,16);
+        Ring(Brass,33,149,37,161,16); Ring(Cap,37,161,31,225,16);
+        Ring(Grey,31,225,40,238,16); Ring(Brass,40,238,42,245,16);
+        Ring(Lime,42,245,30,257,24); Ring(Chalk,30,257,24,400,24);
+        for(int I=0;I<16;++I)
+        {
+            const V D=FRotator(0,22.5*I,0).Vector();
+            Rod(Grey,D*30.+V(0,0,259),D*24.+V(0,0,398),2.6,7);
+            Rod(Brass,D*25.+V(0,0,397),D*36.+V(0,0,419),4.,8);
+        }
+        for(int I=0;I<96;++I)
+        {
+            auto Garland=[&](double K){const double T=K*PI/48.;return V(32*FMath::Cos(T),32*FMath::Sin(T),350+11*FMath::Cos(6*T));};
+            Rod(Brass,Garland(I),Garland(I+1),3.4);
+            if(I%16==8) Rod(Vermilion,Garland(I),Garland(I)-V(0,0,13),4.8);
+        }
+        Ring(Cap,24,400,42,422,24); Ring(Brass,42,422,43,429,24);
+        Ring(Grey,43,429,37,444,24); Ring(Copper,37,444,.2,444,24);
+        Herbs(0,123,94,38,71); Herbs(0,-123,94,38,91);
+        // Painted sculpture. Offset cross sections give the robe a twisting hem,
+        // a gathered waist and a shoulder under the double tablet.
+        struct FCut { double X,Y,Z,W,D,Fold; };
+        const FCut Robe[]={{0,0,444,26,32,4},{2,-2,452,29,34,5},{1,1,462,24,34,4},
+            {3,3,492,22,32,3},{0,1,526,20,28,3},{-3,0,541,18,23,2},
+            {-3,-1,546,20,24,2},{-2,-4,562,21,30,2},{-4,-4,577,19,31,1},{-4,-4,583,11,13,1},
+            {-3,-3,587,10,10,1},{-1,-3,595,12,12,1},{-2,-3,607,12,12,1},{-3,-3,614,8,8,1},{-3,-3,617,.1,.1,0}};
+        auto Contour=[&](const FCut& L,int K){const double A=K*PI/16.+(L.Z-444.)*.003;
+            const double F=L.Fold*FMath::Sin(9*A+L.Z*.014);return V(L.X+(L.W+F)*FMath::Cos(A),L.Y+(L.D+F)*FMath::Sin(A),L.Z);};
+        for(int J=1;J<int(UE_ARRAY_COUNT(Robe));++J) for(int K=0;K<32;++K)
+        {
+            const V A=Contour(Robe[J-1],K),B=Contour(Robe[J-1],K+1);
+            const int32 Mat=J>=10?(J<13 && A.X>1.?Lime:Oak):J==6||J==1||K==5?Brass:K<6 || K>=29?Chalk:RailBlue;
+            Face(Mat,A,B,Contour(Robe[J],K+1),Contour(Robe[J],K),V(A.X,A.Y,0));
+        }
+        for(double S:{-1.,1.})
+        {
+            Rod(Brass,V(0,4*S,611),V(8,10*S,627),1.8);
+            Rod(Oak,V(8,-3+6*S,595),V(15,0,575),4.4,10);
+            Rod(Bronze,V(10,-3+S*5,602),V(11,-2+S*3,601),1.1);
+        }
+        Rod(Lime,V(9,-3,601),V(13,-3,596),2.2);
+        Rod(RailBlue,V(-5,-25,572),V(18,-32,543),10.5,12);
+        Rod(Chalk,V(17,-32,543),V(38,-6,565),8.5,12);
+        Rod(Lime,V(38,-6,565),V(41,5,569),4.,10);
+        Rod(Lime,V(41,4,569),V(41,16,571),1.8);
+        Rod(RailBlue,V(-3,24,571),V(13,40,538),10.,12);
+        for(double Y:{15.,39.})
+        {
+            Box(Grey,22,32,Y-12,Y+12,518,574); Rod(Grey,V(22,Y,574),V(32,Y,574),12,20);
+            for(int K=0;K<7;++K) Box(Bronze,32,32.8,Y-7,Y+6,527.+K*7,528.+K*7);
+        }
+    }
+    void FabSquare()
+    {
+        if(!FApp::CanEverRender() || Host->GetWorld()->GetNetMode()==NM_DedicatedServer) return;
+        auto Asset=[](const TCHAR* Path){return LoadObject<UStaticMesh>(nullptr,Path,nullptr,LOAD_NoWarn | LOAD_Quiet);};
+        auto* Bird=Asset(TEXT("/Game/Seekerland/Platz/Pigeon/gascogne_pigeon_bird_lowpoly_free/StaticMeshes/gascogne_pigeon_bird_lowpoly_free.gascogne_pigeon_bird_lowpoly_free"));
+        auto* Slab=Asset(TEXT("/Game/Seekerland/Platz/Slab/historic_medieval_churchruin_floor_stone_slab_12_xjvkbet_mid/StaticMeshes/historic_medieval_churchruin__oor_stone_slab_12_xjvkbet_mid.historic_medieval_churchruin__oor_stone_slab_12_xjvkbet_mid"));
+        int32 Birds=0,Stones=0;
+        auto Instance=[&](UStaticMesh* Model,V Foot,FRotator R,double Len,bool IsBird)
+        {
+            if(!Model) return;
+            const FBox Bounds=Model->GetBoundingBox(); const V Size=Bounds.GetSize();
+            const double Length=FMath::Max(Size.X,Size.Y);
+            if(Length<.01 || !FMath::IsFinite(Length)) return;
+            const double Scale=Len/Length;
+            const V Centre=Bounds.GetCenter();
+            // Match the surveyed 112 cm tread independently of the scan's full depth.
+            const double WidthScale=IsBird?Scale:FMath::Min(Scale,112./FMath::Max(.1,FMath::Min(Size.X,Size.Y)));
+            const V Factors=Size.Y>Size.X ? V(WidthScale,Scale,Scale) : V(Scale,WidthScale,Scale);
+            const V Stretch(Factors.X,Factors.Y,IsBird?Scale:Scale*.6);
+            const V Anchor=V(IsBird?0.:Centre.X,IsBird?0.:Centre.Y,IsBird?Bounds.Min.Z:Bounds.Max.Z)*Stretch;
+            const V Base=Foot-Host->GetActorLocation();
+            const bool AlongY=Size.Y>Size.X;
+            const FQuat Correction=FRotator(0,AlongY?-90.:0.,0).Quaternion();
+            auto* M=NewObject<UStaticMeshComponent>(Host);
+            Host->AddInstanceComponent(M);
+            M->SetupAttachment(Host->GetRootComponent());
+            M->SetMobility(EComponentMobility::Movable);
+            M->SetStaticMesh(Model);
+            M->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+            M->SetGenerateOverlapEvents(false);
+            M->SetCanEverAffectNavigation(false);
+            M->SetRelativeScale3D(Stretch);
+            const FQuat Rotation=R.Quaternion()*Correction;
+            M->SetRelativeLocationAndRotation(Base-Rotation.RotateVector(Anchor),Rotation);
+            M->SetCullDistance(IsBird ? 4900.f : 7850.f);
+            M->RegisterComponent();
+            if(!IsBird){++Stones;return;}
+            ++Birds;
+            const double Phase=Birds*1.74;
+            FTimerHandle Timer;
+            auto Peck=[M,Phase,Base,Anchor,Correction,R]()
+            {
+                if(!M->WasRecentlyRendered(.35f)) return;
+                const double T=M->GetWorld()->GetTimeSeconds()*(1.+Phase*.014)+Phase;
+                const double Dip=FMath::Clamp((FMath::Sin(T*2.31)-.73)/.27,0.,1.);
+                FRotator Look(-12.*Dip*Dip,R.Yaw+14.*FMath::Sin(T*1.21)+4.*FMath::Sin(T*2.35),0.);
+                const FQuat Q=Look.Quaternion()*Correction;
+                M->SetRelativeLocationAndRotation(Base-Q.RotateVector(Anchor),Q);
+            };
+            Host->GetWorld()->GetTimerManager().SetTimer(Timer,FTimerDelegate::CreateWeakLambda(M,Peck),.055f,true);
+        };
+        Frame(V(0,0,3590),V(100,0,3590));
+        auto Land=[&](double X,double Y){return At(V(X,Y,Grade(X,Y)));};
+        Instance(Bird,Land(-8412,-8338),FRotator(0,68,0),32.,true);
+        Instance(Bird,Land(-8346,-8382),FRotator(0,124,0),34.,true);
+        Instance(Bird,Land(-8524,-8247),FRotator(0,9,0),31.,true);
+        Instance(Bird,V(-9056,-9240,3757),FRotator(0,-132,0),33.,true);
+        Instance(Bird,Land(-7610,-7191),FRotator(0,-57,0),32.,true);
+        Instance(Bird,Land(-7678,-7099),FRotator(0,19,0),30.,true);
+        // Weathered thresholds. Use a local tangent plane rather than a flat world Z.
+        auto Threshold=[&](double X,double Y,double Yaw,double Length)
+        {
+            const V D=FRotator(0,Yaw,0).Vector(),N(-D.Y,D.X,0);
+            auto Slope=[&](V AxisDir){return FMath::RadiansToDegrees(FMath::Atan((Grade(X+AxisDir.X*56,Y+AxisDir.Y*56)-Grade(X-AxisDir.X*56,Y-AxisDir.Y*56))/112.));};
+            Instance(Slab,Land(X,Y)+V(0,0,2.35),FRotator(Slope(D),Yaw,-Slope(N)),Length,false);
+        };
+        Threshold(-8908,-6511,89,186.); Threshold(-9020,-8999,-42,130.);
+        Threshold(-5470,-8301,86,203.); Threshold(-5352,-7248,86,279.);
+        Threshold(-5326,-6087,85,200.);
+        UE_LOG(LogTemp,Display,TEXT("SL_PLATZ fountain=1 chairs=9 tables=2 pigeons=%d slabs=%d"),Birds,Stones);
+    }
     void Fronts(UWorld* W)
     {
         if (!FApp::CanEverRender() || W->GetNetMode()==NM_DedicatedServer) return;
@@ -1597,6 +1966,9 @@ struct FBuilder
                 if(Pass!=(Range<8800.?0:Range<16300.?1:2)) continue;
                 const double X=Mid.X,Y=Mid.Y,L=V::Dist2D(A,B);
                 if(L<320||L>3400||FMath::Abs(X)>25200||FMath::Abs(Y)>25200) continue;
+                if((X>-9145 && X<-9070 && Y>-7555 && Y<-5460) ||
+                   (X>-9740 && X<-9120 && Y>-7570 && Y<-7510) ||
+                   (X>-9110 && X<-5170 && Y>-5000 && Y<-4250)) continue;
                 if((X>4050&&X<4220&&Y>-10080&&Y<-6700)||(X>-18000&&X<-12660&&Y>-10600&&Y<-9150)||(X>-10600&&X<4030&&Y>-11500&&Y<-10160)||(X>-5490&&X<1500&&Y>-9680&&Y<-5350)||(X>-13150&&X<-9660&&Y>-11500&&Y<-7150)||(X>4400&&X<4990&&Y>-10100&&Y<-9000)) continue;
                 Frame(A,B);
                 // Reserve some facade detail for the view across the Aare, even after the
@@ -1721,7 +2093,7 @@ inline int32 Pave(UProceduralMeshComponent* Mesh,UMaterialInterface* Paving)
         const V Q=Origin+(Pos(0)+Pos(1)+Pos(2))/3.;
         const double Y=Q.Y+.07*Q.X;
         bool Lane=Q.X>-8300 && Q.X<4500 && Y>-11200 && Y<-8840;
-        bool Court=Q.X>-9100 && Q.X<-5100 && Y>-11000 && Y<-5320;
+        bool Court=Q.X>-9880 && Q.X<-4990 && Q.Y>-10490 && Q.Y< -4610.-.17*(Q.X+6700.);
         bool Bend=Q.X>1660 && Q.X<4370 && Q.Y>-10850 && Q.Y<-5350;
         bool Walk=Q.X>-18000 && Q.X<-8200 && Q.Y>-10480 && Q.Y<-9300;
         bool Promenade=Q.X> -3800 && Q.X<4250 && Q.Y> -5600 && Q.Y< -1260;
@@ -1775,6 +2147,9 @@ inline void Build(AGameStateBase* Clock, UMaterialInterface* Paving)
         if(!Master) Master=LoadObject<UMaterialInterface>(nullptr,TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
     }
     B.Commit(StoneMat,Master);
+    FBuilder Square; Square.Host=B.Host;
+    Square.PlatzWalls(); Square.PublicSeats(); Square.Mosesbrunnen(); Square.FabSquare();
+    Square.Commit(StoneMat,Master);
     FBuilder Towpath; Towpath.Host=B.Host; Towpath.AareWalk(); Towpath.Commit(StoneMat,Master);
     FBuilder RailHall; RailHall.Host=B.Host; RailHall.Station(); RailHall.Commit(StoneMat,Master);
     FBuilder Palace; Palace.Host=B.Host; Palace.Parliament(); Palace.Commit(StoneMat,Master);

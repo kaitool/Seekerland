@@ -485,8 +485,12 @@ namespace SLPlaces
         {{-25400,11300,165.5},-37.23,TEXT("Aare · Münsterblick")},
         {{3000,155400,546},-63.,TEXT("Aare · Wabern")},
         {{-20400,205200,5504},-37.,TEXT("Wabern")},
-        {{-39100,18800,222},-35.,TEXT("Aareweg West")}
+        {{-39100,18800,222},-35.,TEXT("Aareweg West")},
+        {{-7970,-7870,3577.7},-139.,TEXT("Mosesbrunnen")},
+        {{-8380,-6870,3598.85},-6.82,TEXT("Münsterplatz")}
     };
+    static const TCHAR* const Codes[]={TEXT("1"),TEXT("2"),TEXT("3"),TEXT("4"),TEXT("5"),TEXT("6"),TEXT("7"),TEXT("8"),TEXT("9"),TEXT("0"),TEXT("N"),TEXT("I")};
+    static_assert(UE_ARRAY_COUNT(Codes)==UE_ARRAY_COUNT(Stops));
     int32 Nearby(const FVector& P)
     {
         double Best=FMath::Square(14500.); int32 Index=-1;
@@ -509,7 +513,7 @@ namespace SLPlaces
         const FRotator R(0,Stop.Yaw,0);
         if(!P->TeleportTo(Hit.ImpactPoint+FVector(0,0,102),R)) return false;
         P->GetCharacterMovement()->StopMovementImmediately();
-        const FRotator Look(I==3?13.3:I==4?6.3:I==7?-8.:I==1?5.:I==6?1.8:I==9?-6.:I>=3?2.:-6.,Stop.Yaw,0);
+        const FRotator Look(I==3?13.3:I==4?6.3:I==7?-8.:I==1?5.:I==6?1.8:I==9?-6.:I==10?3.:I==11?7.5:I>=3?2.:-6.,Stop.Yaw,0);
         PC->SetControlRotation(Look);
         if(P->HasAuthority() && !PC->IsLocalController())
         {
@@ -518,7 +522,7 @@ namespace SLPlaces
             P->ClientArrive(P->GetActorLocation(),Look);
         }
         P->bPhone=false; P->bMap=false;
-        UE_LOG(LogTemp,Display,TEXT("SL_VISIT key=%d ground=%.0f name=%s"),(I+1)%10,Hit.ImpactPoint.Z,Stop.Name);
+        UE_LOG(LogTemp,Display,TEXT("SL_VISIT key=%s ground=%.0f name=%s"),Codes[I],Hit.ImpactPoint.Z,Stop.Name);
         return true;
     }
     void Update(ASLFieldState* Field, UWorld* World)
@@ -535,7 +539,7 @@ namespace SLPlaces
             return;
         }
         if(Player->bPhone && !Player->bMap) return;
-        static const FKey Keys[]={EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,EKeys::Five,EKeys::Six,EKeys::Seven,EKeys::Eight,EKeys::Nine,EKeys::Zero};
+        static const FKey Keys[]={EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,EKeys::Five,EKeys::Six,EKeys::Seven,EKeys::Eight,EKeys::Nine,EKeys::Zero,EKeys::N,EKeys::I};
         static_assert(UE_ARRAY_COUNT(Keys)==UE_ARRAY_COUNT(Stops));
         for(int I=0;I<int(UE_ARRAY_COUNT(Keys));++I) if(PC->WasInputKeyJustPressed(Keys[I]))
         {
@@ -1004,14 +1008,15 @@ void ASLHud::DrawHUD()
                 const auto A=Mark(SLRegion::AarePath[I-1]),B=Mark(SLRegion::AarePath[I]);
                 DrawLine(A.X,A.Y,B.X,B.Y,FLinearColor(1.f,.72f,.25f),1.8f*S);
             }
-            for(int I=0;I<(Explore?10:9);++I)
+            const int Rows=Explore?6:5;
+            for(int I=0;I<(Explore?int(UE_ARRAY_COUNT(SLPlaces::Stops)):9);++I)
             {
                 const auto& Stop=SLPlaces::Stops[I];
                 const FVector2D Centre=Project(FVector2D(Stop.Ground.X*.01,Stop.Ground.Y*.01));
                 const FLinearColor C=SLPlaces::Nearby(P->GetActorLocation())==I?FLinearColor(.1f,1.f,.64f):White;
                 DrawRect(Red,Centre.X-2*S,Centre.Y-2*S,4*S,4*S);
-                const float Y=463+float(I%5)*20;
-                Label(FString::Printf(TEXT("%d   %s"),(I+1)%10,Stop.Name),X+22+(I/5)*164,Y,.83f,C);
+                const float Y=461+float(I%Rows)*(Explore?17:20);
+                Label(FString::Printf(TEXT("%s   %s"),SLPlaces::Codes[I],Stop.Name),X+22+(I/Rows)*164,Y,.83f,C);
             }
         }
         const auto Ring = [&](float Radius, const FLinearColor& Tint)
@@ -1056,7 +1061,7 @@ void ASLHud::DrawHUD()
         }
         if(Regional)
         {
-            Label(Explore?TEXT("1–9, 0   Erkundung       M   Schliessen"):TEXT("1–9   Fahrt CHF 10   ·   75 s Pause"),X+22,568,.91f,White);
+            Label(Explore?TEXT("1–9, 0, N, I   Erkunden       M   Schliessen"):TEXT("1–9   Fahrt CHF 10   ·   75 s Pause"),X+22,568,.91f,White);
             Label(Live ? TEXT("Rot   Live-Standort    ·    © swisstopo") : TEXT("3 × 3 km    ·    Nord oben    ·    © swisstopo"),X+22,594,.82f,Quiet);
             return;
         }
