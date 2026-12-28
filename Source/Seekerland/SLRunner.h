@@ -5,6 +5,7 @@
 #include "GameFramework/SpringArmComponent.h"
 #include "SeekerCamera.h"
 #include "SeekerRules.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "SLRunner.generated.h"
 
 class UChildActorComponent;
@@ -44,12 +45,25 @@ struct FSLPocket
     UPROPERTY() bool bWon = false;
 };
 
+// Procedural stroke on the hidden driver before the MetaHuman retarget pass.
+UCLASS()
+class SEEKERLAND_API USLStrokeMesh : public USkeletalMeshComponent
+{
+    GENERATED_BODY()
+public:
+    double Blend=0., Pace=0., Phase=0.;
+    virtual void FinalizeBoneTransform() override;
+};
+
 UCLASS()
 class SEEKERLAND_API ASLRunner : public ACharacter
 {
     GENERATED_BODY()
 public:
-    ASLRunner();
+    explicit ASLRunner(const FObjectInitializer& Initializer = FObjectInitializer::Get());
+    bool bInRiver = false;
+    double RiverZ = 0.;
+    void UpdateRiver(float Dt);
     virtual void BeginPlay() override;
     virtual void CalcCamera(float DeltaTime, FMinimalViewInfo& OutResult) override;
     virtual void EndPlay(const EEndPlayReason::Type Reason) override;

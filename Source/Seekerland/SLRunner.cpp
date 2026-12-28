@@ -52,8 +52,68 @@ FVector USLFollowArm::BlendLocations(const FVector& Desired, const FVector& Hit,
     return Length > .001 && Allowed < Length ? Pivot + Span * (Allowed / Length) : Safe;
 }
 
-ASLRunner::ASLRunner()
+// The source rig faces +Y. Rotate chains, preserving bone lengths and finger poses.
+// The visible body consumes this pose in the existing UEFN -> MetaHuman retarget pass.
+void USLStrokeMesh::FinalizeBoneTransform()
 {
+    if(Blend>.001 && bNeedToFlipSpaceBaseBuffers && GetSkeletalMeshAsset())
+    {
+        auto& Pose=GetEditableComponentSpaceTransforms();
+        const FReferenceSkeleton& Ref=GetSkeletalMeshAsset()->GetRefSkeleton();
+        const int32 N=FMath::Min(Ref.GetNum(),Pose.Num());
+        auto Id=[&](const TCHAR* Name){return Ref.FindBoneIndex(FName(Name));};
+        auto Turn=[&](int32 Joint,const FQuat& Rotation){
+            if(Joint<0 || Joint>=N) return;
+            const FVector Origin=Pose[Joint].GetLocation();
+            const FQuat Q=FQuat::Slerp(FQuat::Identity,Rotation,Blend).GetNormalized();
+            for(int32 K=Joint;K<N;++K){
+                if(K!=Joint && !Ref.BoneIsChildOf(K,Joint)) continue;
+                Pose[K].SetLocation(Origin+Q.RotateVector(Pose[K].GetLocation()-Origin));
+                Pose[K].SetRotation((Q*Pose[K].GetRotation()).GetNormalized());
+            }
+        };
+        auto Aim=[&](int32 A,int32 B,const FVector& Direction){
+            if(A<0 || B<0 || A>=N || B>=N) return;
+            const FVector Bone=Pose[B].GetLocation()-Pose[A].GetLocation();
+            if(!Bone.IsNearlyZero() && !Direction.IsNearlyZero())
+                Turn(A,FQuat::FindBetweenNormals(Bone.GetSafeNormal(),Direction.GetSafeNormal()));
+        };
+        auto Effector=[&](int32 Target,int32 Joint){
+            if(Target>=0 && Joint>=0 && Target<N && Joint<N) Pose[Target]=Pose[Joint];
+        };
+        const double Roll=.26*Pace*FMath::Sin(Phase+.32);
+        Turn(Id(TEXT("spine_01")),FQuat(FVector::UpVector,Roll));
+        Turn(Id(TEXT("neck_01")),FQuat(FVector::ForwardVector,.23+.54*Pace));
+        Turn(Id(TEXT("head")),FQuat(FVector::UpVector,.54*Pace*FMath::Pow(FMath::Max(0.,FMath::Sin(Phase)),3.)-Roll*.6));
+        for(int J=0;J<2;++J){
+            const double Side=J?-1.:1.;
+            const double T=Phase+J*UE_DOUBLE_PI;
+            const double C=FMath::Cos(T),S=FMath::Sin(T);
+            const double Recovery=FMath::Max(0.,-S);
+            const double Beat=FMath::Sin(3.*T+.4);
+            const int32 Arm=Id(J?TEXT("upperarm_r"):TEXT("upperarm_l"));
+            const int32 Elbow=Id(J?TEXT("lowerarm_r"):TEXT("lowerarm_l"));
+            const int32 Wrist=Id(J?TEXT("hand_r"):TEXT("hand_l"));
+            const int32 Hip=Id(J?TEXT("thigh_r"):TEXT("thigh_l"));
+            const int32 Knee=Id(J?TEXT("calf_r"):TEXT("calf_l"));
+            const int32 Ankle=Id(J?TEXT("foot_r"):TEXT("foot_l"));
+            // Paddle while treading, then alternate the reach, catch, pull and recovery.
+            Aim(Arm,Elbow,FMath::Lerp(FVector(Side*.83,.46+.23*C,-.50+.17*S),FVector(Side*(.19+.67*Recovery),S*.91,C),Pace));
+            Aim(Elbow,Wrist,FMath::Lerp(FVector(Side*(.06+.55*S),.91,-.12+.27*C),FVector(Side*(.1+.29*Recovery),FMath::Sin(T+.48)+.63*Recovery,FMath::Cos(T+.48)+.31*Recovery),Pace));
+            Aim(Hip,Knee,FMath::Lerp(FVector(Side*.41,.55+.39*S,-.88),FVector(Side*.085,.25*Beat,-1.),Pace));
+            Aim(Knee,Ankle,FMath::Lerp(FVector(-Side*.12,-.62+.3*C,-.8),FVector(Side*.02,.27*FMath::Sin(3.*T-.5)-.16,-1.),Pace));
+            Aim(Ankle,Id(J?TEXT("ball_r"):TEXT("ball_l")),FVector(Side*.08,.42,-1.));
+            Effector(Id(J?TEXT("ik_foot_r"):TEXT("ik_foot_l")),Ankle);
+            Effector(Id(J?TEXT("ik_hand_r"):TEXT("ik_hand_l")),Wrist);
+        }
+    }
+    Super::FinalizeBoneTransform();
+}
+
+ASLRunner::ASLRunner(const FObjectInitializer& Initializer)
+    : Super(Initializer.SetDefaultSubobjectClass<USLStrokeMesh>(ACharacter::MeshComponentName))
+{
+    GetMesh()->bEnableUpdateRateOptimizations=false;
     PrimaryActorTick.bCanEverTick = true;
     // Keep individual references in the default object for cooking. Never load the sample level.
     BernMotion = {
@@ -275,7 +335,7 @@ void ASLRunner::StartSlide()
 
 void ASLRunner::ServerSlide_Implementation()
 {
-    if(!AllowsMovement() || bSeated || bIsCrouched || !GetCharacterMovement()->IsMovingOnGround() ||
+    if(bInRiver || !AllowsMovement() || bSeated || bIsCrouched || !GetCharacterMovement()->IsMovingOnGround() ||
        GetVelocity().Size2D()<470. || GetWorld()->GetTimeSeconds()-SlideStart<2.) return;
     StartSlide();
     ShowSlide();
@@ -284,6 +344,46 @@ void ASLRunner::ServerSlide_Implementation()
 void ASLRunner::ShowSlide_Implementation()
 {
     if(!HasAuthority() && !IsLocallyControlled() && GetVelocity().Size2D()>170.) StartSlide();
+}
+
+// Survey elevations represent the water surface. Keep authoritative capsule collision
+// and normal network prediction, offset only the retargeted body to its waterline.
+void ASLRunner::UpdateRiver(float Dt)
+{
+    auto* Motor=GetCharacterMovement();
+    const FVector Foot=GetActorLocation()-FVector(0,0,GetCapsuleComponent()->GetScaledCapsuleHalfHeight());
+    double SurfaceZ=RiverZ;
+    const bool Wet=!bSeated && Motor->IsMovingOnGround() && SLRegion::Aare::Surface(Foot,bInRiver,SurfaceZ);
+    if(Wet!=bInRiver){
+        bInRiver=Wet;
+        Motor->MaxWalkSpeed=Wet?242.f:828.f;
+        Motor->MaxAcceleration=Wet?398.f:2110.f;
+        Motor->GroundFriction=Wet?2.45f:7.8f;
+        Motor->BrakingDecelerationWalking=Wet?208.f:1420.f;
+        BufferedJump=0.f; SlideDuration=0.; PreviousZSpeed=0.; Landing=0.;
+        GroundedAt=-20.; FallRate=0.; bAirClip=false;
+        if(Wet){ StopJumping(); if(bIsCrouched) UnCrouch(); }
+        if(IsLocallyControlled()) UE_LOG(LogTemp,Display,TEXT("SL_AARE wet=%d foot=%.1f level=%.1f pos=%s"),int32(Wet),Foot.Z,SurfaceZ,*Foot.ToCompactString());
+    }
+    if(Wet) RiverZ=SurfaceZ;
+    auto* Driver=Cast<USLStrokeMesh>(GetMesh());
+    if(!StreetLook || !Driver || (!Wet && Driver->Blend<=0.)) return;
+    const double Alpha=1.-FMath::Exp(-9.*Dt);
+    const double PaceTarget=FMath::SmoothStep(8.,155.,GetVelocity().Size2D());
+    Driver->Pace+=(PaceTarget-Driver->Pace)*Alpha;
+    Driver->Blend+=((Wet?1.:0.)-Driver->Blend)*Alpha;
+    if(!Wet && (Driver->Blend<.002 || bSeated || FMath::Abs(RiverZ-Foot.Z)>110.)){
+        Driver->Pace=0.; Driver->Blend=0.; StreetLook->SetRelativeTransform(FTransform::Identity);return;
+    }
+    const double SpeedAlpha=FMath::Clamp(GetVelocity().Size2D()/242.,0.,1.);
+    Driver->Phase=FMath::Fmod(Driver->Phase+2.*UE_DOUBLE_PI*Dt*(.36+.63*SpeedAlpha),2.*UE_DOUBLE_PI);
+    const double Cycle=Driver->Phase, A=Driver->Blend, B=Driver->Pace;
+    const FQuat Tilt(-FVector::ForwardVector,A*(.28+.94*B));
+    const FVector Hip=Driver->GetSocketTransform(FName(TEXT("pelvis")),RTS_Component).GetLocation();
+    const double Bob=2.4*FMath::Sin(Cycle*2.-.33)+1.1*FMath::Sin(Cycle);
+    const double Water=RiverZ-Driver->GetComponentLocation().Z;
+    const FVector Target(1.85*B*FMath::Sin(Cycle),-27.*B,Water-52.+40.*B+Bob);
+    StreetLook->SetRelativeLocationAndRotation(FMath::Lerp(Hip,Target,A)-Tilt.RotateVector(Hip),Tilt);
 }
 
 void ASLRunner::UpdateStreetMotion()
@@ -317,7 +417,8 @@ void ASLRunner::UpdateStreetMotion()
         StreetLook->SetRelativeLocation(FVector(0.,Reach*SeatOffset,Height*SeatOffset));
         if(Previous<.98 && SeatOffset>=.98 && IsLocallyControlled()) UE_LOG(LogTemp,Display,TEXT("SL_SEAT player height=%.1f reach=%.1f"),Hip.Z,Reach);
     }
-    if(bSeated) Index=11;
+    if(bInRiver) Index=0;
+    else if(bSeated) Index=11;
     else if(Air){
         if(GetVelocity().Z<=-32.) Index=7;
         else if(StreetClip==12||StreetClip==13||StreetClip==6) Index=StreetClip;
@@ -365,6 +466,7 @@ void ASLRunner::UpdateStreetMotion()
 void ASLRunner::Tick(float Dt)
 {
     Super::Tick(Dt);
+    UpdateRiver(Dt);
     if(SlideDuration>0. && (!IsSliding() || GetVelocity().Size2D()<110. || !AllowsMovement())) SlideDuration=0.;
     if (StreetLook && bHasAvatar) UpdateStreetMotion();
     if (!IsLocallyControlled())
@@ -501,9 +603,9 @@ void ASLRunner::UpdateCameraRig(float Dt)
     // Use the real capsule and crouched eye height. Keep the sweep origin
     // inside the capsule even on the frame its half-height changes.
     const double Top = FMath::Max(0., double(GetCapsuleComponent()->GetScaledCapsuleHalfHeight()) - Arm->ProbeSize);
-    const double WantedZ = Eye.Z - GetActorLocation().Z;
+    const double WantedZ = bInRiver ? (RiverZ+39.-GetActorLocation().Z) : Eye.Z - GetActorLocation().Z;
     const double V = GetVelocity().Size2D();
-    const bool OnGround = GetCharacterMovement()->IsMovingOnGround();
+    const bool OnGround = !bInRiver && GetCharacterMovement()->IsMovingOnGround();
     const double Sprint = FMath::SmoothStep(358.,824.,V);
     const double Moving = FMath::SmoothStep(12.,155.,V);
     if (OnGround && PreviousZSpeed < -186.)
@@ -531,7 +633,7 @@ void ASLRunner::UpdateCameraRig(float Dt)
     const double Lift=Amount*(.64+.70*Sprint)*FMath::Cos(Wave*2.)-(Rig.damped?3.6*Landing:0.);
     const double Sway=Amount*(.5+.49*Sprint)*FMath::Sin(Wave);
     if (bCloseView) Rig.shoulder*=1.-Alpha;
-    Arm->TargetOffset.Z = FMath::Clamp(Arm->TargetOffset.Z + (WantedZ+Lift-Arm->TargetOffset.Z)*Alpha, 0., Top);
+    Arm->TargetOffset.Z = FMath::Clamp(Arm->TargetOffset.Z + (WantedZ+Lift-Arm->TargetOffset.Z)*Alpha, bInRiver?-72.:0., Top);
     Arm->TargetArmLength = float(Rig.length);
     Arm->SocketOffset.Y = (bCloseView ? 0. : Rig.shoulder)+Sway;
     Arm->bEnableCameraLag = Rig.damped;
@@ -539,8 +641,8 @@ void ASLRunner::UpdateCameraRig(float Dt)
     Arm->CameraLagMaxDistance = float((bCloseView ? 5 : 18)*(1.-.75*Rig.focus));
     View->SetFieldOfView(float(Rig.fov+6.5*PaceFov*(1.-Rig.focus)));
 #if !UE_BUILD_SHIPPING
-    const int32 Gait = !OnGround ? 5 : V<10. ? 0 : bIsCrouched ? 1 : V<185. ? 2 : V<535. ? 3 : 4;
-    if(Gait!=LastGait && (Gait==5 || Gait==0 || (Gait==1&&V>111.) || (Gait==2&&V>149.&&bSlowIntent) || (Gait==3&&V>338.&&!bSprintIntent) || (Gait==4&&V>732.)))
+    const int32 Gait = bInRiver ? (V<12.?6:V>186.?8:7) : !OnGround ? 5 : V<10. ? 0 : bIsCrouched ? 1 : V<185. ? 2 : V<535. ? 3 : 4;
+    if(Gait!=LastGait && (Gait>=5 || Gait==0 || (Gait==1&&V>111.) || (Gait==2&&V>149.&&bSlowIntent) || (Gait==3&&V>338.&&!bSprintIntent) || (Gait==4&&V>732.)))
     {
         UE_LOG(LogTemp,Display,TEXT("SL_GAIT mode=%d cmps=%.1f pos=%s"),Gait,V,*GetActorLocation().ToCompactString());
         LastGait=Gait;
@@ -553,6 +655,7 @@ void ASLRunner::CalcCamera(float DeltaTime, FMinimalViewInfo& OutResult)
     Super::CalcCamera(DeltaTime, OutResult);
     auto* PC = Cast<APlayerController>(GetController());
     if (!PC || !PC->IsLocalController()) return;
+    if(bInRiver) OutResult.Location.Z=FMath::Max(OutResult.Location.Z,RiverZ+22.);
     const FVector Offset = OutResult.Location - GetActorLocation();
     const double Half = GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
     const double Radius = OccludedView.IsValid() ? 52. : 43.;
@@ -674,7 +777,8 @@ void ASLRunner::Forward(float V)
     bSprintIntent = !bSlowIntent && !bIsCrouched && Axis.X > .32 &&
         (FastForward || GenericShift || PC->IsInputKeyDown(EKeys::LeftShift) || PC->IsInputKeyDown(EKeys::RightShift) ||
          PC->IsInputKeyDown(EKeys::Gamepad_LeftThumbstick));
-    const float Scale = bIsCrouched || bSprintIntent ? 1.f : (bSlowIntent ? 155.f : 345.f)/828.f;
+    const float Scale = bInRiver ? (bSprintIntent?1.f:(bSlowIntent?83.f:162.f)/242.f) :
+        (bIsCrouched || bSprintIntent ? 1.f : (bSlowIntent ? 155.f : 345.f)/828.f);
     AddMovementInput(FRotator(0.,GetControlRotation().Yaw,0.).RotateVector(Axis),Scale);
 }
 void ASLRunner::OnJumped_Implementation()
@@ -700,7 +804,7 @@ void ASLRunner::ServerBench_Implementation(bool Leave)
         }
         return;
     }
-    if(bSeated || bIsCrouched || !Motor->IsMovingOnGround()) return;
+    if(bInRiver || bSeated || bIsCrouched || !Motor->IsMovingOnGround()) return;
     const FVector Origin=GetActorLocation();
     const int Seat=SLRegion::NearestSeat(Origin);
     if(Seat==INDEX_NONE) return;
@@ -723,7 +827,7 @@ void ASLRunner::ServerBench_Implementation(bool Leave)
 
 void ASLRunner::JumpPressed()
 {
-    if (bPhone || !AllowsMovement()) return;
+    if (bInRiver || bPhone || !AllowsMovement()) return;
     if (bIsCrouched) { UnCrouch(); return; }
     if(bSeated){ServerBench(true);return;}
     if (CanJump()) Jump();
@@ -809,7 +913,7 @@ void ASLRunner::Fov() { Rig.wideFov = Rig.wideFov < 80 ? 90 : 74; }
 void ASLRunner::Shoulder() { Rig.right = !Rig.right; }
 void ASLRunner::ToggleCrouch()
 {
-    if(bSeated || bJoinAddress || bPhone || IsSliding()) return;
+    if(bInRiver || bSeated || bJoinAddress || bPhone || IsSliding()) return;
     if(bIsCrouched){ UnCrouch(); return; }
     if(AllowsMovement() && GetCharacterMovement()->IsMovingOnGround() && GetVelocity().Size2D()>525.
         && GetWorld()->GetTimeSeconds()-SlideStart>2.){
@@ -910,7 +1014,8 @@ void ASLRunner::ClientNotice_Implementation(const FString& Body)
 bool ASLRunner::TakeSelfie(TArray<uint8>& Out)
 {
     if (!HasAuthority() || !bHasAvatar || IsRunningDedicatedServer() || !FApp::CanEverRender()) return false;
-    const FVector Face = GetActorLocation() + FVector(0,0,bIsCrouched ? 27 : 65);
+    FVector Face = GetActorLocation() + FVector(0,0,bIsCrouched ? 27 : 65);
+    if(bInRiver) Face.Z=RiverZ+18.;
     const FVector Lens = Face + 105*GetActorForwardVector() + FVector(0,0,13);
     if (GetWorld()->LineTraceTestByChannel(Face,Lens,ECC_Visibility,FCollisionQueryParams(NAME_None,true,this))) return false;
     auto* RT = NewObject<UTextureRenderTarget2D>(this);

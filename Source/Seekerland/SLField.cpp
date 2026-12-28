@@ -487,9 +487,13 @@ namespace SLPlaces
         {{-20400,205200,5504},-37.,TEXT("Wabern")},
         {{-39100,18800,222},-35.,TEXT("Aareweg West")},
         {{-7970,-7870,3577.7},-139.,TEXT("Mosesbrunnen")},
-        {{-8380,-6870,3598.85},-6.82,TEXT("Münsterplatz")}
+        {{-8380,-6870,3598.85},-6.82,TEXT("Münsterplatz")},
+        {{-6260,-7860,3522.8},139.,TEXT("Westfassade")},
+        {{-9340,-8870,3641.15},-2.,TEXT("Brunnenblick")},
+        {{-22200,11300,140},-90.,TEXT("Aaretreppe")},
+        {{-22200,8750,21},-28.,TEXT("Aareschwimmen")}
     };
-    static const TCHAR* const Codes[]={TEXT("1"),TEXT("2"),TEXT("3"),TEXT("4"),TEXT("5"),TEXT("6"),TEXT("7"),TEXT("8"),TEXT("9"),TEXT("0"),TEXT("N"),TEXT("I")};
+    static const TCHAR* const Codes[]={TEXT("1"),TEXT("2"),TEXT("3"),TEXT("4"),TEXT("5"),TEXT("6"),TEXT("7"),TEXT("8"),TEXT("9"),TEXT("0"),TEXT("N"),TEXT("I"),TEXT("T"),TEXT("Y"),TEXT("F6"),TEXT("F7")};
     static_assert(UE_ARRAY_COUNT(Codes)==UE_ARRAY_COUNT(Stops));
     int32 Nearby(const FVector& P)
     {
@@ -513,7 +517,7 @@ namespace SLPlaces
         const FRotator R(0,Stop.Yaw,0);
         if(!P->TeleportTo(Hit.ImpactPoint+FVector(0,0,102),R)) return false;
         P->GetCharacterMovement()->StopMovementImmediately();
-        const FRotator Look(I==3?13.3:I==4?6.3:I==7?-8.:I==1?5.:I==6?1.8:I==9?-6.:I==10?3.:I==11?7.5:I>=3?2.:-6.,Stop.Yaw,0);
+        const FRotator Look(I==3?13.3:I==4?6.3:I==7?-8.:I==1?5.:I==6?1.8:I==9?-6.:I==10?3.:I==11?7.5:I==12?8.:I==13?5.:I==14?-13.:I==15?-7.:I>=3?2.:-6.,Stop.Yaw,0);
         PC->SetControlRotation(Look);
         if(P->HasAuthority() && !PC->IsLocalController())
         {
@@ -539,7 +543,7 @@ namespace SLPlaces
             return;
         }
         if(Player->bPhone && !Player->bMap) return;
-        static const FKey Keys[]={EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,EKeys::Five,EKeys::Six,EKeys::Seven,EKeys::Eight,EKeys::Nine,EKeys::Zero,EKeys::N,EKeys::I};
+        static const FKey Keys[]={EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,EKeys::Five,EKeys::Six,EKeys::Seven,EKeys::Eight,EKeys::Nine,EKeys::Zero,EKeys::N,EKeys::I,EKeys::T,EKeys::Y,EKeys::F6,EKeys::F7};
         static_assert(UE_ARRAY_COUNT(Keys)==UE_ARRAY_COUNT(Stops));
         for(int I=0;I<int(UE_ARRAY_COUNT(Keys));++I) if(PC->WasInputKeyJustPressed(Keys[I]))
         {
@@ -892,7 +896,7 @@ void ASLHud::DrawHUD()
         const float Speed=float(P->GetVelocity().Size2D());
         const bool InAir=P->GetCharacterMovement()->IsFalling();
         const bool Sprint=Speed>480.f && !InAir;
-        const TCHAR* Gait=InAir ? TEXT("Sprung") : P->bIsCrouched ? TEXT("Geduckt") : Speed<10.f ?
+        const TCHAR* Gait=P->bInRiver ? (Speed<12.f?TEXT("Treiben"):Speed>186.f?TEXT("Kraulen"):TEXT("Schwimmen")) : InAir ? TEXT("Sprung") : P->bIsCrouched ? TEXT("Geduckt") : Speed<10.f ?
             (P->bEvening ? TEXT("Abendlicht") : TEXT("Erkundung")) : Sprint ? TEXT("Sprint") : Speed>190.f ? TEXT("Laufen") : TEXT("Gehen");
         DrawRect(Ink,18*S,18*S,185*S,45*S);
         DrawRect(Red,18*S,18*S,2.5f*S,45*S);
@@ -1008,14 +1012,14 @@ void ASLHud::DrawHUD()
                 const auto A=Mark(SLRegion::AarePath[I-1]),B=Mark(SLRegion::AarePath[I]);
                 DrawLine(A.X,A.Y,B.X,B.Y,FLinearColor(1.f,.72f,.25f),1.8f*S);
             }
-            const int Rows=Explore?6:5;
+            const int Rows=Explore?8:5;
             for(int I=0;I<(Explore?int(UE_ARRAY_COUNT(SLPlaces::Stops)):9);++I)
             {
                 const auto& Stop=SLPlaces::Stops[I];
                 const FVector2D Centre=Project(FVector2D(Stop.Ground.X*.01,Stop.Ground.Y*.01));
                 const FLinearColor C=SLPlaces::Nearby(P->GetActorLocation())==I?FLinearColor(.1f,1.f,.64f):White;
                 DrawRect(Red,Centre.X-2*S,Centre.Y-2*S,4*S,4*S);
-                const float Y=461+float(I%Rows)*(Explore?17:20);
+                const float Y=458+float(I%Rows)*(Explore?13:20);
                 Label(FString::Printf(TEXT("%s   %s"),SLPlaces::Codes[I],Stop.Name),X+22+(I/Rows)*164,Y,.83f,C);
             }
         }
@@ -1061,7 +1065,7 @@ void ASLHud::DrawHUD()
         }
         if(Regional)
         {
-            Label(Explore?TEXT("1–9, 0, N, I   Erkunden       M   Schliessen"):TEXT("1–9   Fahrt CHF 10   ·   75 s Pause"),X+22,568,.91f,White);
+            Label(Explore?TEXT("1–9, 0, N, I, T, Y     ·     M   Schliessen"):TEXT("1–9   Fahrt CHF 10   ·   75 s Pause"),X+22,568,.91f,White);
             Label(Live ? TEXT("Rot   Live-Standort    ·    © swisstopo") : TEXT("3 × 3 km    ·    Nord oben    ·    © swisstopo"),X+22,594,.82f,Quiet);
             return;
         }

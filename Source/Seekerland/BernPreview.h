@@ -17,6 +17,38 @@
 
 namespace SLRegion
 {
+// One surveyed centreline for the render strip, server and local movement.
+namespace Aare
+{
+inline const FVector Main[]={ {-42000,-49900,-444},{-26000,-40500,-444},{-10000,-35900,-435},{2000,-36200,-425},{22000,-39700,-410},{38000,-40200,-402},{46500,-37000,-393},{50000,-32000,-374},{51000,-24000,-371},{51000,-16000,-366},{51000,-8000,-356},{46000,0,-335},{40000,3900,-327},{32000,8300,-325},{24000,12900,-326},{16000,13500,-305},{4000,15800,-277},{-8000,15000,-277} };
+inline const FVector Upper[]={ {24000,3250,21},{16000,5400,21},{0,7900,21},{-24500,8700,21},{-31000,9600,35},{-36600,11000,58},{-40900,16000,58},{-44400,24200,58},{-47000,35500,58},{-49400,50000,58},{-50600,58000,58},{-51800,66000,58},{-53100,74000,67},{-54300,82000,70},{-55600,90000,75},{-56500,98000,80},{-56100,106000,85},{-55200,114000,94},{-52500,122000,101},{-49000,130000,121},{-46000,133900,128},{-42000,138600,137},{-38000,142000,145},{-30000,146500,166},{-22000,148900,178},{-14000,150700,198},{-6000,151700,204},{2000,151700,218},{10000,149100,232},{18000,144300,251},{26000,139500,279},{34000,134200,298},{42000,131200,315},{50000,130600,319},{58000,132600,325},{62000,135000,328},{66000,139000,331},{70000,146900,342},{74200,158000,342},{77600,166000,342},{82600,174000,355},{90300,182000,387},{97500,190000,401},{99800,192200,408} };
+inline constexpr double MainWidth=3150., UpperWidth=2920.;
+inline double Lift(double Y){ return Y>50000.?10.:5.; }
+inline bool Surface(const FVector& Foot,bool Wet,double& Level)
+{
+    double Best=1.e12;
+    auto Reach=[&](const FVector* Path,int32 Count,double Width)
+    {
+        const double Limit=Width-(Wet?30.:82.);
+        for(int32 I=1;I<Count;++I){
+            const FVector A=Path[I-1],D=Path[I]-A;
+            const double U=((Foot.X-A.X)*D.X+(Foot.Y-A.Y)*D.Y)/D.SizeSquared2D();
+            if((I==1 && U<0.) || (I==Count-1 && U>1.)) continue;
+            const FVector Q=A+D*FMath::Clamp(U,0.,1.);
+            const double R=FVector::DistSquared2D(Q,Foot);
+            if(R>=Limit*Limit || R>=Best) continue;
+            const double Z=Q.Z+Lift(Foot.Y);
+            // Ignore overpasses and raised embankments, allow the capsule's floor gap.
+            if(Foot.Z>Z+(Wet?11.:1.5) || Foot.Z<Z-82.) continue;
+            Best=R; Level=Z;
+        }
+    };
+    Reach(Main,UE_ARRAY_COUNT(Main),MainWidth);
+    Reach(Upper,UE_ARRAY_COUNT(Upper),UpperWidth);
+    return Best<1.e12;
+}
+}
+
 // Derived from region.bin cross sections in LV95-local centimetres. The trail is
 // a playable interpretation, not an imported municipal trail or bench inventory.
 inline const FVector AarePath[]={

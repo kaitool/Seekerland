@@ -279,6 +279,138 @@ struct FBuilder
             }
         }
     }
+    // Fronts visible from the Mosesbrunnen. Keep the measured eave heights and
+    // offsets. The north arcade has a continuous inner walk behind the piers.
+    void BrunnenLauben(int32 Plot)
+    {
+        const double Eaves[]={5042,5042,5042,4968,4972,4859,4973,4937,5027,5000};
+        const double Overhang[]={116,120,115,181,120,137,133,130,123,137};
+        const int32 Counts[]={5,3,3,2,2,2,3,2,3,2};
+        const bool Arcade=Plot>=3;
+        const int32 N=Counts[Plot];
+        const double Bay=Span/N,H=Eaves[Plot]-Origin.Z,F=Arcade?220.:12.;
+        const double Soffit=Overhang[Plot]+(Arcade?119.:0.);
+        const int32 Wall=Plot==5||Plot==3?Chalk:Plot==1||Plot==6?Lime:Grey;
+        const int32 Timber=(Plot==0 || Plot==1 || Plot==7)?Oxblood:Oak;
+        // Timber soffit and zinc drip edge. Narrow stone belts between the houses.
+        Box(Wall,-1,Span+1,-5,F,Arcade?335.:-55.,H-46.);
+        Box(Cap,-2,Span+2,0,F+23,H-65,H-42);
+        Box(Oak,-4,Span+4,0,Soffit,H-42,H-22);
+        Rod(Lead,V(0,Soffit+5,H-17),V(Span,Soffit+5,H-17),8.,12);
+        for(double U=23;U<Span;U+=53.) Box(Cap,U-8,U+8,F-12,Soffit-7,H-68,H-40);
+        const double Pipe=Plot%2?21.:Span-20.;
+        Rod(Lead,V(Pipe,Soffit,H-20),V(Pipe,F+21,H-98),5.,9);
+        Rod(Lead,V(Pipe,F+21,H-98),V(Pipe,F+21,-31),5.,9);
+        for(double Z=28;Z<H-110;Z+=179.) Rod(Bronze,V(Pipe,F+21,Z),V(Pipe,F+21,Z+5),6.5,8);
+        Box(Grey,0,Span,7,F+26,337,352);
+        Box(Cap,0,Span,12,F+15,352,361);
+        if(!Arcade)
+        {
+            Box(Slate,0,Span,11,23,-67,44);
+            Box(Grey,0,Span,11,29,44,56);
+        }
+        for(int I=0;I<N;++I)
+        {
+            const double X=Bay*(I+.5),W=.5*Bay;
+            const double R=W-24.,Y=Arcade?F+3.:F+12.;
+            const double G=Grade(X,52);
+            if(Arcade)
+            {
+                Box(Cap,X-W,X+W,-12,11,-88,336);
+                Box(Pine,X-W,X+W,10,19,-82,53);
+                Arch(X,F,214,R,101,69,338);
+                for(double S:{-1.,1.})
+                {
+                    const double U=X+S*(W-12);
+                    Box(Stone,U-12,U+12,F-65,F,-85,338);
+                    Box(Grey,U-15,U+15,F-70,F+5,-85,53);
+                    Box(Cap,U-17,U+17,F-71,F+8,52,61);
+                    Box(Cap,U-14,U+14,F-71,F+5,206,217);
+                }
+                Box(Chalk,X-W,X+W,3,F,323,336);
+            }
+            const bool Entrance=Arcade?(I==(Plot%N)):(I==N/2);
+            if(Entrance)
+            {
+                const double Base=G+24.;
+                Box(Recess,X-83,X+83,17,22,Base-6,Base+267);
+                Box(Timber,X-73,X+73,22,25,Base,Base+208);
+                for(double S:{-1.,1.})
+                {
+                    const double U=X+S*35;
+                    for(int J=0;J<3;++J)
+                    {
+                        const double Z=Base+12+J*65;
+                        Box(Oak,U-27,U+27,25,28,Z,Z+54);
+                        Box(Bronze,U-24,U+24,28,29,Z+3,Z+51);
+                        Box(Timber,U-21,U+21,29,32,Z+6,Z+48);
+                    }
+                    Rod(Brass,V(X+S*10,37,Base+91),V(X+S*10,37,Base+116),2.1);
+                    Box(Cap,X+S*82-8,X+S*82+8,14,36,Base-16,Base+269);
+                }
+                Box(Glass,X-70,X+70,22,24,Base+214,Base+260);
+                for(int K=-2;K<=2;++K) Box(Bronze,X+K*23-2,X+K*23+2,24,28,Base+214,Base+260);
+                Box(Cap,X-101,X+101,9,46,Base+265,Base+282);
+                Box(Grey,X-110,X+110,8,50,Base+281,Base+287);
+                Box(Stone,X-94,X+94,17,80,G-65,G+12);
+                Box(Stone,X-89,X+89,17,54,G+11,G+24);
+                Box(Brass,X-22,X+22,32,34,Base+149,Base+166);
+                if(!Arcade) Glow(V(X,72,295),1350.f,239.f,2630.f);
+            }
+            else if(Arcade)
+            {
+                const double T=R-14.;
+                Box(Recess,X-T,X+T,15,23,49,264);
+                Box(Glass,X-T+7,X+T-7,23,25,57,251);
+                for(int K=-2;K<=2;++K) Box(Oak,X+K*T*.46-3,X+K*T*.46+3,25,29,48,254);
+                Box(Oak,X-T,X+T,25,31,205,211);
+                Box(Cap,X-T-9,X+T+9,17,43,44,55);
+            }
+            else
+            {
+                Sash(X,18,85,108,180,3*I,false);
+                for(int K=-3;K<=3;++K) Rod(Bronze,V(X+15*K,41,86),V(X+15*K,41,267),1.9,6);
+                for(double Z:{126.,215.}) Rod(Bronze,V(X-55,42,Z),V(X+55,42,Z),2.2,6);
+            }
+            for(int J=0;J<3;++J)
+            {
+                const double Tier=(H-402.)/3.,Z=413.+J*Tier,T=Tier*(J==2?.57:.72);
+                const double Rad=FMath::Min(67.,W*.56);
+                const double A=X-Rad,B=X+Rad;
+                ++Windows;
+                Box(Recess,A-5,B+5,Y-5,Y+4,Z-4,Z+T+8);
+                const int32 Variation=(I*11+J*7+Plot*3)%13;
+                Box(Variation==0?Linen:Variation%3==1?DeepGlass:Glass,A,B,Y+4,Y+6,Z,Z+T);
+                for(double S:{-1.,1.})
+                {
+                    const double U=X+S*Rad;
+                    Box(Cap,U-6,U+6,Y+2,Y+21,Z-4,Z+T+8);
+                    Box(Timber,U-4,U+4,Y+6,Y+15,Z,Z+T);
+                }
+                Box(Timber,X-3,X+3,Y+6,Y+17,Z,Z+T);
+                for(int K=0;K<=4;++K) Box(Timber,A,B,Y+6,Y+13,Z+K*T*.25-1.65,Z+K*T*.25+1.65);
+                for(double U:{Z-8.,Z+T+11.})
+                {
+                    Box(Cap,A-17,B+17,Y-5,Y+29,U-5,U+5);
+                    Box(Grey,A-21,B+21,Y-5,Y+36,U+4,U+9);
+                    Box(Cap,A-13,B+13,Y+1,Y+24,U-10,U-4);
+                }
+                if((J==0 && Plot<2 && I!=1) || (Plot==6 && J==1)) Herbs(X,Y+36,Z-6,Rad*.88,601+I*13+Plot);
+                if(J==0 && (Plot==1 || Plot==7))
+                {
+                    for(double Tz:{Z+5,Z+41}) Rod(Bronze,V(A-9,Y+49,Tz),V(B+9,Y+49,Tz),2.2);
+                    for(int K=-4;K<=4;++K) Rod(Bronze,V(X+K*16,Y+49,Z+5),V(X+K*16,Y+49,Z+41),1.4,6);
+                }
+            }
+        }
+        if(Plot==6 || Plot==5)
+        {
+            const double Start=Plot==6?48.:307.;
+            Cycle(Start,270.,Plot==6?Pine:Oxblood);
+            Block(Start+54,265,46,77,15,56);
+        }
+        if(Plot==6 || Plot==7) Glow(V(Span*.44,63,279),2650.f,382.f,2790.f);
+    }
     void Beyond()
     {
         // Further measured facades get a simpler joinery pass and no arcade projection.
@@ -295,9 +427,11 @@ struct FBuilder
             {{-15679,-10497,3784},{-14735,-10488,3784}},{{-16684,-10449,3814},{-15835,-10489,3814}},
             {{-17798,-10404,3851},{-17106,-10422,3851}},{{-12684,-9408,3709},{-13124,-9405,3709}},
             {{-13124,-9405,3724},{-13693,-9386,3724}},{{-15667,-9334,3806},{-16272,-9318,3806}},{{-17479,-9222,3867},{-17968,-9195,3867}}};
-        for(const auto& EndsOfWall : Ends)
+        for(int32 Plot=0;Plot<int32(UE_ARRAY_COUNT(Ends));++Plot)
         {
+            const auto& EndsOfWall=Ends[Plot];
             Frame(EndsOfWall[0],EndsOfWall[1]);
+            if(Plot<=8 && Plot!=2){BrunnenLauben(Plot);continue;}
             const int32 N=FMath::Max(2,FMath::RoundToInt32(Span/240.));
             for(int32 I=0;I<N;++I)
             {
@@ -930,8 +1064,7 @@ struct FBuilder
         if(!FApp::CanEverRender()) return;
         Frame(V(0,0,0),V(100,0,0));
         // Approximate waterline from measured cross-sections. Slopes differ above and below the weir.
-        const V Main[]={ {-42000,-49900,-444},{-26000,-40500,-444},{-10000,-35900,-435},{2000,-36200,-425},{22000,-39700,-410},{38000,-40200,-402},{46500,-37000,-393},{50000,-32000,-374},{51000,-24000,-371},{51000,-16000,-366},{51000,-8000,-356},{46000,0,-335},{40000,3900,-327},{32000,8300,-325},{24000,12900,-326},{16000,13500,-305},{4000,15800,-277},{-8000,15000,-277} };
-        const V Upper[]={ {24000,3250,21},{16000,5400,21},{0,7900,21},{-24500,8700,21},{-31000,9600,35},{-36600,11000,58},{-40900,16000,58},{-44400,24200,58},{-47000,35500,58},{-49400,50000,58},{-50600,58000,58},{-51800,66000,58},{-53100,74000,67},{-54300,82000,70},{-55600,90000,75},{-56500,98000,80},{-56100,106000,85},{-55200,114000,94},{-52500,122000,101},{-49000,130000,121},{-46000,133900,128},{-42000,138600,137},{-38000,142000,145},{-30000,146500,166},{-22000,148900,178},{-14000,150700,198},{-6000,151700,204},{2000,151700,218},{10000,149100,232},{18000,144300,251},{26000,139500,279},{34000,134200,298},{42000,131200,315},{50000,130600,319},{58000,132600,325},{62000,135000,328},{66000,139000,331},{70000,146900,342},{74200,158000,342},{77600,166000,342},{82600,174000,355},{90300,182000,387},{97500,190000,401},{99800,192200,408} };
+        using namespace SLRegion::Aare;
         auto Reach=[&](const V* Path,int32 N,double Width)
         {
             const int32 Steps=16;
@@ -949,7 +1082,7 @@ struct FBuilder
                     {
                         V P=FMath::Lerp(A,B,U)+FMath::Lerp(Cross(J),Cross(J+1),U)*(double(I)/8.-1.);
                         const double Ripple=1.7*FMath::Sin(P.Y*.035+P.X*.009)+2.*FMath::Cos(P.X*.031+P.Y*.043);
-                        P.Z+=(P.Y>50000.?10.:5.)+Ripple*((P.X<0. && P.Y>4500. && P.Y<18500.)?.34:1.);
+                        P.Z+=SLRegion::Aare::Lift(P.Y)+Ripple*((P.X<0. && P.Y>4500. && P.Y<18500.)?.34:1.);
                         Row[I]=P;
                         if(I && (J||K)) Face(Ridge,Prev[I-1],Prev[I],P,Row[I-1],V::UpVector);
                     }
@@ -957,7 +1090,7 @@ struct FBuilder
                 }
             }
         };
-        Reach(Main,UE_ARRAY_COUNT(Main),3150.); Reach(Upper,UE_ARRAY_COUNT(Upper),2920.);
+        Reach(Main,UE_ARRAY_COUNT(Main),MainWidth); Reach(Upper,UE_ARRAY_COUNT(Upper),UpperWidth);
         // Continuous coordinates keep ripples coherent across the survey sections.
         auto& Sheet=Parts[Ridge];
         for(int32 J=0;J<Sheet.P.Num();++J)
@@ -1010,7 +1143,7 @@ struct FBuilder
             const double X=Span*.5,Z=B.Floor,H=Z+(Main?402.:340.);
             const double R=Main?286.:162.,Rise=Main?462.:318.;
             // A recessed pair of timber leaves with a centre pier, metal straps and nail heads.
-            Box(Lime,-12,Span+12,2,9,Z-58,B.Peak+17);
+            Box(Lime,-12,Span+12,2,9,Z-58,B.Cornice);
             Box(Recess,X-R,X+R,10,14,Z-12,H);
             for(double S:{-1.,1.}){
                 V Prev(X+S*R,14,H);
@@ -1056,6 +1189,41 @@ struct FBuilder
             Glow(V(X,218,H-41),Main?5200.f:3100.f,Main?580.f:425.f,3030.f);
             Frame(B.FrontA,B.FrontB);
             const double C=Span*.5,Spring=Main?4040.:3945.,Peak=B.Peak-13.;
+            // The front arch and the rear tympanum are almost five metres apart.
+            // Span the whole depth, including the skewed reveals on the side bays.
+            const double BackDepth=V::Dist2D((B.FrontA+B.FrontB)*.5,(B.BackA+B.BackB)*.5)+24.;
+            const double Vault=B.Peak+4.;
+            Box(Cap,-34,Span+34,-BackDepth,0,Vault,Vault+18.);
+            for(double S:{-1.,1.})
+            {
+                const double Pier=C+S*(C+7.);
+                Box(Lime,Pier-18,Pier+18,-BackDepth,-18,Z-53,Vault);
+                for(double T:{.1,.5,.91})
+                {
+                    const double D=-T*BackDepth;
+                    Rod(Cap,V(Pier-S*24,D,Z-30),V(Pier-S*24,D,Spring),17.,9);
+                    Box(Grey,Pier-46,Pier+46,D-26,D+26,Spring-12,Spring+9);
+                    if(S>0.) Rib(Grey,C,D,Spring,C-16.,Peak-Spring,13.);
+                }
+                auto Crown=[&](double U,double D){return V(C+S*(C-10.)*(1.-U)*(1.+.79*U),D,Spring+U*(Vault-Spring));};
+                for(int J=0;J<16;++J)
+                {
+                    const double A=J/16.,D=(J+1)/16.;
+                    Face(Cap,Crown(A,-18),Crown(A,-BackDepth),Crown(D,-BackDepth),Crown(D,-18),V(-S,0,-1));
+                    for(double End:{0.,1.}) Rod(Grey,Crown(A,-BackDepth*FMath::Lerp(End,.5,A))-V(0,0,6),
+                        Crown(D,-BackDepth*FMath::Lerp(End,.5,D))-V(0,0,6),9.,7);
+                }
+                // Engaged shafts, stepped feet and carved capitals on each buttress.
+                const double Wing=C+S*(C+101.);
+                for(int J=0;J<3;++J)
+                {
+                    const double HalfWidth=51.-7*J;
+                    Box(Cap,Wing-HalfWidth,Wing+HalfWidth,-28,54-J*6,Z-32+J*41,Z+9+J*41);
+                }
+                Box(Grey,Wing-35,Wing+35,-42,22,Z+91,B.Cornice-118);
+                for(double U:{Wing-20,Wing+20}) Rod(Lime,V(U,28,Z+95),V(U,28,B.Cornice-151),9.,7);
+                for(double U:{Z+103.,Spring-94.,Spring+108.,B.Cornice-148.}) Box(Cap,Wing-45,Wing+45,-37,51,U,U+19);
+            }
             Arch(C,12,Spring,C-8,Peak-Spring,30,B.Peak+29,true);
             for(int K=0;K<3;++K) Rib(K==1?Grey:Lime,C,25+12*K,Spring,C+15*K-8,Peak-Spring+15*K,8.);
             for(double S:{-1.,1.}){
@@ -1081,6 +1249,36 @@ struct FBuilder
                 Box(Lime,U-5,U+5,17,57,Rail,Rail+88);
                 Rib(Cap,U+.5*Wd,40,Rail+42,.5*Wd,40,6.);
                 Rod(Grey,V(U,45,Rail+26),V(U+Wd,45,Rail+26),4.);
+            }
+        }
+    }
+    // Wide jointed granite thresholds and drainage courses stay legible at a grazing angle.
+    // Every shared edge is sampled on the existing collision surface.
+    void ChurchApron()
+    {
+        if(!FApp::CanEverRender()) return;
+        Frame(V(-6110,-8990,3540),V(-5853,-5410,3540));
+        auto P=[&](double U,double D,double Lift){return V(U,D,Grade(U,D)+Lift);};
+        auto Strip=[&](double X,double Y,double L,double W,int32 Mat,double Lift)
+        {
+            Face(Mat,P(X,Y,Lift),P(X+L,Y,Lift),P(X+L,Y+W,Lift),P(X,Y+W,Lift),V::UpVector);
+        };
+        for(int J=0;J<72;++J)
+        {
+            const double U=J*48.;
+            Strip(U,0,48.,18.,Slate,1.7);
+            Strip(U+.7,1,46.6,16,J%3==0?Grey:Cap,2.05);
+            Strip(U,-21,48.,17.,J%4==0?Cap:Grey,1.9);
+            if(J%16==7) for(int K=0;K<9;++K) Strip(U+3+5*K,-20,2.8,36,Bronze,2.7);
+        }
+        for(double U:{603.,1774.,2928.})
+        {
+            for(int I=-3;I<3;++I) for(int J=0;J<6;++J)
+            {
+                const int32 Id=(I+3+7*J)%5;
+                const double D=-26.-(J+1)*51.;
+                Strip(U+I*56,D,56.,51.,Slate,2.1);
+                Strip(U+I*56+1.2,D+1.2,53.6,48.6,Id==0?Grey:Id==2?Lime:Cap,2.8);
             }
         }
     }
@@ -1121,6 +1319,32 @@ struct FBuilder
                 Box(Cap,X-8,X+8,D-14,D+4,Z,Z+81);
             }
         };
+        // Three lancets and a carved stone string course below the first belfry.
+        Frame(V(-5299,-7912,0),V(-5182,-6549,0));
+        for(double Z:{5318.,5347.,6130.,6188.}) Box(Cap,-25,Span+25,-12,81,Z,Z+24);
+        for(double U:{50.,Span-50.})
+        {
+            Box(Grey,U-49,U+49,-18,106,5279,6205);
+            for(double S:{-1.,1.}) Rod(Lime,V(U+25*S,109,5318),V(U+25*S,109,6210),13,9);
+            for(double Z:{5354.,5604.,5964.,6154.}) Box(Cap,U-64,U+64,-8,132,Z,Z+28);
+        }
+        for(double T:{.264,.5,.736})
+        {
+            const double U=Span*T;
+            Light(U,43,5441,5822,123,241,false);
+            for(double S:{-1.,1.})
+            {
+                Rod(Grey,V(U+S*63,54,5441),V(U+S*63,54,5830),7.5,7);
+                Rod(Brass,V(U+S*40,55,5465),V(U+S*40,55,5830),2.3,5);
+            }
+            for(double Z:{5505.,5625.,5745.}) Rod(Cap,V(U-123,60,Z),V(U+123,60,Z),5.,6);
+            for(int K=0;K<20;++K)
+            {
+                auto A=[&](double J){return V(U+55*FMath::Cos(J*PI*.1),64,5903+55*FMath::Sin(J*PI*.1));};
+                Rod(Lime,A(K),A(K+1),7.,7);
+                if(K%2==0) Rod(Brass,A(K),V(U,64,5903),3.5,5);
+            }
+        }
         for(int I=0;I<4;++I){
             const double A=40.96-90.*I;
             Frame(Ring(887,A),Ring(887,A-90));
@@ -1638,6 +1862,7 @@ struct FBuilder
         for(int32 J=0;J<int32(UE_ARRAY_COUNT(Rows));++J)
         {
             const auto& W=Rows[J]; Frame(W.A,W.B);
+            if(J==9){BrunnenLauben(9);continue;}
             const bool South=J>=4 && J<=8, North=J==9;
             const double H=W.Eave-Origin.Z, Pitch=Span/W.Bays;
             Box(South || J==3 ? Chalk:Stone,-1,Span+1,-7,12,-52,H-28);
@@ -1945,6 +2170,27 @@ struct FBuilder
         Threshold(-8908,-6511,89,186.); Threshold(-9020,-8999,-42,130.);
         Threshold(-5470,-8301,86,203.); Threshold(-5352,-7248,86,279.);
         Threshold(-5326,-6087,85,200.);
+        // A playable river access on the measured bank (an original addition).
+        Frame(V(-22200,10600,0),V(-22100,10600,0));
+        for(int J=0;J<8;++J){
+            const double U=J*25., Top=39.+18.*J;
+            Box(Grey,-102,102,U,U+25,Top-36,Top-1.5);
+            Box(Cap,-103,103,U-1.3,U+25,Top-5,Top);
+            Box(Stone,-97,97,U+2,U+4,Top,Top+.36);
+        }
+        for(double Side:{-94.,94.}){
+            const V P0(Side,-41,111),P1(Side,0,111),P2(Side,200,255),P3(Side,246,255);
+            Rod(Alloy,P0,P1,2.8,14); Rod(Alloy,P1,P2,2.8,14); Rod(Alloy,P2,P3,2.8,14);
+            Rod(Alloy,V(Side,-41,8),P0,2.8,14); Rod(Alloy,V(Side,246,137),P3,2.8,14);
+            Rod(Alloy,V(Side,100,88),V(Side,100,183),2.8,14);
+            Rod(Lead,V(Side,100,106),V(Side,100,114),6.,14);
+            Rod(Lead,V(Side,246,144),V(Side,246,165),6.,14);
+        }
+        // Reuse the scanned coping at the landing. Follow its shallow cross slope.
+        for(int J=-1;J<=1;++J){
+            const V H(-22200.+J*135,10862,158.-J*5);
+            Instance(Slab,H,FRotator(-2.,0.,5.),134.,false);
+        }
         UE_LOG(LogTemp,Display,TEXT("SL_PLATZ fountain=1 chairs=9 tables=2 pigeons=%d slabs=%d"),Birds,Stones);
     }
     void Fronts(UWorld* W)
@@ -2139,6 +2385,7 @@ inline void Build(AGameStateBase* Clock, UMaterialInterface* Paving)
     B.District();
     B.BellTower();
     B.WestPortals();
+    B.ChurchApron();
     B.Fronts(World);
     UMaterialInterface* Master=nullptr;
     if(FApp::CanEverRender())
