@@ -7,7 +7,7 @@ Du bist gleichzeitig auf der Suche und auf der Flucht. Willst du für eine Fahrt
 
 ## Eine Partie starten
 
-1. Öffnet auf beiden Macs denselben Build. Die lokale App liegt im Projekt unter **Builds/Muensterplatz/Mac/Seekerland.app**. Ihr startet in der freien Erkundung, bis ihr eine LAN-Partie eröffnet oder beitretet.
+1. Öffnet auf beiden Macs denselben Build. Die lokale App liegt im Projekt unter **Builds/Welle/Mac/Seekerland.app**. Ihr startet in der freien Erkundung, bis ihr eine LAN-Partie eröffnet oder beitretet.
 2. Eine Person drückt **K** und wartet, bis das Spiel auf den zweiten Teilnehmer wartet. Die lokale IPv4-Adresse des Hosts steht in macOS unter Systemeinstellungen → Netzwerk → aktive Verbindung → Details → TCP/IP.
 3. Die andere Person drückt **J**, tippt die lokale IPv4 mit Punkten ein und bestätigt mit **Eingabe**. J bricht die Eingabe ab. Verwendet die Zahlenreihe. Das Spiel nutzt den Unreal-Standardport 7777. Es gibt keine öffentliche Spielersuche. Nutzt ein vertrauenswürdiges lokales Netz.
 4. Sobald beide Figuren bereit sind, beginnt die Runde mit 20 Sekunden Schutzzeit. Danach kannst du die andere Person im Sichtfeld aus höchstens 5,5 Metern mit **F** fangen. Wände blockieren den Zugriff. Ein Fang beendet das Duell. **O** verlässt die Partie.
@@ -45,8 +45,20 @@ Drücke im Sprint kurz G, um zu rutschen. Bergab gleitest du weiter. Mit A und D
 | I | Münsterplatz mit Blick auf die drei Portale, nur in der freien Erkundung |
 | T | Westfassade mit Südgiebel, nur in der freien Erkundung |
 | Y | Vom Brunnen zum Münster, nur in der freien Erkundung |
+| F3 | Schanzenbrücke mit Blick auf die Welle, nur in der freien Erkundung |
+| F4 | Passerelle der Welle, nur in der freien Erkundung |
+| F5 | Bahnhofplatz mit Blick zum Baldachin, nur in der freien Erkundung |
 | F6 | Am Aareweg oberhalb der Treppe, nur in der freien Erkundung |
 | F7 | Mitten in der Aare, nur in der freien Erkundung |
+| F8 | Beim roten Tram am Bahnhof, nur in der freien Erkundung |
+
+## Vom Bahnhofplatz zur Welle
+
+Über **5** schaust du zum Bahnhofseingang. **F5** dreht den Blick zum Glasdach. Lauf zwischen den Rundstützen hindurch bis zum Tram. Mit **F8** stehst du seitlich am Perron. Der Zug ist eine stehende Kulisse. Die Anzeigen, die Position der einzelnen Stützen und die Einrichtung der Schaufenster sind angenähert.
+
+Mit **F4** beginnst du unter der Welle. Mit **W** gehst du der Reihe nach unter den Holzdächern durch. Drücke nochmals **F4** und geh mit **D** nach rechts durch die Geländeröffnung zur Schanzenbrücke. **F3** zeigt die Dachfolge von der Brücke. Die Lifte, der Abgang zu den Gleisen und der Fahrbetrieb sind noch nicht spielbar. Die neun Reiseziele im Duell bleiben unverändert.
+
+Die Dachprofile folgen dem lokalen swisstopo-Modell. Für die Konstruktion dienten Fotos und Pläne der [Welle](https://www.holzbaukultur.ch/de/bauten/welle-von-bern-bern.php), des [Baldachins](https://beeldbank-nl.bouwenmetstaal.nl/pdf/CH970_1.pdf) und des [Burgerspitals](https://www.bgbern.ch/standort-burgerspital) als Vorbild. Das Fugenraster der 528 Glasfelder, die Brückenfahrbahn und die Fassade am Bollwerk sind von Hand an die Vermessung angepasst. Zwei Vertiefungen an den südlichen Zugängen sind bis zum Bau der Treppen geschlossen. Die Fab-Modelle von Tauben und Steinplatten kommen auch am Bahnhof zum Einsatz. Das Spiel verteilt die zusätzlichen Varianten von Spitzahorn und Hasel anhand der Kronenhöhen.
 
 ## In die Aare
 
@@ -97,11 +109,11 @@ Für jede neue Strecke den Weg bei Tag und am Abend ablaufen, die Kamera an Maue
 
 ### Automatischer Streckentest
 
-Mit `python3 -B Tests/riverside_test.py` prüfst du die Weganschlüsse und den Abstand der Wegmitten zu den Bänken und Masten. Liegt `Content/Geo/Bern/region.bin` lokal vor, prüft das Skript zusätzlich die Geländedreiecke und die Aufstehpositionen. Der Test läuft ohne Unreal. Kollisionen, Animation und Sichtlinien prüfst du im Spiel.
+Mit `python3 -B Tests/riverside_test.py` prüfst du Weganschlüsse, die Abstände zu Bänken und Masten sowie den Abstand zwischen Tram und Dachstützen. Liegt `Content/Geo/Bern/region.bin` lokal vor, prüft das Skript zusätzlich die Geländedreiecke, Aufstehpositionen und die freie Höhe der Passerelle bis zum Abzweiger zur Brücke. Der Test läuft ohne Unreal. Kollisionen, Animation und Sichtlinien prüfst du im Spiel.
 
 ## Daten und Grenzen
 
-Gelände, Gebäude und Oberflächen © swisstopo. Die Region erstreckt sich über 3 × 3 km in LV95 von E 2 599 000 bis 2 602 000 und N 1 197 000 bis 1 200 000. Die Quellen sind swissALTI3D 2025, swissBUILDINGS3D 3.0 von 2021 und swissSURFACE3D Raster 2023. Die 24 979 möglichen Kronen beruhen auf Oberflächenhöhen und einem Dachfilter. Stammpositionen, Baumarten und Formen sind angenähert. Der Bahnhof, die drei Brücken, das Bundeshaus, die Münsterfenster, die Details der Westportale, die Ladenfronten sowie der Aareweg mit seinen Sitzplätzen sind gestalterische Rekonstruktionen. Es fehlen unter anderem vollständige Strassenbeläge, begehbare Geschäfte, ein zusammenhängendes Verkehrsnetz, synchronisierte Passanten und weitere Quartiere. Die Ausbaurichtung ist der Kanton Bern, zuerst Stadt und Agglomeration.
+Gelände, Gebäude und Oberflächen © swisstopo. Die Region erstreckt sich über 3 × 3 km in LV95 von E 2 599 000 bis 2 602 000 und N 1 197 000 bis 1 200 000. Die Quellen sind swissALTI3D 2025, swissBUILDINGS3D 3.0 von 2021 und swissSURFACE3D Raster 2023. Die 24 979 möglichen Kronen beruhen auf Oberflächenhöhen und einem Dachfilter. Stammpositionen, Baumarten und Formen sind angenähert. Der Bahnhof, die Schanzenbrücke, die drei Aarebrücken, das Bundeshaus, die Münsterfenster, die Details der Westportale, die Ladenfronten sowie der Aareweg mit seinen Sitzplätzen sind gestalterische Rekonstruktionen. Es fehlen unter anderem vollständige Strassenbeläge, begehbare Geschäfte, ein zusammenhängendes Verkehrsnetz, synchronisierte Passanten und weitere Quartiere. Die Ausbaurichtung ist der Kanton Bern, zuerst Stadt und Agglomeration.
 
 Das lokale Quellarchiv enthält Kartendaten, die Generatoren für die Materialien und den Projektcode. Im öffentlichen Repository werden die grossen regionalen Datendateien und die binären Inhalte nicht mitgeliefert. Die separat lizenzierten Epic- und Fab-Originaldateien bleiben im installierten Projekt. Für einen neuen Rechner braucht es zusätzlich das Game Animation Sample mit Kellan, das MetaHuman Crowd Sample sowie die Pakete Norway Maple und Common Hazel in den Pfaden aus Config/DefaultEditor.ini. Die Mac-App ist ein separates lokales Build. Ausserhalb dieser Umgebung ist ein neuer Build erforderlich.
 
