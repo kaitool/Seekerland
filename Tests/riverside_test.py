@@ -110,6 +110,35 @@ class Survey(unittest.TestCase):
                 return a[2] + s * uz + t * vz, 1 / math.hypot(1, slope)
         self.fail(f'Missing ground at {(x, y)}')
 
+    def test_swimming_crossing(self):
+        # Compare the two shortcuts and five lanes of the approach to the raw survey.
+        field = (SRC / 'SLField.cpp').read_text(encoding='utf-8')
+        stops = re.findall(r'\{\{(-?\d+),(-?\d+),([\d.]+)\},[-.\d]+,TEXT\("(?:Aaretreppe|Aareschwimmen)"\)', field)
+        self.assertEqual(len(stops), 2)
+        (bank_x, bank_y, bank_z), (swim_x, swim_y, swim_z) = [tuple(map(float, s)) for s in stops]
+        self.assertEqual(bank_x, swim_x)
+        for x, y, z in ((bank_x, bank_y, bank_z), (swim_x, swim_y, swim_z)):
+            self.assertAlmostEqual(self.floor(x, y)[0], z, delta=1.)
+        upper = points('BernPreview.h', 'Upper')
+        a, b = next((a, b) for a, b in segments(upper) if b[0] <= bank_x <= a[0])
+        self.assertEqual(a[2], b[2])
+        surface = a[2] + 5.0
+        self.assertLess(swim_z + 2.15, surface)
+        self.assertGreater(bank_z, surface + 100.)
+        for offset in range(-70, 71, 35):
+            wet, changes = False, []
+            for y in range(int(bank_y), 6199, -5):
+                height, normal = self.floor(bank_x + offset, y)
+                self.assertGreater(normal, math.cos(math.radians(47)), (offset, y))
+                state = surface - 82. <= height + 2.15 <= surface + (11. if wet else 1.5)
+                if state != wet:
+                    changes.append(y)
+                    wet = state
+            self.assertEqual(len(changes), 2, offset)
+            self.assertGreater(changes[0], swim_y)
+            self.assertLess(changes[1], swim_y)
+            self.assertAlmostEqual(changes[0] - changes[1], 3825., delta=35.)
+
     def test_path_surface(self):
         for path, half_width in ((MAIN, 150), (BRANCH, 112)):
             for x, y, z in samples(path):
