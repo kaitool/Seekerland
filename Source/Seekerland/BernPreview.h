@@ -17,6 +17,32 @@
 
 namespace SLRegion
 {
+// Derived from region.bin cross sections in LV95-local centimetres. The trail is
+// a playable interpretation, not an imported municipal trail or bench inventory.
+inline const FVector AarePath[]={
+    {-42200,24900,433},{-41700,23400,362},{-41200,22200,294},{-40700,20800,246},
+    {-40100,19900,234},{-39100,18800,222},{-38200,18000,216},{-36700,16950,213},
+    {-35000,15920,206},{-33300,15000,206},{-31500,13880,199},{-30000,12950,191},
+    {-28700,12280,187},{-27400,11790,181},{-26400,11400,175},{-25400,11300,166},
+    {-24100,11400,154},{-22300,11290,141},{-20500,11300,122},{-17700,11450,110}
+};
+inline const FVector Seats[]={
+    {-2230,-2549,3408},{-400,-2714,3386},{541,-2799,3383},{2455,-2971,3386},
+    {-2230,-1259,3374},{-1322,-1341,3372},{541,-1509,3363},{2455,-1681,3353},
+    {-37600,17840,213},{-35200,16310,206},{-31400,14080,196},{-25000,11600,159},
+    {-23300,11620,145},{-20900,11560,124},{-18600,11670,113}
+};
+inline int NearestSeat(const FVector& P)
+{
+    int Index=INDEX_NONE;
+    double Best=240.;
+    for(int I=0;I<int(UE_ARRAY_COUNT(Seats));++I){
+        const double D=FVector::Dist2D(P,Seats[I]);
+        if(D<Best && FMath::Abs(P.Z-Seats[I].Z-92.)<60.) {Best=D; Index=I;}
+    }
+    return Index;
+}
+
 struct FCell
 {
     int64 Offset=0;
@@ -43,7 +69,10 @@ struct FGrid
             const uint8* D=Cover.GetData()+2250008+5*I;
             const int X=(D[0]+256*D[1]-1000)*200, Y=(D[2]+256*D[3]-250)*200;
             if(FMath::Abs(X+24100)<1350 && Y>-300 && Y<13500 && D[4]>110) continue;
-            Crowns.FindOrAdd(FIntPoint(FMath::FloorToInt(X/12600.),FMath::FloorToInt(Y/12600.))).Emplace(X,Y,D[4]*20.);
+            // Give three crown centres on the new trail clearance on the uphill side.
+            const bool InTrail=(X==-27400 && Y==11600)||(X==-32400 && Y==14400)||(X==-33400 && Y==15200);
+            const int PlotY=Y+(InTrail?500:0);
+            Crowns.FindOrAdd(FIntPoint(FMath::FloorToInt(X/12600.),FMath::FloorToInt(PlotY/12600.))).Emplace(X,PlotY,D[4]*20.);
         }
         UE_LOG(LogTemp,Display,TEXT("SL_CANOPY measured=%d cells=%d"),Num,Crowns.Num());
     }
@@ -219,6 +248,75 @@ struct FGrid
         return !R.IsError() && R.Tell()==R.TotalSize();
     }
     // Clip markings to the actual triangles, including across cell edges. No extra walkable plane.
+    // Clip the path to each DEM triangle instead of interpolating across its slope.
+    // Both legs share continuous world UVs. Only the existing ground has a physics body.
+    void Riverside(UProceduralMeshComponent* Mesh,const TArray<FVector>& P,const TArray<int32>& Tris,int32 X,int32 Y)
+    {
+        const FVector Bypass[]={ {-39500,19240,222},{-39000,19450,222},{-38400,19480,226},
+            {-37800,19265,225},{-37300,18700,224},{-36900,17900,220},{-36500,16829,213} };
+        struct FSkin {
+            TArray<FVector> Points,Normals;
+            TArray<FVector2D> UV;
+            TArray<int32> Indices;
+            TArray<FProcMeshTangent> Tangents;
+        } Layer[2];
+        const FVector Base(X,Y,0.);
+        for(int32 J=0;J<Tris.Num();J+=3){
+            const FVector A=P[Tris[J]]+Base,B=P[Tris[J+1]]+Base,C=P[Tris[J+2]]+Base;
+            const double L=FMath::Min3(A.X,B.X,C.X),R=FMath::Max3(A.X,B.X,C.X);
+            const double Lo=FMath::Min3(A.Y,B.Y,C.Y),Hi=FMath::Max3(A.Y,B.Y,C.Y);
+            if(Hi<11150 || Lo>25050 || L>-17700 || R< -42200) continue;
+            auto Trace=[&](const FVector* Path,int Count,bool Detour){
+                for(int I=1;I<Count;++I){
+                    const FVector S=Path[I-1],E=Path[I];
+                    if(R<=S.X || L>=E.X || Hi<FMath::Min(S.Y,E.Y)-150. || Lo>FMath::Max(S.Y,E.Y)+150.) continue;
+                    const double Slope=(E.Y-S.Y)/(E.X-S.X);
+                    auto Strip=[&](int Finish,double Left,double Right){
+                        TArray<FVector,TInlineAllocator<10>> Poly={A,B,C},Next;
+                        auto Clip=[&](bool Across,double Limit,double Sign){
+                            if(Poly.Num()<3) return;
+                            Next.Reset();
+                            auto Side=[&](FVector Q){return Sign*((Across?Q.Y-S.Y-Slope*(Q.X-S.X):Q.X)-Limit);};
+                            FVector Prev=Poly.Last(); double From=Side(Prev);
+                            for(FVector Q:Poly){
+                                const double To=Side(Q);
+                                if((From<0.)!=(To<0.)) Next.Add(FMath::Lerp(Prev,Q,From/(From-To)));
+                                if(To>=0.) Next.Add(Q);
+                                Prev=Q; From=To;
+                            }
+                            Poly=Next;
+                        };
+                        Clip(false,S.X,1.); Clip(false,E.X,-1.); Clip(true,Left,1.); Clip(true,Right,-1.);
+                        if(Poly.Num()<3) return;
+                        auto& Batch=Layer[Finish]; const int32 Start=Batch.Points.Num();
+                        FVector Normal=FVector::CrossProduct(C-A,B-A).GetSafeNormal();
+                        if(Normal.Z<0.) Normal=-Normal;
+                        const FVector Tangent=FVector::CrossProduct(FVector::RightVector,Normal).GetSafeNormal();
+                        for(const FVector& Q:Poly){
+                            Batch.Points.Add(Q-Base+FVector(0,0,Detour?1.1:1.85));
+                            Batch.Normals.Add(Normal); Batch.Tangents.Emplace(Tangent,false);
+                            Batch.UV.Emplace(Q.X*.008,Q.Y*.008);
+                        }
+                        for(int K=2;K<Poly.Num();++K){
+                            if(FVector::CrossProduct(Poly[K-1]-Poly[0],Poly[K]-Poly[0]).SizeSquared()>.001)
+                                Batch.Indices.Append({Start,Start+K-1,Start+K});
+                        }
+                    };
+                    if(Detour) Strip(0,-112.,112.);
+                    else { Strip(0,-134.,134.); Strip(1,-150.,-134.); Strip(1,134.,150.); }
+                }
+            };
+            Trace(AarePath,UE_ARRAY_COUNT(AarePath),false);
+            if(L< -36500 && Hi>16670) Trace(Bypass,UE_ARRAY_COUNT(Bypass),true);
+        }
+        for(int Id=0;Id<2;++Id){
+            auto& Part=Layer[Id]; if(Part.Indices.IsEmpty()) continue;
+            auto* Finish=LoadObject<UMaterialInterface>(nullptr,Id==0?TEXT("/Game/Seekerland/Materials/M_BernLime_V3.M_BernLime_V3"):TEXT("/Game/Seekerland/Materials/M_BernSetts_V3.M_BernSetts_V3"));
+            if(!Finish) continue;
+            Mesh->CreateMeshSection(11+Id,Part.Points,Part.Indices,Part.Normals,Part.UV,{},{},{},{},Part.Tangents,false);
+            Mesh->SetMaterial(11+Id,Finish);
+        }
+    }
     void PlatformLines(UProceduralMeshComponent* Mesh,const TArray<FVector>& P,const TArray<int32>& Tris,int32 X,int32 Y)
     {
         struct FInk { TArray<FVector> Points; TArray<int32> Triangles; } Marks[3];
@@ -320,6 +418,10 @@ struct FGrid
                 Normals.Emplace(V[3],V[4],V[5]);
                 if(S==0){
                     const double East=X+V[0], South=Y+V[1];
+                    // Residual low ridge beneath Kirchenfeldbrücke, inside the measured channel only.
+                    if(East>=-21001. && East<=-19599. && South>=6799. && South<=10601. && P.Last().Z>21.01 && P.Last().Z<52.){
+                        P.Last().Z=21.; Normals.Last()=FVector::UpVector;
+                    }
                     if(East>-92200. && East<-82500. && South>-17500. && South<-9000.){
                         const double U=.971014*(East+92110.)-.239022*(South+21346.);
                         const double L=.239022*(East+92110.)+.971014*(South+21346.);
@@ -352,6 +454,7 @@ struct FGrid
             Indices.SetNumUninitialized(M);
             R.Serialize(Indices.GetData(),4LL*M);
             for (int32 Index : Indices) if (!P.IsValidIndex(Index)) return Abort();
+            if(S==0 && X>=-50400 && X<=-25200 && Y>=0 && Y<=12600 && FApp::CanEverRender()) Riverside(Mesh,P,Indices,X,Y);
             if(S==0 && X>=-113400 && X<=-37800 && Y>=-50400 && Y<=0 && FApp::CanEverRender()){
                 // Reuse every surveyed vertex. The road skin never offsets or doubles the collision mesh.
                 if(X<=-63000) PlatformLines(Mesh,P,Indices,X,Y);

@@ -1,4 +1,5 @@
 #include "SLRunner.h"
+#include "BernPreview.h"
 #if PLATFORM_MAC && defined(__OBJC__)
 #include "Mac/MacSystemIncludes.h"
 #endif
@@ -700,18 +701,12 @@ void ASLRunner::ServerBench_Implementation(bool Leave)
         return;
     }
     if(bSeated || bIsCrouched || !Motor->IsMovingOnGround()) return;
-    static const FVector Banks[]={ {-2230,-2549,3408},{-400,-2714,3386},{541,-2799,3383},{2455,-2971,3386},
-        {-2230,-1259,3374},{-1322,-1341,3372},{541,-1509,3363},{2455,-1681,3353} };
     const FVector Origin=GetActorLocation();
-    int Seat=INDEX_NONE; double Best=240.;
-    for(int I=0;I<8;++I){
-        const double D=FVector::Dist2D(Origin,Banks[I]);
-        if(D<Best && FMath::Abs(Origin.Z-Banks[I].Z-92.)<60.) {Best=D; Seat=I;}
-    }
+    const int Seat=SLRegion::NearestSeat(Origin);
     if(Seat==INDEX_NONE) return;
     if(GetNetMode()==NM_Standalone && (!BernLoaded.IsValidIndex(11) || !BernLoaded[11])) { ClientNotice(TEXT("Sitzanimation fehlt")); return; }
     const FRotator Face(0,Seat<4?84.857:-95.143,0);
-    const FVector Goal=Banks[Seat]+Face.Vector()*67.-Face.RotateVector(FVector::RightVector)*(Seat==1?43.:0.);
+    const FVector Goal=SLRegion::Seats[Seat]+Face.Vector()*67.-Face.RotateVector(FVector::RightVector)*(Seat==1?43.:0.);
     FCollisionQueryParams Q(NAME_None,false,this);
     FHitResult Hit;
     if(GetWorld()->LineTraceSingleByChannel(Hit,Origin,Goal+FVector(0,0,91),ECC_Visibility,Q) ||
