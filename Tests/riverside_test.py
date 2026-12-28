@@ -27,7 +27,7 @@ def points(file, name):
 
 MAIN = points('BernPreview.h', 'AarePath')
 BRANCH = points('BernPreview.h', 'Bypass')
-SEATS = points('BernPreview.h', 'Seats')[8:]
+SEATS = points('BernPreview.h', 'Seats')[8:15]
 POSTS = points('SLBernStreet.h', 'Posts')
 
 
@@ -161,6 +161,44 @@ class Station(unittest.TestCase):
     def setUpClass(cls):
         code = (SRC / 'SLBernStreet.h').read_text(encoding='utf-8')
         cls.station = code.split('void Station()', 1)[1].split('void Parliament()', 1)[0]
+
+    def test_promenade(self):
+        seats = points('BernPreview.h', 'Seats')[15:]
+        trees = points('BernPreview.h', 'Allee')
+        self.assertEqual((len(seats), len(trees)), (8, 25))
+        # The two rows face the pedestrian corridor, with clear space to stand up.
+        for i, (x, y, z) in enumerate(seats):
+            side = 1 if i < 4 else -1
+            distance = -((x+105700)*.967727 + (y+3800)*.252)*side
+            self.assertAlmostEqual(distance, 352, delta=1.)
+            self.assertTrue(3860 < z < 4130)
+            # At 67 cm in front of the seat the capsule must be closer to the centreline.
+            self.assertLess(abs(distance - 67), distance)
+            for east, along, _ in trees:
+                a = -105550 + (4*east-along)/math.sqrt(17)
+                b = -4400 + (east+4*along)/math.sqrt(17)
+                self.assertGreater(math.hypot(a-x, b-y), 130)
+        for _, _, height in trees:
+            self.assertTrue(500 < height < 1650)
+
+    def test_rail_mitres(self):
+        for route, edge in (('TramRoute', 470.), ('RoadRoute', 544.)):
+            path = points('BernPreview.h', route)
+            self.assertGreater(len(path), 7)
+            def direction(a, b):
+                d = math.dist(a[:2], b[:2])
+                self.assertGreater(d, 300.)
+                self.assertLess(abs(a[2]-b[2])/d, .09)
+                return (b[0]-a[0])/d, (b[1]-a[1])/d
+            for p, q, r in zip(path, path[1:], path[2:]):
+                a, b = direction(p,q)
+                c, d = direction(q,r)
+                k = (a*d-b*c)/(1+a*c+b*d)
+                self.assertLess(abs(k)*edge, 490.)
+                for t in (-edge, -250., -150., 150., 250., edge):
+                    incoming = (-t*(b+k*a), t*(a-k*b))
+                    outgoing = (t*(k*c-d), t*(k*d+c))
+                    self.assertLess(math.dist(incoming, outgoing), 1e-5)
 
     def test_roof_and_tram_clearance(self):
         tiles = self.station.split('Tiles[]={', 1)[1].split('}', 1)[0]
