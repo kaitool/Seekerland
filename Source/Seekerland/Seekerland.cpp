@@ -19,9 +19,9 @@ class FSeekerlandEditorModule final : public FDefaultGameModuleImpl
         if (!GIsEditor || IsRunningCommandlet() || FApp::IsUnattended()) return;
         // Code-only is an explicit local request after a successful full cook of the same content.
         const FString Saved = FPaths::ProjectSavedDir();
-        const FString Fast = Saved / TEXT("PackageBern-BernMobil-CodeOnly");
+        const FString Fast = Saved / TEXT("PackageBern-Galerie-CodeOnly");
         const bool CodeOnly = FPaths::DirectoryExists(Fast) && !FPaths::FileExists(Fast / TEXT("Build.txt"));
-        const FString Request = CodeOnly ? Fast : Saved / TEXT("PackageBern-BernMobil");
+        const FString Request = CodeOnly ? Fast : Saved / TEXT("PackageBern-Galerie");
         if (CodeOnly)
         {
             FString Status;
@@ -35,7 +35,7 @@ class FSeekerlandEditorModule final : public FDefaultGameModuleImpl
         IFileManager::Get().FindFiles(Entries, *(Request / TEXT("*")), true, true);
         for (const auto& Entry : Entries) if (Entry != TEXT(".DS_Store")) return;
         const FString Project = FPaths::ConvertRelativePathToFull(FPaths::GetProjectFilePath());
-        const FString Archive = FPaths::ConvertRelativePathToFull(FPaths::ProjectDir() / TEXT("Builds/BernMobil"));
+        const FString Archive = FPaths::ConvertRelativePathToFull(FPaths::ProjectDir() / TEXT("Builds/BernGalerie"));
         if (FPaths::GetCleanFilename(Project) != TEXT("Seekerland.uproject") ||
             FPaths::DirectoryExists(Archive / TEXT("Mac")) ||
             !FPaths::FileExists(FPaths::ProjectContentDir() / TEXT("Seekerland/Generated/Bern.umap")) ||
@@ -47,7 +47,12 @@ class FSeekerlandEditorModule final : public FDefaultGameModuleImpl
             "-target=Seekerland -platform=Mac -clientconfig=Development -map=/Game/Seekerland/Generated/Bern "
             "-installed -nop4 -utf8output -build -cook -stage -pak -package -archive -archivedirectory=\"%s\""),
             *Project, *Project, *Archive);
-        if (CodeOnly) Args.ReplaceInline(TEXT(" -cook "), TEXT(" -skipcook "));
+        if (CodeOnly)
+        {
+            // The signed .app is available in Saved/StagedBuilds/Mac. Avoid a third copy on disk.
+            Args.ReplaceInline(TEXT(" -cook "), TEXT(" -skipcook "));
+            Args.LeftInline(Args.Find(TEXT(" -archive ")));
+        }
         UE_LOG(LogTemp, Display, TEXT("SL_BERN_PACKAGE_REQUESTED codeOnly=%d"), int32(CodeOnly));
         IUATHelperModule::Get().CreateUatTask(Args, FText::FromString(TEXT("Mac")),
             FText::FromString(TEXT("Bern verpacken")), FText::FromString(TEXT("Packaging")), nullptr, nullptr,

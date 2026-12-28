@@ -180,7 +180,7 @@ namespace SLLanes
             }
         }
         if(!Bound){return;}
-        if((Number%2==0) && Fabric && Jacket) Jacket->SetMaterial(0,Fabric);
+        if(Fabric && Jacket && (Bike || Number==0)) Jacket->SetMaterial(0,Fabric);
         UE_LOG(LogTemp,Display,TEXT("SL_DRIVER id=%d cycle=%d"),Number,int(Bike));
         FTimerHandle Adjust;
         W->GetTimerManager().SetTimer(Adjust,FTimerDelegate::CreateWeakLambda(Guest,[Guest,Pose,Seat,Owner,W,Active=true,Fit=false]()mutable{
@@ -228,7 +228,25 @@ namespace SLLanes
                 Tube.Rod(Paint,Crank,Saddle,2.2);Tube.Rod(Paint,Saddle,Head,1.9);Tube.Rod(Paint,Head,Crank,2.55);
                 Tube.Rod(Lead,Saddle,V(-20,0,90),1.65); Tube.Rod(Alloy,Head,Head+V(0,0,18),1.3);
                 Tube.Box(Recess,-29,-10,-7,7,87,90);Tube.Rod(Honey,V(39,0,83),V(44,0,83),3.);
-                Tube.Rod(Vermilion,V(-48,0,75),V(-44,0,75),2.);
+                // Mudguards, rack stays and a rear reflector fixed to the carrier.
+                for(int N=0;N<16;++N){
+                    auto Arc=[](const V& Centre,double A){return Centre+V(37.*FMath::Sin(A),0,37.*FMath::Cos(A));};
+                    const double A=-1.45+N*.144;
+                    Tube.Rod(Lead,Arc(Hub,A),Arc(Hub,A+.144),1.65,5);
+                    Tube.Rod(Alloy,Arc(Fork,A+.16),Arc(Fork,A+.304),1.35,5);
+                }
+                for(double S:{-1.,1.}){
+                    Tube.Rod(Alloy,Hub+V(0,6*S,0),V(-67,7*S,75),.91,5);
+                    Tube.Rod(Alloy,Hub+V(0,6*S,0),V(-31,7*S,75),.91,5);
+                    Tube.Rod(Alloy,V(-71,7*S,75),V(-22,7*S,75),1.,5);
+                }
+                for(double X:{-70.,-55.,-40.,-25.})Tube.Rod(Lead,V(X,-7,75),V(X,7,75),1.1,5);
+                Tube.Box(Vermilion,-72,-69,-5,5,72,76);
+                if(Number==3){
+                    Tube.Box(Pine,-68,-38,-24,-8,42,73);Tube.Box(Lead,-69,-37,-25,-7,69,75);
+                    Tube.Box(Chalk,-65,-41,-25.6,-25.1,51,54);
+                    Tube.Box(Brass,-69,-67,-22,-10,49,52);
+                }
                 Tube.Rod(Lead,Hub+V(0,5,-4),Crank+V(0,5,-9),.7);Tube.Rod(Lead,Hub+V(0,5,4),Crank+V(0,5,9),.7);
                 Tube.Commit(Master,Master);
                 // Rotate only the wheel and crank assemblies. The pedal solver shares their phase.
@@ -263,7 +281,7 @@ namespace SLLanes
                 int J=1;while(J<15 && D>Profile[J][0])++J;
                 const auto& A=Profile[J-1];const auto& B=Profile[J];
                 const double Z=FMath::Lerp(A[1],B[1],(D-A[0])/(B[0]-A[0]));
-                return V(-115764.+.963460613*Side+.267850046*D,-21138.-.267850046*Side+.963460613*D,Z+3.);
+                return V(-115764.+.963460613*Side+.267850046*D,-21138.-.267850046*Side+.963460613*D,Z+.45);
             };
             const double Begins[]={-5400.,9350.,-290.,7610.};
             const double Cruise=Bike?(Dir>0?482.:330.):(Dir>0?738.:698.);

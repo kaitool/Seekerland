@@ -2071,7 +2071,56 @@ struct FBuilder
             }
         }
         Frame(V(-92110,-21346,4090),V(-86451,-22739,4090));
-        UE_LOG(LogTemp,Display,TEXT("SL_CONCOURSE bays=8 platformAccess=1"));
+        // The last track-space centreline point maps to hall (2914,-7120).
+        // Keep the bend wide. The west opening joins the gallery at (842,-7149).
+        Box(Slate,827,3736,-7410,-6855,-72,6.7);
+        Box(Slate,2089,3736,-6890,-6054,-68,6.6);
+        Box(Lead,815,3738,-7422,-6855,369,400);
+        Box(Lead,2090,3738,-6860,-6022,369,400);
+        Box(Lead,2090,3738,-6069,-6015,385,601);
+        for(int K=0;K<27;++K){
+            const double X=841.+K*110.;
+            Box(Oak,X-6,X+6,-7380,X<2100.?-6870.:-6030.,358,370);
+            Box(Cap,X-1,X+1,-7340,X<2100.?-6870.:-6030.,7.25,7.45);
+        }
+        for(double Y:{-6160.,-6470.,-6780.,-7090.}){
+            Box(Alloy,2110,3700,Y-19,Y+19,348,358);
+            Box(Honey,2210,3600,Y-13,Y+13,344,348);
+        }
+        Box(Masonry,806,3740,-7432,-7392,-61,400);
+        Box(Masonry,3710,3740,-7420,-6015,-61,400);
+        Box(Masonry,2085,2110,-6882,-6015,-61,400);
+        Box(Masonry,811,2110,-6882,-6852,-61,400);
+        Block(3720,-6715,174,17,699,199); Block(2096,-6455,173,13,417,199);
+        Block(1460,-6864,174,652,14,199); Block(2273,-7402,174,1467,12,199);
+        Box(Lead,819,3710,-7391,-7382,5,48);
+        for(int N=0;N<16;++N){
+            const double X=872.+N*180.;
+            Box(Lead,X-3,X+3,-7395,-7384,46,362);
+        }
+        // Split-flap style departure board, with illustrative service times only.
+        Box(Lead,2560,3510,-7388,-7358,113,329);
+        Box(RailBlue,2567,3503,-7357,-7352,278,322);
+        Letter(TEXT("Abfahrt    /    Départ"),V(3035,-7350,300),35,FColor::White);
+        const TCHAR* Times[]={TEXT("10:42      IC 1     Zürich HB                7"),TEXT("10:46      S 1      Thun                      4"),TEXT("10:53      IR 15    Luzern                   9"),TEXT("11:04      IC 8     Interlaken Ost         5")};
+        for(int N=0;N<4;++N){
+            const double Z=255.-N*38.;
+            Box(N%2?RailBlue:RailShade,2568,3502,-7358,-7352,Z-18,Z+18);
+            Letter(Times[N],V(3034,-7349,Z),26,FColor::White);
+        }
+        Box(RailBlue,1515,2400,-7388,-7350,193,289);
+        Letter(TEXT("<    1 - 12     Welle"),V(1958,-7348,240),58,FColor::White);
+        for(double Y:{-7078.,-7066.,-7054.})Box(Chalk,840,2920,Y-2,Y+2,7.9,8.2);
+        for(double X:{2904.,2916.,2928.})Box(Chalk,X-2,X+2,-7077,-6042,7.9,8.2);
+        Glow(V(2800,-6540,303),26800.f,1270.f,4140.f);
+        Glow(V(1500,-7080,310),15500.f,1050.f,4200.f);
+        // Narrow transit posters and shop windows at the end of both colonnades.
+        for(double X:{1840.,3976.}){
+            for(double Z:{222.,280.,338.})Box(Alloy,X-178,X+178,-6023,-6010,Z-3,Z+3);
+            Box(RailBlue,X-155,X+155,-6012,-5999,229,322);
+            Letter(TEXT("Billette"),V(X,-5996,277),42,FColor::White);
+        }
+        UE_LOG(LogTemp,Display,TEXT("SL_CONCOURSE bays=8 platformAccess=1 galleryCorner=1"));
     }
     void Welle()
     {
@@ -2284,6 +2333,7 @@ struct FBuilder
         auto* Vendor=Prop(TEXT("/Game/MC_Sample/Demo/Objects/VendingMachine/SM_Vend.SM_Vend"));
         auto* Press=Prop(TEXT("/Game/RestaurantScene/Meshes/SM_NewsPaper.SM_NewsPaper"));
         auto* Blind=Prop(TEXT("/Game/RestaurantScene/Meshes/SM_VenetianBlind01.SM_VenetianBlind01"));
+        if(ClockMesh)Install(ClockMesh,At(V(2471,-7342,242)),Out.Rotation().Yaw,.88);
         for(double X:{1805.,4055.}){
             Install(Vendor,At(V(X,-5933,7)),Along.Rotation().Yaw,1.);
             if(Vendor)Block(X,-5933,107,57,38,99);
