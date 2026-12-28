@@ -62,13 +62,15 @@ Starte in der freien Erkundung mit **F1**. Geh am Sockel vorbei und folge dem Mi
 
 Die beiden Denkmäler sind von Hand modelliert. Die 25 Baumstandorte sind eine Schätzung aus den Oberflächenhöhen. Die Spitzahorne stehen hier für die Kastanien. Die Tramkurve ist zwischen Haltepunkten interpoliert. Das Café, die Standorte der parkierten Autos und die Laternen sind gestalterische Ergänzungen. Die abgestellten Fahrzeuge am Platz bleiben stehen. Auf der Schanzenbrücke fahren zwei Autos und zwei Velos.
 
-Für den Bau werden die lokal lizenzierten Inhalte aus City Sample Buildings, FreeStoneWall01A, Advanced Glass Pack, RestaurantScene, Vehicle Variety Pack, European Beech, European Hornbeam, Game Animation Sample und MetaHuman Crowd benötigt. Die Projektkonfiguration nennt die verwendeten Pakete. Die kommerziellen Quelldateien liegen ausserhalb des Git-Repositorys. Die neue Passerellenrampe überbrückt die Senke am Nordende. Am Trottoir der Schanzenstrasse ist die Grube im Höhenmodell geschlossen.
+Für den Bau werden die lokal lizenzierten Inhalte aus City Sample Buildings, FreeStoneWall01A, Advanced Glass Pack, RestaurantScene, Deko Matrix, Executive Office Furniture Starter, Vehicle Variety Pack, European Beech, European Hornbeam, Game Animation Sample und MetaHuman Crowd benötigt. Die Projektkonfiguration nennt die verwendeten Pakete. Die kommerziellen Quelldateien liegen ausserhalb des Git-Repositorys. Die neue Passerellenrampe überbrückt die Senke am Nordende. Am Trottoir der Schanzenstrasse ist die Grube im Höhenmodell geschlossen.
 
 ## Vom Bahnhofplatz zur Welle
 
 Mit **5** blickst du zum Bahnhofseingang, mit **F5** zum Glasdach und mit **F8** zum Tramhalt. Das siebenteilige Tram pendelt auf rund 282 Metern zwischen Bahnhofplatz und Hirschengraben. Warte am Halt, wenn das Tram gerade unterwegs ist. In der freien Erkundung bremst es bei Hindernissen auf dem Gleis. Im Netz folgen Tram und Strassenverkehr der Serverzeit und blockieren den Weg nicht. Mitfahren ist noch nicht möglich.
 
-Drücke **B** für die Bahnhofhalle. Die Passage hinter den Läden führt auf der Südseite zum Perron 1/2. **V** bringt dich direkt zum Perron. Sechs Inselperrons sind über Treppen mit der Welle verbunden. **F4** führt auf die Passerelle und **F3** aufs Trottoir der Schanzenbrücke. Die Lenker und Velofahrer bewegen sich mit ihren Fahrzeugen. Die neun Reiseziele im Duell bleiben unverändert.
+Drücke **B** für die Bahnhofhalle. Unter der blauen Tafel kannst du geradeaus zu den Gleisen gehen. Die vier Treppen links und rechts führen zur ersten Galerie. Sie sehen wie Rolltreppen aus und stehen still. Oben gelangst du im Ostflügel über eine weitere Treppe zur zweiten Galerie. Die rechte und die linke Galerie sind an beiden Enden verbunden.
+
+Die Passage hinter den Läden führt auf der Südseite zum Perron 1/2. **V** bringt dich direkt zum Perron. Sechs Inselperrons sind über Treppen mit der Welle verbunden. **F4** führt auf die Passerelle und **F3** aufs Trottoir der Schanzenbrücke. Die Lenker und Velofahrer bewegen sich mit ihren Fahrzeugen. Die neun Reiseziele im Duell bleiben unverändert.
 
 Als Orientierung dient der [Bahnhofsbeschrieb der SBB](https://www.sbb.ch/de/reiseinformationen/bahnhoefe/bahnhof-finden/bahnhof-bern/bahnhofsbeschrieb.html). Der ausgebaute Abschnitt umfasst je rund 110 Meter der zwölf Gleise. Die südliche Verbindung, das Innere der Halle, Läden, Signale und Anzeigen sind gestalterische Annäherungen. Der östliche Gleisbereich, die RBS-Ebene, betriebsfähige Lifte und der Zugverkehr fehlen.
 
@@ -106,7 +108,7 @@ Mit **7** erreichst du direkt den Blick aufs Münster. Tritt an eine der sieben 
 - **2** startet an einer Bank auf der Münsterplattform. Tritt nah an die Bank, bleib stehen und drücke **E**. Beim Aufstehen bleibt die Figur vor der Sitzfläche. Zum Aufstehen drückst du nochmals **E** oder die **Leertaste**.
 - **4** zeigt die Bundeshausfront mit drei nach dem Höhenprofil rekonstruierten Kuppeln. **5** richtet die Kamera auf den Bahnhof. Mit **B** gelangst du in die Halle. Abfahrtszeiten sind fiktiv. Die Automaten verkaufen keine Billette.
 - Der Sprint erreicht 8,28 m/s. Die Spielfigur hat eigene Clips für den Absprung aus dem Stand und im Sprint, für den freien Fall und für leichte und schwere Landungen. Für den zweiten Sprung wird der Absprung erneut angesetzt.
-- Bis zu 39 lokale Passanten verteilen sich auf die Münstergasse, die Münsterplattform, die westliche Altstadt, den Bundesplatz, die Bahnhofhalle, die Perrons, den Bahnhofplatz, den Hirschengraben, die Nydeggbrücke und das Aareufer. Sechs davon gehen am Fluss auf einem gemeinsamen Weg hin und zurück. Zwei Paare wechseln zwischen Gesten und Pausen. Ein weiterer Besucher sitzt auf der Münsterplattform. Passanten werden ausserhalb der Umgebung ausgeblendet. Sie haben keine Dialoge oder eigene Reiserouten durchs ganze Stadtgebiet. Bei jedem Start ändern sich die Ausgangspositionen auf den vorgegebenen Wegen. Die Passanten sind lokale Figuren und können je nach Client an unterschiedlichen Stellen sein.
+- Bis zu 41 lokale Passanten verteilen sich auf die Münstergasse, die Münsterplattform, die westliche Altstadt, den Bundesplatz, die Bahnhofhalle, die Perrons, den Bahnhofplatz, den Hirschengraben, die Nydeggbrücke und das Aareufer. Sechs gehen und warten in der Bahnhofhalle, vier im Erdgeschoss und je eine Person auf den beiden Galerien. Sechs weitere gehen am Fluss auf einem gemeinsamen Weg hin und zurück. Zwei Paare wechseln zwischen Gesten und Pausen. Ein weiterer Besucher sitzt auf der Münsterplattform. Passanten werden ausserhalb der Umgebung ausgeblendet. Sie haben keine Dialoge oder eigene Reiserouten durchs ganze Stadtgebiet. Bei jedem Start ändern sich die Ausgangspositionen auf den vorgegebenen Wegen. Die Passanten sind lokale Figuren und können je nach Client an unterschiedlichen Stellen sein.
 
 ## Vom Münster zur Aare
 
@@ -121,9 +123,16 @@ Mit **2** kommst du auf die Münsterplattform. Gehe von der Startposition rund z
 
 Für jede neue Strecke den Weg bei Tag und am Abend ablaufen, die Kamera an Mauern und unter Brücken prüfen und beim Wechsel der Geländekacheln auf Ruckler achten. Die geplanten Verbindungen und Verkehrsmittel sind noch offen.
 
+### Sichtprüfung der Bahnhofhalle
+
+1. Mit **5** den Bahnhofplatz aufrufen. Die Glasfront bei Tag und mit **L** in der Dämmerung vergleichen. Dabei auf die Uhr, das Café und durchgehende Fensterprofile achten.
+2. Mit **B** die Halle betreten. Seitlich an der Tafel vorbeigehen und die vier Treppen aufwärts und abwärts testen. Bei allen Ausgängen auf die Kopffreiheit der Kamera und die Lücken im Geländer achten. Die Treppe zur obersten Galerie liegt vom Eingang aus gesehen rechts.
+3. Die Schaufenster aus der Nähe prüfen. Im Reisezentrum stehen Gaststühle und Konsolentische, in den Restaurants Sitzbänke, Geschirr und Servierwagen. Im Laufzeitprotokoll bestätigt die Zeile `SL_ARCADE loaded=15 expected=15` das Laden der Zusatzmodelle. Die Anzeige ist kein Nachweis für deren korrekte Platzierung.
+4. Mit **F9** die gleiche Ansicht vor und nach einer Änderung sichern. **F1** und **F4** dienen als Vergleich am Hirschengraben und auf der Welle. Bei neuem Licht auch die Schatten unter dem Glasdach und in den Lauben prüfen.
+
 ### Automatischer Streckentest
 
-Mit `python3 -B Tests/riverside_test.py` prüfst du den Anschluss der Treppen an die Perrons, den Fahrzeugumlauf, die Tramkurve, Weganschlüsse, die Abstände zu Bänken und Masten sowie den Abstand zwischen Tram und Dachstützen. Liegt `Content/Geo/Bern/region.bin` lokal vor, prüft das Skript zusätzlich die Geländedreiecke, Aufstehpositionen und die freie Höhe der Passerelle bis zum Abzweiger zur Brücke. Der Test läuft ohne Unreal. Kollisionen, Animation und Sichtlinien prüfst du im Spiel.
+Mit `python3 -B Tests/riverside_test.py` prüfst du den Ausschnitt im Hallendach, den Abstand der Tafel zu den Geländern, die Galerieöffnung, die Modellliste, den Anschluss der Treppen an die Perrons, den Fahrzeugumlauf, die Tramkurve, Weganschlüsse, die Abstände zu Bänken und Masten sowie den Abstand zwischen Tram und Dachstützen. Liegt `Content/Geo/Bern/region.bin` lokal vor, prüft das Skript zusätzlich die Geländedreiecke, Aufstehpositionen und die freie Höhe der Passerelle bis zum Abzweiger zur Brücke. Der Test läuft ohne Unreal. Kollisionen, Animation und Sichtlinien prüfst du im Spiel.
 
 ## Daten und Grenzen
 
