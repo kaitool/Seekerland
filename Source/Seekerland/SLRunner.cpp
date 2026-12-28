@@ -234,7 +234,7 @@ ASLRunner::ASLRunner(const FObjectInitializer& Initializer)
     // Protect sunlit limestone and allow a slower return into shadow.
     FPostProcessSettings& Grade = View->PostProcessSettings;
     Grade.bOverride_AutoExposureBias = true;
-    Grade.AutoExposureBias = -.86f;
+    Grade.AutoExposureBias = -.43f;
     Grade.bOverride_ScreenSpaceReflectionQuality=true;
     Grade.ScreenSpaceReflectionQuality=85.f;
     Grade.bOverride_ScreenSpaceReflectionMaxRoughness=true;
@@ -254,9 +254,9 @@ ASLRunner::ASLRunner(const FObjectInitializer& Initializer)
     Grade.bOverride_LocalExposureHighlightContrastScale = true;
     Grade.LocalExposureHighlightContrastScale = .64f;
     Grade.bOverride_LocalExposureShadowContrastScale=true;
-    Grade.LocalExposureShadowContrastScale=.68f;
+    Grade.LocalExposureShadowContrastScale=.60f;
     Grade.bOverride_ColorGammaShadows=true;
-    Grade.ColorGammaShadows=FVector4(1.,1.,1.,1.065);
+    Grade.ColorGammaShadows=FVector4(1.,1.,1.,1.11);
     Grade.bOverride_AutoExposureLowPercent=true;
     Grade.AutoExposureLowPercent=30.f;
     Grade.bOverride_AutoExposureHighPercent=true;
@@ -264,9 +264,18 @@ ASLRunner::ASLRunner(const FObjectInitializer& Initializer)
     Grade.bOverride_WhiteTemp = true;
     Grade.WhiteTemp = 6490.f;
     Grade.bOverride_ColorSaturation=true;
-    Grade.ColorSaturation=FVector4(1.025f,1.04f,1.06f,1.11f);
+    Grade.ColorSaturation=FVector4(1.04f,1.045f,1.035f,1.155f);
+    // Keep daylight neutral on stone, cool indirect fill and warm window highlights.
+    Grade.bOverride_ColorContrast=true;
+    Grade.ColorContrast=FVector4(1.f,1.f,1.f,1.045f);
+    Grade.bOverride_ColorGainShadows=true;
+    Grade.ColorGainShadows=FVector4(.991f,1.015f,1.04f,1.055f);
+    Grade.bOverride_ColorGainHighlights=true;
+    Grade.ColorGainHighlights=FVector4(1.018f,1.008f,.986f,.984f);
+    Grade.bOverride_VignetteIntensity=true;
+    Grade.VignetteIntensity=.225f;
     Grade.bOverride_BloomIntensity = true;
-    Grade.BloomIntensity = .09f;
+    Grade.BloomIntensity = .18f;
     CreateDefaultSubobject<USLFootstepComponent>(TEXT("Footsteps"));
 }
 

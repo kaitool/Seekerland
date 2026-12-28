@@ -232,69 +232,103 @@ struct FGrid
             const int32 Y=FMath::Clamp(FMath::RoundToInt32(P.Y/Step),0,Side-1);
             return Ground->ProcVertexBuffer[X+Y*Side].Position.Z;
         };
+        // Spend a fixed quad budget on street fronts before filling the back courts.
+        constexpr int32 Budget=8600;
         int32 Total=0;
-        for(int K=0;K+2<Wall->ProcIndexBuffer.Num() && Total<1350;K+=3)
-        {
-            for(int J=0;J<3;++J)
-            {
-                auto Point=[&](int L){return Wall->ProcVertexBuffer[Wall->ProcIndexBuffer[K+(J+L)%3]].Position;};
-                const FVector A=Point(0),B=Point(1),D=Point(2);
-                if(A.Z!=B.Z || D.Z<A.Z+65.) continue;
-                const double Len=FVector::Dist2D(A,B);
-                if(Len<206. || Len>5900.) continue;
-                const FVector Tangent=(B-A).GetSafeNormal2D();
-                const FVector Face(-Tangent.Y,Tangent.X,0.);
-                const FVector Mid=(A+B)*.5;
-                if(FMath::Abs(Origin.X+Mid.X)<25200. && FMath::Abs(Origin.Y+Mid.Y)<25200.) continue;
-                const FVector Site=Mid+Origin;
-                if(FVector::DistSquared2D(Site,FVector(-57493,229,0))<1740.*1740.) continue;
-                if(Site.X>-60590 && Site.X<-54918 && Site.Y>-2800 && Site.Y<-1550 && Face.Y<-.94) continue;
-                const double Eaves=FMath::Min(Corners.FindChecked(Key(A)),Corners.FindChecked(Key(B)));
-                const double Base=FMath::Max(A.Z,Grade(Mid+Face*121.));
-                if(Base>A.Z+865. || Eaves<Base+264.) continue;
-                const double Ceiling=FMath::Min(Eaves,FMath::Max(D.Z,Base+940.));
-                const int32 Levels=FMath::Clamp(FMath::FloorToInt32((Ceiling-Base+36.)/306.),0,12);
-                const int32 Style=FMath::Abs(FMath::RoundToInt32(Mid.X*.12+Mid.Y*.23));
-                const int32 Bays=FMath::Clamp(FMath::RoundToInt32(Len/276.),1,18);
-                for(int I=0;I<Bays && Total<1350;++I)
-                {
-                    const FVector Q=A+Tangent*(Len*(I+.5)/Bays);
-                    const double Local=Grade(Q+Face*121.);
-                    auto Layer=[&](int StyleId,double Depth,double Left,double Right,double Low,double High)
-                    {
-                        auto& R=Panels[StyleId];
-                        const int32 H=R.P.Num();
-                        for(int Corner=0;Corner<4;++Corner)
-                        {
-                            const double U=Corner==1||Corner==2?Right:Left, Z=Corner>=2?High:Low;
-                            R.P.Add(Q+Face*Depth+Tangent*U+FVector(0,0,Z-Q.Z));
-                            R.UV.Emplace(U*.01,-Z*.01); R.N.Add(Face); R.T.Emplace(Tangent,false);
+        TSet<FIntVector> Done;
+        const FVector Plazas[]={{-89000,-13400,0},{-106500,-1050,0},{-57300,-6100,0},{39800,-22200,0},{-20700,205000,0},{-37000,-10300,0}};
+        for(int Pass=0;Pass<3;++Pass)
+        for(int K=0;K+2<Wall->ProcIndexBuffer.Num() && Total<Budget;K+=3)
+        for(int J=0;J<3;++J){
+            auto Point=[&](int L){return Wall->ProcVertexBuffer[Wall->ProcIndexBuffer[K+(J+L)%3]].Position;};
+            const FVector A=Point(0),B=Point(1),D=Point(2);
+            const double Foot=FMath::Max(A.Z,B.Z);
+            if(FMath::Abs(A.Z-B.Z)>12. || D.Z<Foot+65.)continue;
+            const double Len=FVector::Dist2D(A,B);
+            if(Len<188. || Len>5900.)continue;
+            const FVector T=(B-A).GetSafeNormal2D(),N(-T.Y,T.X,0.),Mid=(A+B)*.5,Site=Mid+Origin;
+            if(FMath::Abs(Site.X)<25200. && FMath::Abs(Site.Y)<25200.)continue;
+            if(FVector::DistSquared2D(Site,FVector(-57493,229,0))<1740.*1740.)continue;
+            if(Site.X>-60590 && Site.X<-54918 && Site.Y>-2800 && Site.Y<-1550 && N.Y<-.94)continue;
+            const double U0=.971014*(Site.X+92110.)-.239022*(Site.Y+21346.);
+            const double V0=.239022*(Site.X+92110.)+.971014*(Site.Y+21346.);
+            if((U0> -45 && U0<5860 && V0> -6080 && V0<51) || (U0>5150 && U0<5400 && V0>4800 && V0<9000))continue;
+            bool Front=false;
+            for(const FVector& Target:Plazas){
+                const FVector Ray=Target-Site;
+                if(Ray.SizeSquared2D()<9400.*9400. && (N|Ray)>.52*Ray.Size2D()){Front=true;break;}
+            }
+            if(Pass!=(Front?0:Len>=680.?1:2))continue;
+            const double Base=FMath::Max(Foot,Grade(Mid+N*121.));
+            const double Eaves=FMath::Min(Corners.FindChecked(Key(A)),Corners.FindChecked(Key(B)));
+            const double Height=Eaves-Base;
+            if(Base>Foot+1260. || Height<268.)continue;
+            const FIntVector Tag(FMath::RoundToInt32(Site.X/5.),FMath::RoundToInt32(Site.Y/5.),FMath::RoundToInt32(N.X*10.)*32+FMath::RoundToInt32(N.Y*10.));
+            if(Done.Contains(Tag))continue;
+            Done.Add(Tag);
+            const int Style=FMath::Abs(FMath::RoundToInt32(.12*Site.X+.23*Site.Y));
+            const int Levels=FMath::Clamp(FMath::RoundToInt32((Height-15.)/328.),1,11);
+            const int Bays=FMath::Clamp(FMath::RoundToInt32(Len/275.),1,20);
+            const double Rise=(Height-15.)/Levels,Pitch=Len/Bays;
+            const bool Rich=Front && Total<4850;
+            auto P=[&](double X,double Y,double Z){return A+T*X+N*Y+FVector(0.,0.,Z-A.Z);};
+            auto Quad=[&](int Id,FVector Q0,FVector Q1,FVector Q2,FVector Q3){
+                auto& R=Panels[Id];const int H=R.P.Num();
+                const FVector Axis=(Q1-Q0).GetSafeNormal(),Normal=((Q3-Q0)^Axis).GetSafeNormal();
+                for(const FVector& Corner:{Q0,Q1,Q2,Q3}){
+                    R.P.Add(Corner);R.N.Add(Normal);R.T.Emplace(Axis,false);
+                    R.UV.Emplace(.01*((Corner|T)+(Corner|N)),-.01*Corner.Z);
+                }
+                R.I.Append({H,H+1,H+2,H,H+2,H+3});++Total;
+            };
+            auto Strip=[&](int Id,double Y,double L,double R,double Z,double H){
+                Quad(Id,P(L,Y,Z),P(R,Y,Z),P(R,Y,H),P(L,Y,H));
+            };
+            if(Total+5>=Budget)continue;
+            Strip(1,12,0,Len,Eaves-29,Eaves-12);
+            Quad(1,P(0,1,Eaves-40),P(Len,1,Eaves-40),P(Len,12,Eaves-29),P(0,12,Eaves-29));
+            if(Levels>1)Strip(1,11,0,Len,Base+Rise-12,Base+Rise+4);
+            if(Rich)Strip(2,7,6,13,Base-30,Eaves-40);
+            for(int I=0;I<Bays && Total+16<=Budget;++I){
+                const double C=Pitch*(I+.5),GroundZ=Grade(P(C,121,Base));
+                for(int F=0;F<Levels && Total+16<=Budget;++F){
+                    const bool Door=!F && Len>620. && I==Style%Bays && FMath::Abs(GroundZ-Base)<54.;
+                    const bool Shop=!F && Rich && Len>780. && !Door && Levels>1;
+                    const double Z=Base+F*Rise;
+                    const double H=Shop?Pitch*.38:FMath::Min(66.,Pitch*.212);
+                    const double L=C-H,R=C+H,Lo=Door?GroundZ-8:Z+(Shop?31.:Rise*.22);
+                    const double Hi=Z+Rise*(Shop||Door?.84:.755);
+                    if(Hi<GroundZ+130.)continue;
+                    if(Rich){
+                        Quad(1,P(L-11,16,Lo-10),P(L,4,Lo),P(L,4,Hi),P(L-11,16,Hi+12));
+                        Quad(1,P(R,4,Lo),P(R+11,16,Lo-10),P(R+11,16,Hi+12),P(R,4,Hi));
+                        Quad(1,P(L,4,Hi),P(R,4,Hi),P(R+11,16,Hi+12),P(L-11,16,Hi+12));
+                        Quad(1,P(L-11,16,Lo-10),P(R+11,16,Lo-10),P(R,4,Lo),P(L,4,Lo));
+                        Strip(1,16,L-15,R+15,Hi+12,Hi+20);
+                        Strip(1,21,L-14,R+14,Lo-18,Lo-10);
+                    }else Strip(1,2,L-8,R+8,Lo-9,Hi+10);
+                    Strip(Door?2:0,4,L,R,Lo,Hi);
+                    Strip(1,7,C-2.5,C+2.5,Lo,Hi);
+                    Strip(1,8,L,R,Hi-51,Hi-45);
+                    if(Door)Strip(0,9,L+5,R-5,Hi-44,Hi-5);
+                    else if(Shop && Hi-GroundZ>245.){
+                        const int Cloth=Style%2?2:1;
+                        Quad(Cloth,P(L-9,101,Hi-18),P(R+9,101,Hi-18),P(R+9,17,Hi+16),P(L-9,17,Hi+16));
+                        Quad(Cloth,P(L-9,17,Hi+14),P(R+9,17,Hi+14),P(R+9,101,Hi-20),P(L-9,101,Hi-20));
+                        Strip(2,101,L-9,R+9,Hi-31,Hi-18);
+                    }else if(Style%3 && Pitch>242.){
+                        for(double S:{-1.,1.}){
+                            const double M=C+S*(H+36);
+                            Strip(2,9,M-21,M+21,Lo,Hi);
+                            if(Rich)Strip(1,10,M-20,M+20,Lo+23,Lo+26);
                         }
-                        R.I.Append({H,H+1,H+2,H,H+2,H+3});
-                    };
-                    const double Half=FMath::Min(62.,Len/Bays*.215);
-                    for(int F=0;F<Levels;++F)
-                    {
-                        const bool Door=F==0 && I==Style%Bays && Len>620. && FMath::Abs(Local-Base)<45.;
-                        const double Low=Door?Local-22.:Base+F*306.+79.;
-                        const double Top=Base+F*306.+231.;
-                        if(Top<Local+132.) continue;
-                        Layer(1,5,-Half-8,Half+8,Low-9,Top+10);
-                        Layer(Door?2:0,7,-Half,Half,Low,Top);
-                        Layer(1,9,-2.8,2.8,Low,Top);
-                        Layer(1,10,-Half,Half,Top-48,Top-42);
-                        if(!Door && Style%3 && Len/Bays>244.)
-                            for(double S:{-1.,1.}) Layer(2,6,S*Half*1.53-21,S*Half*1.53+21,Low,Top);
-                        if(!Door) Layer(1,16,-Half-15,Half+15,Low-16,Low-6);
-                        else Layer(0,11,-Half+5,Half-5,Top-68,Top-6);
-                        if(F==0 && Levels>1) Layer(1,13,-Len/Bays*.5,Len/Bays*.5,Top+35,Top+48);
-                        ++Total;
                     }
+                    if(Rich && !Door && !Shop && (Style+I*3+F*7)%6==0)Strip(1,5,L,R,Hi-34,Hi);
                 }
             }
         }
-        if(!Total) return;
-        const TCHAR* Names[]={TEXT("Shop"),TEXT("Grey"),TEXT("Pine")};
+        if(!Total)return;
+        const TCHAR* Names[]={TEXT("Shop"),TEXT("Lime"),TEXT("Pine")};
         for(int I=0;I<3;++I)
         {
             auto& R=Panels[I]; if(!R.P.Num()) continue;
@@ -471,7 +505,7 @@ struct FGrid
                 for(double U=720.;U<Len;U+=920.)Paint(5,U,U+12,-731,731);
                 continue;
             }
-            if(Lo<3200 && Hi>1400) for(int K=0;K<15;++K) Paint(0,2200.+100.*K,2250.+100.*K,1460.,2900.);
+            if(Lo<3200 && Hi>1400) for(int K=0;K<15;++K) Paint(0,2200.,3700.,1460.+100.*K,1510.+100.*K);
             if(Lo<12800 && Hi>8700){
                 for(double Line:{10478.,11638.}){
                     Paint(0,800.,5260.,Line-5,Line+5,.0859652);
@@ -673,8 +707,20 @@ struct FGrid
                     }
                     return Mask!=0 && Low<4350.;
                 };
+                // Only the surveyed cap above the public hall, never the surrounding roofs.
+                auto OldCeiling=[&](int32 J){
+                    if(S!=1)return false;
+                    for(int I=0;I<3;++I){
+                        const FVector Q=P[Indices[J+I]]+FVector(X+92110,Y+21346,0);
+                        const double U=.971014*Q.X-.239022*Q.Y,D=.239022*Q.X+.971014*Q.Y;
+                        if(FMath::Abs(Q.Z-5163.)>1. || U<1390. || U>4937. || D< -6042. || D> -1077.)return false;
+                    }
+                    return true;
+                };
                 TArray<int32> Keep,Special;
+                int32 Caps=0;
                 for(int32 J=0;J<Indices.Num();J+=3){
+                    if(OldCeiling(J)){++Caps;continue;}
                     const bool Take=PassengerDoor(J) || (InRail(Indices[J]) && InRail(Indices[J+1]) && InRail(Indices[J+2]));
                     (Take?Special:Keep).Append(Indices.GetData()+J,3);
                 }
@@ -709,8 +755,9 @@ struct FGrid
                             }else Mesh->SetMeshSectionVisible(6,false);
                         }
                     }
-                    Indices=MoveTemp(Keep);
                 }
+                if(Caps)UE_LOG(LogTemp,Display,TEXT("SL_ATRIUM roof_triangles=%d"),Caps);
+                if(Caps || !Special.IsEmpty())Indices=MoveTemp(Keep);
             }
             Mesh->CreateMeshSection(S,P,Indices,Normals,UV,Canopy,{},{},{},Tangents,true);
             if (Materials[S].IsValid()) Mesh->SetMaterial(S,Materials[S].Get());

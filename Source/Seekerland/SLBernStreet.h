@@ -25,7 +25,7 @@ using V = FVector;
 enum EFinish : int32
 {
     Stone, Cap, Slate, Bronze, Pine, Oxblood, Chalk, Glass, DeepGlass, Oak, Brass,
-    Vermilion, Canvas, Recess, Honey, Lead, Myrtle, Thyme, Lime, Grey, Ridge, Hill, Haze, Linen, Amber, Copper, CopperShade, RailBlue, RailShade, Alloy, Masonry, Count
+    Vermilion, Canvas, Recess, Honey, Lead, Myrtle, Thyme, Lime, Grey, Ridge, Hill, Haze, Linen, Amber, Copper, CopperShade, RailBlue, RailShade, Alloy, Masonry, ClearPane, SbbBlue, Count
 };
 struct FBatch
 {
@@ -504,12 +504,13 @@ struct FBuilder
         Label->SetHorizontalAlignment(EHTA_Center);
         Label->SetVerticalAlignment(EVRTA_TextCenter);
         Label->SetWorldSize(Size);
+        Label->SetCullDistance(Size<29.?5700.f:Size<60.?10600.f:23400.f);
         Label->SetTextRenderColor(Colour);
         Label->SetText(FText::FromString(Name));
         Label->SetCollisionEnabled(ECollisionEnabled::NoCollision);
         Label->RegisterComponent();
     }
-    void Glow(V P,float Power,float Reach,float Kelvin)
+    void Glow(V P,float Power,float Reach,float Kelvin,float Range=2850.f)
     {
         if(!FApp::CanEverRender() || Host->GetNetMode()==NM_DedicatedServer) return;
         auto* Light=NewObject<UPointLightComponent>(Host);
@@ -525,7 +526,7 @@ struct FBuilder
         Light->SetTemperature(Kelvin);
         Light->SetAttenuationRadius(Reach);
         Light->SetSourceRadius(9.f);
-        Light->SetMaxDrawDistance(2850.f);
+        Light->SetMaxDrawDistance(Range);
         Light->SetMaxDistanceFadeRange(530.f);
         Light->RegisterComponent();
     }
@@ -1490,7 +1491,7 @@ struct FBuilder
                 Box(Canvas,X-8,X+8,Y-65,Y+65,191,204);
                 Box(Brass,X-8,X+8,Y-55,Y+55,109,118);
             }
-            for(int J=0;J<3;++J){
+            if(S>0.)for(int J=0;J<3;++J){
                 const double X=C+S*(1240+J*530),Y=443.+J*65.;
                 Rod(Lead,V(X,Y,9),V(X,Y,306),4.2);
                 Rod(Grey,V(X,Y,77),V(X,Y,83),51,16);
@@ -1524,30 +1525,41 @@ struct FBuilder
             Block(X,26,176,31,58,203);
             Box(Vermilion,X-31,X+31,83,86,120,145);
         }
-        Box(Pine,C-773,C+773,-25,45,278,353);
-        Letter(TEXT("Bern     |     Gleise   1 - 13"),V(C,47,314),52,FColor::White);
-        // Suspended departures board sits above walking and camera clearance.
-        Origin+=Axis(V(0,-374,198));
-        Box(Lead,C-615,C+615,-1044,-1032,120,323);
-        Box(RailBlue,C-607,C+607,-1032,-1026,126,316);
-        for(int J=0;J<3;++J){
-            const double X=C+(J-1)*400.;
-            Box(Recess,X-193,X+193,-1026,-1022,132,310);
-            Box(RailShade,X-190,X+190,-1022,-1018,269,307);
-            Letter(J==0?TEXT("Abfahrt"):J==1?TEXT("Bern     /     Abfahrt"):TEXT("Départ"),V(X,-1014,289),28,FColor::White);
-            const TCHAR* Dest[]={TEXT("Thun"),TEXT("Fribourg"),TEXT("Biel/Bienne"),TEXT("Burgdorf"),TEXT("Langnau i.E."),TEXT("Schwarzenburg"),TEXT("Münsingen"),TEXT("Interlaken Ost"),TEXT("Spiez"),TEXT("Luzern"),TEXT("Lausanne"),TEXT("Zürich HB")};
-            for(int K=0;K<4;++K){
-                const double H=250.-K*32.; const int D=J*4+K;
-                const FString Time=FString::Printf(TEXT("10.%02d"),12+D*3);
-                const FString Track=FString::Printf(TEXT("%d"),1+(D*5+2)%12);
-                Letter(*Time,V(X-139,-1016,H),25,FColor(255,205,77));
-                Letter(Dest[D],V(X+5,-1016,H),23,FColor::White);
-                Letter(*Track,V(X+150,-1016,H),25,FColor(255,205,77));
-                Box(Lead,X-184,X+184,-1020,-1017,H-16,H-15);
-            }
+        // Recessed main opening and steel cantilevers above the pavement.
+        Box(Lead,C-798,C+798,-44,51,306,357);
+        Box(SbbBlue,C-452,C+452,51,55,309,353);
+        Letter(TEXT("Bern    |    Gleise  1 - 12"),V(C,60,331),32,FColor::White);
+        Box(Recess,C-797,C+797,-189,-178,420,788);
+        Box(Lead,C-790,C+790,-18,86,356,412);
+        Box(Alloy,C-790,C+790,80,91,407,413);
+        Box(Alloy,C-22,C+22,-65,63,410,803);
+        for(int I=-5;I<=5;++I){
+            const double U=C+I*143.;
+            Face(ClearPane,V(U-70,36,414),V(U+70,36,414),V(U+70,36,500),V(U-70,36,500),V::RightVector);
+            Box(Alloy,U-71,U-68,37,47,410,508);
+            Box(Honey,U-50,U+50,-172,-163,679,683);
         }
-        for(double X:{C-553.,C+553.}) Rod(Lead,V(X,-1039,323),V(X,-1039,515),5.);
-        Origin-=Axis(V(0,-374,198));
+        Rod(Alloy,V(C-792,48,508),V(C+792,48,508),4.);
+        for(double S:{-1.,1.}){
+            const double U=C+S*1855.;
+            Box(Lead,U-1046,U+1046,47,276,337,369);
+            Box(Chalk,U-1046,U+1046,276,284,353,371);
+            for(int I=-6;I<=6;++I){
+                const double X=U+I*157.;
+                Box(Alloy,X-4,X+4,42,56,-6,793);
+                Box(Honey,X-50,X+50,169,176,334,338);
+                if(I%3==0)Rod(Alloy,V(X,269,368),V(X,57,544),3.,6);
+                if(S>0.){
+                    Face(ClearPane,V(X-76,77,401),V(X+76,77,401),V(X+76,77,512),V(X-76,77,512),V::RightVector);
+                    Box(Lead,X-78,X-73,78,89,401,534);
+                }
+            }
+            if(S>0.)Rod(Alloy,V(U-1024,92,534),V(U+1024,92,534),4.);
+        }
+        Box(Vermilion,220,1460,47,295,288,334);
+        for(double U:{236.,1444.})Box(Vermilion,U-15,U+15,46,296,-12,288);
+        for(int I=0;I<4;++I)Cycle(545+I*205.,821+I*19.,I%2?Lead:Vermilion);
+        // Keep the vestibule sightline to the central timetable open.
         for(double D:{-1.,1.}){
             const double X=C+D*666;
             Box(Lead,X-62,X+62,-1040,-952,-18,224);
@@ -1569,27 +1581,51 @@ struct FBuilder
         Glow(V(C,-562,276),5890.f,840.f,4200.f);
         for(double S:{-1.,1.}){
             Glow(V(C+S*571,-528,278),4300.f,730.f,4430.f);
-            Glow(V(C+S*1347,515,409),18500.f,1170.f,4780.f);
-            Box(RailBlue,C+S*1503-362,C+S*1503+362,48,65,392,482);
-            Letter(S<0.?TEXT("Bern    |    Billette"):TEXT("Bern    |    Treffpunkt"),V(C+S*1503,69,436),57,FColor::White);
+            Glow(V(C+S*1347,402,275),52500.f,1030.f,4150.f,7500.f);
+            if(S<0.)Letter(TEXT("VELO     |     SERVICE"),V(852,302,310),30,FColor::White);
         }
-        for(double H:{353.,786.,2037.}) Box(Grey,-5,Span+5,-12,104,H,H+47);
+        for(double H:{353.,786.,2037.}) Box(Grey,-5,Span+5,-12,104,H-3,H+47);
         for(int I=0;I<32;++I){
             const double L=Span*I/32.,R=Span*(I+1)/32.;
             for(int J=0;J<3;++J){
                 const double Z=831.+J*402;
                 const bool Blind=(J==0&&I>=11&&I<25)||(J==1&&(I<6||I>=20))||(J==2&&I>14&&I<23);
-                Box(Blind?Alloy:(I/3+J)%3?RailBlue:RailShade,L,R,7,54,Z,Z+400);
-                if(Blind) for(int K=1;K<=19;++K) Box(Lead,L,R,55,58,Z+K*20,Z+K*20+3);
+                Box(Blind?Alloy:((I/3+J)%3?RailShade:RailBlue),L,R,7,54,Z,Z+400);
+                Face(ClearPane,V(L,81,Z+13),V(R,81,Z+13),V(R,81,Z+397),V(L,81,Z+397),V::RightVector);
+                if(Blind) for(int K=1;K<=19;++K) Box(RailBlue,L,R,55,60,Z+K*20,Z+K*20+6);
+                if(!Blind){
+                    // Pale ceiling return, recessed lintel and two panes in each surveyed bay.
+                    Box(Alloy,L+5,R-2,55,63,Z+363,Z+382);
+                    Box(Lead,L+5,R-2,56,70,Z+357,Z+362);
+                    if((I+3*J)%8==3)Box(Honey,L+26,R-26,62,65,Z+360,Z+364);
+                    Box(Alloy,L+4,R,56,76,Z+85,Z+89);
+                }
                 if(!Blind && (I+2*J)%7==1) Box(Glass,L+12,R-12,54,55,Z+12,Z+390);
                 if(!Blind && J==2 && I>=15 && I<26) Box(RailShade,L+12,R-12,54,55,Z+12,Z+390);
-                Box(Lead,L,R,56,78,Z,Z+11);
+                Box(Lead,L,R,56,78,Z-3,Z+11);
                 Box(Grey,L,L+7,57,80,Z,Z+402);
             }
-            Rod(Lead,V(L,85,808),V(L,85,2184),3.5,5);
+            Box(Alloy,L-4,L+5,80,97,804,2072);
+            Box(Chalk,L-3,L+4,97,98,804,2072);
+            Rod(Alloy,V(L,85,2071),V(L,85,2184),3.5,5);
             Rod(Grey,V(L,-55,2071),V(L,83,2183),4,5);
         }
-        Rod(Lead,V(0,83,2183),V(Span,83,2183),6);
+        Rod(Alloy,V(0,83,2183),V(Span,83,2183),6);
+        Box(Alloy,Span-6,Span+2,79,96,804,2073);
+        for(double H:{813.,1230.,1632.,2042.})Box(Alloy,0,Span,81,95,H,H+9);
+        // Recessed fascia lighting, shop transoms and lit display shelves.
+        for(double S:{-1.,1.}){
+            const double U=C+S*1855.;
+            for(int I=0;I<5;++I){
+                const double X=U+(I-2)*405.;
+                for(double H:{82.,206.})Box(Alloy,X-198,X+198,49,52,H,H+4);
+                Box(Honey,X-155,X+155,53,54,297,301);
+                for(int J=0;J<7;++J){
+                    const double K=X-149.+J*48.;
+                    Box((J+I)%3?Oak:Canvas,K,K+33,52,59,87,105+7*((J+I)%5));
+                }
+            }
+        }
         Box(Vermilion,4910,5081,95,105,865,959);
         Box(Canvas,4930,5060,105,108,902,922); Box(Canvas,4985,5005,105,108,879,945);
         Box(Lead,5082,5815,95,102,863,961);
@@ -1662,6 +1698,36 @@ struct FBuilder
             Block(X,Y,320,9,9,180);
         }
         UE_LOG(LogTemp,Display,TEXT("SL_BERN_STATION entrance=3 posts=12 panes=%d"),Panes);
+        // North elevation of Heiliggeistkirche. Preserve the actual nave and roof.
+        Frame(At(V(5287,4890,0)),At(V(5271,8890,0)));
+        Box(Cap,0,4000,-96,4,11,1371);
+        Block(2000,-46,690,2000,50,682);
+        for(double Z:{351.,381.,1288.,1337.,1371.,1524.})Box(Lime,-10,4010,0,62,Z,Z+22);
+        for(int I=0;I<8;++I){
+            const double U=200.+I*510.;
+            Box(Stone,U-45,U+45,5,63,383,1289);
+            Box(Lime,U-60,U+60,5,78,1220,1274);
+            Box(Lime,U-53,U+53,5,69,384,430);
+            if(I==7)break;
+            const double T=U+255.,B=I==3?727.:422.;
+            Box(DeepGlass,T-119,T+119,6,13,B,1205);
+            Arch(T,47,1060,119,143,32,1279);
+            for(int J=-2;J<=2;++J)Box(Lead,T+39*J-2,T+39*J+2,13,19,B,1128);
+            for(double Z=B;Z<=1090.;Z+=74.)Box(Lead,T-119,T+119,14,23,Z,Z+5);
+            for(double S:{-1.,1.})Box(Lime,T+S*132-12,T+S*132+12,6,52,B-9,1060);
+            Box(Lime,T-161,T+161,6,68,B-28,B-5);
+            if(I==3){
+                Box(Oak,T-121,T+121,6,70,87,486);Arch(T,87,459,121,120,20,643);
+                Box(Oak,T-120,T+120,7,66,459,580);Box(Brass,T-2,T+2,70,75,108,484);
+                Box(Cap,T-205,T+205,7,148,640,667);
+                for(double S:{-1.,1.}){
+                    Rod(Lime,V(T+S*168,89,88),V(T+S*168,89,643),28.,16);
+                    for(double Z:{190.,325.})Box(Bronze,T+S*58-43,T+S*58+43,70,74,Z,Z+110);
+                }
+                Block(T,80,319,180,28,262);
+            }
+        }
+        for(int I=0;I<80;++I)Rod(Cap,V(25+50*I,30,1393),V(25+50*I,30,1526),9.,6);
     }
     int TramUnit=0; // Each shell uses its own bogie frame.
     void Tram()
@@ -1754,7 +1820,7 @@ struct FBuilder
                 const bool Blind=(I+3*J)%17<4;
                 Box(Blind?Alloy:(I/3+J)%3?RailBlue:RailShade,L,R,1,54,Z,Z+400);
                 if(Blind) for(int K=1;K<=19;++K) Box(Lead,L,R,55,58,Z+20*K,Z+20*K+3);
-                Box(Lead,L,R,56,78,Z,Z+11);Box(Alloy,L,L+7,57,80,Z,Z+402);
+                Box(Lead,L,R,56,78,Z-3,Z+11);Box(Alloy,L,L+7,57,80,Z,Z+402);
             }
             Box(I%5==0?Glass:DeepGlass,L,R,2,34,-105,786);
             Box(Alloy,L-4,L+5,33,48,-105,786);
@@ -1999,53 +2065,227 @@ struct FBuilder
         }
         UE_LOG(LogTemp,Display,TEXT("SL_RAIL islands=6 tracks=12 stairs=228 east=1"));
     }
+    // The central hall is a three-storey void. The survey envelope ends at the clerestory.
+    void Atrium(){
+        const double C=2916.,Deck=450.,Top=881.;
+        auto Rail=[&](V A,V B){
+            const V Up(0,0,1),D=B-A;
+            int Bays=FMath::Max(1,FMath::RoundToInt32(D.Size()/118.));
+            Rod(Alloy,A+Up*102.,B+Up*102.,4.,8);
+            Rod(Lead,A+Up*18.,B+Up*18.,2.,6);
+            for(int K=0;K<=Bays;++K){
+                V P=A+D*(double(K)/Bays);
+                Rod(Lead,P,P+Up*102.,3.,6);
+                if(K==Bays)break;
+                for(int R=1;R<9;++R){V Q=P+D*(R/(9.*Bays));Rod(Alloy,Q+Up*18.,Q+Up*100.,1.15,4);}
+            }
+        };
+        // Interior precast spandrels, clerestory and perimeter retail galleries.
+        for(double Y:{-1080.,-6030.}){
+            Box(Lead,1388,4940,Y-17,Y+17,410,1345);
+            Box(Lead,1388,2112,Y-18,Y+18,5,411);
+            Box(Lead,3718,4940,Y-18,Y+18,5,411);
+            Block(1750,Y,206,362,18,205);
+            Block(4329,Y,206,611,18,205);
+        }
+        for(double S:{-1.,1.}){
+            const double X=S<0?1410.:4915.,E=S<0?2080.:3810.;
+            Box(Lead,X-26,X+26,-6047,-1059,372,1350);
+            for(double Z:{Deck,Top}){
+                // East gallery connects the two upper levels. Leave the exit at -4145 open.
+                if(S>0. && Z==Top){
+                    Box(Slate,E,X,-6039,-4145,Z-38,Z);
+                    Box(Slate,E,X,-3200,-1080,Z-38,Z);
+                    Box(Slate,E,4270,-4145,-3200,Z-38,Z);
+                    Box(Slate,4530,X,-4145,-3200,Z-38,Z);
+                    for(int J=0;J<27;++J){
+                        const double D=-3200.-35.*J,H=Deck+(Top-Deck)*(J+1)/27.;
+                        Box(Slate,4270,4530,D-35.1,D,Deck-1,H);
+                        Box(Brass,4271,4529,D-3,D,H+.1,H+.45);
+                        Box(Alloy,4271,4529,D,D+1,H-14,H-2);
+                        if(!(J%3))Box(Honey,4280,4520,D,D+2,H-5,H-3);
+                    }
+                    for(double U:{4270.,4530.}){
+                        Rail(V(U,-4145,Top),V(U,-3200,Top));
+                        Block(U,-3672.5,716.,6,472.5,267.);
+                        Rod(Alloy,V(U,-3200,545),V(U,-4145,976),5.,8);
+                        for(int J=0;J<9;++J){
+                            const double D=-3200.-105.*J;
+                            Rod(Alloy,V(U,D,Deck),V(U,D,545.+431.*J/9.),3.,6);
+                        }
+                    }
+                    Box(Lead,4264,4536,-3205,-3195,Top-39,Top);
+                    Rail(V(4270,-3200,Top),V(4530,-3200,Top));
+                    Block(4400,-3200,931,130,6,52);
+                    Glow(V(4400,-4120,1110),36000.f,775.f,4100.f);
+                }else Box(Slate,FMath::Min(X,E),FMath::Max(X,E),-6039,-1080,Z-38,Z);
+                Box(Alloy,E-11,E+11,-6021,-1090,Z-44,Z+2);
+                Box(Oak,E-12,E+12,-6021,-1090,Z-39,Z-14);
+                Box(Honey,E-12,E+12,-6021,-1090,Z-41,Z-39);
+                Rail(V(E,-4788,Z),V(E,-1555,Z));
+                for(int K=0;K<20;++K){
+                    const double Y=-5980.+242.*K,Wall=X-66.*S;
+                    Box((K%4==1)?Glass:K%5?DeepGlass:Honey,Wall-6,Wall+6,Y,Y+238,Z,Z+332);
+                    Box(Alloy,Wall-11,Wall+11,Y,Y+6,Z,Z+340);
+                    Box(K%5==2?Oxblood:Oak,Wall-14,Wall+14,Y,Y+240,Z+278,Z+325);
+                    Box(Honey,Wall-28,Wall+28,Y+6,Y+232,Z+272,Z+277);
+                }
+                Block(X,-3550,Z+192,63,2482,199);
+                Block(E,-3172,Z+50,6,1610,52);
+            }
+            for(int K=0;K<6;++K){
+                const double Y=-1350.-850.*K;
+                Rod(Grey,V(E,Y,7),V(E,Y,1314),25,14);
+                Block(E,Y,656,24,24,656);
+                for(double Z:{8.,Deck,Top}){
+                    Rod(Lead,V(E,Y,Z),V(E,Y,Z+55),29,12);
+                    Rod(Alloy,V(E,Y,Z+58),V(E,Y,Z+63),27,12);
+                }
+            }
+        }
+        for(double Z:{Deck,Top}){
+            for(double Y:{-4800.,-1550.}){
+                const bool Rear=Y< -3000.;
+                Box(Slate,2079,3811,Rear?-6040.:Y,Rear?Y:-1061.,Z-41,Z);
+                Box(Lead,2078,3812,Y-10,Y+10,Z-53,Z+4);
+                Box(Alloy,2076,3814,Y-11,Y+11,Z-13,Z-2);
+                Box(Honey,2077,3813,Y-12,Y+12,Z-50,Z-46);
+                if(Rear && Z==Deck){
+                    for(auto Limits:{FVector2D(2080,2190),FVector2D(2482,3350),FVector2D(3642,3810)}){
+                        Rail(V(Limits.X,Y,Z),V(Limits.Y,Y,Z));
+                        Block((Limits.X+Limits.Y)*.5,Y,Z+51,(Limits.Y-Limits.X)*.5,5,50);
+                    }
+                }else {Rail(V(2080,Y,Z),V(3810,Y,Z));Block(2945,Y,Z+51,865,6,51);}
+                const double Wall=Rear?-5980.:-1110.;
+                for(int K=0;K<13;++K){
+                    const double X=1500.+257.*K;
+                    Box(K%4?Glass:DeepGlass,X,X+252,Wall-6,Wall+6,Z,Z+316);
+                    Box(Grey,X,X+6,Wall-13,Wall+13,Z,Z+357);
+                    Box(K<5?Pine:K<9?Oxblood:Lead,X,X+258,Wall-20,Wall+20,Z+264,Z+333);
+                    Box(Honey,X+5,X+247,Wall-25,Wall+25,Z+254,Z+262);
+                }
+                if(Rear){
+                    Letter(Z==Deck?TEXT("BÜCHER"):TEXT("REISEN"),V(2160,Wall+23,Z+295),42,FColor::White);
+                    Letter(Z==Deck?TEXT("APOTHEKE"):TEXT("CAFFÈ"),V(3310,Wall+23,Z+295),42,FColor::White);
+                }
+                Block(3130,Wall,Z+184,1730,23,195);
+            }
+        }
+        // Closed lantern rim over the survey opening, clear panes over the middle.
+        Box(Slate,1370,4960,-6080,-4800,1304,1335);
+        Box(Slate,1370,4960,-1550,-1030,1304,1335);
+        Box(Slate,1370,2078,-4802,-1548,1304,1335);
+        Box(Slate,3808,4960,-4802,-1548,1304,1335);
+        Face(ClearPane,V(2074,-4802,1298),V(3814,-4802,1298),V(3814,-1548,1298),V(2074,-1548,1298),V::UpVector);
+        Face(ClearPane,V(2074,-4802,1297),V(3814,-4802,1297),V(3814,-1548,1297),V(2074,-1548,1297),-V::UpVector);
+        Block(2944,-3175,1306,870,1627,5);
+        for(int K=0;K<18;++K){
+            const double Y=-4800.+K*180.5;
+            Box(Grey,2010,3885,Y-10,Y+10,1210,1270);
+            Rod(Alloy,V(2076,Y,1271),V(3811,Y,1271),4.,6);
+            for(double X:{2190.,2680.,3170.,3660.})Box(Honey,X-7,X+7,Y+11,Y+173,1253,1259);
+            for(double X:{2080.,2940.,3810.})Rod(Alloy,V(X,Y,1129),V(X,Y+180.5,1230),3.,6);
+        }
+        for(double X:{2080.,2510.,2940.,3370.,3810.})Box(Lead,X-8,X+8,-4803,-1550,1118,1135);
+        for(double Y:{-2230.,-3520.,-4940.}){
+            Glow(V(2916,Y,851),435000.f,1690.f,5700.f,4900.f);
+            for(double X:{1870.,4100.})Glow(V(X,Y,704),73500.f,889.f,3950.f,5300.f);
+            for(double X:{1890.,4020.})Glow(V(X,Y,262),46500.f,735.f,3510.f,4400.f);
+        }
+        // Two paired steel flights. Walkable treads clear the centreline to the trains.
+        for(double X:{2336.,3496.}){
+            for(double Side:{-1.,1.}){
+                const double U=X+Side*70.;
+                for(int K=0;K<27;++K){
+                    double Y=-3855.-35.*K,Z=7.+443.*(K+1)/27.;
+                    Box(Slate,U-60,U+60,Y-35.1,Y,3,Z);
+                    Box(Alloy,U-60,U+60,Y,Y+1.2,Z-15,Z);
+                    Box(Brass,U-60,U+60,Y-2,Y,Z+.1,Z+.45);
+                    for(int J=-3;J<=3;++J)Box(Lead,U+14*J-1,U+14*J+1,Y-32,Y-3,Z+.1,Z+.35);
+                }
+                Box(Lead,U-60,U+60,-3854,-3792,7.3,8.);
+            }
+            for(double D:{-140.,0.,140.}){
+                const double U=X+D;
+                V A(U,-3855,14),B(U,-4800,453),Up(0,0,94);
+                Rod(Alloy,A,B,10.,8);Rod(Recess,A+Up,B+Up,6.,10);
+                for(double S:{-1.,1.}){
+                    const V Edge(S*4.,0,0);
+                    Face(ClearPane,A+Edge,B+Edge,B+Up+Edge,A+Up+Edge,Edge);
+                    Rod(Alloy,A+Edge+Up*.21,B+Edge+Up*.21,2.,5);
+                }
+                for(auto P:{A,B}){Rod(Lead,P,P+Up,5.);Rod(Recess,P+Up,P+Up+V(0,P.Y< -4400.?-42.:42.,0),5.);}
+                Block(U,-4328,251,6,472,249);
+            }
+        }
+        // A separate clock lane and narrow status panel flank the timetable.
+        const double Y=-3630.;
+        Origin.Z+=77.;
+        for(double X:{2220.,2700.,3330.,3650.})Rod(Lead,V(X,Y,647),V(X,Y,1208),3.7);
+        Box(Lead,C-799,C+799,Y-33,Y+6,336,666);
+        Box(SbbBlue,C-791,C+791,Y+6,Y+10,345,656);
+        Block(C,Y-10,501,799,23,165);
+        const TCHAR* Departures[]={TEXT("Genève-Aéroport"),TEXT("Zürich HB"),TEXT("Thun"),TEXT("Fribourg/Freiburg"),TEXT("Biel/Bienne"),TEXT("Interlaken Ost"),TEXT("Brig"),TEXT("Burgdorf"),TEXT("Luzern"),TEXT("Langnau i.E."),TEXT("Lausanne"),TEXT("Basel SBB"),TEXT("Schwarzenburg"),TEXT("Thun"),TEXT("Spiez"),TEXT("Neuchâtel")};
+        for(int J=0;J<2;++J){
+            const double X=C-515.+J*544.;
+            Letter(J?TEXT("Départ    Partenza    Departure"):TEXT("Abfahrt               Bern"),V(X,Y+14,626),28,FColor::White);
+            for(int R=0;R<8;++R){
+                const int I=8*J+R;
+                const double H=586.-31.*R;
+                const FString Time=FString::Printf(TEXT("10:%02d"),12+I*3);
+                const FString Track=FString::FromInt(1+(I*5+2)%12);
+                Letter(*Time,V(X-219,Y+14,H),21,FColor::White);
+                Box(I%3?Vermilion:Canvas,X-170,X-120,Y+11,Y+13,H-11,H+11);
+                Letter(I%3?TEXT("IC"):TEXT("S"),V(X-145,Y+15,H),17,I%3?FColor::White:FColor::Black);
+                Letter(Departures[I],V(X+42,Y+14,H),21,FColor::White);
+                Letter(*Track,V(X+231,Y+14,H),21,FColor::White);
+                Box(RailBlue,X-263,X+263,Y+11,Y+12,H-16,H-15);
+            }
+            Box(Alloy,X+266,X+270,Y+7,Y+13,345,656);
+        }
+        V Hub(C+386.,Y+19,536);
+        Rod(Lead,Hub-V(0,6,0),Hub,74,48);Rod(Canvas,Hub,Hub+V(0,3,0),70,48);
+        auto Tick=[&](double A,double R){return Hub+V(FMath::Sin(A)*R,8,FMath::Cos(A)*R);};
+        for(int K=0;K<60;++K)Rod(Recess,Tick(K*PI/30,66),Tick(K*PI/30,K%5?61:48),K%5?1.2:3.1,5);
+        Rod(Recess,Tick(5.34,-11),Tick(5.34,43),5.);Rod(Recess,Tick(1.12,-10),Tick(1.12,59),4.);
+        Rod(Vermilion,Tick(3.7,-12),Tick(3.7,54),2.);Rod(Vermilion,Tick(3.7,54),Tick(3.7,54)+V(0,5,0),9.,16);
+        Box(Vermilion,C+476,C+791,Y+11,Y+14,559,656);
+        Letter(TEXT("Information"),V(C+633,Y+16,608),34,FColor::White);
+        Letter(TEXT("Reisezentrum"),V(C+633,Y+15,489),31,FColor::White);
+        Letter(TEXT("Billette    /    Tickets"),V(C+633,Y+15,421),24,FColor::White);
+        Origin.Z-=77.;
+        Box(SbbBlue,2524,3308,-5230,-5209,267,346);
+        Letter(TEXT("Gleise   1 - 12    |    Welle"),V(C,-5206,308),39,FColor::White);
+        Box(Lead,2508,3324,-5220,-5211,345,407);
+        Box(SbbBlue,3640,3760,-3100,-3087,257,377);
+        for(double T:{-1.,1.})for(double U:{-1.,1.}){
+            const V P(3700,-3082,317),Q=P+V(45*T,0,45*U);
+            Rod(Canvas,Q,P+V(11*T,0,11*U),5.,6);Rod(Canvas,P+V(11*T,0,11*U),P+V(27*T,0,11*U),5.,6);
+            Rod(Canvas,P+V(11*T,0,11*U),P+V(11*T,0,27*U),5.,6);
+        }
+        Rod(Lead,V(3700,-3093,377),V(3700,-3093,850),3.);
+    }
     void Concourse(){
         Frame(V(-92110,-21346,4090),V(-86451,-22739,4090));
         // The circulation spine continues through the old departures wall to platform level.
         Box(Slate,1415,4904,-6065,-1000,-103,7);
         Box(Slate,2402,3444,-7378,-6005,-82,6.9);
-        Box(Lead,1415,4904,-6059,-1082,730,757);
-        for(double Y:{-1080.,-6030.}){
-            Box(Stone,1395,2111,Y-12,Y+12,-70,733);
-            Box(Stone,3721,4928,Y-12,Y+12,-70,733);
-            Box(Lead,2110,3722,Y-15,Y+15,590,743);
-        }
+        Atrium();
         for(int K=0;K<42;++K){
             const double Y=-1040.-120.*K;
-            Box(Cap,1430,4900,Y-2,Y+1,7.1,7.23);
-            for(double X:{2290.,3516.})for(int J=0;J<3;++J)Box(Chalk,X+J*9,X+J*9+3,Y-120,Y,7.1,7.7);
-            Box(Grey,1425,4885,Y-17,Y+5,692,732);
-            if(K%3==1)Box(Honey,1890,4190,Y-9,Y+1,687,692);
+            Box(Lead,1430,4900,Y-1.2,Y+.5,7.1,7.23);
+            for(double X:{2605.,3215.})for(int J=0;J<3;++J)Box(Chalk,X+J*9,X+J*9+3,Y-120,Y,7.1,7.7);
         }
-        for(int K=0;K<29;++K)Box(Cap,1440+120*K,1441+120*K,-6000,-1090,7.1,7.28);
-        for(double X:{2010.,3900.})for(int K=0;K<6;++K){
-            const double Y=-1465.-816.*K;
-            Rod(Alloy,V(X,Y,0),V(X,Y,710),27.,16);
-            Rod(Lead,V(X,Y,6),V(X,Y,67),32.,16);
-            Rod(Chalk,V(X,Y,481),V(X,Y,490),29.,16);
-            Block(X,Y,340,26,26,340);
-            Box(Lead,X-23,X+23,Y-166,Y+166,622,690);
-        }
-        for(int K=0;K<4;++K){
-            const double Y=-1770.-1160.*K;
-            Glow(V(2930,Y,482),49100.f,1420.f,4250.f);
-            for(double X:{1905.,4030.})Glow(V(X,Y,259),7700.f,680.f,3560.f);
-            if(K==1 || K==3){
-                for(double X:{2390.,3450.})Rod(Lead,V(X,Y,425),V(X,Y,699),4.);
-                Box(RailBlue,2340,3500,Y-10,Y+10,328,426);
-                Letter(K==1?TEXT("Gleise   1 - 12      |      Welle"):TEXT("1   2      |      Schanzenstrasse"),V(2920,Y+12,376),53,FColor::White);
-                const V Ax=Along,Ay=Out;Along=-Ax;Out=-Ay;
-                Letter(TEXT("Bahnhofplatz     |     Tram   Bus"),V(-2920,12-Y,376),49,FColor::White);
-                Along=Ax;Out=Ay;
-            }
-        }
+        for(int K=0;K<29;++K)Box(Lead,1440+120*K,1441+120*K,-6000,-1090,7.1,7.28);
+        for(double Y:{-3180.,-3190.,-3200.})Box(Chalk,1880,4400,Y,Y+4,7.6,7.9);
         // Recessed retail bays with lit shelves and open counter fronts.
-        const TCHAR* Shops[]={TEXT("BÄCKEREI"),TEXT("KIOSK"),TEXT("BLUMEN"),TEXT("KAFFEE"),TEXT("REISEZENTRUM"),TEXT("PRESSE"),TEXT("CONFISERIE"),TEXT("TREFFPUNKT")};
+        const TCHAR* Shops[]={TEXT("BÄCKEREI"),TEXT("KIOSK"),TEXT("BLUMEN"),TEXT("KAFFEE"),TEXT("REISEZENTRUM"),TEXT("PRESSE"),TEXT("CONFISERIE"),TEXT("BRASSERIE")};
         const V Start=Origin,A=Along,B=Out;
         for(int K=0;K<8;++K){
             const double S=K<4?1.:-1.,Y=-1750.-1180.*(K%4);
             Origin=Start+A*(K<4?1450.:4860.)+B*Y; Along=-S*B;Out=S*A;
-            Box(Lead,-556,556,-5,20,0,690);
+            Box(K%2?Oak:Grey,-589,589,-5,20,0,405);
+            Block(0,8,181,589,11,193);
             for(double X:{-545.,545.}){
                 Box(Alloy,X-12,X+12,0,390,6,383);
                 Block(X,196,168,10,186,168);
@@ -2053,6 +2293,19 @@ struct FBuilder
             Box(K%3==1?Vermilion:K%3==2?Pine:Recess,-556,556,28,401,305,398);
             Letter(Shops[K],V(0,403,348),58,FColor(255,248,219));
             Box(Honey,-514,514,290,368,298,305);
+            for(double U:{-533.,-186.,186.,533.})Box(Lead,U-4,U+4,370,384,7,305);
+            for(double U:{-357.,357.}){
+                Face(ClearPane,V(U-170,378,109),V(U+170,378,109),V(U+170,378,300),V(U-170,378,300),V::RightVector);
+                Box(Alloy,U-170,U+170,378,383,233,237);
+            }
+            if(K==3 || K==4 || K==7){
+                for(double U:{-356.,356.}){
+                    Box(Lead,U-176,U+176,375,383,6,114);
+                    Box(Alloy,U-176,U+176,374,385,102,113);
+                    Block(U,378,151,175,5,151);
+                }
+                continue;
+            }
             for(int J=0;J<4;++J){
                 const double Z=59.+49.*J;
                 Box(Oak,-519,519,23,102,Z,Z+7);
@@ -2120,7 +2373,7 @@ struct FBuilder
             Box(RailBlue,X-155,X+155,-6012,-5999,229,322);
             Letter(TEXT("Billette"),V(X,-5996,277),42,FColor::White);
         }
-        UE_LOG(LogTemp,Display,TEXT("SL_CONCOURSE bays=8 platformAccess=1 galleryCorner=1"));
+        UE_LOG(LogTemp,Display,TEXT("SL_CONCOURSE bays=8 platformAccess=1 galleryCorner=1 atrium=3 flights=4 eastSteps=27"));
     }
     void Welle()
     {
@@ -2311,10 +2564,10 @@ struct FBuilder
         }
         Frame(V(-92110,-21346,4090),V(-86451,-22739,4090));
         const double C=Span*.5;
-        // Clock above the central departures board, supported from behind.
+        // Face the forecourt from the glazed band over the entrance.
         if(ClockMesh){
-            Box(Lead,C-12,C+12,-1418,-1395,512,696);
-            Install(ClockMesh,At(V(C,-1393,555)),Out.Rotation().Yaw,.93);
+            Box(Lead,C-12,C+12,80,118,444,553);
+            Install(ClockMesh,At(V(C,120,512)),Out.Rotation().Yaw,.93);
         }
         Frame(V(-115764,-21138,4748),V(-114800,-21406,4748));
         if(ClockMesh){
@@ -2330,8 +2583,76 @@ struct FBuilder
         auto* SmallCar=Prop(TEXT("/Game/VehicleVarietyPack/Meshes/SM_Hatchback.SM_Hatchback"));
         auto* EstateCar=Prop(TEXT("/Game/VehicleVarietyPack/Meshes/SM_SUV.SM_SUV"));
         Frame(V(-92110,-21346,4090),V(-86451,-22739,4090));
-        auto* Vendor=Prop(TEXT("/Game/MC_Sample/Demo/Objects/VendingMachine/SM_Vend.SM_Vend"));
         auto* Press=Prop(TEXT("/Game/RestaurantScene/Meshes/SM_NewsPaper.SM_NewsPaper"));
+        // Centre models using their authored bounds. This also handles top pivots on pendant lamps.
+        auto Place=[&](UStaticMesh* M,V P,double Yaw,double Scale){
+            if(!M)return;
+            const auto Bounds=M->GetBoundingBox();V Q=Bounds.GetCenter();Q.Z=Bounds.Min.Z;
+            Install(M,At(P)-FRotator(0,Yaw,0).RotateVector(Q*Scale),Yaw,Scale);
+        };
+        UStaticMesh* Decor[]={
+            Prop(TEXT("/Game/RestaurantScene/Meshes/SM_Booth.SM_Booth")),
+            Prop(TEXT("/Game/RestaurantScene/Meshes/SM_CeilingLamp.SM_CeilingLamp")),
+            Prop(TEXT("/Game/RestaurantScene/Meshes/SM_Chalkboard.SM_Chalkboard")),
+            Prop(TEXT("/Game/RestaurantScene/Meshes/SM_WallShelves.SM_WallShelves")),
+            Prop(TEXT("/Game/RestaurantScene/Meshes/SM_WallPainting_1.SM_WallPainting_1")),
+            Prop(TEXT("/Game/RestaurantScene/Meshes/SM_WallPainting_2.SM_WallPainting_2")),
+            Prop(TEXT("/Game/RestaurantScene/Meshes/SM_UtilityCart.SM_UtilityCart")),
+            Prop(TEXT("/Game/RestaurantScene/Meshes/SM_Plate.SM_Plate")),
+            Prop(TEXT("/Game/RestaurantScene/Meshes/SM_NapkinDispenser.SM_NapkinDispenser")),
+            Prop(TEXT("/Game/Deko_MatrixDemo/City/Meshes/SM_BLDG_Prop_Lamp_Wall_B02_N1.SM_BLDG_Prop_Lamp_Wall_B02_N1")),
+            Prop(TEXT("/Game/Deko_MatrixDemo/City/Meshes/SM_BLDG_Prop_RA_Awning_C01_N1.SM_BLDG_Prop_RA_Awning_C01_N1")),
+            Prop(TEXT("/Game/SDG/Packs/Exec_Office/Furniture_Starter/Meshes/SM_Table_Console_Exec_01.SM_Table_Console_Exec_01")),
+            Prop(TEXT("/Game/SDG/Packs/Exec_Office/Furniture_Starter/Meshes/SM_OfficeChair_Guest_Exec_01.SM_OfficeChair_Guest_Exec_01")),
+            Prop(TEXT("/Game/SDG/Packs/Exec_Office/Furniture_Starter/Meshes/SM_Ottoman_Exec_01.SM_Ottoman_Exec_01")),
+            Prop(TEXT("/Game/SDG/Packs/Exec_Office/Furniture_Starter/Meshes/SM_Table_Coffee_Exec_03.SM_Table_Coffee_Exec_03"))
+        };
+        int Loaded=0;
+        for(auto* Model:Decor)if(Model)++Loaded;
+        UE_LOG(LogTemp,Display,TEXT("SL_ARCADE loaded=%d expected=15"),Loaded);
+        const V Datum=Origin,East=Along,South=Out;
+        for(int K=0;K<8;++K){
+            const double S=K<4?1.:-1.,Y=-1750.-1180.*(K%4);
+            Origin=Datum+East*(K<4?1450.:4860.)+South*Y;Along=-S*South;Out=S*East;
+            const double Yaw=Along.Rotation().Yaw;
+            for(double X:{-316.,316.}){
+                Place(Decor[1],V(X,170,219),Yaw,1.);
+                if(K==4){
+                    Place(Decor[11],V(X,306,7),Yaw,1.);
+                    Place(Decor[12],V(X,239,7),Yaw,1.);
+                    Place(Decor[5],V(X,27,134),Yaw,1.45);
+                    Place(Decor[13],V(X,92,7),Yaw,.92);
+                    Place(Press,V(X,298,92),Yaw-12.,.82);
+                    Block(X,288,56,94,96,48);
+                }else if(K==3 || K==7){
+                    Place(Decor[0],V(X,61,7),Yaw,1.);
+                    Place(TableMesh,V(X,151,7),Yaw,1.);
+                    Place(MugMesh,V(X-38,136,86.5),Yaw,.94);
+                    Place(Decor[7],V(X+21,136,86.4),Yaw,1.);
+                    Place(Decor[8],V(X-5,171,86.5),Yaw,1.);
+                    Place(ChairMesh,V(X+27,228,7),Yaw+180.,1.);
+                    Place(Decor[X<0?4:5],V(X,24,169),Yaw,1.15);
+                    Block(X,142,62,68,109,56);
+                }
+                Place(Decor[9],V(X,90,465),Yaw,1.);
+            }
+            if(K==4){Place(Decor[14],V(0,92,7),Yaw,.86);Block(0,90,33,62,45,26);}
+            else if(K==3 || K==7){
+                Place(Decor[3],V(0,36,117),Yaw,1.);
+                Place(Decor[6],V(462,228,7),Yaw,1.);
+                Place(Decor[2],V(-474,390,8),Yaw,.85);
+                Place(PlantMesh,V(458,332,7),Yaw,.54);
+                Block(455,291,51,42,84,44);
+            }
+        }
+        Origin=Datum;Along=East;Out=South;
+        for(double X:{4266.,4734.,5232.})Place(Decor[10],V(X,109,219),Along.Rotation().Yaw,1.08);
+        for(double X:{3882.,4420.,4952.,5484.}){
+            const double H=Grade(X,690);
+            Place(PlantMesh,V(X,690,H),Along.Rotation().Yaw,.72);
+            if(PlantMesh)Block(X,690,H+42,26,26,43);
+        }
+        auto* Vendor=Prop(TEXT("/Game/MC_Sample/Demo/Objects/VendingMachine/SM_Vend.SM_Vend"));
         auto* Blind=Prop(TEXT("/Game/RestaurantScene/Meshes/SM_VenetianBlind01.SM_VenetianBlind01"));
         if(ClockMesh)Install(ClockMesh,At(V(2471,-7342,242)),Out.Rotation().Yaw,.88);
         for(double X:{1805.,4055.}){
@@ -3193,7 +3514,8 @@ struct FBuilder
             {.021,.073,.019,.67,0},{.092,.169,.037,.61,0},{.47,.38,.27,.8,0},{.36,.38,.32,.8,0},
             {.018,.235,.214,.145,.27},{.16,.228,.249,.97,0},{.31,.38,.42,.99,0},{.42,.32,.21,.55,0},{.55,.41,.25,.5,0},
             {.082,.278,.206,.54,.24},{.041,.177,.144,.47,.32},
-            {.112,.239,.345,.125,.22},{.258,.411,.525,.145,.19},{.42,.513,.55,.315,.35},{.315,.289,.234,.9,0}};
+            {.112,.239,.345,.125,.22},{.258,.411,.525,.145,.19},{.42,.513,.55,.315,.35},{.315,.289,.234,.9,0},
+            {.087,.176,.245,.10,.12},{.016,.054,.33,.31,.06}};
         int32 Triangles=0;
         for(int32 Id=0;Id<Count;++Id)
         {
@@ -3202,8 +3524,15 @@ struct FBuilder
             if(!Solid && !FApp::CanEverRender()) continue;
             Mesh->CreateMeshSection(Id,B.P,B.I,B.N,B.UV,{},{},{},{},B.T,Solid);
             Triangles+=B.I.Num()/3;
+            if(Id==ClearPane){
+                if(auto* Clear=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/AdvancedGlassPack/Materials/01_Clean/M_Glass_CleanMaster.M_Glass_CleanMaster"),nullptr,LOAD_NoWarn)){
+                    auto* Pane=UMaterialInstanceDynamic::Create(Clear,Host);
+                    Pane->SetScalarParameterValue(TEXT("ReflectionBoost"),.29f);
+                    Mesh->SetMaterial(Id,Pane);continue;
+                }
+            }
             const TCHAR* Suffix=(Id==Honey || Id==Linen || Id==Amber)?TEXT("Honey"):Id==Bronze?TEXT("Bronze"):Id==Oak?TEXT("Oak"):
-                Id==Pine?TEXT("Pine"):Id==Ridge?TEXT("Flow"):Id==Glass?TEXT("Shop"):Id==DeepGlass?TEXT("Shop"):
+                Id==Pine?TEXT("Pine"):Id==Ridge?TEXT("Flow"):Id==Glass?TEXT("Shop"):Id==DeepGlass?TEXT("DeepGlass"):
                 Id==Lime?TEXT("Lime"):Id==Grey?TEXT("Grey"):nullptr;
             if(Suffix && FApp::CanEverRender())
             {
@@ -3419,8 +3748,8 @@ inline void Build(AGameStateBase* Clock, UMaterialInterface* Paving)
         B.Host->AddInstanceComponent(Fog);
         Fog->SetupAttachment(B.Host->GetRootComponent());
         Fog->SetRelativeLocation(V(0,0,4200));
-        Fog->SetFogHeightFalloff(.15f); Fog->SetFogDensity(.028f);
-        Fog->SetStartDistance(12600.f); Fog->SetFogMaxOpacity(.73f);
+        Fog->SetFogHeightFalloff(.15f); Fog->SetFogDensity(.022f);
+        Fog->SetStartDistance(7550.f); Fog->SetFogMaxOpacity(.62f);
         Fog->SetFogInscatteringColor(FLinearColor(.32f,.47f,.57f));
         Fog->SetVolumetricFog(false); Fog->RegisterComponent();
         FBuilder Water; Water.Host=B.Host; Water.River(); Water.Commit(StoneMat,Master);
@@ -3437,9 +3766,9 @@ inline void Build(AGameStateBase* Clock, UMaterialInterface* Paving)
         auto* L=Cast<UDirectionalLightComponent>(It->GetLightComponent());
         if(L && L->IsUsedAsAtmosphereSunLight() && L->GetMobility()==EComponentMobility::Movable)
         {
-            It->SetActorRotation(FRotator(-34.,32.,0.));
-            L->SetLightSourceAngle(1.6f);
-            L->SetDynamicShadowDistanceMovableLight(7600.f);
+            It->SetActorRotation(FRotator(-37.,-47.,0.));
+            L->SetLightSourceAngle(1.12f);
+            L->SetDynamicShadowDistanceMovableLight(9800.f);
             L->SetDynamicShadowCascades(2);
             L->SetShadowBias(.54f);
             L->SetShadowSlopeBias(.72f);

@@ -351,7 +351,7 @@ namespace SLLanes
         const double AlleeStart=Session.FRand()*2., BankStart=Session.FRand()*2.;
         const double GroupRail=Session.FRandRange(-455.f,280.f),GroupSquare=Session.FRandRange(-162.f,200.f);
         UE_LOG(LogTemp,Display,TEXT("SL_RESIDENTS promenade=%.3f river=%.3f group=%.1f"),AlleeStart,BankStart,GroupRail);
-        for (int32 I=0;I<39;++I)
+        for (int32 I=0;I<41;++I)
         {
             const int Style=Session.RandRange(0,3);
             const FString Path=FString::Printf(TEXT("/MetaHumanCrowdContent/Instances/%s.%s"),Looks[Style],Looks[Style]);
@@ -372,7 +372,7 @@ namespace SLLanes
             auto Road=[W,Speed,I,AtRail,Palace,Social,Bridge,WestEnd,Riverside,Avenue,StartOffset,Scatter,GroupRail,GroupSquare,Platform,Hall](double Time, FVector& Pos,FRotator& Rotation)
             {
                 // Rounded ends keep the torso facing into each turn.
-                const double Run=Hall?4040.:Platform?5360.:Avenue?9600.:Riverside?Walk.D[FFootway::Count-1]:Bridge?7860.:WestEnd?4010.:AtRail?4790.:Palace?3460.:I>=4?5200.:6420.;
+                const double Run=I>=39?2570.:Hall?4040.:Platform?5360.:Avenue?9600.:Riverside?Walk.D[FFootway::Count-1]:Bridge?7860.:WestEnd?4010.:AtRail?4790.:Palace?3460.:I>=4?5200.:6420.;
                 const double TrailPhase[]={.094,.394,.682,1.109,1.351,1.742};
                 const double Phase=2.+StartOffset+Scatter+(Avenue?.12+.5*(I-27):Riverside?TrailPhase[I-21]:.175+I*.327);
                 const double U=FMath::Fmod(Phase*Run+Time*Speed,2.*Run);
@@ -394,8 +394,16 @@ namespace SLLanes
                     X=-115764.+.963460613*L+.267850046*D;Y=-21138.-.267850046*L+.963460613*D;
                     Z=4090.; Heading=-15.536+FMath::RadiansToDegrees(FMath::Atan2(East[K]-South[K],6000.));
                 }else if(Hall){
-                    const double L=2310.+(I-35)*397.+Offset+Drift,D=-1490.-Dist;
-                    X=-92110.+L*.971014+D*.239022;Y=-21346.-L*.239022+D*.971014;Z=4097.;Heading=-103.83;
+                    double D=-1490.-Dist;
+                    const double Merge=FMath::SmoothStep(1120.,2200.,Dist);
+                    double L=FMath::Lerp(2310.+(I-35)*397.,2596.+(I-35)*212.,Merge)+Offset+Drift;
+                    Heading=-103.83;Z=4097.;
+                    if(I>=39){
+                        L=1810.+Dist;
+                        D=-5090.+Offset+Drift;
+                        Z=4090.+(I==39?450.:881.); Heading=-13.83;
+                    }
+                    X=-92110.+L*.971014+D*.239022;Y=-21346.-L*.239022+D*.971014;
                 }else if(Avenue){
                     const double L=600.+Dist,D=Offset+Drift;
                     X=-105700.-.252*L-.967727237*D; Y=-3800.+.967727237*L-.252*D;
@@ -554,8 +562,36 @@ namespace SLLanes
                         }
                     }
                 }
+                // Pause the path clock with the feet. Integrate two 0.5 s braking ramps
+                // analytically so returning from distance culling never skips a stop.
+                double Journey=Age;
+                if(I>=35 && I<=40){
+                    const double Period=I>=39?23.:31., Hold=I>=39?5.:7., Ramp=.5;
+                    const double Clock=Age+(I-34)*3.37, Phase=FMath::Fmod(Clock,Period);
+                    const double Cruise=Period-Hold-2.*Ramp, Leg=Cruise+Ramp;
+                    const double Brake=FMath::Clamp(Phase-Cruise,0.,Ramp);
+                    const double Resume=FMath::Clamp(Phase-(Period-Ramp),0.,Ramp);
+                    const double Rate=1.-Brake/Ramp+Resume/Ramp;
+                    Journey=FMath::FloorToDouble(Clock/Period)*Leg+FMath::Min(Phase,Cruise)
+                        +Brake-Brake*Brake/(2.*Ramp)+Resume*Resume/(2.*Ramp);
+                    const bool Waiting=Rate<.16;
+                    if(auto* M=Visual.Get()){
+                        if(Waiting!=Gesturing || A->IsHidden()){
+                            auto* Action=Waiting?LoadObject<UAnimSequence>(nullptr,TEXT("/MetaHumanCrowdContent/Animations/AS_MH_Neutral_Stand_Idle_Loop.AS_MH_Neutral_Stand_Idle_Loop")):Step;
+                            if(Action){
+                                M->PlayAnimation(Action,true);
+                                Gesturing=Waiting;
+                                if(auto* Node=M->GetSingleNodeInstance()){
+                                    Node->SetRootMotionMode(ERootMotionMode::IgnoreRootMotion);
+                                    Node->SetPosition(float(Action->GetPlayLength()*FMath::Fmod(.273*I+StartOffset,1.)),false);
+                                }
+                            }
+                        }
+                        if(auto* Node=M->GetSingleNodeInstance())Node->SetPlayRate(Gesturing?(.85f+.04f*(I%5)):float(Rate*Speed/142.));
+                    }
+                }
                 FVector Feet; FRotator Facing;
-                if(!Road(Age,Feet,Facing)) {
+                if(!Road(Journey,Feet,Facing)) {
                     if(LastTime<0. || Age-LastTime>.35)A->SetActorHiddenInGame(true);
                     return;
                 }
@@ -755,7 +791,7 @@ namespace SLPlaces
             P->GetCharacterMovement()->SetMovementMode(MOVE_Walking);
             P->UpdateRiver(.95f);
         }
-        const FRotator Look(I==3?13.3:I==4?6.3:I==7?-8.:I==1?5.:I==6?1.8:I==9?-6.:I==10?3.:I==11?7.5:I==12?8.:I==13?5.:I==14?-13.:I==15?-7.:I==16?3.:I==17?7.5:I==18?5.2:I==19?4.:I==20?9.:I==21?3.:I>=3?2.:-6.,Stop.Yaw,0);
+        const FRotator Look(I==3?13.3:I==4?6.3:I==7?-8.:I==1?5.:I==6?1.8:I==9?-6.:I==10?3.:I==11?7.5:I==12?8.:I==13?5.:I==14?-13.:I==15?-7.:I==16?3.:I==17?7.5:I==18?5.2:I==19?4.:I==20?9.:I==21?3.:I==22?10.:I>=3?2.:-6.,Stop.Yaw,0);
         PC->SetControlRotation(Look);
         if(P->HasAuthority() && !PC->IsLocalController())
         {
