@@ -35,13 +35,13 @@ inline constexpr Contract Catalog[] = {
     {"Postkarte",14,7,"self"},
     {"Tramansage",21,12,"town"},
     {"Wegweiser",20,9,"angle"},
-    {"Längengrad",19,10,"east"},
-    {"Breitengrad",19,10,"north"},
+    {"Ostkoordinate",19,10,"east"},
+    {"Nordkoordinate",19,10,"north"},
     {"Bergfunk",15,9,"range"},
     {"Drohnenbild",38,18,"exact"},
     {"Anruf aus der Zelle",25,15,"cell"},
     {"Glockengeläut",14,9,"range"},
-    {"Zollkontrolle",22,10,"edge"},
+    {"Abstand zum Rand",22,10,"edge"},
     {"Schattenfoto",12,5,"self"},
     {"Radarfalle",32,17,"exact"},
     {"Wildkamera",24,12,"cell"},
@@ -68,7 +68,7 @@ inline constexpr int Count = sizeof(Catalog) / sizeof(Contract);
 static_assert(Count == 40);
 
 // Slots index the Bern phone. The wire protocol carries the original stable catalogue ID.
-inline constexpr int FieldContracts[] = {0, 1, 2, 5, 28, 34, 39};
+inline constexpr int FieldContracts[] = {0, 1, 2, 5, 28, 34, 39, 12, 13, 18};
 inline constexpr int FieldCount = sizeof(FieldContracts) / sizeof(int);
 constexpr bool supported(int id)
 {

@@ -1,4 +1,14 @@
 #include "SLRunner.h"
+#if PLATFORM_MAC && defined(__OBJC__)
+#include "Mac/MacSystemIncludes.h"
+#endif
+#include "Animation/AnimSequence.h"
+#include "Animation/AnimSingleNodeInstance.h"
+#include "Components/ChildActorComponent.h"
+#include "Misc/PackageName.h"
+#include "UObject/SoftObjectPath.h"
+#include "UnrealClient.h"
+#include "TimerManager.h"
 
 #include "SLField.h"
 #include "SLFootstepComponent.h"
@@ -22,6 +32,9 @@
 #include "Misc/ConfigCacheIni.h"
 #include "Net/UnrealNetwork.h"
 #include "TextureResource.h"
+#include "Sound/SoundWaveProcedural.h"
+#include "Components/AudioComponent.h"
+#include "Kismet/GameplayStatics.h"
 
 FVector USLFollowArm::BlendLocations(const FVector& Desired, const FVector& Hit, bool bBlocked, float Dt)
 {
@@ -41,6 +54,31 @@ FVector USLFollowArm::BlendLocations(const FVector& Desired, const FVector& Hit,
 ASLRunner::ASLRunner()
 {
     PrimaryActorTick.bCanEverTick = true;
+    // Keep individual references in the default object for cooking. Never load the sample level.
+    BernMotion = {
+        FSoftObjectPath(TEXT("/Game/Characters/UEFN_Mannequin/Animations/Idle/M_Relaxed_Stand_Idle_Loop.M_Relaxed_Stand_Idle_Loop")),
+        FSoftObjectPath(TEXT("/Game/Characters/UEFN_Mannequin/Animations/Walk/M_Relaxed_Walk_Loop_F.M_Relaxed_Walk_Loop_F")),
+        FSoftObjectPath(TEXT("/Game/Characters/UEFN_Mannequin/Animations/Run/M_Neutral_Run_Loop_F.M_Neutral_Run_Loop_F")),
+        FSoftObjectPath(TEXT("/Game/Characters/UEFN_Mannequin/Animations/Sprint/M_Neutral_Sprint_Loop_F.M_Neutral_Sprint_Loop_F")),
+        FSoftObjectPath(TEXT("/Game/Characters/UEFN_Mannequin/Animations/Idle/M_Neutral_Crouch_Idle_Loop.M_Neutral_Crouch_Idle_Loop")),
+        FSoftObjectPath(TEXT("/Game/Characters/UEFN_Mannequin/Animations/Crouch/M_Neutral_Crouch_Loop_F.M_Neutral_Crouch_Loop_F")),
+        FSoftObjectPath(TEXT("/Game/Characters/UEFN_Mannequin/Animations/Jump/M_Neutral_Jump_F_Start_Run_Lfoot.M_Neutral_Jump_F_Start_Run_Lfoot")),
+        FSoftObjectPath(TEXT("/Game/Characters/UEFN_Mannequin/Animations/Jump/M_Neutral_Jump_Loop_Fall.M_Neutral_Jump_Loop_Fall")),
+        FSoftObjectPath(TEXT("/Game/Characters/UEFN_Mannequin/Meshes/SKM_UEFN_Mannequin.SKM_UEFN_Mannequin")),
+        FSoftObjectPath(TEXT("/Game/MetaHumans/Kellan/BP_Kellan.BP_Kellan_C")),
+        FSoftObjectPath(TEXT("/Game/Blueprints/RetargetedCharacters/ABP_GenericRetarget.ABP_GenericRetarget_C")),
+        FSoftObjectPath(TEXT("/Game/Characters/UEFN_Mannequin/Animations/Interactions/Bench/M_interaction_bench_idle_loop.M_interaction_bench_idle_loop")),
+        FSoftObjectPath(TEXT("/Game/Characters/UEFN_Mannequin/Animations/Jump/M_Neutral_Jump_F_Start_Stand_Lfoot.M_Neutral_Jump_F_Start_Stand_Lfoot")),
+        FSoftObjectPath(TEXT("/Game/Characters/UEFN_Mannequin/Animations/Jump/M_Neutral_Jump_F_Start_Sprint_Lfoot.M_Neutral_Jump_F_Start_Sprint_Lfoot")),
+        FSoftObjectPath(TEXT("/Game/Characters/UEFN_Mannequin/Animations/Jump/M_Neutral_Jump_F_Land_Stand_Light_Lfoot.M_Neutral_Jump_F_Land_Stand_Light_Lfoot")),
+        FSoftObjectPath(TEXT("/Game/Characters/UEFN_Mannequin/Animations/Jump/M_Neutral_Jump_F_Land_Run_Light_Lfoot.M_Neutral_Jump_F_Land_Run_Light_Lfoot")),
+        FSoftObjectPath(TEXT("/Game/Characters/UEFN_Mannequin/Animations/Jump/M_Neutral_Jump_F_Land_Sprint_Light_Lfoot.M_Neutral_Jump_F_Land_Sprint_Light_Lfoot")),
+        FSoftObjectPath(TEXT("/Game/Characters/UEFN_Mannequin/Animations/Jump/M_Neutral_Jump_F_Land_Stand_Heavy_Lfoot.M_Neutral_Jump_F_Land_Stand_Heavy_Lfoot")),
+        FSoftObjectPath(TEXT("/Game/Characters/UEFN_Mannequin/Animations/Jump/M_Neutral_Jump_F_Land_Run_Heavy_Lfoot.M_Neutral_Jump_F_Land_Run_Heavy_Lfoot")),
+        FSoftObjectPath(TEXT("/Game/Characters/UEFN_Mannequin/Animations/Jump/M_Neutral_Jump_F_Land_Sprint_Heavy_Lfoot.M_Neutral_Jump_F_Land_Sprint_Heavy_Lfoot")),
+        FSoftObjectPath(TEXT("/MetaHumanCrowdContent/Animations/AS_MH_Neutral_Stand_Idle_Loop.AS_MH_Neutral_Stand_Idle_Loop")),
+        FSoftObjectPath(TEXT("/MetaHumanCrowdContent/Animations/AS_Thumbs_Up.AS_Thumbs_Up"))
+    };
     bReplicates = true;
     bUseControllerRotationYaw = false;
     GetCapsuleComponent()->InitCapsuleSize(35, 90);
@@ -50,10 +88,24 @@ ASLRunner::ASLRunner()
     GetMesh()->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::AlwaysTickPoseAndRefreshBones;
     auto* Move = GetCharacterMovement();
     Move->GetNavAgentPropertiesRef().bCanCrouch = true;
-    Move->MaxWalkSpeed = 540;
-    Move->MaxWalkSpeedCrouched = 155;
-    Move->MaxAcceleration = 1250;
-    Move->BrakingDecelerationWalking = 1200;
+    Move->MaxWalkSpeed = 828.f;
+    Move->MaxWalkSpeedCrouched = 122.f;
+    Move->MaxAcceleration = 2110.f;
+    Move->GroundFriction = 7.8f;
+    Move->BrakingDecelerationWalking = 1420.f;
+    Move->BrakingFrictionFactor = 1.12f;
+    Move->MinAnalogWalkSpeed = 0.f;
+    JumpMaxCount=2;
+    Move->JumpZVelocity=401.f;
+    Move->bMaintainHorizontalGroundVelocity=false;
+    Move->SetWalkableFloorAngle(47.f);
+    Move->MaxSimulationTimeStep=.025f;
+    Move->MaxSimulationIterations=10;
+    Move->PerchAdditionalHeight=30.f;
+    Move->FallingLateralFriction=.13f;
+    Move->AirControl = .345f;
+    Move->GravityScale = 1.14f;
+    Move->MaxStepHeight = 43.f;
     Move->bOrientRotationToMovement = true;
     Move->RotationRate = FRotator(0,480,0);
     Arm = CreateDefaultSubobject<USLFollowArm>(TEXT("Shoulder"));
@@ -75,17 +127,39 @@ ASLRunner::ASLRunner()
     // Protect sunlit limestone and allow a slower return into shadow.
     FPostProcessSettings& Grade = View->PostProcessSettings;
     Grade.bOverride_AutoExposureBias = true;
-    Grade.AutoExposureBias = -.45f;
+    Grade.AutoExposureBias = -.86f;
+    Grade.bOverride_ScreenSpaceReflectionQuality=true;
+    Grade.ScreenSpaceReflectionQuality=85.f;
+    Grade.bOverride_ScreenSpaceReflectionMaxRoughness=true;
+    Grade.ScreenSpaceReflectionMaxRoughness=.68f;
+    Grade.bOverride_AmbientOcclusionIntensity=true;
+    Grade.AmbientOcclusionIntensity=.92f;
+    Grade.bOverride_AmbientOcclusionRadiusInWS=true;
+    Grade.AmbientOcclusionRadiusInWS=true;
+    Grade.bOverride_AmbientOcclusionRadius=true;
+    Grade.AmbientOcclusionRadius=56.f;
+    Grade.bOverride_AmbientOcclusionQuality=true;
+    Grade.AmbientOcclusionQuality=82.f;
     Grade.bOverride_AutoExposureSpeedUp = true;
     Grade.AutoExposureSpeedUp = 5.f;
     Grade.bOverride_AutoExposureSpeedDown = true;
     Grade.AutoExposureSpeedDown = 1.8f;
     Grade.bOverride_LocalExposureHighlightContrastScale = true;
-    Grade.LocalExposureHighlightContrastScale = .77f;
+    Grade.LocalExposureHighlightContrastScale = .64f;
+    Grade.bOverride_LocalExposureShadowContrastScale=true;
+    Grade.LocalExposureShadowContrastScale=.68f;
+    Grade.bOverride_ColorGammaShadows=true;
+    Grade.ColorGammaShadows=FVector4(1.,1.,1.,1.065);
+    Grade.bOverride_AutoExposureLowPercent=true;
+    Grade.AutoExposureLowPercent=30.f;
+    Grade.bOverride_AutoExposureHighPercent=true;
+    Grade.AutoExposureHighPercent=91.f;
     Grade.bOverride_WhiteTemp = true;
-    Grade.WhiteTemp = 6950.f;
+    Grade.WhiteTemp = 6490.f;
+    Grade.bOverride_ColorSaturation=true;
+    Grade.ColorSaturation=FVector4(1.025f,1.04f,1.06f,1.11f);
     Grade.bOverride_BloomIntensity = true;
-    Grade.BloomIntensity = .17f;
+    Grade.BloomIntensity = .09f;
     CreateDefaultSubobject<USLFootstepComponent>(TEXT("Footsteps"));
 }
 
@@ -97,26 +171,246 @@ void ASLRunner::BeginPlay()
     FString MeshPath, AnimPath;
     GConfig->GetString(TEXT("Seekerland.Avatar"), TEXT("Mesh"), MeshPath, GGameIni);
     GConfig->GetString(TEXT("Seekerland.Avatar"), TEXT("Animation"), AnimPath, GGameIni);
-    auto* Body = MeshPath.IsEmpty() ? nullptr : LoadObject<USkeletalMesh>(nullptr, *MeshPath);
-    auto* Anim = AnimPath.IsEmpty() ? nullptr : LoadClass<UAnimInstance>(nullptr, *AnimPath);
+    auto* Body = (MeshPath.IsEmpty() || !FPackageName::DoesPackageExist(FSoftObjectPath(MeshPath).GetLongPackageName())) ? nullptr : LoadObject<USkeletalMesh>(nullptr, *MeshPath);
+    auto* Anim = (!Body || AnimPath.IsEmpty()) ? nullptr : LoadClass<UAnimInstance>(nullptr, *AnimPath);
     if (Body && Anim)
     {
         GetMesh()->SetSkeletalMesh(Body);
         GetMesh()->SetAnimInstanceClass(Anim);
         bHasAvatar = GetMesh()->GetAnimInstance() != nullptr;
     }
+
+    // The source skeleton owns locomotion. The attached human follows through Epic's IK retargeter.
+    if (!bHasAvatar && GetNetMode()!=NM_DedicatedServer && BernMotion.Num() >= 20 &&
+        FPackageName::DoesPackageExist(BernMotion[9].GetLongPackageName()))
+    {
+        for (const auto& Path : BernMotion) BernLoaded.Add(Path.TryLoad());
+        USkeletalMesh* SourceMesh = Cast<USkeletalMesh>(BernLoaded[8].Get());
+        UClass* Visual = Cast<UClass>(BernLoaded[9].Get());
+        UClass* Retarget = Cast<UClass>(BernLoaded[10].Get());
+        if (SourceMesh && Visual && Visual->IsChildOf(AActor::StaticClass()) && Retarget &&
+            Retarget->IsChildOf(UAnimInstance::StaticClass()) && Cast<UAnimSequence>(BernLoaded[0].Get()))
+        {
+            GetMesh()->SetSkeletalMeshAsset(SourceMesh);
+            GetMesh()->SetHiddenInGame(true,false);
+            GetMesh()->SetCastShadow(false);
+            GetMesh()->SetAnimationMode(EAnimationMode::AnimationSingleNode);
+            UpdateStreetMotion();
+            StreetLook = NewObject<UChildActorComponent>(this,TEXT("StreetLook"));
+            StreetLook->SetupAttachment(GetMesh());
+            StreetLook->SetChildActorClass(Visual);
+            StreetLook->RegisterComponent();
+            if (AActor* Person = StreetLook->GetChildActor())
+            {
+                Person->SetActorEnableCollision(false);
+                Person->SetActorRelativeTransform(FTransform::Identity);
+                TInlineComponentArray<USkeletalMeshComponent*> Pieces(Person);
+                for (auto* Part : Pieces)
+                {
+                    if (!Part || !Part->GetSkeletalMeshAsset()) continue;
+                    Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+                    if (Part->GetName().Equals(TEXT("Body"),ESearchCase::IgnoreCase) ||
+                        Part->GetSkeletalMeshAsset()->GetName()==TEXT("m_med_nrw_body"))
+                    {
+                        Part->ComponentTags.AddUnique(FName(TEXT("RTG_UEFN_to_Metahuman_nrw")));
+                        Part->AddTickPrerequisiteComponent(GetMesh());
+                        Part->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::AlwaysTickPoseAndRefreshBones;
+                        Part->SetAnimInstanceClass(Retarget);
+                        Part->InitAnim(true);
+                        bHasAvatar = Part->GetAnimInstance()!=nullptr;
+                    }
+                }
+                if (!bHasAvatar) Person->SetActorHiddenInGame(true);
+                UE_LOG(LogTemp,Display,TEXT("SL_STREET human=%d parts=%d clips=%d"),int32(bHasAvatar),Pieces.Num(),BernLoaded.Num()-5);
+            }
+        }
+    }
+    if (bHasAvatar && StreetLook)
+    {
+        Rig.length = Rig.preferred = SavedDistance = 358.;
+        Arm->TargetArmLength = 358.f;
+        bCloseView = false;
+    }
+    if (!bHasAvatar)
+    {
+        bCloseView=true;
+        Rig.preferred=Rig.length=12.;
+        Rig.shoulder=0.;
+        Arm->TargetArmLength=12.f;
+        Arm->SocketOffset=FVector::ZeroVector;
+    }
     if (!bHasAvatar) UE_LOG(LogTemp, Warning, TEXT("SL: avatar missing or incompatible. Exploration only."));
+}
+
+
+void ASLRunner::UpdateStreetMotion()
+{
+    if (BernLoaded.Num() < 20) return;
+    auto* Node = GetMesh()->GetSingleNodeInstance();
+    if (!Node) return;
+    const double Speed = GetVelocity().Size2D();
+    int32 Index = 0;
+    float Rate = 1.f;
+    const double Now=GetWorld()->GetTimeSeconds();
+    const bool Air=GetCharacterMovement()->IsFalling();
+    if(Air) FallRate=FMath::Min(FallRate,double(GetVelocity().Z));
+    if(bAirClip && !Air){
+        if(FallRate<-230.) {GroundedAt=Now;HadImpact=-FallRate;}
+        FallRate=0.;
+    }
+    bAirClip=Air;
+    const double Elapsed=Now-GroundedAt;
+    const bool Heavy=HadImpact>560.;
+    const double Previous=SeatOffset;
+    SeatOffset=FMath::FInterpTo(SeatOffset,bSeated?1.:0.,double(GetWorld()->GetDeltaSeconds()),13.);
+    if(StreetLook && (SeatOffset>0. || Previous>0.)){
+        // Source local Y points forward. The capsule stays in front of the collision bench.
+        StreetLook->SetRelativeLocation(FVector(0.,-50.*SeatOffset,2.*SeatOffset));
+    }
+    if(bSeated) Index=11;
+    else if(Air){
+        if(GetVelocity().Z<=-32.) Index=7;
+        else if(StreetClip==12||StreetClip==13||StreetClip==6) Index=StreetClip;
+        else Index=Speed<98.?12:Speed>485.?13:6;
+    }
+    else if(!bIsCrouched && Elapsed < (Speed<40.?(Heavy?.51:.27):(Heavy?.285:.152))){
+        if(StreetClip>=14 && StreetClip<=19) Index=StreetClip;
+        else Index=(Heavy?17:14)+(Speed<50.?0:Speed>478.?2:1);
+    }
+    else if (bIsCrouched) { Index = Speed>9. ? 5 : 4; if (Index==5) Rate=float(Speed/125.); }
+    else if (Speed > (StreetClip==3 ? 478. : 530.)) { Index=3; Rate=float(Speed/662.); }
+    else if (Speed > (StreetClip==2 ? 181. : 215.)) { Index=2; Rate=float(Speed/355.); }
+    else if (Speed > 10.) { Index=1; Rate=float(Speed/149.); }
+    UAnimSequence* Sequence = Cast<UAnimSequence>(BernLoaded[Index].Get());
+    if (!Sequence) return;
+    if (StreetClip != Index || Node->GetCurrentAsset() != Sequence)
+    {
+        float Phase = 0.f;
+        if (StreetClip>=1 && StreetClip<=3 && Index>=1 && Index<=3 && Node->GetLength()>.01f)
+            Phase = Node->GetCurrentTime()/Node->GetLength();
+        Node->SetAnimationAsset(Sequence,Index<=5 || Index==7 || Index==11,1.f);
+        Node->SetRootMotionMode(ERootMotionMode::IgnoreRootMotion);
+        Node->SetPosition(Phase*Sequence->GetPlayLength(),false);
+        Node->SetPlaying(true);
+        StreetClip = Index;
+        UE_LOG(LogTemp,Display,TEXT("SL_STREET clip=%s"),*Sequence->GetName());
+    }
+    Node->SetPlayRate(FMath::Clamp(Rate,.65f,1.32f));
 }
 
 void ASLRunner::Tick(float Dt)
 {
     Super::Tick(Dt);
+    if (StreetLook && bHasAvatar) UpdateStreetMotion();
     if (!IsLocallyControlled())
     {
         SetLocalOcclusion(nullptr);
         return;
     }
     auto* Field = GetWorld()->GetGameState<ASLFieldState>();
+    if (auto* PC=Cast<APlayerController>(GetController()); PC && Field && Field->bSurveyLoaded && !bPhone)
+    {
+        auto Press=[PC](const FKey& K){return PC->WasInputKeyJustPressed(K);};
+        if(!bJoinAddress && Press(EKeys::E)) ServerBench(bSeated);
+        const FName Bern(TEXT("/Game/Seekerland/Generated/Bern"));
+        if(GetNetMode()!=NM_Standalone)
+        {
+            if(Press(EKeys::O)){UGameplayStatics::OpenLevel(this,Bern,true);return;}
+            if(Field->Phase==ESLRound::Hunting && !Pocket.bOut && Press(EKeys::U)) ServerAction(-3);
+        }
+        else if(bJoinAddress)
+        {
+            static const FKey Digits[]={EKeys::Zero,EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,EKeys::Five,EKeys::Six,EKeys::Seven,EKeys::Eight,EKeys::Nine};
+            for(int I=0;I<10;++I) if(Press(Digits[I]) && JoinAddress.Len()<15) JoinAddress+=FString::FromInt(I);
+            if(Press(EKeys::Period) && JoinAddress.Len()<15) JoinAddress+=TEXT(".");
+            if(Press(EKeys::BackSpace) && !JoinAddress.IsEmpty()) JoinAddress.LeftChopInline(1);
+            if(Press(EKeys::J)) bJoinAddress=false;
+            if(Press(EKeys::Enter))
+            {
+                TArray<FString> Parts;
+                bool Valid=JoinAddress.ParseIntoArray(Parts,TEXT("."),false)==4;
+                for(const FString& Part:Parts)
+                {
+                    const int32 V=FCString::Atoi(*Part);
+                    Valid=Valid && V>=0 && V<256 && Part==FString::FromInt(V);
+                }
+                if(Valid && (Parts[0]==TEXT("10") || JoinAddress.StartsWith(TEXT("192.168.")) || JoinAddress==TEXT("127.0.0.1") ||
+                    (Parts[0]==TEXT("172") && FCString::Atoi(*Parts[1])>=16 && FCString::Atoi(*Parts[1])<=31)))
+                {
+                    bJoinAddress=false;
+                    SessionNote=TEXT("Verbindung wird aufgebaut …"); SessionNoticeUntil=GetWorld()->GetRealTimeSeconds()+12.;
+                    PC->ClientTravel(JoinAddress+TEXT(":7777"),TRAVEL_Absolute);
+                }
+                else {SessionNote=TEXT("Lokale IPv4 prüfen"); SessionNoticeUntil=GetWorld()->GetRealTimeSeconds()+3.;}
+            }
+            return;
+        }
+        else if(Press(EKeys::K)) {UGameplayStatics::OpenLevel(this,Bern,true,TEXT("listen"));return;}
+        else if(Press(EKeys::J)) {bJoinAddress=true;JoinAddress.Reset();return;}
+    }
+    if (!bPhone && Field && Field->bSurveyLoaded)
+    {
+        if (auto* Local = Cast<APlayerController>(GetController()))
+        {
+            // Delayed shot for hands-free action photography. Only the local game viewport.
+            if (Local->WasInputKeyJustPressed(EKeys::P))
+            {
+                FTimerHandle Photo;
+                GetWorld()->GetTimerManager().SetTimer(Photo,FTimerDelegate::CreateWeakLambda(this,[]()
+                {
+                    FScreenshotRequest::RequestScreenshot(false);
+                }),3.f,false);
+            }
+            // Ignore the initial cursor warp when macOS grants the game pointer capture.
+            // The reset changes view orientation only, never the runner's position.
+            if (GetNetMode()==NM_Standalone && (GetWorld()->GetTimeSeconds() < .85 || Local->IsInputKeyDown(EKeys::R)))
+            {
+                if (GetWorld()->GetMapName().EndsWith(TEXT("Bern")))
+                    Local->SetControlRotation(FRotator(-7., -179., 0.));
+            }
+            else
+            {
+                const int32 X = int32(Local->IsInputKeyDown(EKeys::Right)) - int32(Local->IsInputKeyDown(EKeys::Left));
+                const int32 Y = int32(Local->IsInputKeyDown(EKeys::Up)) - int32(Local->IsInputKeyDown(EKeys::Down));
+                if (X || Y)
+                {
+                    FRotator Look = Local->GetControlRotation().GetNormalized();
+                    Look.Yaw += 60. * Dt * X;
+                    Look.Pitch = FMath::Clamp(Look.Pitch + 42. * Dt * Y, -80., 80.);
+                    Local->SetControlRotation(Look);
+                }
+            }
+        }
+#if !WITH_EDITOR && !UE_BUILD_SHIPPING
+        // One wall-clock sample of the first standalone walk per process.
+        static int32 Frames = 0;
+        static double StartTime = 0.;
+        static double Previous = 0.;
+        static TArray<double> Durations;
+        if (Frames <= 240 && !FApp::HasFocus()) { Frames=0; Durations.Reset(); }
+        if (Frames <= 240 && FApp::HasFocus() && GetWorld()->GetTimeSeconds() > 8.)
+        {
+            const double Now = FPlatformTime::Seconds();
+            if (Frames == 0) StartTime = Now;
+            else Durations.Add((Now - Previous) * 1000.);
+            Previous = Now;
+            if (Frames == 240)
+            {
+                Durations.Sort();
+                UE_LOG(LogTemp, Display, TEXT("SL_BERN_TIMING frames=240 mean_fps=%.2f median_ms=%.2f p95_ms=%.2f max_ms=%.2f"),
+                    240. / (Now - StartTime), (Durations[119] + Durations[120]) * .5, Durations[227], Durations.Last());
+                Durations.Empty();
+            }
+            ++Frames;
+        }
+#endif
+    }
+    if(bMap && Field && Field->Phase==ESLRound::Hunting)
+    {
+        const FKey Places[]={EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,EKeys::Five,EKeys::Six,EKeys::Seven,EKeys::Eight,EKeys::Nine};
+        if(auto* PC=Cast<APlayerController>(GetController())) for(int I=0;I<9;++I)
+            if(PC->WasInputKeyJustPressed(Places[I])) {ServerAction(100+I); bPhone=bMap=false; break;}
+    }
     if (!bSentReady && bHasAvatar && Field && Field->bSurveyLoaded)
     {
         ServerReady();
@@ -143,13 +437,50 @@ void ASLRunner::UpdateCameraRig(float Dt)
     // inside the capsule even on the frame its half-height changes.
     const double Top = FMath::Max(0., double(GetCapsuleComponent()->GetScaledCapsuleHalfHeight()) - Arm->ProbeSize);
     const double WantedZ = Eye.Z - GetActorLocation().Z;
-    Arm->TargetOffset.Z = FMath::Clamp(Arm->TargetOffset.Z + (WantedZ - Arm->TargetOffset.Z) * Alpha, 0., Top);
+    const double V = GetVelocity().Size2D();
+    const bool OnGround = GetCharacterMovement()->IsMovingOnGround();
+    const double Sprint = FMath::SmoothStep(358.,824.,V);
+    const double Moving = FMath::SmoothStep(12.,155.,V);
+    if (OnGround && PreviousZSpeed < -186.)
+    {
+        Landing=FMath::Clamp(-PreviousZSpeed/570.,0.,1.);
+        PlayContact(float(.33+.4*Landing),true);
+    }
+    PreviousZSpeed = OnGround ? 0. : GetVelocity().Z;
+    if (BufferedJump>0.f)
+    {
+        if(OnGround && !bPhone && AllowsMovement() && CanJump()) { Jump(); BufferedJump=0.f; }
+        else BufferedJump-=Dt;
+    }
+    const double CycleLength=FMath::Lerp(70.,174.,FMath::SmoothStep(100.,828.,V));
+    const double OldStep=Stride;
+    if(OnGround) Stride+=FMath::Min(.8,double(Dt)*V/CycleLength);
+    if(FMath::FloorToInt(Stride)!=FMath::FloorToInt(OldStep) && V>55.)
+        PlayContact(float(bIsCrouched?.115:.2+.28*V/828.),false);
+    const double Ease = 1.-FMath::Exp(-10.*Dt);
+    FootBlend+=((OnGround ? Moving : 0.)-FootBlend)*Ease;
+    PaceFov+=((bIsCrouched || bPhone ? 0. : Sprint)-PaceFov)*(1.-FMath::Exp(-6.5*Dt));
+    Landing*=FMath::Exp(-13.*Dt);
+    const double Wave=Stride*PI;
+    const double Amount=Rig.damped && !bPhone ? (1.-Rig.focus)*FootBlend : 0.;
+    const double Lift=Amount*(.64+.70*Sprint)*FMath::Cos(Wave*2.)-(Rig.damped?3.6*Landing:0.);
+    const double Sway=Amount*(.5+.49*Sprint)*FMath::Sin(Wave);
+    if (bCloseView) Rig.shoulder*=1.-Alpha;
+    Arm->TargetOffset.Z = FMath::Clamp(Arm->TargetOffset.Z + (WantedZ+Lift-Arm->TargetOffset.Z)*Alpha, 0., Top);
     Arm->TargetArmLength = float(Rig.length);
-    Arm->SocketOffset.Y = Rig.shoulder;
+    Arm->SocketOffset.Y = (bCloseView ? 0. : Rig.shoulder)+Sway;
     Arm->bEnableCameraLag = Rig.damped;
-    Arm->CameraLagSpeed = float(15 + 20 * Rig.focus);
-    Arm->CameraLagMaxDistance = float(21 - 17 * Rig.focus);
-    View->SetFieldOfView(float(Rig.fov));
+    Arm->CameraLagSpeed = float((bCloseView ? 29 : 17) + 20*Rig.focus);
+    Arm->CameraLagMaxDistance = float((bCloseView ? 5 : 18)*(1.-.75*Rig.focus));
+    View->SetFieldOfView(float(Rig.fov+6.5*PaceFov*(1.-Rig.focus)));
+#if !UE_BUILD_SHIPPING
+    const int32 Gait = !OnGround ? 5 : V<10. ? 0 : bIsCrouched ? 1 : V<185. ? 2 : V<535. ? 3 : 4;
+    if(Gait!=LastGait && (Gait==5 || Gait==0 || (Gait==1&&V>111.) || (Gait==2&&V>149.&&bSlowIntent) || (Gait==3&&V>338.&&!bSprintIntent) || (Gait==4&&V>732.)))
+    {
+        UE_LOG(LogTemp,Display,TEXT("SL_GAIT mode=%d cmps=%.1f pos=%s"),Gait,V,*GetActorLocation().ToCompactString());
+        LastGait=Gait;
+    }
+#endif
 }
 
 void ASLRunner::CalcCamera(float DeltaTime, FMinimalViewInfo& OutResult)
@@ -162,6 +493,9 @@ void ASLRunner::CalcCamera(float DeltaTime, FMinimalViewInfo& OutResult)
     const double Radius = OccludedView.IsValid() ? 52. : 43.;
     const bool bInside = Offset.SizeSquared2D() < Radius*Radius && FMath::Abs(Offset.Z) < Half + 18.;
     SetLocalOcclusion(bInside ? PC : nullptr);
+    if (StreetLook && bHasAvatar)
+        if (auto* Human = StreetLook->GetChildActor())
+            if (Human->IsHidden() != bInside) Human->SetActorHiddenInGame(bInside);
 }
 
 void ASLRunner::SetLocalOcclusion(APlayerController* Viewer)
@@ -186,12 +520,14 @@ void ASLRunner::EndPlay(const EEndPlayReason::Type Reason)
 
 void ASLRunner::ServerReady_Implementation()
 {
-    bReady = bHasAvatar;
+    bReady = bHasAvatar || GetNetMode()==NM_DedicatedServer;
+    UE_LOG(LogTemp,Display,TEXT("SL_DUEL ready=%d"),int32(bReady));
 }
 
 void ASLRunner::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
 {
     Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+    DOREPLIFETIME(ASLRunner,bSeated);
     DOREPLIFETIME_CONDITION(ASLRunner, Pocket, COND_OwnerOnly);
 }
 
@@ -199,7 +535,15 @@ void ASLRunner::SetupPlayerInputComponent(UInputComponent* Input)
 {
     Super::SetupPlayerInputComponent(Input);
     Input->BindAxis(TEXT("SLForward"), this, &ASLRunner::Forward);
-    Input->BindAxis(TEXT("SLRight"), this, &ASLRunner::Right);
+    Input->BindAxis(TEXT("SLRight"));
+    Input->BindKey(EKeys::SpaceBar,IE_Pressed,this,&ASLRunner::JumpPressed);
+    Input->BindKey(EKeys::SpaceBar,IE_Released,this,&ASLRunner::JumpReleased);
+    Input->BindKey(EKeys::Gamepad_FaceButton_Bottom,IE_Pressed,this,&ASLRunner::JumpPressed).bConsumeInput=false;
+    Input->BindKey(EKeys::Gamepad_FaceButton_Bottom,IE_Released,this,&ASLRunner::JumpReleased);
+    Input->BindKey(EKeys::G,IE_Pressed,this,&ASLRunner::ToggleCrouch);
+    Input->BindKey(EKeys::C,IE_Pressed,this,&ASLRunner::ToggleView);
+    Input->BindKey(EKeys::H,IE_Pressed,this,&ASLRunner::ToggleFieldHud);
+    Input->BindKey(EKeys::L,IE_Pressed,this,&ASLRunner::ToggleEvening);
     Input->BindAxis(TEXT("SLYaw"), this, &ASLRunner::YawInput);
     Input->BindAxis(TEXT("SLPitch"), this, &ASLRunner::PitchInput);
     Input->BindAxis(TEXT("SLStickX"), this, &ASLRunner::StickX);
@@ -230,32 +574,169 @@ bool ASLRunner::AllowsMovement() const
 
 void ASLRunner::Forward(float V)
 {
-    if (AllowsMovement()) AddMovementInput(FRotator(0, GetControlRotation().Yaw, 0).Vector(), V);
+    bSprintIntent = bSlowIntent = false;
+    if (!AllowsMovement() || bJoinAddress || bSeated) return;
+    auto* PC = Cast<APlayerController>(GetController());
+    if (!PC) return;
+    // One-key forward sprint also works on keyboards without a usable Shift chord.
+    const bool SingleWalk=PC->IsInputKeyDown(EKeys::Z) && !bPhone;
+    const bool FastForward=PC->IsInputKeyDown(EKeys::X) && !bPhone && !IsFocusing() && !bIsCrouched;
+    if((FastForward || SingleWalk) && V>=0.f) V=1.f;
+    // Preserve analogue travel and normalise diagonals before selecting the speed band.
+    const FVector Axis = FVector(V,GetInputAxisValue(TEXT("SLRight")),0.).GetClampedToMaxSize(1.);
+    bool GenericShift=false, GenericAlt=false;
+#if PLATFORM_MAC && defined(__OBJC__)
+    // Device-independent modifiers cover keyboards that omit the left/right side bits.
+    if(!Axis.IsNearlyZero() && FApp::HasFocus())
+    {
+        const NSEventModifierFlags Flags=[NSEvent modifierFlags];
+        GenericShift=(Flags & NSEventModifierFlagShift)!=0;
+        GenericAlt=(Flags & NSEventModifierFlagOption)!=0;
+    }
+#endif
+    bSlowIntent = SingleWalk || GenericAlt || bPhone || IsFocusing() || PC->IsInputKeyDown(EKeys::LeftAlt) || PC->IsInputKeyDown(EKeys::RightAlt);
+    bSprintIntent = !bSlowIntent && !bIsCrouched && Axis.X > .32 &&
+        (FastForward || GenericShift || PC->IsInputKeyDown(EKeys::LeftShift) || PC->IsInputKeyDown(EKeys::RightShift) ||
+         PC->IsInputKeyDown(EKeys::Gamepad_LeftThumbstick));
+    const float Scale = bIsCrouched || bSprintIntent ? 1.f : (bSlowIntent ? 155.f : 345.f)/828.f;
+    AddMovementInput(FRotator(0.,GetControlRotation().Yaw,0.).RotateVector(Axis),Scale);
 }
-void ASLRunner::Right(float V)
+void ASLRunner::OnJumped_Implementation()
 {
-    if (AllowsMovement()) AddMovementInput(FRotator(0, GetControlRotation().Yaw+90, 0).Vector(), V);
+    Super::OnJumped_Implementation();
+    StreetClip=-1;
+    BufferedJump=0.f;
+    if(IsLocallyControlled()) UE_LOG(LogTemp,Display,TEXT("SL_LIFT count=%d z=%.1f"),JumpCurrentCount,GetActorLocation().Z);
 }
-void ASLRunner::YawInput(float V) { if (!bPhone) AddControllerYawInput(V); }
-void ASLRunner::PitchInput(float V) { if (!bPhone) AddControllerPitchInput(V); }
+
+void ASLRunner::ServerBench_Implementation(bool Leave)
+{
+    if(!AllowsMovement()) return;
+    auto* Motor=GetCharacterMovement();
+    if(Leave){
+        if(bSeated){
+            bSeated=false;
+            Motor->SetMovementMode(MOVE_Walking);
+            ForceNetUpdate();
+            UE_LOG(LogTemp,Display,TEXT("SL_SEAT stand"));
+        }
+        return;
+    }
+    if(bSeated || bIsCrouched || !Motor->IsMovingOnGround()) return;
+    static const FVector Banks[]={ {-2230,-2549,3408},{-400,-2714,3386},{541,-2799,3383},{2455,-2971,3386},
+        {-2230,-1259,3374},{-1322,-1341,3372},{541,-1509,3363},{2455,-1681,3353} };
+    const FVector Origin=GetActorLocation();
+    int Seat=INDEX_NONE; double Best=240.;
+    for(int I=0;I<8;++I){
+        const double D=FVector::Dist2D(Origin,Banks[I]);
+        if(D<Best && FMath::Abs(Origin.Z-Banks[I].Z-92.)<60.) {Best=D; Seat=I;}
+    }
+    if(Seat==INDEX_NONE) return;
+    const FRotator Face(0,Seat<4?84.857:-95.143,0);
+    const FVector Goal=Banks[Seat]+Face.Vector()*67.;
+    FCollisionQueryParams Q(NAME_None,false,this);
+    FHitResult Hit;
+    if(GetWorld()->LineTraceSingleByChannel(Hit,Origin,Goal+FVector(0,0,91),ECC_Visibility,Q) ||
+       !GetWorld()->LineTraceSingleByChannel(Hit,Goal+FVector(0,0,119),Goal-FVector(0,0,69),ECC_Visibility,Q) ||
+       Hit.ImpactNormal.Z<.8 || FMath::Abs(Hit.ImpactPoint.Z-Goal.Z)>28.) { ClientNotice(TEXT("Platz besetzt oder blockiert"));return; }
+    if(!TeleportTo(Hit.ImpactPoint+FVector(0,0,92.2),Face))return;
+    Motor->StopMovementImmediately();
+    Motor->DisableMovement();
+    bSeated=true;
+    ForceNetUpdate();
+    ClientNotice(TEXT("E  ·  Aufstehen"));
+    UE_LOG(LogTemp,Display,TEXT("SL_SEAT bench=%d"),Seat);
+}
+
+void ASLRunner::JumpPressed()
+{
+    if (bPhone || !AllowsMovement()) return;
+    if (bIsCrouched) { UnCrouch(); return; }
+    if(bSeated){ServerBench(true);return;}
+    if (CanJump()) Jump();
+    else if (GetCharacterMovement()->IsFalling() && GetVelocity().Z<0.) BufferedJump=.125f;
+}
+void ASLRunner::JumpReleased() { StopJumping(); }
+void ASLRunner::ToggleFieldHud() { bHideFieldHud = !bHideFieldHud; }
+void ASLRunner::ToggleView()
+{
+    if (bPhone) return;
+    if (!bCloseView) SavedDistance=FMath::Max(110.,Rig.preferred);
+    bCloseView=!bCloseView;
+    Rig.preferred=bCloseView ? 12. : SavedDistance;
+}
+void ASLRunner::ToggleEvening()
+{
+    if (bPhone || GetNetMode()!=NM_Standalone) return;
+    bEvening=!bEvening;
+    if (auto* State=GetWorld()->GetGameState<ASLFieldState>())
+    {
+        const FName Evening(TEXT("SL_Dusk"));
+        if(bEvening) State->Tags.AddUnique(Evening);
+        else State->Tags.Remove(Evening);
+    }
+}
+
+// Short mono contact transients accompany the local survey view until a rig supplies notifies.
+void ASLRunner::PlayContact(float Amount, bool bLanding)
+{
+    if ((bHasAvatar && !StreetLook) || !FApp::CanEverRender() || GetNetMode()==NM_DedicatedServer) return;
+    constexpr int32 Hz=24000, Samples=5520;
+    TArray<int16> Data;
+    Data.SetNumUninitialized(Samples);
+    FRandomStream Seed(65413+(++StepCount%89)*277);
+    const float Body=Seed.FRandRange(80.f,113.f)*(bLanding?.78f:1.f);
+    const float Toe=Seed.FRandRange(.043f,.079f);
+    float Lo=0.f,Mid=0.f;
+    for(int32 I=0;I<Samples;++I)
+    {
+        const float T=float(I)/Hz;
+        const float Pink=Seed.FRandRange(-1.f,1.f);
+        Lo+=.074f*(Pink-Lo);
+        Mid+=.46f*(Pink-Mid);
+        const float Heel=FMath::Min(T*500.f,1.f)*FMath::Exp(-T*29.f);
+        const float Roll=FMath::Max(0.f,T-Toe);
+        const float Front=FMath::Min(Roll*120.f,1.f)*FMath::Exp(-Roll*38.f);
+        const float Knock=.24f*FMath::Sin(6.2831853f*T*(Body+38.f*FMath::Exp(-T*55.f)));
+        const float Mix=(Knock+Lo*.94f+(Mid-Lo)*.34f)*Heel+(Lo*.72f+Mid*.22f+Pink*.06f)*Front;
+        Data[I]=int16(FMath::Clamp(Mix*23400.f,-32000.f,32000.f));
+    }
+    auto* Wave=NewObject<USoundWaveProcedural>(this);
+    Wave->SetSampleRate(Hz);
+    Wave->NumChannels=1;
+    Wave->Duration=.23f;
+    Wave->bLooping=false;
+    Wave->QueueAudio(reinterpret_cast<const uint8*>(Data.GetData()),Samples*sizeof(int16));
+    if (auto* Audio=UGameplayStatics::SpawnSound2D(this,Wave,Amount,Seed.FRandRange(.96f,1.055f)))
+        Audio->StopDelayed(.27f);
+}
+void ASLRunner::YawInput(float V) { if (!bPhone && (GetNetMode() != NM_Standalone || (GetWorld()->GetTimeSeconds() >= .85 && FMath::Abs(V) < 76.f))) AddControllerYawInput(V); }
+void ASLRunner::PitchInput(float V) { if (!bPhone && (GetNetMode() != NM_Standalone || (GetWorld()->GetTimeSeconds() >= .85 && FMath::Abs(V) < 60.f))) AddControllerPitchInput(V); }
 void ASLRunner::StickX(float V) { YawInput(V * 95 * GetWorld()->GetDeltaSeconds()); }
 void ASLRunner::StickY(float V) { PitchInput(V * 65 * GetWorld()->GetDeltaSeconds()); }
-void ASLRunner::Zoom(float V) { if (!bPhone && V != 0) Rig.zoom(V); }
+void ASLRunner::Zoom(float V)
+{
+    if (bPhone || V==0.f) return;
+    Rig.preferred=FMath::Clamp(Rig.preferred-25.*V,12.,420.);
+    bCloseView=Rig.preferred<105.;
+}
 void ASLRunner::Closer()
 {
     if (bPhone) { ReadClue(-1); return; }
+    if(auto* PC=Cast<APlayerController>(GetController());PC && PC->IsInputKeyDown(EKeys::Right)) return;
     Zoom(1);
 }
 void ASLRunner::Further()
 {
     if (bPhone) { ReadClue(1); return; }
+    if(auto* PC=Cast<APlayerController>(GetController());PC && PC->IsInputKeyDown(EKeys::Left)) return;
     Zoom(-1);
 }
 void ASLRunner::Fov() { Rig.wideFov = Rig.wideFov < 80 ? 90 : 74; }
 void ASLRunner::Shoulder() { Rig.right = !Rig.right; }
-void ASLRunner::ToggleCrouch() { if (bIsCrouched) UnCrouch(); else Crouch(); }
-void ASLRunner::Phone() { bPhone = !bPhone; bMap = false; }
-void ASLRunner::Map() { bMap = !bMap; bPhone = true; }
+void ASLRunner::ToggleCrouch() { if(bSeated) return; if (bIsCrouched) UnCrouch(); else Crouch(); }
+void ASLRunner::Phone() { if(bJoinAddress) return; bPhone = bMap || !bPhone; bMap = false; }
+void ASLRunner::Map() { if(bJoinAddress) return; bMap = !bMap; bPhone = bMap; }
 void ASLRunner::ClientPing_Implementation(FVector2D LocalMetres, double ServerExpiry)
 {
     const auto* State = GetWorld()->GetGameState<ASLFieldState>();
@@ -284,7 +765,7 @@ void ASLRunner::TagTarget() { if (!bPhone && !Pocket.bOut) ServerAction(-1); }
 void ASLRunner::ServerAction_Implementation(int32 Id)
 {
     const double Now = GetWorld()->GetRealTimeSeconds();
-    if ((Id != -1 && !seeker::supported(Id)) || Now < NextInput) return;
+    if ((Id != -1 && Id != -3 && !(Id>=100 && Id<109) && !seeker::supported(Id)) || Now < NextInput) return;
     if (Id == 0)
     {
         if (Now < NextCapture) return;

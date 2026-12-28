@@ -8,38 +8,231 @@
 #include "ProceduralMeshComponent.h"
 #include "Serialization/MemoryReader.h"
 
-// Game thread, once per game world on authority and every client. SL01 is little-endian.
-inline bool BuildBern(UWorld* World, UMaterialInterface* Terrain = nullptr,
-                      UMaterialInterface* Roof = nullptr, UMaterialInterface* Wall = nullptr)
+#include "GameFramework/PlayerController.h"
+#include "GameFramework/Pawn.h"
+#include "TimerManager.h"
+#include "Components/InstancedStaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
+
+namespace SLRegion
+{
+struct FCell
+{
+    int64 Offset=0;
+    FVector Centre=FVector::ZeroVector;
+    TWeakObjectPtr<AActor> Owner;
+    bool bCore=false,Planted=false;
+};
+struct FGrid
 {
     TArray<uint8> Bytes;
-    const FString Path = FPaths::ProjectContentDir() / TEXT("Geo/Bern/preview.bin");
-    if (!World || !FFileHelper::LoadFileToArray(Bytes, *Path) || Bytes.Num() < 8 ||
-        FMemory::Memcmp(Bytes.GetData(), "SL01", 4)) return false;
-    FMemoryReader R(Bytes);
-    R.Seek(4);
-    int32 Count = 0;
-    R << Count;
-    if (Count < 1 || Count > 128) return false;
-    UMaterialInterface* Materials[] = {Terrain, Roof, Wall};
-    TArray<AActor*> Cells;
-    auto Abort = [&Cells]()
+    TWeakObjectPtr<UWorld> WeakWorld;
+    TWeakObjectPtr<UMaterialInterface> Materials[3];
+    TArray<FCell> Cells;
+    TArray<uint8> Cover;
+    TMap<FIntPoint,TArray<FVector>> Crowns;
+    void ReadCanopy(const FString& Dir)
     {
-        for (AActor* A : Cells) A->Destroy();
-        return false;
-    };
-    for (int32 Cell = 0; Cell < Count; ++Cell)
+        if(!FApp::CanEverRender() || !FFileHelper::LoadFileToArray(Cover,*(Dir/TEXT("crowns.bin")))) return;
+        int32 Num=0;
+        if(Cover.Num()>=8) FMemory::Memcpy(&Num,Cover.GetData()+4,4);
+        if(Num<1 || Num>120000 || Cover.Num()!=2250008+Num*5 || FMemory::Memcmp(Cover.GetData(),"SLC1",4)) {Cover.Reset();return;}
+        for(int I=0;I<Num;++I)
+        {
+            const uint8* D=Cover.GetData()+2250008+5*I;
+            const int X=(D[0]+256*D[1]-1000)*200, Y=(D[2]+256*D[3]-250)*200;
+            if(FMath::Abs(X+24100)<1350 && Y>-300 && Y<13500 && D[4]>110) continue;
+            Crowns.FindOrAdd(FIntPoint(FMath::FloorToInt(X/12600.),FMath::FloorToInt(Y/12600.))).Emplace(X,Y,D[4]*20.);
+        }
+        UE_LOG(LogTemp,Display,TEXT("SL_CANOPY measured=%d cells=%d"),Num,Crowns.Num());
+    }
+    void PlantCell(FCell& C)
     {
+        C.Planted=true;
+        auto* Actor=C.Owner.Get();
+        if(!Actor || Crowns.IsEmpty()) return;
+        auto* Mesh=Cast<UProceduralMeshComponent>(Actor->GetRootComponent());
+        if(!Mesh || !Mesh->GetProcMeshSection(0)) return;
+        const FVector O=Mesh->GetComponentLocation();
+        const auto* Points=Crowns.Find(FIntPoint(FMath::RoundToInt32(O.X/12600.),FMath::RoundToInt32(O.Y/12600.)));
+        if(!Points) return;
+        TArray<FTransform> Beds[3];
+        UStaticMesh* Trees[3]={};
+        const TCHAR* Paths[]={TEXT("/Game/NorwayMaple/Geometry/SimpleWind/SM_NorwayMaple_Field_02.SM_NorwayMaple_Field_02"),TEXT("/Game/CommonHazel/Geometry/SimpleWind/SM_CommonHazel_Field_02.SM_CommonHazel_Field_02"),TEXT("/Game/CommonHazel/Geometry/SimpleWind/SM_CommonHazel_Sapling_03.SM_CommonHazel_Sapling_03")};
+        FCollisionQueryParams Ray(NAME_None,true); Ray.bReturnFaceIndex=true;
+        for(const FVector& Q:*Points)
+        {
+            const FVector Top(Q.X,Q.Y,21200.);
+            FHitResult H;
+            if(!Mesh->LineTraceComponent(H,Top,Top-FVector(0,0,24600),Ray) || H.ImpactNormal.Z<.62 || H.FaceIndex>=Mesh->GetProcMeshSection(0)->ProcIndexBuffer.Num()/3) continue;
+            const double Z=H.ImpactPoint.Z;
+            if(Q.Y>0 && Q.Y<25000 && FMath::Abs(Q.X+26140.-.183*Q.Y)<925. && FMath::Abs(Z+Q.Z-(3783.-.0225*Q.Y))<360.) continue;
+            if((Z<70. && Q.Y<39000.) || (Z<149. && Q.Y>=39000. && Q.Y<117000.) || (Z<270. && Q.Y>=117000. && Q.X<14200.) || (Z<436. && Q.X>=14200. && Q.Y>117000.)) continue;
+            if(Q.X>1050. && Q.X<2100. && Q.Y> -2460. && Q.Y< -1710.) continue;
+            if(Q.X>39800 && Q.X<58800 && FMath::Abs(Q.Y+26000.-.10*Q.X)<1040.) continue;
+            if(Q.X>46400 && Q.X<54800 && FMath::Abs(Q.Y+30200.+.187*(Q.X-46700.))<720.) continue;
+            const int K=Q.Z>870.?0:Q.Z>440.?1:2;
+            if(!Trees[K]) Trees[K]=LoadObject<UStaticMesh>(nullptr,Paths[K]);
+            if(!Trees[K]) continue;
+            const auto Box=Trees[K]->GetBoundingBox();
+            const double Scale=FMath::Min(Q.Z,2390.)/FMath::Max(1.,Box.Max.Z-Box.Min.Z);
+            FRandomStream RNG(FMath::RoundToInt32(Q.X*71.+Q.Y*223.));
+            const double Width=Scale*RNG.FRandRange(.76f,1.05f);
+            Beds[K].Emplace(FRotator(0.,RNG.FRand()*360.,0.),H.ImpactPoint-O-FVector(0,0,Box.Min.Z*Scale+11.),FVector(Width,Width,Scale));
+        }
+        for(int K=0;K<3;++K) if(Trees[K] && Beds[K].Num())
+        {
+            auto* Cluster=NewObject<UInstancedStaticMeshComponent>(Actor);
+            Actor->AddInstanceComponent(Cluster); Cluster->SetupAttachment(Mesh);
+            Cluster->SetStaticMesh(Trees[K]); Cluster->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+            Cluster->SetCanEverAffectNavigation(false); Cluster->SetCastShadow(K!=2);
+            Cluster->SetCullDistances(K==0?17600:K==1?9400:5100,K==0?21700:K==1?12400:7350);
+            Cluster->AddInstances(Beds[K],false,false,false); Cluster->RegisterComponent();
+        }
+        if(C.bCore || FMath::Abs(O.Y-151200)<10.) UE_LOG(LogTemp,Display,TEXT("SL_WOOD x=%.0f y=%.0f trees=%d low=%d"),O.X,O.Y,Beds[0].Num(),Beds[1].Num()+Beds[2].Num());
+    }
+    // Derive joinery from the measured wall in each cell. No additional collision shapes.
+    void Facades(UProceduralMeshComponent* Mesh, const FVector& Origin)
+    {
+        auto* Wall=Mesh->GetProcMeshSection(2);
+        auto* Ground=Mesh->GetProcMeshSection(0);
+        if(!Ground || !Wall || !FApp::CanEverRender()) return;
+        const int32 Step=Ground->ProcVertexBuffer.Num()==4096?200:600;
+        const int32 Side=12600/Step+1;
+        if(Ground->ProcVertexBuffer.Num()<Side*Side) return;
+        struct FPanel
+        {
+            TArray<FVector> P,N;
+            TArray<FVector2D> UV;
+            TArray<int32> I;
+            TArray<FProcMeshTangent> T;
+        } Panels[3];
+        auto Key=[](const FVector& P){return FIntPoint(FMath::RoundToInt32(P.X),FMath::RoundToInt32(P.Y));};
+        TMap<FIntPoint,double> Corners;
+        for(const auto& V:Wall->ProcVertexBuffer){
+            double& TopZ=Corners.FindOrAdd(Key(V.Position),V.Position.Z);
+            TopZ=FMath::Max(TopZ,V.Position.Z);
+        }
+        auto Grade=[&](const FVector& P){
+            const int32 X=FMath::Clamp(FMath::RoundToInt32(P.X/Step),0,Side-1);
+            const int32 Y=FMath::Clamp(FMath::RoundToInt32(P.Y/Step),0,Side-1);
+            return Ground->ProcVertexBuffer[X+Y*Side].Position.Z;
+        };
+        int32 Total=0;
+        for(int K=0;K+2<Wall->ProcIndexBuffer.Num() && Total<1350;K+=3)
+        {
+            for(int J=0;J<3;++J)
+            {
+                auto Point=[&](int L){return Wall->ProcVertexBuffer[Wall->ProcIndexBuffer[K+(J+L)%3]].Position;};
+                const FVector A=Point(0),B=Point(1),D=Point(2);
+                if(A.Z!=B.Z || D.Z<A.Z+65.) continue;
+                const double Len=FVector::Dist2D(A,B);
+                if(Len<206. || Len>5900.) continue;
+                const FVector Tangent=(B-A).GetSafeNormal2D();
+                const FVector Face(-Tangent.Y,Tangent.X,0.);
+                const FVector Mid=(A+B)*.5;
+                if(FMath::Abs(Origin.X+Mid.X)<25200. && FMath::Abs(Origin.Y+Mid.Y)<25200.) continue;
+                const FVector Site=Mid+Origin;
+                if(FVector::DistSquared2D(Site,FVector(-57493,229,0))<1740.*1740.) continue;
+                if(Site.X>-60590 && Site.X<-54918 && Site.Y>-2800 && Site.Y<-1550 && Face.Y<-.94) continue;
+                const double Eaves=FMath::Min(Corners.FindChecked(Key(A)),Corners.FindChecked(Key(B)));
+                const double Base=FMath::Max(A.Z,Grade(Mid+Face*121.));
+                if(Base>A.Z+865. || Eaves<Base+264.) continue;
+                const double Ceiling=FMath::Min(Eaves,FMath::Max(D.Z,Base+940.));
+                const int32 Levels=FMath::Clamp(FMath::FloorToInt32((Ceiling-Base+36.)/306.),0,12);
+                const int32 Style=FMath::Abs(FMath::RoundToInt32(Mid.X*.12+Mid.Y*.23));
+                const int32 Bays=FMath::Clamp(FMath::RoundToInt32(Len/276.),1,18);
+                for(int I=0;I<Bays && Total<1350;++I)
+                {
+                    const FVector Q=A+Tangent*(Len*(I+.5)/Bays);
+                    const double Local=Grade(Q+Face*121.);
+                    auto Layer=[&](int StyleId,double Depth,double Left,double Right,double Low,double High)
+                    {
+                        auto& R=Panels[StyleId];
+                        const int32 H=R.P.Num();
+                        for(int Corner=0;Corner<4;++Corner)
+                        {
+                            const double U=Corner==1||Corner==2?Right:Left, Z=Corner>=2?High:Low;
+                            R.P.Add(Q+Face*Depth+Tangent*U+FVector(0,0,Z-Q.Z));
+                            R.UV.Emplace(U*.01,-Z*.01); R.N.Add(Face); R.T.Emplace(Tangent,false);
+                        }
+                        R.I.Append({H,H+1,H+2,H,H+2,H+3});
+                    };
+                    const double Half=FMath::Min(62.,Len/Bays*.215);
+                    for(int F=0;F<Levels;++F)
+                    {
+                        const bool Door=F==0 && I==Style%Bays && Len>620. && FMath::Abs(Local-Base)<45.;
+                        const double Low=Door?Local-22.:Base+F*306.+79.;
+                        const double Top=Base+F*306.+231.;
+                        if(Top<Local+132.) continue;
+                        Layer(1,5,-Half-8,Half+8,Low-9,Top+10);
+                        Layer(Door?2:0,7,-Half,Half,Low,Top);
+                        Layer(1,9,-2.8,2.8,Low,Top);
+                        Layer(1,10,-Half,Half,Top-48,Top-42);
+                        if(!Door && Style%3 && Len/Bays>244.)
+                            for(double S:{-1.,1.}) Layer(2,6,S*Half*1.53-21,S*Half*1.53+21,Low,Top);
+                        if(!Door) Layer(1,16,-Half-15,Half+15,Low-16,Low-6);
+                        else Layer(0,11,-Half+5,Half-5,Top-68,Top-6);
+                        if(F==0 && Levels>1) Layer(1,13,-Len/Bays*.5,Len/Bays*.5,Top+35,Top+48);
+                        ++Total;
+                    }
+                }
+            }
+        }
+        if(!Total) return;
+        const TCHAR* Names[]={TEXT("Shop"),TEXT("Grey"),TEXT("Pine")};
+        for(int I=0;I<3;++I)
+        {
+            auto& R=Panels[I]; if(!R.P.Num()) continue;
+            const FString Path=FString::Printf(TEXT("/Game/Seekerland/Materials/M_Bern%s_V3.M_Bern%s_V3"),Names[I],Names[I]);
+            UMaterialInterface* Mat=LoadObject<UMaterialInterface>(nullptr,*Path);
+            if(!Mat) continue;
+            Mesh->CreateMeshSection(3+I,R.P,R.I,R.N,R.UV,{},{},{},{},R.T,false);
+            Mesh->SetMaterial(3+I,Mat);
+        }
+    }
+    bool Index()
+    {
+        FMemoryReader R(Bytes);
+        R.Seek(4);
+        int32 Count=0; R << Count;
+        if(Count!=16 && Count!=128 && Count!=576) return false;
+        for(int32 I=0;I<Count;++I)
+        {
+            auto& C=Cells.AddDefaulted_GetRef();
+            C.Offset=R.Tell();
+            int32 X=0,Y=0; R<<X<<Y;
+            C.Centre=FVector(X+6300.,Y+6300.,0.);
+            C.bCore=FMath::Abs(C.Centre.X)<25200. && FMath::Abs(C.Centre.Y)<25200.;
+            for(int32 S=0;S<3;++S)
+            {
+                int32 N=0,M=0; R<<N<<M;
+                if(R.IsError() || N<0 || M<0 || M%3 || N>500000 || (S==0 && !N) || R.TotalSize()-R.Tell()<32LL*N+4LL*M) return false;
+                R.Seek(R.Tell()+32LL*N+4LL*M);
+            }
+        }
+        return !R.IsError() && R.Tell()==R.TotalSize();
+    }
+    bool Load(FCell& C)
+    {
+        if(C.Owner.IsValid()) return true;
+        UWorld* World=WeakWorld.Get();
+        if(!World) return false;
+        FMemoryReader R(Bytes); R.Seek(C.Offset);
+        auto Abort=[&C](){ if(C.Owner.IsValid()) C.Owner->Destroy(); C.Owner.Reset(); return false; };
         int32 X = 0, Y = 0;
         R << X << Y;
         if (R.IsError()) return Abort();
         AActor* Actor = World->SpawnActor<AActor>();
         if (!Actor) return Abort();
-        Cells.Add(Actor);
+        C.Owner=Actor;
         auto* Mesh = NewObject<UProceduralMeshComponent>(Actor);
         Actor->SetRootComponent(Mesh);
         Actor->AddInstanceComponent(Mesh);
         Mesh->SetRelativeLocation(FVector(X,Y,0));
+        // A streamed tile stays fixed. Replicate positions in world coordinates:
+        // each process builds its own terrain with independent component IDs.
+        Mesh->SetMobility(EComponentMobility::Static);
         Mesh->SetCollisionProfileName(TEXT("BlockAll"));
         Mesh->bUseComplexAsSimpleCollision = true;
         Mesh->bUseAsyncCooking = false;
@@ -52,7 +245,7 @@ inline bool BuildBern(UWorld* World, UMaterialInterface* Terrain = nullptr,
             if (!N && !M && S) continue;
             if (!N || !M) return Abort();
             TArray<FVector> P, Normals;
-            TArray<FVector2D> UV;
+            TArray<FVector2D> UV,Canopy;
             TArray<int32> Indices;
             TArray<FProcMeshTangent> Tangents;
             P.Reserve(N);
@@ -66,7 +259,15 @@ inline bool BuildBern(UWorld* World, UMaterialInterface* Terrain = nullptr,
                 for (float A : V) if (!FMath::IsFinite(A)) return Abort();
                 P.Emplace(V[0],V[1],V[2]);
                 Normals.Emplace(V[3],V[4],V[5]);
-                UV.Emplace(V[6],V[7]);
+                if(S==0){
+                    const double East=X+V[0], South=Y+V[1];
+                    UV.Emplace(East*.01,South*.01);
+                    const int GX=FMath::Clamp(FMath::RoundToInt32(East/200.)+1000,0,1499);
+                    const int GY=FMath::Clamp(FMath::RoundToInt32(South/200.)+250,0,1499);
+                    const double Shade=Cover.Num()>2250008?Cover[8+GX+GY*1500]/255.:0.;
+                    const double Bank=South>48000.?FMath::Clamp((2430.-V[2])/1090.,0.,1.):0.;
+                    Canopy.Emplace(FMath::Max(Shade,Bank),0.);
+                } else UV.Emplace(V[6],V[7]);
 
                 // Invert the exporter's dominant-plane UV projection on the tangent plane.
                 const FVector Normal = Normals.Last();
@@ -84,11 +285,130 @@ inline bool BuildBern(UWorld* World, UMaterialInterface* Terrain = nullptr,
             Indices.SetNumUninitialized(M);
             R.Serialize(Indices.GetData(),4LL*M);
             for (int32 Index : Indices) if (!P.IsValidIndex(Index)) return Abort();
-            Mesh->CreateMeshSection(S,P,Indices,Normals,UV,{},{},{},{},Tangents,true);
-            if (Materials[S]) Mesh->SetMaterial(S,Materials[S]);
+            if(S==0 && X>=-113400 && X<=-37800 && Y>=-50400 && Y<=0 && FApp::CanEverRender()){
+                // Reuse every surveyed vertex. The road skin never offsets or doubles the collision mesh.
+                TArray<int32> Square,Other;
+                for(int32 J=0;J<Indices.Num();J+=3){
+                    const FVector Q=(P[Indices[J]]+P[Indices[J+1]]+P[Indices[J+2]])/3.+FVector(X,Y,0);
+                    const double A=Q.X+92110.,B=Q.Y+21346.,U=.971014*A-.239022*B,V=.239022*A+.971014*B;
+                    const bool Rail=U>-310 && U<6140 && V>-1090 && V<7550;
+                    const bool Federal=Q.X>-60720 && Q.X<-54480 && Q.Y<-2130 && Q.Y>-9080;
+                    ((Rail||Federal)?Square:Other).Append(Indices.GetData()+J,3);
+                }
+                if(!Square.IsEmpty()) if(auto* Finish=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Seekerland/Materials/M_BernSetts_V3.M_BernSetts_V3"))){
+                    Mesh->CreateMeshSection(7,P,Square,Normals,UV,Canopy,{},{},{},Tangents,true);
+                    Mesh->SetMaterial(7,Finish);
+                    Indices=MoveTemp(Other);
+                }
+            }
+            if(S>0 && X>=-113400 && X<=-63000 && Y>=-50400 && Y<=0){
+                auto InRail=[&](int32 J){
+                    const FVector Q=P[J]+FVector(X+92110,Y+21346,0);
+                    const double U=.971014*Q.X-.239022*Q.Y, V=.239022*Q.X+.971014*Q.Y;
+                    return S==1 ? U>800 && U<5150 && V>4950 && V<13600 && Q.Z>4450 && Q.Z<5320 :
+                        U>=-1 && U<=5829 && FMath::Abs(V)<2. && Q.Z>=3719 && Q.Z<=6186;
+                };
+                TArray<int32> Keep,Special;
+                for(int32 J=0;J<Indices.Num();J+=3){
+                    const bool Take=InRail(Indices[J]) && InRail(Indices[J+1]) && InRail(Indices[J+2]);
+                    (Take?Special:Keep).Append(Indices.GetData()+J,3);
+                }
+                if(!Special.IsEmpty()){
+                    UE_LOG(LogTemp,Display,TEXT("SL_STATION section=%d triangles=%d"),S,Special.Num()/3);
+                    if(S==1){
+                        Mesh->CreateMeshSection(6,P,Special,Normals,UV,Canopy,{},{},{},Tangents,true);
+                        if(FApp::CanEverRender()) if(auto* Tint=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Seekerland/Materials/M_BernGlass_V3.M_BernGlass_V3"))) Mesh->SetMaterial(6,Tint);
+                    }
+                    Indices=MoveTemp(Keep);
+                }
+            }
+            Mesh->CreateMeshSection(S,P,Indices,Normals,UV,Canopy,{},{},{},Tangents,true);
+            if (Materials[S].IsValid()) Mesh->SetMaterial(S,Materials[S].Get());
         }
+        if(!C.bCore) Facades(Mesh,FVector(X,Y,0));
+        Mesh->SetCanEverAffectNavigation(false);
         Mesh->RegisterComponent();
+        return true;
     }
-    if (R.IsError() || R.Tell() != R.TotalSize()) return Abort();
+    bool Focus(const FVector& P, bool Boot=false)
+    {
+        int32 Loaded=0;
+        for(auto& C:Cells)
+        {
+            if(!C.bCore && FVector::DistSquared2D(P,C.Centre)>FMath::Square(Boot?47000.:31200.)) continue;
+            if(!Load(C)) return false;
+            if(!C.Planted && FVector::DistSquared2D(P,C.Centre)<FMath::Square(15800.)) PlantCell(C);
+            ++Loaded;
+        }
+        UE_LOG(LogTemp,Display,TEXT("SL_REGION cells=%d near=%d x=%.0f y=%.0f"),Cells.Num(),Loaded,P.X,P.Y);
+        return true;
+    }
+    void Stream()
+    {
+        UWorld* W=WeakWorld.Get(); if(!W) return;
+        TArray<FVector,TInlineAllocator<4>> Players;
+        for(auto It=W->GetPlayerControllerIterator();It;++It)
+            if(auto* PC=It->Get(); PC && PC->GetPawn()) Players.Add(PC->GetPawn()->GetActorLocation());
+        if(Players.IsEmpty()) return;
+        FCell* Next=nullptr; FCell* Grove=nullptr;
+        double Best=FMath::Square(59600.), Near=FMath::Square(31400.);
+        bool Dropped=false;
+        for(auto& C:Cells)
+        {
+            double D=1.e18;
+            for(const auto& P:Players) D=FMath::Min(D,FVector::DistSquared2D(P,C.Centre));
+            if(C.Owner.IsValid() && !C.Planted && D<Near){Grove=&C;Near=D;}
+            if(C.bCore) continue;
+            if(!C.Owner.IsValid()){ if(D<Best){Next=&C; Best=D;} }
+            else if(D>FMath::Square(75000.) && !Dropped)
+            { C.Owner->Destroy(); C.Owner.Reset(); C.Planted=false; Dropped=true; }
+        }
+        if(Grove) PlantCell(*Grove);
+        if(Next && !Dropped) Load(*Next);
+    }
+};
+#if WITH_EDITOR
+// In multi-PIE, host and guest share the module but never a grid or cell owners.
+inline TMap<TWeakObjectPtr<UWorld>,TWeakPtr<FGrid>> EditorGrids;
+#endif
+inline TWeakPtr<FGrid> Active;
+inline bool Focus(UWorld* W,const FVector& P)
+{
+    auto G=Active.Pin();
+#if WITH_EDITOR
+    if(auto* Entry=EditorGrids.Find(TWeakObjectPtr<UWorld>(W))) G=Entry->Pin();
+#endif
+    return G && G->WeakWorld.Get()==W && G->Focus(P);
+}
+}
+
+inline bool BuildBern(UWorld* World, UMaterialInterface* Terrain = nullptr,
+                      UMaterialInterface* Roof = nullptr, UMaterialInterface* Wall = nullptr)
+{
+    if(!World) return false;
+    auto Grid=MakeShared<SLRegion::FGrid>();
+    Grid->WeakWorld=World;
+    Grid->Materials[0]=Terrain; Grid->Materials[1]=Roof; Grid->Materials[2]=Wall;
+    const FString Folder=FPaths::ProjectContentDir()/TEXT("Geo/Bern");
+    const bool Regional=FPaths::FileExists(Folder/TEXT("region.bin"));
+    if(Regional) Grid->ReadCanopy(Folder);
+    const FString Path=Folder/(Regional?TEXT("region.bin"):TEXT("preview.bin"));
+    auto& Bytes=Grid->Bytes;
+    if(!FFileHelper::LoadFileToArray(Bytes,*Path) || Bytes.Num()<8 || FMemory::Memcmp(Bytes.GetData(),"SL01",4) || !Grid->Index()) return false;
+    if(!Grid->Focus(FVector(2500,-10000,0),true))
+    {
+        for(auto& C:Grid->Cells) if(C.Owner.IsValid()) C.Owner->Destroy();
+        return false;
+    }
+    if(Regional)
+    {
+        SLRegion::Active=Grid;
+#if WITH_EDITOR
+        for(auto It=SLRegion::EditorGrids.CreateIterator();It;++It) if(!It.Key().IsValid() || !It.Value().IsValid()) It.RemoveCurrent();
+        SLRegion::EditorGrids.Add(TWeakObjectPtr<UWorld>(World),TWeakPtr<SLRegion::FGrid>(Grid));
+#endif
+        FTimerHandle Timer;
+        World->GetTimerManager().SetTimer(Timer,FTimerDelegate::CreateLambda([Grid](){ Grid->Stream(); }),.09f,FTimerManagerTimerParameters{true,true,1.5f});
+    }
     return true;
 }

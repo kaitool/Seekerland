@@ -27,6 +27,14 @@ class SEEKERLAND_API ASLFieldState : public AGameStateBase
 public:
     virtual void PostInitializeComponents() override;
     virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
+    // Local timed run. Never replicated or used to adjudicate a duel.
+    int32 RelayGate = -1;
+    double RelayStart = 0.;
+    double RelayTime = 0.;
+    double RelayBest = 0.;
+    double RelayPulse = -5.;
+    bool bRelayWon = false;
+    bool bRelayFinished = false;
     bool bSurveyLoaded = false;
     UPROPERTY(Replicated) ESLRound Phase = ESLRound::Waiting;
     UPROPERTY(Replicated) int32 SecondsLeft = 10800;

@@ -7,6 +7,7 @@
 #include "SeekerRules.h"
 #include "SLRunner.generated.h"
 
+class UChildActorComponent;
 class APlayerController;
 class UCameraComponent;
 class UTexture2D;
@@ -62,12 +63,26 @@ public:
     UPROPERTY(Replicated) FSLPocket Pocket;
     UPROPERTY(Transient) TArray<FSLClue> Inbox;
     bool bHasAvatar = false;
+    bool bHideFieldHud = false;
+    bool bSprintIntent = false;
+    bool bSlowIntent = false;
+    bool bEvening = false;
+    bool bCloseView = false;
     bool bReady = false;
+    UPROPERTY(Replicated) bool bSeated = false;
+    UFUNCTION(Server, Reliable) void ServerBench(bool Leave);
+    bool bJoinAddress = false;
+    FString JoinAddress;
+    FString SessionNote;
+    double SessionNoticeUntil = 0.;
+    double NextBearing = 0.;
+    double LastTravel = -75.;
     bool bPhone = false;
     bool bMap = false;
     FVector2D LivePoint = FVector2D::ZeroVector;
     double LivePointUntil = 0;
     double LastPingDeadline = 0;
+    UFUNCTION(Client, Reliable) void ClientArrive(FVector Destination, FRotator Facing);
     UFUNCTION(Client, Unreliable) void ClientPing(FVector2D LocalMetres, double ServerExpiry);
     int32 Choice = 0;
     int32 OpenClue = 0;
@@ -80,6 +95,14 @@ public:
     UFUNCTION(Client, Reliable) void ClientClue(const FString& Body, const TArray<uint8>& Photo);
     UFUNCTION(Client, Reliable) void ClientNotice(const FString& Body);
 private:
+    UPROPERTY() TArray<FSoftObjectPath> BernMotion;
+    UPROPERTY(Transient) TArray<TObjectPtr<UObject>> BernLoaded;
+    UPROPERTY(Transient) TObjectPtr<UChildActorComponent> StreetLook = nullptr;
+    int32 StreetClip = -1;
+    double GroundedAt = -20., FallRate = 0., HadImpact = 0., SeatOffset = 0.;
+    bool bAirClip = false;
+    virtual void OnJumped_Implementation() override;
+    void UpdateStreetMotion();
     seeker::CameraRig Rig;
     TWeakObjectPtr<APlayerController> OccludedView;
     bool bFocusHeld = false;
@@ -95,7 +118,21 @@ private:
     UFUNCTION(Server, Reliable) void ServerReady();
     UFUNCTION(Server, Reliable) void ServerAction(int32 Id);
     void Forward(float Value);
-    void Right(float Value);
+    void JumpPressed();
+    void JumpReleased();
+    void ToggleView();
+    void ToggleFieldHud();
+    void ToggleEvening();
+    double Stride = 0.;
+    double FootBlend = 0.;
+    double PaceFov = 0.;
+    double Landing = 0.;
+    double PreviousZSpeed = 0.;
+    double SavedDistance = 255.;
+    int32 LastGait = -1;
+    int32 StepCount = 0;
+    float BufferedJump = 0.f;
+    void PlayContact(float Amount, bool bLanding);
     void YawInput(float Value);
     void PitchInput(float Value);
     void StickX(float Value);

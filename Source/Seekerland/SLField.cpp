@@ -1,9 +1,19 @@
 #include "SLField.h"
 
 #include "SLWeather.h"
+#include "Components/ChildActorComponent.h"
+#include "SLBernStreet.h"
 #include "SLRunner.h"
 #include "SLWitness.h"
 #include "EngineUtils.h"
+#include "Engine/StaticMesh.h"
+#include "TimerManager.h"
+#include "Animation/AnimSequence.h"
+#include "Animation/AnimSingleNodeInstance.h"
+#include "Components/InstancedStaticMeshComponent.h"
+#include "Components/LODSyncComponent.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "Engine/SkeletalMesh.h"
 #include "ImageUtils.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
@@ -31,19 +41,227 @@ UMaterialInterface* Surface(const TCHAR* Name)
     const FString Family(Name);
     const FString Revision = Family + TEXT("_V2");
     const FString Folder = TEXT("/Game/Seekerland/Materials/");
-    const FString Asset = FPackageName::DoesPackageExist(Folder + Revision) ? Revision : Family;
+    const FString Latest = Family + TEXT("_V3");
+    const FString Asset = FPackageName::DoesPackageExist(Folder + Latest) ? Latest :
+        (FPackageName::DoesPackageExist(Folder + Revision) ? Revision : Family);
     const FString Path = Folder + Asset + TEXT(".") + Asset;
     return LoadObject<UMaterialInterface>(nullptr,*Path);
 }
+}
+
+namespace SLLanes
+{
+    // These are scenic plantings. Do not change the survey or the collision mesh.
+    bool Ground(UWorld* W, double X, double Y, FVector& P, const AActor* Skip=nullptr)
+    {
+        FHitResult Hit;
+        FCollisionQueryParams Q(NAME_None,false,Skip);
+        for(TActorIterator<ASLRunner> It(W);It;++It) Q.AddIgnoredActor(*It);
+        if (!W->LineTraceSingleByChannel(Hit,FVector(X,Y,3810),FVector(X,Y,2650),ECC_Visibility,Q) || Hit.ImpactNormal.Z<.79) return false;
+        P=Hit.ImpactPoint;
+        return true;
+    }
+    // Population on measured paths. Tree batches now belong to streamed survey cells.
+    void Residents(ASLFieldState* Field)
+    {
+        UWorld* W=Field->GetWorld();
+        auto* Type=LoadClass<AActor>(nullptr,TEXT("/MetaHumanCrowdContent/Actor_BPs/BP_MassHighRes.BP_MassHighRes_C"));
+        auto* Step=LoadObject<UAnimSequence>(nullptr,TEXT("/MetaHumanCrowdContent/Animations/AS_MH_Neutral_Walk_Loop_F.AS_MH_Neutral_Walk_Loop_F"));
+        if (!Type || !Step) { UE_LOG(LogTemp,Warning,TEXT("SL_CITY missing crowd assets")); return; }
+        const TCHAR* Looks[]={TEXT("MHI_g0_bbody_1_fface_7_v0"),TEXT("MHI_g10_bbody_5_fface_26_v10"),TEXT("MHI_g0_bbody_9_fface_45_v0"),TEXT("MHI_g3_bbody_4_fface_20_v3")};
+        for (int32 I=0;I<15;++I)
+        {
+            const FString Path=FString::Printf(TEXT("/MetaHumanCrowdContent/Instances/%s.%s"),Looks[I%4],Looks[I%4]);
+            UObject* Outfit=LoadObject<UObject>(nullptr,*Path);
+            if (!Outfit) continue;
+            const bool AtRail=I>=6 && I<=10;
+            const bool Palace=I==11 || I==12;
+            const bool Social=I==9 || I==10 || I>=13;
+            const double Speed=111.+((I*7)%35);
+            const FVector Centre=AtRail?FVector(-88845,-20269,4106):Palace?FVector(-57500,-5600,4250):FVector(0,I<4?-10100.:I>=13?-4170.:-2050.,3390);
+            auto Road=[W,Speed,I,AtRail,Palace,Social](double Time, FVector& Pos,FRotator& Rotation)
+            {
+                // Rounded ends keep the torso facing into each turn.
+                const double Run=AtRail?4790.:Palace?3460.:I>=4?5200.:6420.;
+                const double U=FMath::Fmod((.175+I*.327)*Run+Time*Speed,2.*Run);
+                const double Forward=U<Run?1.:-1.;
+                const double Along=FMath::Min(U,2.*Run-U);
+                const double Turn=FMath::Min(Along,Run-Along);
+                const double Radius=53.;
+                const double Ease=FMath::Clamp(Turn/(Radius*1.570796327),0.,1.);
+                const double Angle=Ease*1.570796327;
+                const double Offset=Forward*Radius*FMath::Sin(Angle);
+                double Dist=Along;
+                if(Ease<1.) Dist+=(Along<Run*.5?1.:-1.)*(Radius*1.570796327-Radius*FMath::Cos(Angle)-Turn);
+                const double Drift=9.*FMath::Sin(Time*.54+I*3.56);
+                double X,Y,Z,Heading;
+                if(AtRail){
+                    const double L=Social?(I==9?3984.:4115.):380.+Dist;
+                    const double D=Social?(I==9?2955.:3016.):1150.+(I-6)*592.+Offset+Drift;
+                    X=-92110.+L*.971014+D*.239022; Y=-21346.-L*.239022+D*.971014; Z=4125.; Heading=-13.83;
+                }else if(Palace){
+                    X=-59260.+Dist; Y=-5310.-(X+57500.)*.123+(I==11?0.:700.)+Offset+Drift; Z=4250.; Heading=-7.;
+                }else if(Social){
+                    X=I==13?640.:762.; Y=I==13?-4045.:-3995.; Z=3415.; Heading=0.;
+                }else if(I>=4){
+                    X=-2460.+Dist; Y=-2100.-X*.09+Offset+Drift+(I==4?-95.:97.); Z=3390.; Heading=-5.14;
+                }else{
+                    X=-4360.+Dist; Y=-10175.-X*.067+(I%2?173.:-173.)+Offset+Drift+(I>=2?34.:-34.); Z=3390.; Heading=-3.83;
+                }
+                const double Yaw=Social?(I%2?23.:203.)+6.*FMath::Sin(Time*.93+I):
+                    (Forward<0.?180.:0.)+(1.-Ease)*90.*(Along<Run*.5?Forward:-Forward);
+                Rotation=FRotator(0,Heading+Yaw,0);
+                FHitResult Hit;
+                FCollisionQueryParams Params(NAME_None,false);
+                for(TActorIterator<ASLRunner> It(W);It;++It) Params.AddIgnoredActor(*It);
+                if(W->LineTraceSingleByChannel(Hit,FVector(X,Y,Z+170),FVector(X,Y,Z-170),ECC_Visibility,Params) && Hit.ImpactNormal.Z>.78){Pos=Hit.ImpactPoint;return true;}
+                Pos=FVector(X,Y,Z);
+                return false;
+            };
+            FVector P; FRotator R;
+            Road(0.,P,R);
+            // Build the cosmetic child before BeginPlay so its standalone simulation never
+            // registers a parallel walking controller in a network world.
+            const FTransform Site(R,P+FVector(0,0,90));
+            auto* Holder=W->SpawnActorDeferred<AActor>(AActor::StaticClass(),Site,Field,nullptr,ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+            if(!Holder) continue;
+            auto* Child=NewObject<UChildActorComponent>(Holder);
+            Holder->AddInstanceComponent(Child);
+            Holder->SetRootComponent(Child);
+            Child->SetWorldTransform(Site);
+            Child->SetChildActorClass(Type);
+            Child->RegisterComponent();
+            AActor* A=Child->GetChildActor();
+            if(A)
+            {
+                if(A->HasAuthority() && A->GetIsReplicated()) A->SetReplicates(false);
+                A->SetActorEnableCollision(false);
+                A->SetActorHiddenInGame(true);
+                TInlineComponentArray<UActorComponent*> Motion(A);
+                for(auto* C:Motion)
+                {
+                    const FString Kind=C->GetClass()->GetName();
+                    if(Kind.Contains(TEXT("Mover")) || Kind==TEXT("MassAgentComponent"))
+                    {
+                        C->Deactivate();
+                        if(C->IsRegistered()) C->UnregisterComponent();
+                    }
+                }
+            }
+            Holder->FinishSpawning(Site);
+            if(!IsValid(A) || A!=Child->GetChildActor()) { Holder->Destroy(); continue; }
+            A->SetActorTickEnabled(false);
+            UFunction* Set=A->FindFunction(TEXT("SetMetaHumanInstance"));
+            if (!Set || Set->ParmsSize!=sizeof(UObject*)) { Holder->Destroy(); continue; }
+            struct FLook { UObject* Instance; } Choice{Outfit};
+            A->ProcessEvent(Set,&Choice);
+            const double Start=W->GetTimeSeconds();
+            FTimerHandle Timer;
+            FTimerDelegate Move=FTimerDelegate::CreateWeakLambda(A,[A,Holder,Step,Road,Speed,Start,W,I,Centre,Social,Visual=TWeakObjectPtr<USkeletalMeshComponent>(),Ready=false,Reported=false,Height=90.,LastTime=-1.]() mutable
+            {
+                const double Age=W->GetTimeSeconds()-Start;
+                if (!Ready)
+                {
+                    TInlineComponentArray<USkeletalMeshComponent*> Parts(A);
+                    USkeletalMeshComponent* Body=nullptr;
+                    int32 Dressed=0;
+                    for (auto* M:Parts)
+                    {
+                        if (!M || !M->GetSkeletalMeshAsset()) continue;
+                        if (M->GetName().StartsWith(TEXT("VisualMesh"))) Body=M;
+                        if (M->GetName().StartsWith(TEXT("Outfit"))) ++Dressed;
+                    }
+                    if (!Reported && (Dressed>=2 || Age>5.))
+                    {
+                        Reported=true;
+                        for (auto* M:Parts) UE_LOG(LogTemp,Display,TEXT("SL_CITY %d %s %s"),I,*M->GetName(),*GetNameSafe(M->GetSkeletalMeshAsset()));
+                    }
+                    if (!Body || Dressed<2 || Age<.3) { if (Age>15.) Holder->Destroy(); return; }
+                    if(auto* Sync=A->FindComponentByClass<ULODSyncComponent>()) Sync->MinLOD=FMath::Max(2,Sync->MinLOD);
+                    Visual=Body;
+                    Height=FMath::Clamp(A->GetActorLocation().Z-Body->GetComponentLocation().Z,0.,120.);
+                    Body->VisibilityBasedAnimTickOption=EVisibilityBasedAnimTickOption::AlwaysTickPoseAndRefreshBones;
+                    Body->bEnableUpdateRateOptimizations=false;
+                    Body->SetComponentTickEnabled(true);
+                    UAnimSequence* Clip=Step;
+                    if(Social){
+                        Clip=LoadObject<UAnimSequence>(nullptr,I%2?TEXT("/MetaHumanCrowdContent/Animations/AS_MH_Neutral_Stand_Idle_Loop.AS_MH_Neutral_Stand_Idle_Loop"):TEXT("/MetaHumanCrowdContent/Animations/AS_Thumbs_Up.AS_Thumbs_Up"));
+                        if(!Clip) { Holder->Destroy(); return; }
+                    }
+                    Body->PlayAnimation(Clip,true);
+                    if (auto* Node=Body->GetSingleNodeInstance())
+                    {
+                        Node->SetRootMotionMode(ERootMotionMode::IgnoreRootMotion);
+                        Node->SetPlayRate(Social?.92f:float(Speed/142.));
+                        Node->SetPosition(Clip->GetPlayLength()*FMath::Fmod(.273f*I,1.f),false);
+                    }
+                    Ready=true;
+                    UE_LOG(LogTemp,Display,TEXT("SL_CITY walker=%d dressed=%d height=%.1f"),I,Dressed,Height);
+                }
+                const auto* PC=W->GetFirstPlayerController();
+                const APawn* Local=PC?PC->GetPawn():nullptr;
+                if(Local && FVector::DistSquared2D(Local->GetActorLocation(),Centre)>FMath::Square(11400.))
+                {
+                    if(!A->IsHidden() || LastTime<0.) { A->SetActorHiddenInGame(true); LastTime=Age; TInlineComponentArray<USkeletalMeshComponent*> Parts(A); for(auto* Part:Parts) Part->SetComponentTickEnabled(false); }
+                    return;
+                }
+                if(A->IsHidden()) { TInlineComponentArray<USkeletalMeshComponent*> Parts(A); for(auto* Part:Parts) Part->SetComponentTickEnabled(true); }
+                FVector Feet; FRotator Facing;
+                if (!Road(Age,Feet,Facing)) { A->SetActorHiddenInGame(true); return; }
+                if(auto* M=Visual.Get(); M && LastTime>=0 && Age-LastTime<.15)
+                {
+                    static const FName Left(TEXT("foot_l")), Right(TEXT("foot_r"));
+                    if(M->DoesSocketExist(Left) && M->DoesSocketExist(Right))
+                    {
+                        const double Sole=FMath::Min(M->GetSocketLocation(Left).Z,M->GetSocketLocation(Right).Z)-9.;
+                        const double Measured=A->GetActorLocation().Z-Sole;
+                        if(Measured>10. && Measured<170. && FMath::Abs(Height-Measured)>4.) Height=FMath::FInterpTo(Height,Measured,Age-LastTime,5.);
+                    }
+                }
+                FVector Next=Feet+FVector(0,0,Height+1.);
+                if(LastTime>=0 && Age-LastTime<.15){
+                    Facing=FMath::RInterpTo(A->GetActorRotation(),Facing,float(Age-LastTime),10.f);
+                    Next.Z=FMath::FInterpTo(A->GetActorLocation().Z,Next.Z,Age-LastTime,17.);
+                }
+                LastTime=Age;
+                A->SetActorLocationAndRotation(Next,Facing,false);
+                A->SetActorHiddenInGame(false);
+            });
+            W->GetTimerManager().SetTimer(Timer,Move,1.f/120.f,FTimerManagerTimerParameters{true,true,.35f});
+        }
+    }
+}
+
+void ASLRunner::ClientArrive_Implementation(FVector Destination,FRotator Facing)
+{
+    if(HasAuthority() || !IsLocallyControlled()) return;
+    if(!SLRegion::Focus(GetWorld(),Destination)) { ClientNotice_Implementation(TEXT("Ziel wird geladen")); return; }
+    SetBase(static_cast<UPrimitiveComponent*>(nullptr));
+    GetCharacterMovement()->StopMovementImmediately();
+    SetActorLocationAndRotation(Destination,FRotator(0,Facing.Yaw,0),false,nullptr,ETeleportType::TeleportPhysics);
+    if(auto* PC=Cast<APlayerController>(GetController())) PC->SetControlRotation(Facing);
+    bPhone=false;
+    bMap=false;
+    UE_LOG(LogTemp,Display,TEXT("SL_ARRIVE x=%.0f y=%.0f"),Destination.X,Destination.Y);
 }
 
 void ASLFieldState::PostInitializeComponents()
 {
     Super::PostInitializeComponents();
     if (!GetWorld() || !GetWorld()->IsGameWorld() || !GetWorld()->GetMapName().EndsWith(TEXT("Bern"))) return;
-    bSurveyLoaded = SLWeather::BuildSurvey(this, Surface(TEXT("M_BernSoil")),
+    bSurveyLoaded = SLWeather::BuildSurvey(this, Surface(TEXT("M_BernCommons")),
                               Surface(TEXT("M_BernClayRoof")), Surface(TEXT("M_BernSandstone")));
-    if (!bSurveyLoaded) UE_LOG(LogTemp, Error, TEXT("SL: missing or invalid Geo/Bern/preview.bin"));
+    if (bSurveyLoaded)
+    {
+        SLBernStreet::Build(this, Surface(TEXT("M_BernSetts")));
+        if (GetNetMode()!=NM_DedicatedServer)
+        {
+            SetActorHiddenInGame(false);
+            FTimerHandle Delay;
+            GetWorld()->GetTimerManager().SetTimer(Delay,FTimerDelegate::CreateWeakLambda(this,[this]() {SLLanes::Residents(this);}),.1f,false);
+        }
+    }
+    else UE_LOG(LogTemp, Error, TEXT("SL: missing or invalid Geo/Bern/preview.bin"));
 }
 
 void ASLFieldState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
@@ -79,6 +297,17 @@ void ASLGameMode::FinishRestartPlayer(AController* NewPlayer, const FRotator& St
             Runner->SetActorRotation(Heading);
         }
     }
+    // The solo walk starts at the open end of the lane north of the cathedral.
+    // Leave the calibrated two-player start transforms untouched.
+    if (Runner && GetNetMode() == NM_Standalone && GetWorld()->GetMapName().EndsWith(TEXT("Bern")))
+    {
+        const FVector Start = Runner->GetActorLocation();
+        if (Start.Equals(FVector(3200,-8400,3480),2.) || Start.Equals(FVector(3400,-8000,3490),2.))
+        {
+            const FRotator West(0.,-176.,0.);
+            if (Runner->TeleportTo(FVector(2500,-10000,3505), West)) Heading = West;
+        }
+    }
     Super::FinishRestartPlayer(NewPlayer,Heading);
 }
 
@@ -111,6 +340,75 @@ void ASLGameMode::Logout(AController* Exiting)
     Super::Logout(Exiting);
 }
 
+
+// Free survey travel in exploration, paid and authority-checked travel during a hunt.
+namespace SLPlaces
+{
+    struct FStop { FVector Ground; double Yaw; const TCHAR* Name; };
+    static const FStop Stops[]={
+        {{2500,-10000,3389},-179.,TEXT("Münstergasse")},
+        {{574,-2594,3383},-82.,TEXT("Münsterplattform")},
+        {{-14200,-9880,3740},1.,TEXT("Altstadt West")},
+        {{-57100,-8200,4237},97.4,TEXT("Bundesplatz")},
+        {{-88265,-17916,4158.2},-103.83,TEXT("Bahnhofplatz")},
+        {{39800,-22200,2050},5.7,TEXT("Nydegg")},
+        {{-25400,11300,165.5},-37.23,TEXT("Aare · Münsterblick")},
+        {{3000,155400,546},-63.,TEXT("Aare · Wabern")},
+        {{-20400,205200,5504},-37.,TEXT("Wabern")}
+    };
+    int32 Nearby(const FVector& P)
+    {
+        double Best=FMath::Square(14500.); int32 Index=-1;
+        for(int I=0;I<9;++I)
+        {
+            const double D=FVector::DistSquared2D(Stops[I].Ground,P);
+            if(D<Best){Best=D;Index=I;}
+        }
+        return Index;
+    }
+    bool Visit(UWorld* W,APlayerController* PC,ASLRunner* P,int I)
+    {
+        if(P->bSeated) P->ServerBench(true);
+        const auto& Stop=Stops[I];
+        const FVector D=Stop.Ground;
+        if(!SLRegion::Focus(W,D)) return false;
+        FHitResult Hit;
+        FCollisionQueryParams Params(NAME_None,false,P);
+        if(!W->LineTraceSingleByChannel(Hit,D+FVector(0,0,155),D-FVector(0,0,185),ECC_Visibility,Params) || Hit.ImpactNormal.Z<.69) return false;
+        const FRotator R(0,Stop.Yaw,0);
+        if(!P->TeleportTo(Hit.ImpactPoint+FVector(0,0,102),R)) return false;
+        P->GetCharacterMovement()->StopMovementImmediately();
+        const FRotator Look(I==3?10.:I==4?7.:I==7?-8.:I==1?5.:I==6?-3.:I>=3?2.:-6.,Stop.Yaw,0);
+        PC->SetControlRotation(Look);
+        if(P->HasAuthority() && !PC->IsLocalController())
+        {
+            P->SetBase(static_cast<UPrimitiveComponent*>(nullptr));
+            P->ForceNetUpdate();
+            P->ClientArrive(P->GetActorLocation(),Look);
+        }
+        P->bPhone=false; P->bMap=false;
+        UE_LOG(LogTemp,Display,TEXT("SL_VISIT key=%d ground=%.0f name=%s"),I+1,Hit.ImpactPoint.Z,Stop.Name);
+        return true;
+    }
+    void Update(ASLFieldState* Field, UWorld* World)
+    {
+        auto* PC=World->GetFirstPlayerController();
+        auto* Player=PC?Cast<ASLRunner>(PC->GetPawn()):nullptr;
+        if(!Player || Player->bJoinAddress) return;
+        const FVector Pos=Player->GetActorLocation();
+        if(Pos.X< -199800. || Pos.X>99600. || Pos.Y< -49800. || Pos.Y>249600. || Pos.Z< -2000.)
+        { Visit(World,PC,Player,0); return; }
+        if(Player->bPhone && !Player->bMap) return;
+        static const FKey Keys[]={EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,EKeys::Five,EKeys::Six,EKeys::Seven,EKeys::Eight,EKeys::Nine};
+        for(int I=0;I<9;++I) if(PC->WasInputKeyJustPressed(Keys[I]))
+        {
+            if(!Visit(World,PC,Player,I)) Player->ClientNotice(TEXT("Ziel nicht verfügbar"));
+            return;
+        }
+        if(PC->WasInputKeyJustPressed(EKeys::E) && FVector::Dist2D(Pos,FVector(1350,-4570,3439))<268.) Player->ClientNotice(TEXT("Kaffee am Münster   ·   Merci!"));
+    }
+}
+
 void ASLGameMode::Tick(float Dt)
 {
     Super::Tick(Dt);
@@ -119,6 +417,7 @@ void ASLGameMode::Tick(float Dt)
     if (GetNetMode() == NM_Standalone)
     {
         Field->Phase = ESLRound::Explore;
+        SLPlaces::Update(Field,GetWorld());
         return;
     }
     if (Field->Phase == ESLRound::Waiting)
@@ -133,7 +432,11 @@ void ASLGameMode::Tick(float Dt)
         if (Roster.Num() != 2) return;
         for (const auto& Ref : Roster)
             if (ASLRunner* P = Ref.Get()) P->GetCharacterMovement()->SetMovementMode(MOVE_Walking);
+        for(int I=0;I<2;++I) if(auto* P=Roster[I].Get())
+            if(auto* PC=Cast<APlayerController>(P->GetController())) SLPlaces::Visit(GetWorld(),PC,P,I==0?0:3);
         Epoch = GetWorld()->GetRealTimeSeconds();
+        NextSignal=0.;
+        UE_LOG(LogTemp,Display,TEXT("SL_DUEL hunting participants=%d"),Roster.Num());
         Field->Phase = ESLRound::Hunting;
     }
     if (Field->Phase == ESLRound::Hunting) Advance(GetWorld()->GetRealTimeSeconds()-Epoch);
@@ -148,7 +451,7 @@ void ASLGameMode::Advance(double Elapsed)
     Field->SecondsToShrink = FMath::Max(0, FMath::CeilToInt32(60.0-Now));
     // Regional test only. The national wall requires a validated transit graph.
     const double U = FMath::Clamp((Now-60.0)/(seeker::Limit-60.0),0.0,1.0);
-    Field->RadiusCm = FMath::RoundToInt32(14000.0 - U*12800.0);
+    Field->RadiusCm = FMath::RoundToInt32(331000.0 - U*329800.0);
     Investigate(Now);
     ASLRunner* Last = nullptr;
     int32 Survivors = 0;
@@ -157,6 +460,13 @@ void ASLGameMode::Advance(double Elapsed)
         if (ASLRunner* P = Ref.Get())
         {
             if (!P->GetController()) P->Rules.forfeit();
+            const FVector At=P->GetActorLocation();
+            if(At.X< -199800. || At.X>99600. || At.Y< -49800. || At.Y>249600. || At.Z< -2000.)
+            {
+                FVector Back=At; Back.X=FMath::Clamp(Back.X,-199200.,99000.); Back.Y=FMath::Clamp(Back.Y,-49200.,249000.);
+                if(At.Z>= -2000.) { P->GetCharacterMovement()->StopMovementImmediately(); P->SetActorLocation(Back,false,nullptr,ETeleportType::TeleportPhysics); }
+                else if(auto* PC=Cast<APlayerController>(P->GetController())) SLPlaces::Visit(GetWorld(),PC,P,0);
+            }
             const double D = FVector::Dist2D(P->GetActorLocation(), ASLFieldState::Centre());
             P->Rules.wall(Now, D > Field->RadiusCm);
             P->Sync(Now);
@@ -202,6 +512,39 @@ void ASLGameMode::Act(ASLRunner* Sender, int32 Action)
     const double Now = GetWorld()->GetRealTimeSeconds()-Epoch;
     Advance(Now);
     if (Field->Phase != ESLRound::Hunting || !Sender->Rules.active(Now)) return;
+    if(Action>=100 && Action<109)
+    {
+        const int I=Action-100;
+        if(Sender->bSeated){Sender->ClientNotice(TEXT("Zum Reisen aufstehen"));return;}
+        const auto& Dest=SLPlaces::Stops[I];
+        if(Now<20. || Now-Sender->LastTravel<75.) {Sender->ClientNotice(TEXT("Fahrt noch gesperrt"));return;}
+        if(Sender->Rules.cash<10) {Sender->ClientNotice(TEXT("Billett kostet CHF 10"));return;}
+        if(FVector::Dist2D(Dest.Ground,ASLFieldState::Centre())+500.>=Field->RadiusCm || FVector::Dist2D(Dest.Ground,Sender->GetActorLocation())<5000.)
+        {Sender->ClientNotice(TEXT("Ziel zu nah oder ausserhalb der Zone"));return;}
+        auto* PC=Cast<APlayerController>(Sender->GetController());
+        if(!PC || !SLPlaces::Visit(GetWorld(),PC,Sender,I)) {Sender->ClientNotice(TEXT("Keine Fahrt möglich"));return;}
+        Sender->Rules.cash-=10; Sender->LastTravel=Now; Sender->Sync(Now);
+        Sender->ClientNotice(FString::Printf(TEXT("%s   ·   − CHF 10"),Dest.Name));
+        UE_LOG(LogTemp,Display,TEXT("SL_TRIP destination=%d balance=%d"),I+1,Sender->Rules.cash);
+        return;
+    }
+    if(Action==-3)
+    {
+        if(Now<20. || Now<Sender->NextBearing) {Sender->ClientNotice(TEXT("Peilung noch gesperrt"));return;}
+        if(Sender->Rules.cash<25){Sender->ClientNotice(TEXT("Peilung kostet CHF 25"));return;}
+        for(const auto& Ref:Roster) if(auto* Target=Ref.Get();Target && Target!=Sender && Target->Rules.alive())
+        {
+            const FVector D=Target->GetActorLocation()-Sender->GetActorLocation();
+            const TCHAR* Sector[]={TEXT("N"),TEXT("NO"),TEXT("O"),TEXT("SO"),TEXT("S"),TEXT("SW"),TEXT("W"),TEXT("NW")};
+            Sender->Rules.cash-=25; Sender->NextBearing=Now+60.; Sender->Sync(Now);
+            const FString SignalText=FString::Printf(TEXT("Peilung   %s   ·   ca. %d m"),Sector[seeker::compass8(D.Rotation().Yaw)],25*FMath::RoundToInt32(D.Size2D()/2500.));
+            Sender->ClientClue(SignalText,TArray<uint8>()); Sender->ClientNotice(SignalText);
+            Target->ClientNotice(TEXT("Deine Richtung wurde gepeilt"));
+            UE_LOG(LogTemp,Display,TEXT("SL_BEARING balance=%d"),Sender->Rules.cash);
+            return;
+        }
+        return;
+    }
     if (Action == -1)
     {
         const FVector Eye = Sender->GetPawnViewLocation();
@@ -232,7 +575,7 @@ void ASLGameMode::Act(ASLRunner* Sender, int32 Action)
     TArray<uint8> Frame;
     FString Clue;
     const FVector Position = Sender->GetActorLocation();
-    if (FMath::Abs(Position.X)>25200 || FMath::Abs(Position.Y)>25200) return;
+    if (Position.X< -199800 || Position.X>99600 || Position.Y< -49800 || Position.Y>249600) return;
     switch (Action)
     {
     case 0:
@@ -255,6 +598,9 @@ void ASLGameMode::Act(ASLRunner* Sender, int32 Action)
         Clue = FString::Printf(TEXT("20-m-Feld ab E %d / N %d"), E, N);
         break;
     }
+    case 12: Clue=FString::Printf(TEXT("LV95 Ost   %d"),FMath::RoundToInt32(2601001.+Position.X*.01));break;
+    case 13: Clue=FString::Printf(TEXT("LV95 Nord   %d"),FMath::RoundToInt32(1199499.-Position.Y*.01));break;
+    case 18: Clue=FString::Printf(TEXT("%d m vom Zonenrand"),FMath::RoundToInt32(FMath::Abs(FVector::Dist2D(Position,ASLFieldState::Centre())-Field->RadiusCm)*.01));break;
     case 28:
     {
         const FVector Delta = Position - ASLFieldState::Centre();
@@ -275,6 +621,7 @@ void ASLGameMode::Act(ASLRunner* Sender, int32 Action)
     if (Reward > 0)
     {
         if (Action == 2 || Action == 39) NextSignal = Now;
+        UE_LOG(LogTemp,Display,TEXT("SL_CONTRACT id=%d reward=%d balance=%d"),Action,Reward,Sender->Rules.cash);
         Signal(Sender,Clue,Frame);
         Sender->Sync(Now);
         Sender->ClientNotice(FString::Printf(TEXT("Hinweis geteilt   + CHF %d"),Reward));
@@ -358,29 +705,70 @@ void ASLHud::DrawHUD()
     if (!Field || !P || !Canvas || Canvas->SizeX <= 0 || Canvas->SizeY <= 0) return;
     const float S = FMath::Min(Canvas->SizeX/1000.f, Canvas->SizeY/650.f);
     const float W = Canvas->SizeX/S;
-    const FLinearColor Ink(.009f,.014f,.018f,.94f), White(.96f,.95f,.91f), Red(1.f,.17f,.085f);
+    const FLinearColor Ink(.006f,.014f,.019f,.83f), White(.96f,.95f,.91f), Red(1.f,.17f,.085f);
     const auto Label = [&](const FString& Value,float X,float Y,float Size,FLinearColor Tint)
     { DrawText(Value,Tint,X*S,Y*S,nullptr,Size*S,false); };
     const auto& Bag = P->Pocket;
     const bool Explore = Field->Phase == ESLRound::Explore && Field->bSurveyLoaded;
     const FLinearColor Quiet(.64f,.71f,.73f);
+    if (Explore && P->bHideFieldHud && !P->bPhone) return;
     if (Explore)
     {
+
+        if(!P->bPhone && (P->bJoinAddress || P->GetVelocity().Size2D()<5. || GetWorld()->GetTimeSeconds()<10.))
+        {
+            const float Left=W-327.f;
+            const FLinearColor Mint(.16f,.95f,.66f);
+            DrawRect(Ink,Left*S,18*S,309*S,143*S);
+            DrawRect(Mint,Left*S,18*S,309*S,2*S);
+            Label(TEXT("SEEKERLAND     /     BERN"),Left+16,33,.96f,Mint);
+            if(P->bJoinAddress)
+            {
+                Label(TEXT("Lokale Adresse des Hosts"),Left+16,57,1.15f,White);
+                Label(P->JoinAddress+TEXT("_"),Left+16,83,1.42f,White);
+                Label(TEXT("Eingabe   Beitreten       J   Zurück"),Left+16,126,.97f,Quiet);
+            }
+            else
+            {
+                Label(TEXT("Verstecken & aufspüren"),Left+16,54,1.39f,White);
+                Label(TEXT("Verrate Hinweise für Spielgeld. Entkomm."),Left+16,81,.89f,Quiet);
+                DrawRect(Mint,(Left+16)*S,108*S,135*S,31*S);
+                Label(TEXT("K   LAN eröffnen"),Left+24,115,1.f,FLinearColor(.005f,.024f,.024f));
+                Label(TEXT("J   Beitreten"),Left+170,115,1.02f,White);
+            }
+        }
+        if(!P->bPhone && !P->bSeated && FVector::Dist2D(P->GetActorLocation(),FVector(541,-2799,3383))<240.){
+            DrawRect(Ink,18*S,78*S,187*S,33*S);
+            Label(TEXT("E    Auf die Bank setzen"),30,85,.94f,White);
+        }
+        if(P->SessionNoticeUntil>GetWorld()->GetRealTimeSeconds())
+        {DrawRect(Ink,(W-327)*S,165*S,309*S,33*S); Label(P->SessionNote,W-311,172,1.f,White);}
+
         // A narrow field strip leaves the centre free. Convert east/south yaw to north-up bearing.
         const int32 Azimuth = (FMath::RoundToInt(FRotator::ClampAxis(P->GetControlRotation().Yaw+90.0)) + 360) % 360;
         static const TCHAR* const Directions[] = { TEXT("N"), TEXT("NO"), TEXT("O"), TEXT("SO"),
                                                  TEXT("S"), TEXT("SW"), TEXT("W"), TEXT("NW") };
-        DrawRect(Ink,20*S,20*S,262*S,52*S);
-        DrawRect(Red,20*S,20*S,3*S,52*S);
-        Label(TEXT("BERN   /   ALTSTADT"),34,28,1.14f,White);
-        Label(P->bHasAvatar ? TEXT("Freie Erkundung") : TEXT("Erkundung ohne Avatar"),34,50,.90f,Quiet);
-        DrawRect(Quiet,194*S,32*S,S,28*S);
-        Label(FString::Printf(TEXT("%03d°  %s"),Azimuth,Directions[((Azimuth+22)/45)%8]),207,38,1.02f,White);
-        if (!P->bPhone)
+        const float Speed=float(P->GetVelocity().Size2D());
+        const bool InAir=P->GetCharacterMovement()->IsFalling();
+        const bool Sprint=Speed>480.f && !InAir;
+        const TCHAR* Gait=InAir ? TEXT("Sprung") : P->bIsCrouched ? TEXT("Geduckt") : Speed<10.f ?
+            (P->bEvening ? TEXT("Abendlicht") : TEXT("Altstadt")) : Sprint ? TEXT("Sprint") : Speed>190.f ? TEXT("Laufen") : TEXT("Gehen");
+        DrawRect(Ink,18*S,18*S,185*S,45*S);
+        DrawRect(Red,18*S,18*S,2.5f*S,45*S);
+        Label(TEXT("BERN"),30,24,1.1f,White);
+        Label(FString::Printf(TEXT("%03d°  %s"),Azimuth,Directions[((Azimuth+22)/45)%8]),132,25,.94f,Quiet);
+        const int32 Near=SLPlaces::Nearby(P->GetActorLocation());
+        Label(P->bSeated?TEXT("E   ·   Aufstehen"):Speed<10.f && Near>=0 ? SLPlaces::Stops[Near].Name:Gait,30,43,.86f,Sprint ? Red : Quiet);
+        if(Speed>10.f) Label(FString::Printf(TEXT("%.1f km/h"),Speed*.036f),117,43,.83f,White);
+        if(Speed>10.f) DrawRect(Red,18*S,62*S,185.f*S*FMath::Clamp(Speed/745.f,0.f,1.f),1.35f*S);
+        if (!P->bPhone && (GetWorld()->GetTimeSeconds()<14. || Speed<10.f))
         {
-            const float Bottom = Canvas->SizeY/S-48.f;
-            DrawRect(Ink,20*S,Bottom*S,256*S,29*S);
-            Label(TEXT("WASD   Gehen       M   Karte       Tab   Handy"),31,Bottom+8,.91f,White);
+            const float Bottom = Canvas->SizeY/S-64.f;
+            DrawRect(Ink,18*S,Bottom*S,376*S,46*S);
+            DrawRect(Red,18*S,Bottom*S,2.5f*S,46*S);
+            Label(TEXT("Shift + W / X   Sprint"),30,Bottom+6,.88f,White);
+            Label(TEXT("WASD   Laufen     2× Leertaste   Doppelsprung"),157,Bottom+6,.86f,White);
+            Label(TEXT("M   Karte    Tab   Hinweise    E   Sitzen    C   Kamera    L   Licht    H   HUD"),30,Bottom+26,.79f,Quiet);
         }
     }
     else
@@ -405,6 +793,26 @@ void ASLHud::DrawHUD()
         if (Bag.OutsideCountdown >= 0)
             Label(FString::Printf(TEXT("%d m bis zur Zone   ·   Herz in %d s"),Gap,Bag.OutsideCountdown),38,121,1.1f,Red);
         else Label(FString::Printf(TEXT("Sicher   ·   %d m bis zum Rand"),FMath::Max(0,-Gap)),38,121,1.1f,White);
+    }
+    if(!Explore && !P->bPhone)
+    {
+        const float Left=W-294.f;
+        DrawRect(Ink,Left*S,22*S,272*S,116*S);
+        DrawRect(Red,Left*S,22*S,2*S,116*S);
+        if(Field->Phase==ESLRound::Hunting)
+        {
+            const int LeftGrace=Field->SecondsLeft-10780;
+            Label(LeftGrace>0 ? FString::Printf(TEXT("Versteckzeit   ·   %d s"),LeftGrace):FString(TEXT("Jagdrunde   /   F   Fangen")),Left+15,33,1.13f,White);
+            Label(TEXT("Tab   Hinweise gegen CHF"),Left+15,61,.99f,White);
+            Label(TEXT("M     Billett    10      U     Peilen    25"),Left+15,85,.95f,Quiet);
+            Label(TEXT("O     Runde verlassen"),Left+15,109,.84f,Quiet);
+        }
+        else
+        {
+            Label(Field->Phase==ESLRound::Waiting?TEXT("LAN   /   1 gegen 1"):TEXT("Runde beendet"),Left+15,34,1.15f,White);
+            Label(TEXT("Beide suchen und verstecken sich."),Left+15,63,.94f,White);
+            Label(TEXT("O    Zurück zur freien Erkundung"),Left+15,103,.94f,Quiet);
+        }
     }
     if (P->NoticeUntil > GetWorld()->GetRealTimeSeconds())
     {
@@ -435,19 +843,35 @@ void ASLHud::DrawHUD()
     DrawRect(Red,X*S,22*S,68*S,5*S);
     if (P->bMap)
     {
+        const bool Regional=FPaths::FileExists(FPaths::ProjectContentDir()/TEXT("Geo/Bern/region.bin"));
         if (!bTriedMap)
         {
             bTriedMap = true;
             TArray<uint8> PNG;
-            const FString Path = FPaths::ProjectContentDir() / TEXT("Geo/Bern/field.png");
+            const FString Path = FPaths::ProjectContentDir() / (Regional?TEXT("Geo/Bern/region.png"):TEXT("Geo/Bern/field.png"));
             if (FFileHelper::LoadFileToArray(PNG,*Path)) PhoneMap = FImageUtils::ImportBufferAsTexture2D(PNG);
         }
-        Label(TEXT("Bern    /    Nord oben"),X+22,45,1.6f,White);
+        Label(Regional?TEXT("Bern   /   Wabern"):TEXT("Bern    /    Nord oben"),X+22,45,1.6f,White);
         Label(SwissPosition(P->GetActorLocation()),X+22,92,1.1f,White);
         if (!PhoneMap) { Label(TEXT("Kartendaten fehlen"),X+22,139,1,Red); return; }
-        DrawTextureSimple(PhoneMap.Get(),(X+22)*S,130*S,S*320.f/504.f,false);
-        const auto Project = [X,S](FVector2D M)
-        { return FVector2D(X+182+M.X*320./504.,290+M.Y*320./504.) * S; };
+        DrawTextureSimple(PhoneMap.Get(),(X+22)*S,130*S,S*320.f/float(PhoneMap->GetSizeX()),false);
+        const auto Project = [X,S,Regional](FVector2D M)
+        {
+            if(Regional) return FVector2D(X+22+(M.X+2001.)*320./3000.,130+(M.Y+501.)*320./3000.) * S;
+            return FVector2D(X+182+M.X*320./504.,290+M.Y*320./504.) * S;
+        };
+        if(Regional)
+        {
+            for(int I=0;I<9;++I)
+            {
+                const auto& Stop=SLPlaces::Stops[I];
+                const FVector2D Centre=Project(FVector2D(Stop.Ground.X*.01,Stop.Ground.Y*.01));
+                const FLinearColor C=SLPlaces::Nearby(P->GetActorLocation())==I?FLinearColor(.1f,1.f,.64f):White;
+                DrawRect(Red,Centre.X-2*S,Centre.Y-2*S,4*S,4*S);
+                const float Y=463+float(I%5)*20;
+                Label(FString::Printf(TEXT("%d   %s"),I+1,Stop.Name),X+22+(I/5)*164,Y,.83f,C);
+            }
+        }
         const auto Ring = [&](float Radius, const FLinearColor& Tint)
         {
             FVector2D A;
@@ -455,7 +879,8 @@ void ASLHud::DrawHUD()
             {
                 const float Theta = float(I)*2*UE_PI/96.f;
                 const auto B = Project(FVector2D(32+Radius*FMath::Cos(Theta),-84+Radius*FMath::Sin(Theta)));
-                if (I) DrawLine(A.X,A.Y,B.X,B.Y,Tint,S*1.8f);
+                auto Inside=[&](FVector2D Q){return Q.X>=(X+22)*S && Q.X<=(X+342)*S && Q.Y>=130*S && Q.Y<=450*S;};
+                if (I && Inside(A) && Inside(B)) DrawLine(A.X,A.Y,B.X,B.Y,Tint,S*1.8f);
                 A = B;
             }
         };
@@ -466,7 +891,7 @@ void ASLHud::DrawHUD()
         }
         const auto Dot = [&](FVector2D Metres, FLinearColor Tint)
         {
-            if (FMath::Abs(Metres.X)>252 || FMath::Abs(Metres.Y)>252) return;
+            if (!Regional && (FMath::Abs(Metres.X)>252 || FMath::Abs(Metres.Y)>252)) return;
             const auto Centre = Project(Metres);
             DrawRect(Ink,Centre.X-6*S,Centre.Y-6*S,12*S,12*S);
             DrawRect(Tint,Centre.X-4*S,Centre.Y-4*S,8*S,8*S);
@@ -475,7 +900,7 @@ void ASLHud::DrawHUD()
         Dot(FVector2D(Loc.X*.01,Loc.Y*.01),White);
         const bool Live = P->LivePointUntil>GetWorld()->GetRealTimeSeconds() && Field->Phase==ESLRound::Hunting;
         if (Live) Dot(P->LivePoint,Red);
-        if (FMath::Abs(Loc.X) < 23400 && FMath::Abs(Loc.Y) < 23400)
+        if (Regional || (FMath::Abs(Loc.X) < 23400 && FMath::Abs(Loc.Y) < 23400))
         {
             const FVector2D Origin = Project(FVector2D(Loc.X*.01,Loc.Y*.01));
             const FVector Face = FRotator(0,P->GetControlRotation().Yaw,0).Vector();
@@ -487,14 +912,20 @@ void ASLHud::DrawHUD()
                 DrawLine(Base.X,Base.Y,Tip.X,Tip.Y,Red,2*S);
             }
         }
+        if(Regional)
+        {
+            Label(Explore?TEXT("1–9   Erkundung       M   Schliessen"):TEXT("1–9   Fahrt CHF 10   ·   75 s Pause"),X+22,568,.91f,White);
+            Label(Live ? TEXT("Rot   Live-Standort    ·    © swisstopo") : TEXT("3 × 3 km    ·    Nord oben    ·    © swisstopo"),X+22,594,.82f,Quiet);
+            return;
+        }
         Label(Field->Phase==ESLRound::Hunting ? TEXT("Weiss  ·  Du und die sichere Zone") :
               TEXT("Weiss  ·  Deine Position"),X+22,465,1.f,White);
         Label(Live ? TEXT("Rot  ·  Freigegebener Standort") : TEXT("Kein Live-Standort"),X+22,493,1.f,Live?Red:White);
-        Label(TEXT("M  ·  Hinweise      Tab  ·  Schliessen"),X+22,541,1,White);
+        Label(TEXT("M  ·  Schliessen     Tab  ·  Hinweise"),X+22,541,1,White);
         Label(TEXT("Gelände und Gebäude © swisstopo"),X+22,585,.9f,White);
         return;
     }
-    Label(TEXT("Hinweise"),X+22,45,2,White);
+    Label(FString::Printf(TEXT("Hinweise    /    CHF %d"),Bag.Cash),X+22,49,1.38f,White);
     Label(FString::Printf(TEXT("%d / %d"), P->Choice+1, seeker::FieldCount),X+282,53,1,White);
     Label(SwissPosition(P->GetActorLocation()),X+22,92,1.1f,White);
     const int32 First = FMath::Clamp(P->Choice - 1, 0, seeker::FieldCount - 3);
@@ -510,7 +941,7 @@ void ASLHud::DrawHUD()
         Label(Wait ? FString::Printf(TEXT("%d:%02d"),Wait/60,Wait%60) : FString::Printf(TEXT("CHF %d"),Term.reward),
               X+260,Y+12,1.1f,Colour);
     }
-    Label(Field->Phase == ESLRound::Hunting ? TEXT("Hoch / runter   ·   Eingabe teilt") : TEXT("Teilen ist nur im Duell möglich"),X+22,293,1,White);
+    Label(Field->Phase == ESLRound::Hunting ? TEXT("↑ ↓   Wählen     Eingabe   Weitergeben") : TEXT("Teilen ist nur im Duell möglich"),X+22,293,1,White);
     if (P->Inbox.IsValidIndex(P->OpenClue))
     {
         const FSLClue& Entry = P->Inbox[P->OpenClue];

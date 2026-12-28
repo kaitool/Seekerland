@@ -21,17 +21,29 @@ struct FSurveyBindings
     TWeakObjectPtr<UDirectionalLightComponent> Sun;
     TWeakObjectPtr<USkyLightComponent> Sky;
 
-    void Apply(double ServerSeconds) const
+    void Apply(double ServerSeconds, bool bDusk) const
     {
         if (!std::isfinite(ServerSeconds)) return;
-        const float Phase = static_cast<float>(std::fmod(std::max(0.0, ServerSeconds), 420.0));
+        // Start as the light returns after the shower.
+        const float Phase = static_cast<float>(std::fmod(std::max(0.0, ServerSeconds) + 232.0, 420.0));
         const auto S = AtPhase(Phase);
         static const FName Wetness(TEXT("Wetness"));
         if (auto* M = Soil.Get()) M->SetScalarParameterValue(Wetness, S.Soil);
         if (auto* M = Roof.Get()) M->SetScalarParameterValue(Wetness, S.Roof);
         if (auto* M = Stone.Get()) M->SetScalarParameterValue(Wetness, S.Stone);
-        if (auto* L = Sun.Get()) L->SetIntensity(S.SunLux);
-        if (auto* L = Sky.Get()) L->SetIntensity(S.SkyScale);
+        if (auto* L = Sun.Get())
+        {
+            const FRotator Angle = bDusk ? FRotator(-5.5,7.,0.) : FRotator(-34.,32.,0.);
+            if(auto* Owner=L->GetOwner())
+                if(!Owner->GetActorRotation().Equals(Angle,.05)) Owner->SetActorRotation(Angle);
+            L->SetLightColor(bDusk ? FLinearColor(1.f,.55f,.32f) : FLinearColor(1.f,.888f,.745f));
+            L->SetIntensity(bDusk ? 260.f : S.SunLux*.78f);
+        }
+        if (auto* L = Sky.Get())
+        {
+            L->SetLightColor(bDusk ? FLinearColor(.52f,.68f,1.f) : FLinearColor(.87f,.94f,1.f));
+            L->SetIntensity(S.SkyScale*(bDusk ? .214f : 1.65f));
+        }
     }
 };
 
@@ -77,11 +89,11 @@ inline bool BuildSurvey(AGameStateBase* Clock, UMaterialInterface* Soil,
     if (!B.Soil.IsValid() || !B.Roof.IsValid() || !B.Stone.IsValid())
         UE_LOG(LogTemp, Warning, TEXT("SL Bern weather is missing one or more surface materials."));
 
-    B.Apply(Clock->GetServerWorldTimeSeconds());
+    B.Apply(Clock->GetServerWorldTimeSeconds(),Clock->ActorHasTag(TEXT("SL_Dusk")));
     FTimerHandle Handle;
     const auto Refresh = FTimerDelegate::CreateWeakLambda(Clock, [Clock, B]()
     {
-        B.Apply(Clock->GetServerWorldTimeSeconds());
+        B.Apply(Clock->GetServerWorldTimeSeconds(),Clock->ActorHasTag(TEXT("SL_Dusk")));
     });
     World->GetTimerManager().SetTimer(Handle, Refresh, .5f, true);
     return true;
