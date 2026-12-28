@@ -4,6 +4,7 @@
 Stand 28. Dezember 2026 · Unreal Engine 5.9 · Region Bern–Wabern
 
 Du bist gleichzeitig auf der Suche und auf der Flucht. Willst du für eine Fahrt deinen Standort verraten? Ein Selfie bringt dir das erste Billett. Vielleicht erkennt dein Gegenüber im Hintergrund das Münster.
+Drücke im Sprint kurz G, um zu rutschen. Bergab gleitest du weiter. Mit A und D lenkst du leicht nach, mit S bremst du ab. Die Leertaste beendet das Rutschen mit einem Sprung. Bei geringerem Tempo duckst du dich mit G. Mit Z gehst du langsam und siehst am Hang die kürzeren Schritte.
 
 ## Eine Partie starten
 
