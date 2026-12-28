@@ -101,10 +101,55 @@ def check_duel(u, root):
     u.register_ticker_callback(boot,2.)
     return True
 
+def import_platz(u, root):
+    """Opt in by staging the two licensed GLBs locally. Never replace existing assets."""
+    folder = root / 'Saved/MuensterFab'
+    sources = {'Pigeon': 'gascogne_pigeon_bird_lowpoly_free.glb',
+               'Slab': 'historic_medieval_churchruin_floor_stone_slab_12_xjvkbet_mid.glb'}
+    if not u.is_editor() or any(flag in u.SystemLibrary.get_command_line().lower() for flag in
+        ('-run=', '-game', '-server', '-unattended', '-executepythonscript', '-nullrhi', '-execcmds')):
+        return
+    if not all((folder / name).is_file() and (folder / name).resolve() == folder / name
+               for name in sources.values()) or (folder / 'imported.txt').exists():
+        return
+
+    def run(dt):
+        import traceback
+        try:
+            meshes = []
+            lib = u.EditorAssetLibrary
+            for key, filename in sources.items():
+                destination = '/Game/Seekerland/Platz/' + key
+                if not lib.does_directory_exist(destination) or not lib.list_assets(destination):
+                    task = u.AssetImportTask()
+                    for prop, value in [('filename', str(folder / filename)), ('destination_path', destination),
+                                        ('automated', True), ('save', True), ('replace_existing', False)]:
+                        task.set_editor_property(prop, value)
+                    u.log('SL_PLATZ_IMPORT ' + key)
+                    u.AssetToolsHelpers.get_asset_tools().import_asset_tasks([task])
+                for path in lib.list_assets(destination):
+                    obj = u.load_asset(path)
+                    if isinstance(obj, u.StaticMesh):
+                        meshes.append(obj.get_path_name())
+                        u.log('SL_PLATZ_MESH ' + meshes[-1] + ' ' + str(obj.get_bounding_box()))
+                    elif isinstance(obj, u.Texture2D) and obj.get_editor_property('max_texture_size') == 0:
+                        obj.set_editor_property('max_texture_size', 1024 if key == 'Pigeon' else 2048)
+                        lib.save_loaded_asset(obj)
+            if all(any('/Platz/' + k + '/' in m for m in meshes) for k in sources):
+                with (folder / 'imported.txt').open('x') as report:
+                    report.write('\n'.join(meshes))
+        except Exception:
+            u.log_error(traceback.format_exc())
+        return False
+
+    u.register_ticker_callback(run, 2.0)
+
+
 def arm():
     import unreal as u
     root = Path(u.Paths.convert_relative_path_to_full(u.Paths.project_dir())).resolve()
     if check_duel(u,root): return
+    import_platz(u, root)
     if not u.is_editor() or not requested(root, u.SystemLibrary.get_command_line()):
         return
 
