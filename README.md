@@ -41,6 +41,23 @@ Drücke im Sprint kurz G, um zu rutschen. Bergab gleitest du weiter. Mit A und D
 | 8 | Aare bei Wabern |
 | 9 | Wabern |
 | 0 | Aareweg West, nur in der freien Erkundung |
+| N | Mosesbrunnen, nur in der freien Erkundung |
+| I | Münsterplatz mit Blick auf die drei Portale, nur in der freien Erkundung |
+
+## Rund um den Mosesbrunnen
+
+Drücke **N** und gehe am Brunnen vorbei zur Fassade mit den beiden runden Fenstern. Am Tisch siehst du die roten Stühle aus nächster Nähe. Mit **I** blickst du über den Platz zu den Portalen. Mit **H** blendest du die Anzeigen aus, mit **L** wechselst du das Licht. Im Duell bleiben die neun bisherigen Fahrziele und ihre Kosten gleich.
+
+Das Zentrum des Brunnens folgt dem [Schweizer Kulturgüterschutzinventar, Objekt 636](https://api3.geo.admin.ch/rest/services/kgs/MapServer/ch.babs.kulturgueter/636/extendedHtmlPopup) bei E 2 600 909 und N 1 199 591. Die Gebäudekanten und Höhen kommen aus der lokalen Vermessung. Fotos und die Beschreibungen der Stadt Bern zum [Mosesbrunnen](https://www.bern.ch/mediencenter/medienmitteilungen/aktuell_ptk/sanierungsarbeiten-am-mosesbrunnen-abgeschlossen) und zu den [roten Bistrostühlen](https://www.bern.ch/mediencenter/medienmitteilungen/aktuell_ptk/rote-stuehle-und-tische-in-der-innenstadt-stossen-auf-anklang) dienen als Vorbild. Figur, Fassadenschmuck, Wasser und Sitzgruppen sind nachmodelliert. Die beweglichen Stühle stehen beispielhaft und sind vorerst Kulisse.
+
+### Modelle aus der eigenen Fab-Bibliothek
+
+Die GLBs und die daraus importierten Unreal-Pakete bleiben lokal. Für den optionalen Import bei geschlossenem Editor die beiden selbst lizenzierten Dateien in `Saved/MuensterFab/` ablegen.
+
+- [Gascogne Pigeon Bird von Nyi Nyi Tun](https://www.fab.com/listings/d1156707-573d-42cb-ac12-2702f06284f3) als `gascogne_pigeon_bird_lowpoly_free.glb`
+- [Historic Medieval Churchruin Floor Stone Slab 12 von Quixel Megascans](https://www.fab.com/listings/25aa65b9-edf1-4bd2-abf3-799cd202fae0) als `historic_medieval_churchruin_floor_stone_slab_12_xjvkbet_mid.glb`
+
+Ein normaler Editorstart mit beiden Dateien importiert die Modelle nach `/Game/Seekerland/Platz/`. Erst nach dem Import und der Kontrolle von `Saved/MuensterFab/imported.txt` das Spiel verpacken. Ein vorhandener Bericht verhindert einen erneuten Import. Ohne diese optionalen Modelle bleiben Brunnen, Fassaden und Möbel erhalten.
 
 ## Eine Runde am Wasser
 
