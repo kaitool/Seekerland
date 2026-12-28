@@ -8,7 +8,7 @@ def requested(root, command_line):
     if any(flag in command_line.lower() for flag in
            ("-run=", "-game", "-server", "-unattended", "-executepythonscript", "-nullrhi", "-execcmds")):
         return False
-    return (request.is_dir() and request.resolve() == request and not any(p.name != ".DS_Store" for p in request.iterdir())
+    return (request.is_dir() and request.resolve() == request and not any(p.name not in (".DS_Store", "with_play") for p in request.iterdir())
             and (root / "Seekerland.uproject").is_file())
 
 
@@ -25,9 +25,86 @@ def timing(intervals):
             "max_ms": round(1000*values[119], 2)}
 
 
+
+def check_duel(u, root):
+    # Explicit empty directory enables a single local two-world PIE integration test.
+    request = root / 'Saved/TestBernDuel'
+    cmd = u.SystemLibrary.get_command_line().lower()
+    if not (u.is_editor() and request.is_dir() and request.resolve()==request
+            and not any(p.name!='.DS_Store' for p in request.iterdir())
+            and (root/'Seekerland.uproject').is_file()):
+        return False
+    if any(flag in cmd for flag in ('-game','-server','-run=','-unattended','-nullrhi','-execcmds','-executepythonscript')):
+        return False
+    from time import monotonic
+    import traceback
+    levels=u.get_editor_subsystem(u.LevelEditorSubsystem)
+    editor=u.get_editor_subsystem(u.UnrealEditorSubsystem)
+    saves=u.EditorLoadingAndSavingUtils
+    report=request/'result.txt'
+    deadline=monotonic()+180.
+    start=None
+    todo=[(2.,1),(4.,1),(6.,2),(10.,0),(23.,-3),(26.,107),(29.,106)]
+    def note(s):
+        u.log('SL_PIE '+s)
+        with report.open('a',encoding='utf8') as f:
+            f.write(s+'\n')
+    def play(dt):
+        nonlocal start
+        try:
+            if monotonic()>deadline: raise TimeoutError('PIE timeout')
+            if not levels.is_in_play_in_editor(): return True
+            worlds=u.EditorLevelLibrary.get_pie_worlds(False)
+            if len(worlds)!=2: return True
+            pawns=[u.GameplayStatics.get_player_pawn(w,0) for w in worlds]
+            if not all(p and p.get_class().get_name()=='SLRunner' for p in pawns): return True
+            players=[p for p in pawns if not p.has_authority()]
+            if len(players)!=1: return True
+            guest=players[0]
+            def snapshot():
+                for p in pawns:
+                    pos=p.get_actor_location()
+                    note('authority=%s x=%.1f y=%.1f z=%.1f' % (p.has_authority(),pos.x,pos.y,pos.z))
+            if start is None:
+                if (pawns[0].get_actor_location()-pawns[1].get_actor_location()).length()<15000: return True
+                start=monotonic(); note('Both pawns in play'); snapshot()
+            age=monotonic()-start
+            if todo and age>=todo[0][0]:
+                _,contract=todo.pop(0)
+                note('Guest input %d at %.1fs' % (contract,age))
+                guest.call_method('ServerAction',(contract,))
+            if age<33.: return True
+            snapshot(); note('Review SL_DUEL, SL_CONTRACT, SL_BEARING and SL_TRIP in the game log')
+            levels.editor_request_end_play()
+        except Exception:
+            note(traceback.format_exc())
+        return False
+    def boot(dt):
+        try:
+            if monotonic()>deadline: raise TimeoutError('editor timeout')
+            if u.AssetRegistryHelpers.get_asset_registry().is_loading_assets(): return True
+            if levels.is_in_play_in_editor() or saves.get_dirty_map_packages() or saves.get_dirty_content_packages(): return False
+            if editor.get_editor_world().get_path_name()!='/Engine/Maps/Entry.Entry': return False
+            with report.open('x') as f: f.write('Local PIE duel\n')
+            if not levels.load_level('/Game/Seekerland/Generated/Bern'): raise ValueError('Bern map missing')
+            config=levels.get_play_settings()
+            config.set_editor_property('play_net_mode',u.PlayNetMode.PIE_LISTEN_SERVER)
+            config.set_editor_property('launch_separate_server',False)
+            config.set_editor_property('play_number_of_clients',2)
+            config.set_editor_property('run_under_one_process',True)
+            levels.editor_request_begin_play_with_settings(config)
+            note('Requested local listen-server and one client')
+            u.register_ticker_callback(play,.35)
+        except Exception:
+            note(traceback.format_exc())
+        return False
+    u.register_ticker_callback(boot,2.)
+    return True
+
 def arm():
     import unreal as u
     root = Path(u.Paths.convert_relative_path_to_full(u.Paths.project_dir())).resolve()
+    if check_duel(u,root): return
     if not u.is_editor() or not requested(root, u.SystemLibrary.get_command_line()):
         return
 
@@ -59,7 +136,7 @@ def arm():
             with report.open("a", encoding="utf8") as out:
                 out.write(status + "\n")
             u.log("SL_BERN_VIEW " + status)
-            if len(cells) not in (16, 128) or len(starts) != 2 or not 3450 < pos.z < 3490:
+            if not 16 <= len(cells) <= 576 or len(starts) != 2 or not 3450 < pos.z < 3490:
                 raise RuntimeError("Unexpected Bern geometry or spawn height")
             if not all(c.get_material(0) and c.get_num_sections() for c in cells):
                 raise RuntimeError("Unassigned terrain")
@@ -110,10 +187,18 @@ def arm():
             target = root / "Content/Seekerland/Generated/Bern.umap"
             if target.is_file() and target.with_suffix(".receipt").read_bytes().strip() == b"SL_BERN_MAP_SAVED":
                 # Use new package names, preserving any earlier materials and authored map.
+                import build_bern
+                if build_bern.ROOT != root:
+                    raise RuntimeError('Unexpected project root')
+                if (root/'Saved/BernInputs/swissbuildings3d_3_0_2021_1166-42_2056_5728.citygml.zip').is_file():
+                    build_bern.install_region()
                 import sl_art
                 sl_art.material("M_BernSandstone")
                 sl_art.material("M_BernSetts", True)
                 sl_art.surfaces()
+                if (root / "Content/Geo/Bern/crowns.bin").is_file() and not (root / "Saved/PlayBern/with_play").exists():
+                    u.log("SL_CROWN_MATERIALS_READY")
+                    return False
                 if not levels.load_level("/Game/Seekerland/Generated/Bern"):
                     raise RuntimeError("Failed to open Bern")
             else:

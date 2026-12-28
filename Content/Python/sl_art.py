@@ -48,6 +48,112 @@ float {key};
     slRelief -= (slAxis*slGrad.x + slCross*slGrad.y)*({bump}*slBand);
 }}
 """
+    if family == 'river':
+        return field + """
+float2 q = StoneUV;
+float t = fmod(FlowTime, 628.3185);
+float a = sin(dot(q,float2(2.9,5.1)) + t*2.1 + slMacro*2.4);
+float b = sin(dot(q,float2(-7.8,4.6)) - t*3.7 + a*1.8);
+float c = sin(dot(q,float2(14.2,7.1)) + t*3.1 + b*1.4);
+float hf = 1.-smoothstep(.018,.14,slPx);
+float2 wave = float2(.036*a+.024*b,.041*b+.029*c)*hf + .015*slRelief;
+StoneNormal = normalize(float3(wave,1.));
+StoneAO = 1.;
+StoneRough = .145 + .042*b*hf + .024*slMacro;
+float stream = .48+.24*sin(q.y*.47+q.x*.16+slMacro*.32+t*.6)+.19*slMacro+.08*a;
+return lerp(float3(.006,.082,.091),float3(.021,.244,.192),stream)+.019*pow(saturate(.51+.24*b+.28*c),11.)*hf;
+"""
+    if family == 'shop':
+        return field + """
+float horizon = smoothstep(-.41,.2,-Gaze.z + .016*slPatch);
+float fold = .5+.5*sin(StoneUV.x*32.76 + slPatch*.68);
+float shade = smoothstep(.08,.35,slMacro+.2*slPatch);
+float2 sag = .006*float2(sin(StoneUV.x*5.9),cos(StoneUV.y*4.3));
+StoneNormal = normalize(float3(sag+slRelief*.006,1.));
+StoneRough = .108+.045*shade+.012*slChip;
+StoneAO = .98;
+float3 tint = lerp(float3(.022,.036,.046),float3(.114,.198,.269),horizon);
+return lerp(tint,float3(.218,.153,.083)*(.62+.38*fold),shade*.47);
+"""
+    if family == 'commons':
+        return field + """
+float2 xy=StoneUV;
+float2 plaza=xy-float2(-575.,-67.);
+float2 uvp=float2(.9926*plaza.x-.1218*plaza.y,.1218*plaza.x+.9926*plaza.y);
+float edge=max(abs(uvp.x)-31.,abs(uvp.y)-41.);
+float cover=1.-smoothstep(-.12,.12,edge);
+float2 grille=uvp/float2(1.65,.885);
+grille.x+=.5*frac(floor(grille.y)*.5)*2.;
+float2 mm=(.5-abs(frac(grille)-.5))*float2(1650.,885.);
+float d=min(mm.x,mm.y);
+float f=max(1.,430.*slPx);
+float joint=(1.-smoothstep(2.-f,5.+f,d))*(1.-smoothstep(.015,.15,slPx));
+float fleck = dot(floor(grille),float2(12.9898,78.233));
+float stone = frac(sin(fleck)*155.3)-.5;
+float rim = smoothstep(-2.,-.9,edge);
+float wet = slRain*smoothstep(.12,.4,.22+.57*slMacro+.23*slPatch+.04*slGrit);
+float3 grey = lerp(float3(.157,.172,.181),float3(.103,.108,.107),rim);
+grey *= (1.+stone*.26+.12*slPatch+.09*slChip+.42*slGrit-.43*joint);
+float chips = .4*slGrit+.38*slChip+.35*slPatch+.26*slMacro;
+float3 gravel = float3(.158,.149,.130)*(1.+chips*.51+.27*slSand);
+float leaf = smoothstep(.14,.65,Canopy.x + .19*slMacro+.075*slPatch+.05*slGrit);
+float pat = .5+.19*sin(xy.x*.7 + 1.6*sin(.34*xy.y))+.55*slMacro+.38*slPatch+.32*slChip;
+float3 turf = lerp(float3(.018,.057,.016),float3(.139,.209,.045),saturate(pat))*(1.+slGrit*.73+slSand*.69);
+wet *= 1.-leaf*.91;
+StoneNormal=normalize(float3(slRelief*lerp(.87,.26,cover)*(1.-wet*.74),1.));
+StoneRough=lerp(.73-.47*wet+.09*slChip,.86,leaf);
+StoneAO=saturate(.97-.21*joint*cover-.09*leaf+.03*slGrit);
+return lerp(lerp(gravel,turf,leaf),grey,cover)*(1.-.32*wet);
+"""
+    if family == "lamp":
+        return field + """
+StoneNormal = normalize(float3(.025*slRelief,1.));
+StoneRough = .23;
+StoneAO = 1.;
+Radiance = float3(1.,.52,.19)*RainAmount*(1.+.05*slGrit);
+return float3(.87,.51,.17);
+"""
+    if family in ("ash", "oak", "iron", "plaster", "plaster2", "pane", "pane2"):
+        if family in ("pane", "pane2"):
+            return field + """
+float slWarp=sin(StoneUV.x*9.7+StoneUV.y*.27+slPatch*.5);
+float slCurtain=smoothstep(.20,.40,slMacro+.13*slPatch);
+float slFold=.5+.5*sin(StoneUV.x*41.+slWarp+slPatch*.46);
+float slSmear=smoothstep(.15,.51,slChip*.29+slPatch*.22+slMacro*.58+.17*slGrit);
+float2 slRoll=float2(sin(StoneUV.x*6.7),cos(StoneUV.y*4.4))*.013;
+StoneNormal=normalize(float3(slRoll+slRelief*.016,1.));
+StoneRough=.085+.07*slSmear+.02*slGrit;
+StoneAO=.88;
+float3 slRoom = lerp(float3(.014,.023,.030),float3(.046,.069,.080),.5+slPatch);
+return lerp(slRoom,float3(.136,.106,.067)*(.45+.55*slFold),slCurtain*.58)*""" + (".63;" if family == "pane2" else "1.25;")
+        if family == "iron":
+            return field + """
+float slRust=smoothstep(.15,.46,slMacro*.58+slPatch*.33+slChip*.45+slGrit*.3);
+StoneNormal=normalize(float3(slRelief*(.24+slRust*.44),1.));
+StoneRough=clamp(.33+.24*slRust+.16*slGrit,.21,.77);
+StoneAO=1.-.25*slRust;
+return lerp(float3(.047,.049,.042),float3(.131,.052,.021),slRust);
+"""
+        if family in ("plaster", "plaster2"):
+            base = ".38,.343,.265" if family == "plaster" else ".24,.244,.215"
+            return field + f"""
+float slWeather=smoothstep(.08,.35,slMacro*.49+slPatch*.40+slChip*.24+.2*slGrit);
+float slSeep=smoothstep(.29,.48,slMacro+.15*slGrit+.09*slPatch);
+StoneNormal=normalize(float3(slRelief*.6,1.));
+StoneAO=1.-.13*slWeather;
+StoneRough=saturate(.8+.2*slGrit-.19*slSeep);
+return float3({base})*(1.+.15*slPatch+.13*slChip+.25*slGrit-.18*slWeather-.13*slSeep);
+"""
+        base = ".117,.047,.018" if family == "oak" else ".033,.099,.072"
+        return field + f"""
+float slRing=sin(StoneUV.x*287.+slPatch*8.3+slChip*2.1+.24*sin(StoneUV.y*4.));
+float slGrain=slRing*(1.-smoothstep(.002,.016,slPx));
+float slDust=smoothstep(.10,.41,slPatch*.7+slChip*.6+slGrit*.35);
+StoneNormal=normalize(float3(.026*slGrain,0.,1.)+float3(slRelief*.26,0.));
+StoneRough=saturate(.43+.09*slGrain+.19*slDust+.12*slSand);
+StoneAO=.96;
+return float3({base})*(1.+.29*slGrain+.28*slMacro+.31*slDust+.2*slSand);
+"""
     if family == "ground":
         # Fine gravel with a silty matrix, scattered dark chips and lighter fines.
         return field + """
@@ -71,13 +177,17 @@ return slBaseRGB*max(.31,slLevel)*(1.-.46*slDamp);
     if family not in ("roof", "stone"):
         raise ValueError(family)
     roof = family == "roof"
-    width = ".177,.157" if roof else (".17,.115" if paving else ".765,.317")
+    width = ".177,.157" if roof else (".152,.123" if paving else ".765,.317")
     field += f"""
 float2 slSize = float2({width});
 float2 slGrid = (StoneUV + float2(slChip,slPatch)*.0035
                   + float2(slSand,slGrit)*.0025) / slSize;
+float slPaving = {1 if paving else 0}.0;
+slGrid.y += slPaving*(.21*sin(StoneUV.x*1.46+slMacro*1.3)+.09*slPatch+.04*slChip);
 float slRow = floor(slGrid.y);
-slGrid.x += frac(slRow*.5);
+float slSkew = frac(sin(slRow*23.116)*351.21)-.5;
+slGrid.x *= 1.+slPaving*.21*slSkew;
+slGrid.x += frac(slRow*.5)+slSkew*(.17+.39*slPaving)+.055*slPaving*slChip;
 int2 slBlock = int2(floor(slGrid));
 uint slHash = ((uint(slBlock.x)+104729u)*0x8da6b343u) ^ ((uint(slBlock.y)+65537u)*0xd8163841u) ^ 66107u;
 slHash = (slHash ^ (slHash >> 16u))*0x7feb352du;
@@ -112,7 +222,8 @@ return slClay*(1.-.38*slWet)*(1.-.47*slJoin)*(1.+.28*slChip+.21*slGrit+.19*slSan
     base = ".123,.118,.109" if paving else ".201,.162,.108"
     return field + f"""
 float slChipped = smoothstep(.12,.39,slGrit+.43*slChip+.24*slSand);
-float slLoss = slChipped*6.4+slChip*1.7;
+float slRound=length(max(0.,float2(12.,12.)-slMM));
+float slLoss = slChipped*7.4+slChip*2.1+slPaving*(max(0.,slRound-9.)+1.4*slPatch);
 float slEdge = min(slMM.x,slMM.y)-slLoss;
 float slJoint = (1.-smoothstep(1.9-slFilter,5.8+slFilter,slEdge))*slDetail;
 float2 slBevel = sign(slQ)*(1.-smoothstep(2.,13.,slMM-slLoss))*slDetail;
@@ -121,17 +232,18 @@ float slBedding = sin((StoneUV.y+.011*slPatch+.007*slChip)*183.+slTile*7.)
                   * (1.-smoothstep(.006,.029,slPx));
 float slStain = smoothstep(-.04,.34,slMacro*.73+slPatch*.54+slChip*.23+.11*slGrit);
 float slWet = slRain*saturate(.75+.26*slPatch+.24*slJoint+.19*slStain);
-float slSheet = {1 if paving else 0}.0*smoothstep(.63,.98,
-    slRain*(.59-.85*slMacro+.27*slPatch+.16*slChip));
+float slSheet = {1 if paving else 0}.0*smoothstep(.535,.784,
+    slRain*(.51-.82*slMacro+.29*slPatch+.14*slChip+.12*slJoint));
 float2 slSlope = slBevel*(.21+.19*slWear)+slRelief*(.74+.47*slWear);
 slSlope.y += slBedding*.019;
+slSlope += slPaving*slDetail*(slQ*.17+float2(.21*slTile,.06*slMacro));
 float3 slRock = float3({base})*lerp(float3(.943,.962,1.),float3(1.05,1.,.94),slTile+.5);
-float slTone = 1.+.33*slTile+.15*slPatch+.16*slChip+.19*slGrit+.23*slSand
-              +.045*slBedding-.33*slStain-.27*slJoint-.16*slWear;
-StoneNormal = normalize(float3(slSlope*(1.-slSheet*.94),1.));
-StoneRough = lerp(clamp(.79-.37*slWet+.13*slWear+.09*slJoint+.12*slGrit,.27,.95),.13,slSheet);
+float slTone = 1.+(.255+.5*slPaving)*slTile+.21*slPatch+.22*slChip+.24*slGrit+.29*slSand
+              +.045*slBedding-.25*slStain-.39*slJoint-.16*slWear;
+StoneNormal = normalize(float3(slSlope*(1.-slSheet*.976),1.));
+StoneRough = lerp(clamp(.79-.37*slWet+.13*slWear+.09*slJoint+.12*slGrit,.245,.95),.072,slSheet);
 StoneAO = saturate(.99-.42*slJoint-.13*slWear+.04*slGrit);
-return slRock*max(.29,slTone)*(1.-.33*slWet);
+return slRock*max(.24,slTone)*(1.-.34*slWet)*(1.-.29*slSheet);
 """
 
 
@@ -142,7 +254,7 @@ def prop(obj, **settings):
 
 
 def material(name, paving=False, family="stone"):
-    name += "_V2"
+    name += "_V3"
     path = ROOT + "/" + name
     if A.does_asset_exist(path):
         asset = A.load_asset(path)
@@ -161,9 +273,17 @@ def material(name, paving=False, family="stone"):
     rain = prop(node(u.MaterialExpressionScalarParameter, -960, 120),
                 parameter_name="Wetness", default_value=.84)
     inputs = [("StoneUV", uv), ("RainAmount", rain)]
+    if family == 'river':
+        inputs.append(('FlowTime', node(u.MaterialExpressionTime, -960, 380)))
+    if family == 'commons':
+        inputs.append(('Canopy', prop(node(u.MaterialExpressionTextureCoordinate, -960, 380), coordinate_index=1)))
+    if family == 'shop':
+        inputs.append(('Gaze', node(u.MaterialExpressionCameraVectorWS, -960, 380)))
     outputs = [("StoneNormal", T.CMOT_FLOAT3, P.MP_NORMAL),
                ("StoneRough", T.CMOT_FLOAT1, P.MP_ROUGHNESS),
                ("StoneAO", T.CMOT_FLOAT1, P.MP_AMBIENT_OCCLUSION)]
+    if family == "lamp":
+        outputs.append(("Radiance", T.CMOT_FLOAT3, P.MP_EMISSIVE_COLOR))
     graph = prop(node(u.MaterialExpressionCustom, -480, -90),
                  description=name, code=shader(paving, family), output_type=T.CMOT_FLOAT3,
                  inputs=[prop(u.CustomInput(), input_name=k) for k, _ in inputs],
@@ -175,6 +295,9 @@ def material(name, paving=False, family="stone"):
     for key, _, target in [("", None, P.MP_BASE_COLOR)] + outputs:
         if not M.connect_material_property(graph, key, target):
             raise RuntimeError("Cannot bind " + str(target))
+    if family in ("pane", "pane2", "shop", "iron"):
+        metal = prop(node(u.MaterialExpressionConstant, -345, 560), r=.71 if family == "iron" else .33)
+        M.connect_material_property(metal, "", P.MP_METALLIC)
     M.recompile_material(mat)
     if not A.save_loaded_asset(mat, False):
         raise RuntimeError("Cannot save " + path)
@@ -204,8 +327,14 @@ def daylight():
 
 
 def surfaces():
+    for suffix, kind in [("Honey", "lamp"), ("Oak", "oak"), ("Pine", "ash"), ("Bronze", "iron"),
+                         ("Glass", "pane"), ("DeepGlass", "pane2"), ("Lime", "plaster"), ("Grey", "plaster2")]:
+        material("M_Bern" + suffix, family=kind)
     roof = material("M_BernClayRoof", family="roof")
     ground = material("M_BernSoil", family="ground")
+    material('M_BernCommons', family='commons')
+    material('M_BernFlow', family='river')
+    material('M_BernShop', family='shop')
     return roof, ground
 
 
