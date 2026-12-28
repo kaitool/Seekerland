@@ -138,12 +138,14 @@ struct FGrid
         const FVector O=Mesh->GetComponentLocation();
         const auto* Points=Crowns.Find(FIntPoint(FMath::RoundToInt32(O.X/12600.),FMath::RoundToInt32(O.Y/12600.)));
         if(!Points) return;
-        TArray<FTransform> Beds[6];
-        UStaticMesh* Trees[6]={};
+        TArray<FTransform> Beds[8];
+        UStaticMesh* Trees[8]={};
         const TCHAR* Paths[]={TEXT("/Game/NorwayMaple/Geometry/SimpleWind/SM_NorwayMaple_Field_02.SM_NorwayMaple_Field_02"),TEXT("/Game/CommonHazel/Geometry/SimpleWind/SM_CommonHazel_Field_02.SM_CommonHazel_Field_02"),TEXT("/Game/CommonHazel/Geometry/SimpleWind/SM_CommonHazel_Sapling_03.SM_CommonHazel_Sapling_03"),
             TEXT("/Game/NorwayMaple/Geometry/SimpleWind/SM_NorwayMaple_Field_01.SM_NorwayMaple_Field_01"),
             TEXT("/Game/CommonHazel/Geometry/SimpleWind/SM_CommonHazel_Field_03.SM_CommonHazel_Field_03"),
-            TEXT("/Game/NorwayMaple/Geometry/SimpleWind/SM_NorwayMaple_Sapling_02.SM_NorwayMaple_Sapling_02")};
+            TEXT("/Game/NorwayMaple/Geometry/SimpleWind/SM_NorwayMaple_Sapling_02.SM_NorwayMaple_Sapling_02"),
+            TEXT("/Game/EuropeanBeech/Geometry/SimpleWind/SM_EuropeanBeech_Field_01.SM_EuropeanBeech_Field_01"),
+            TEXT("/Game/EuropeanHornbeam/Geometry/SimpleWind/SM_EuropeanHornbeam_Field_02.SM_EuropeanHornbeam_Field_02")};
         FCollisionQueryParams Ray(NAME_None,true); Ray.bReturnFaceIndex=true;
         for(const FVector& Q:*Points)
         {
@@ -170,10 +172,18 @@ struct FGrid
                    (U> -3200. && U<8000. && FMath::Abs(L+.0859652*U-11058.)<420.) ||
                    (Side> -720. && Side<3630. && Run> -6500. && Run<5200.)) continue;
             }
+            if(Q.X<-98000. && Q.X>-128000.){
+                const double U=.963460613*(Q.X+115764.)-.267850046*(Q.Y+21138.);
+                const double D=.267850046*(Q.X+115764.)+.963460613*(Q.Y+21138.);
+                if((U>2130. && U<3360. && D>-18700. && D<14200.) ||
+                    (U>-5600. && U<6400. && D>-5870. && D<4450.))continue;
+            }
             const bool Promenade=InAllee(Q.X,Q.Y);
             const int BaseType=Promenade || Q.Z>870.?0:Q.Z>440.?1:2;
             const int Mix=FMath::Abs(FMath::RoundToInt32(Q.X/200.)*37+FMath::RoundToInt32(Q.Y/200.)*73)%7;
             int K=BaseType+((!BySeat && !OverSeat && Mix<3)?3:0);
+            if(!BySeat && !OverSeat && BaseType==0 && (Mix==2 || Mix==5 || (Promenade && Mix==1)))
+                K=Promenade || Mix==5?7:6;
             if(!Trees[K]) Trees[K]=LoadObject<UStaticMesh>(nullptr,Paths[K],nullptr,LOAD_NoWarn | LOAD_Quiet);
             if(!Trees[K] && K>=3){K=BaseType; if(!Trees[K])Trees[K]=LoadObject<UStaticMesh>(nullptr,Paths[K]);}
             if(!Trees[K]) continue;
@@ -183,13 +193,14 @@ struct FGrid
             const double Width=Scale*(Promenade?FMath::Min(.89,780./Q.Z):RNG.FRandRange(.76f,1.05f)*(BySeat?.68:OverSeat?.62:1.));
             Beds[K].Emplace(FRotator(0.,RNG.FRand()*360.,0.),H.ImpactPoint-O-FVector(0,0,Box.Min.Z*Scale+11.),FVector(Width,Width,Scale));
         }
-        for(int K=0;K<6;++K) if(Trees[K] && Beds[K].Num())
+        for(int K=0;K<8;++K) if(Trees[K] && Beds[K].Num())
         {
             auto* Cluster=NewObject<UInstancedStaticMeshComponent>(Actor);
             Actor->AddInstanceComponent(Cluster); Cluster->SetupAttachment(Mesh);
             Cluster->SetStaticMesh(Trees[K]); Cluster->SetCollisionEnabled(ECollisionEnabled::NoCollision);
             Cluster->SetCanEverAffectNavigation(false); Cluster->SetCastShadow(K%3!=2);
-            Cluster->SetCullDistances(K%3==0?17600:K%3==1?9400:5100,K%3==0?21700:K%3==1?12400:7350);
+            Cluster->SetCullDistances(K>=6 || K%3==0?17600:K%3==1?9400:5100,K>=6 || K%3==0?21700:K%3==1?12400:7350);
+            if(K>=6)UE_LOG(LogTemp,Display,TEXT("SL_GROVE mesh=%s count=%d"),*Trees[K]->GetName(),Beds[K].Num());
             Cluster->AddInstances(Beds[K],false,false,false); Cluster->RegisterComponent();
         }
         if(C.bCore || FMath::Abs(O.Y-151200)<10.) UE_LOG(LogTemp,Display,TEXT("SL_WOOD x=%.0f y=%.0f trees=%d low=%d new=%d"),O.X,O.Y,Beds[0].Num()+Beds[3].Num(),Beds[1].Num()+Beds[2].Num()+Beds[4].Num()+Beds[5].Num(),Beds[3].Num()+Beds[4].Num()+Beds[5].Num());
@@ -469,8 +480,8 @@ struct FGrid
             }
             if(Hi>9550 && Lo<12350) for(double Line:{10600.,11000.}) for(double D:{-50.,50.}){
                 const double H=Line+258.+D;
-                Paint(1,-3200.,8000.,H-8,H+8,.0859652);
-                Paint(2,-3200.,8000.,H-3,H+3,.0859652);
+                Paint(1,-3220.,8000.,H-8,H+8,.0859652);
+                Paint(2,-3220.,8000.,H-3,H+3,.0859652);
             }
         }
         };
@@ -552,12 +563,22 @@ struct FGrid
                 Normals.Emplace(V[3],V[4],V[5]);
                 if(S==0){
                     const double East=X+V[0], South=Y+V[1];
+                    // Remove raised survey ridges only where the new platform and ballast meshes replace them.
+                    if(East<-107000. && East>-124000. && P.Last().Z>3870. && P.Last().Z<4120.){
+                        const double U=.963460613*(East+115764.)-.267850046*(South+21138.);
+                        const double D=.267850046*(East+115764.)+.963460613*(South+21138.);
+                        if(U>=-5660. && U<=6670. && D>=-5850. && D<=4670.){
+                            P.Last().Z=3999.; Normals.Last()=FVector::UpVector;
+                        }
+                    }
                     // The open excavation point cloud protruded into the public pavement east of Schanzenstrasse.
                     if(East>=-108600. && East<=-103200. && South>=-12600. && South<=-9000. && P.Last().Z<4080.){
                         P.Last().Z=4207.-.018*(South+9000.)-.008*(East+103200.);
                         Normals.Last()=FVector::UpVector;
                     }
                     // Remove isolated survey spikes under the two monument plinths before building collision and road strips.
+                    // Remove the single raised sample cutting the downhill cycle lane.
+                    if(East==-116400. && South==-30000. && P.Last().Z>5500.) {P.Last().Z=5418.;Normals.Last()=FVector::UpVector;}
                     if(East==-105600. && South==-3600.) {P.Last().Z=4140.;Normals.Last()=FVector::UpVector;}
                     if(East==-105600. && South==-4200.) {P.Last().Z=4156.;Normals.Last()=FVector::UpVector;}
                     if(East==-108600. && South==6600.) {P.Last().Z=3852.;Normals.Last()=FVector::UpVector;}
@@ -629,9 +650,32 @@ struct FGrid
                     return S==1 ? U>800 && U<5150 && V>4950 && V<13600 && Q.Z>4450 && Q.Z<5320 :
                         U>=-1 && U<=5829 && FMath::Abs(V)<2. && Q.Z>=3719 && Q.Z<=6186;
                 };
+                // Filter entire wall triangles only. A vertex shared with a side wall must never open it.
+                auto PassengerDoor=[&](int32 FaceIndex){
+                    if(S!=2)return false;
+                    int Mask=31;
+                    double Low=1.e6;
+                    for(int I=0;I<3 && Mask;++I){
+                        const FVector Q=P[Indices[FaceIndex+I]]+FVector(X,Y,0);
+                        const double U=.971014*(Q.X+92110.)-.239022*(Q.Y+21346.);
+                        const double D=.239022*(Q.X+92110.)+.971014*(Q.Y+21346.);
+                        const double A=.963460613*(Q.X+115764.)-.267850046*(Q.Y+21138.);
+                        const double B=.267850046*(Q.X+115764.)+.963460613*(Q.Y+21138.);
+                        const bool Concourse=U>=1390 && U<=4936 && Q.Z>=3718 && Q.Z<=5165;
+                        Low=FMath::Min(Low,Q.Z);
+                        int Open=0;
+                        if(Concourse && D>=-1093. && D<=-1078.) Open|=1;
+                        if(Concourse && D>=-6041. && D<=-6023.) Open|=2;
+                        if(FMath::Abs(A-18040.)<=4. && B>=158. && B<=1089.) Open|=4;
+                        if(FMath::Abs(A-19198.)<=4. && B>=-1700. && B<=1090.) Open|=8;
+                        if(U>=25. && U<=35. && D>=-7490. && D<=-6728.) Open|=16;
+                        Mask&=Open;
+                    }
+                    return Mask!=0 && Low<4350.;
+                };
                 TArray<int32> Keep,Special;
                 for(int32 J=0;J<Indices.Num();J+=3){
-                    const bool Take=InRail(Indices[J]) && InRail(Indices[J+1]) && InRail(Indices[J+2]);
+                    const bool Take=PassengerDoor(J) || (InRail(Indices[J]) && InRail(Indices[J+1]) && InRail(Indices[J+2]));
                     (Take?Special:Keep).Append(Indices.GetData()+J,3);
                 }
                 if(!Special.IsEmpty()){
@@ -643,6 +687,18 @@ struct FGrid
                                 auto* Clean=UMaterialInstanceDynamic::Create(RoofGlass,Mesh);
                                 Clean->SetScalarParameterValue(TEXT("ReflectionBoost"),.55f);
                                 Mesh->SetMaterial(6,Clean);
+                                // Thin ceramic frit on the soffit, rendered from both sides without duplicating collision.
+                                if(auto* Film=LoadObject<UMaterialInterface>(nullptr,TEXT("/Engine/EngineMaterials/Widget3DPassThrough_Translucent.Widget3DPassThrough_Translucent"))){
+                                    auto* Blue=UMaterialInstanceDynamic::Create(Film,Mesh);
+                                    Blue->SetVectorParameterValue(TEXT("TintColorAndOpacity"),FLinearColor(.22f,.46f,.57f,.26f));
+                                    Blue->SetScalarParameterValue(TEXT("OpacityFromTexture"),0.f);
+                                    TArray<int32> Under=Special;
+                                    for(int32 F=0;F<Under.Num();F+=3)Swap(Under[F+1],Under[F+2]);
+                                    TArray<FVector> Inner=P;
+                                    for(auto& Point:Inner)Point.Z-=1.65;
+                                    Mesh->CreateMeshSection(20,Inner,Under,Normals,UV,Canopy,{},{},{},Tangents,false);
+                                    Mesh->SetMaterial(20,Blue);
+                                }
                                 UE_LOG(LogTemp,Display,TEXT("SL_CANOPY_GLASS translucent=1 pack=AdvancedGlass"));
                             }else if(auto* Pane=LoadObject<UMaterialInterface>(nullptr,TEXT("/Engine/EngineMaterials/Widget3DPassThrough_Translucent.Widget3DPassThrough_Translucent"))){
                                 auto* Tint=UMaterialInstanceDynamic::Create(Pane,Mesh);

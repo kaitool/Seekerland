@@ -17,13 +17,25 @@ class FSeekerlandEditorModule final : public FDefaultGameModuleImpl
     static void PackageBern()
     {
         if (!GIsEditor || IsRunningCommandlet() || FApp::IsUnattended()) return;
-        const FString Request = FPaths::ProjectSavedDir() / TEXT("PackageBern");
+        // Code-only is an explicit local request after a successful full cook of the same content.
+        const FString Saved = FPaths::ProjectSavedDir();
+        const FString Fast = Saved / TEXT("PackageBern-BernMobil-CodeOnly");
+        const bool CodeOnly = FPaths::DirectoryExists(Fast) && !FPaths::FileExists(Fast / TEXT("Build.txt"));
+        const FString Request = CodeOnly ? Fast : Saved / TEXT("PackageBern-BernMobil");
+        if (CodeOnly)
+        {
+            FString Status;
+            if (!FFileHelper::LoadFileToString(Status, *(Saved / TEXT("PackageBern-Perrons/Build.txt"))) ||
+                !Status.StartsWith(TEXT("Completed")) ||
+                !FPaths::FileExists(Saved / TEXT("Cooked/Mac/ue.projectstore")) ||
+                !FPaths::FileExists(Saved / TEXT("Cooked/Mac/Seekerland/Metadata/DevelopmentAssetRegistry.bin"))) return;
+        }
         if (!FPaths::DirectoryExists(Request)) return;
         TArray<FString> Entries;
         IFileManager::Get().FindFiles(Entries, *(Request / TEXT("*")), true, true);
         for (const auto& Entry : Entries) if (Entry != TEXT(".DS_Store")) return;
         const FString Project = FPaths::ConvertRelativePathToFull(FPaths::GetProjectFilePath());
-        const FString Archive = FPaths::ConvertRelativePathToFull(FPaths::ProjectDir() / TEXT("Builds/Hirschengraben"));
+        const FString Archive = FPaths::ConvertRelativePathToFull(FPaths::ProjectDir() / TEXT("Builds/BernMobil"));
         if (FPaths::GetCleanFilename(Project) != TEXT("Seekerland.uproject") ||
             FPaths::DirectoryExists(Archive / TEXT("Mac")) ||
             !FPaths::FileExists(FPaths::ProjectContentDir() / TEXT("Seekerland/Generated/Bern.umap")) ||
@@ -31,11 +43,12 @@ class FSeekerlandEditorModule final : public FDefaultGameModuleImpl
         const FString Receipt = Request / TEXT("Build.txt");
         if (!FFileHelper::SaveStringToFile(TEXT("Requested Bern Development archive"), *Receipt,
             FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM, &IFileManager::Get(), FILEWRITE_NoReplaceExisting)) return;
-        const FString Args = FString::Printf(TEXT("-ScriptsForProject=\"%s\" BuildCookRun -project=\"%s\" "
+        FString Args = FString::Printf(TEXT("-ScriptsForProject=\"%s\" BuildCookRun -project=\"%s\" "
             "-target=Seekerland -platform=Mac -clientconfig=Development -map=/Game/Seekerland/Generated/Bern "
             "-installed -nop4 -utf8output -build -cook -stage -pak -package -archive -archivedirectory=\"%s\""),
             *Project, *Project, *Archive);
-        UE_LOG(LogTemp, Display, TEXT("SL_BERN_PACKAGE_REQUESTED"));
+        if (CodeOnly) Args.ReplaceInline(TEXT(" -cook "), TEXT(" -skipcook "));
+        UE_LOG(LogTemp, Display, TEXT("SL_BERN_PACKAGE_REQUESTED codeOnly=%d"), int32(CodeOnly));
         IUATHelperModule::Get().CreateUatTask(Args, FText::FromString(TEXT("Mac")),
             FText::FromString(TEXT("Bern verpacken")), FText::FromString(TEXT("Packaging")), nullptr, nullptr,
             [Receipt](FString Result, double Seconds)

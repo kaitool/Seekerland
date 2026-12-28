@@ -113,6 +113,7 @@ namespace SLLanes
             if(Model.Contains(TEXT("hoodie"))) Jacket=Part;
             if(Part->GetName()==TEXT("Body") || Model==TEXT("m_med_nrw_body")){
                 Part->ComponentTags.AddUnique(FName(TEXT("RTG_UEFN_to_Metahuman_nrw")));
+                Part->VisibilityBasedAnimTickOption=EVisibilityBasedAnimTickOption::AlwaysTickPoseAndRefreshBones;
                 Part->AddTickPrerequisiteComponent(Pose); Part->SetAnimInstanceClass(Graph); Part->InitAnim(true);
                 Bound=Part->GetAnimInstance()!=nullptr;
             }
@@ -139,19 +140,203 @@ namespace SLLanes
             Guest->SetActorHiddenInGame(!Placed || !Close);
         }),.35f,true);
     }
+    void Passenger(UWorld* W, AActor* Owner, bool Bike, int Number)
+    {
+        auto* Driver=LoadObject<USkeletalMesh>(nullptr,TEXT("/Game/Characters/UEFN_Mannequin/Meshes/SKM_UEFN_Mannequin.SKM_UEFN_Mannequin"));
+        auto* Clip=LoadObject<UAnimSequence>(nullptr,TEXT("/Game/Characters/UEFN_Mannequin/Animations/Interactions/Bench/M_interaction_bench_idle_loop.M_interaction_bench_idle_loop"));
+        auto* Look=LoadClass<AActor>(nullptr,TEXT("/Game/MetaHumans/Kellan/BP_Kellan.BP_Kellan_C"));
+        auto* Graph=LoadClass<UAnimInstance>(nullptr,TEXT("/Game/Blueprints/RetargetedCharacters/ABP_GenericRetarget.ABP_GenericRetarget_C"));
+        if(!Driver || !Clip || !Look || !Graph) return;
+
+        auto* Pose=NewObject<USLStrokeMesh>(Owner);
+        Owner->AddInstanceComponent(Pose); Pose->SetupAttachment(Owner->GetRootComponent());
+        Pose->bEnableUpdateRateOptimizations=false; Pose->TravelPose=Bike?1:2; Pose->Blend=1.;
+        const FVector Seat=Bike?FVector(-20,0,99):FVector(-12,-34,53);
+        Pose->SetRelativeLocationAndRotation(Seat-FVector(0,0,56),FRotator(0,-90.,0));
+        Pose->SetSkeletalMeshAsset(Driver); Pose->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+        Pose->SetCastShadow(false); Pose->SetHiddenInGame(true,false);
+        Pose->VisibilityBasedAnimTickOption=EVisibilityBasedAnimTickOption::AlwaysTickPoseAndRefreshBones;
+        Pose->RegisterComponent(); Pose->PlayAnimation(Clip,true);
+        if(auto* Node=Pose->GetSingleNodeInstance()){
+            Node->SetRootMotionMode(ERootMotionMode::IgnoreRootMotion);
+            Node->SetPosition(8.5f,false); Node->SetPlayRate(.91f);
+        }
+        auto* Child=NewObject<UChildActorComponent>(Owner);
+        Owner->AddInstanceComponent(Child); Child->SetupAttachment(Pose); Child->SetChildActorClass(Look); Child->RegisterComponent();
+        auto* Guest=Child->GetChildActor(); if(!Guest){return;}
+        Guest->SetActorEnableCollision(false); Guest->SetActorHiddenInGame(true);
+        TInlineComponentArray<USkeletalMeshComponent*> Pieces(Guest);
+        UMaterialInterface* Fabric=nullptr; USkeletalMeshComponent* Jacket=nullptr; bool Bound=false;
+        for(auto* Part:Pieces){
+            if(!Part || !Part->GetSkeletalMeshAsset())continue;
+            const FString Model=Part->GetSkeletalMeshAsset()->GetName();
+            if(Model.Contains(TEXT("cargopants"))) Fabric=Part->GetMaterial(0);
+            if(Model.Contains(TEXT("hoodie"))) Jacket=Part;
+            if(Part->GetName()==TEXT("Body") || Model==TEXT("m_med_nrw_body")){
+                Part->ComponentTags.AddUnique(FName(TEXT("RTG_UEFN_to_Metahuman_nrw")));
+                Part->VisibilityBasedAnimTickOption=EVisibilityBasedAnimTickOption::AlwaysTickPoseAndRefreshBones;
+                Part->AddTickPrerequisiteComponent(Pose); Part->SetAnimInstanceClass(Graph); Part->InitAnim(true);
+                Bound=Part->GetAnimInstance()!=nullptr;
+            }
+        }
+        if(!Bound){return;}
+        if((Number%2==0) && Fabric && Jacket) Jacket->SetMaterial(0,Fabric);
+        UE_LOG(LogTemp,Display,TEXT("SL_DRIVER id=%d cycle=%d"),Number,int(Bike));
+        FTimerHandle Adjust;
+        W->GetTimerManager().SetTimer(Adjust,FTimerDelegate::CreateWeakLambda(Guest,[Guest,Pose,Seat,Owner,W,Active=true,Fit=false]()mutable{
+            const auto* PC=W->GetFirstPlayerController(); const APawn* Local=PC?PC->GetPawn():nullptr;
+            const bool Near=Local && FVector::DistSquared(Local->GetActorLocation(),Owner->GetActorLocation())<FMath::Square(8100.);
+            if(Active!=Near){
+                Active=Near; Pose->SetComponentTickEnabled(Near);
+                TInlineComponentArray<USkeletalMeshComponent*> Parts(Guest);
+                for(auto* Part:Parts) if(Part->GetSkeletalMeshAsset())Part->SetComponentTickEnabled(Near);
+            }
+            if(Near){
+                const FVector Hip=Pose->GetSocketTransform(FName(TEXT("pelvis")),RTS_Component).GetLocation();
+                if(Hip.Z>28. && Hip.Z<86.){
+                    Pose->SetRelativeLocation(Seat-FRotator(0,-90.,0).RotateVector(Hip)); Fit=true;
+                }
+            }
+            Guest->SetActorHiddenInGame(!Near || !Fit);
+        }),.18f,true);
+    }
+    // Road traffic uses one transform per vehicle, with articulated passengers as children.
+    void StreetTraffic(ASLFieldState* Field)
+    {
+        using namespace SLBernStreet;
+        UWorld* W=Field->GetWorld();
+        auto* Master=LoadObject<UMaterialInterface>(nullptr,TEXT("/Engine/TemplateResources/M_Template_Master.M_Template_Master"));
+        if(!Master)return;
+        for(int Number=0;Number<4;++Number){
+            const bool Bike=Number>=2;
+            const double Dir=Number%2?-1.:1., Side=2750.-Dir*(Bike?451.:179.);
+            auto* Vehicle=W->SpawnActor<AActor>();if(!Vehicle)continue;
+            auto* Base=NewObject<USceneComponent>(Vehicle);
+            Vehicle->AddInstanceComponent(Base);Vehicle->SetRootComponent(Base);Base->SetMobility(EComponentMobility::Movable);Base->RegisterComponent();
+            TArray<USceneComponent*> Wheels;
+            if(Bike){
+                FBuilder Tube;Tube.Host=Vehicle;
+                const V Hub(-44,0,34),Fork(60,0,34),Crank(0,0,28),Saddle(-18,0,82),Head(34,0,85);
+                for(double D:{-4.,4.}){
+                    const V Gap(0,D,0);
+                    Tube.Rod(Lead,Hub+Gap,Crank,1.1);Tube.Rod(Lead,Hub+Gap,Saddle,1.1);
+                    Tube.Rod(Alloy,Fork+Gap,Head,1.45);
+                    Tube.Rod(Lead,Head+V(0,0,18),V(29,D*6.,108),1.5);
+                    Tube.Rod(Recess,V(29,D*4.,108),V(29,D*7.,108),2.1);
+                }
+                const int Paint=Dir>0?Vermilion:RailBlue;
+                Tube.Rod(Paint,Crank,Saddle,2.2);Tube.Rod(Paint,Saddle,Head,1.9);Tube.Rod(Paint,Head,Crank,2.55);
+                Tube.Rod(Lead,Saddle,V(-20,0,90),1.65); Tube.Rod(Alloy,Head,Head+V(0,0,18),1.3);
+                Tube.Box(Recess,-29,-10,-7,7,87,90);Tube.Rod(Honey,V(39,0,83),V(44,0,83),3.);
+                Tube.Rod(Vermilion,V(-48,0,75),V(-44,0,75),2.);
+                Tube.Rod(Lead,Hub+V(0,5,-4),Crank+V(0,5,-9),.7);Tube.Rod(Lead,Hub+V(0,5,4),Crank+V(0,5,9),.7);
+                Tube.Commit(Master,Master);
+                // Rotate only the wheel and crank assemblies. The pedal solver shares their phase.
+                for(int K=0;K<3;++K){
+                    auto* Spin=W->SpawnActor<AActor>();if(!Spin)continue;
+                    auto* Pivot=NewObject<USceneComponent>(Spin); Spin->AddInstanceComponent(Pivot); Spin->SetRootComponent(Pivot);Pivot->RegisterComponent();
+                    FBuilder Rim;Rim.Host=Spin;
+                    for(int J=0;J<32;++J){
+                        auto Ring=[](int S,double Radius){const double T=S*UE_DOUBLE_PI/16.;return V(Radius*FMath::Sin(T),0,Radius*FMath::Cos(T));};
+                        if(K<2){
+                            Rim.Rod(Recess,Ring(J,32),Ring(J+1,32),2.1,5);Rim.Rod(Alloy,Ring(J,30),Ring(J+1,30),.7,4);
+                            if(J%2==0)Rim.Rod(Alloy,Ring(J,30),V(0,J%4?2.:-2.,0),.22,3);
+                        }else Rim.Rod(Lead,Ring(J,9),Ring(J+1,9),1.,4);
+                    }
+                    if(K==2)for(double D:{-1.,1.}){
+                        Rim.Rod(Alloy,V(0,D*6.,0),V(0,D*8.,-D*16.),1.3);
+                        Rim.Rod(Recess,V(0,D*8.,-D*16.),V(0,D*17.,-D*16.),1.8);
+                    }
+                    Rim.Commit(Master,Master); Pivot->AttachToComponent(Base,FAttachmentTransformRules::KeepRelativeTransform);
+                    Pivot->SetRelativeLocation(K==0?Hub:K==1?Fork:Crank); Wheels.Add(Pivot);
+                }
+            }else{
+                const TCHAR* Path=Number?TEXT("/Game/VehicleVarietyPack/Meshes/SM_SUV.SM_SUV"):TEXT("/Game/VehicleVarietyPack/Meshes/SM_Hatchback.SM_Hatchback");
+                auto* Asset=LoadObject<UStaticMesh>(nullptr,Path);if(!Asset){ Vehicle->Destroy();continue; }
+                auto* Car=NewObject<UStaticMeshComponent>(Vehicle);Vehicle->AddInstanceComponent(Car);Car->SetupAttachment(Base);
+                Car->SetStaticMesh(Asset);Car->SetCollisionEnabled(ECollisionEnabled::NoCollision);Car->SetRelativeLocation(V(0,0,-Asset->GetBoundingBox().Min.Z)); Car->RegisterComponent();
+            }
+            Passenger(W,Vehicle,Bike,Number);
+            auto* Body=Vehicle->FindComponentByClass<USLStrokeMesh>();
+            auto Position=[Side](double D){
+                constexpr double Profile[][2]={{-17800,5942},{-16000,5832},{-14000,5708},{-12000,5602},{-10000,5487},{-8500,5404},{-6500,5294},{5200,4665},{7000,4559},{8000,4504},{9000,4438},{10000,4377},{11000,4314},{12000,4267},{13000,4233},{14000,4208}};
+                int J=1;while(J<15 && D>Profile[J][0])++J;
+                const auto& A=Profile[J-1];const auto& B=Profile[J];
+                const double Z=FMath::Lerp(A[1],B[1],(D-A[0])/(B[0]-A[0]));
+                return V(-115764.+.963460613*Side+.267850046*D,-21138.-.267850046*Side+.963460613*D,Z+3.);
+            };
+            const double Begins[]={-5400.,9350.,-290.,7610.};
+            const double Cruise=Bike?(Dir>0?482.:330.):(Dir>0?738.:698.);
+            Vehicle->SetActorLocationAndRotation(Position(Begins[Number]),FRotator(-3.*Dir,Dir>0?74.46:-105.54,0));
+            FTimerHandle Handle;
+            W->GetTimerManager().SetTimer(Handle,FTimerDelegate::CreateWeakLambda(Vehicle,[Vehicle,W,Body,Position,Dir,Cruise,Bike,Number,Wheels,Origin=Begins[Number],At=Begins[Number],Queue=0.,Speed=Cruise,Travel=0.,Last=W->GetTimeSeconds(),Report=0.]()mutable{
+                const double Now=W->GetTimeSeconds(),Dt=FMath::Clamp(Now-Last,0.,.1);Last=Now;
+                const auto* PC=W->GetFirstPlayerController();const APawn* Local=PC?PC->GetPawn():nullptr;
+                const double End=Dir>0?13400.:-17400.,Start=Dir>0?-17400.:13400.;
+                if(W->GetNetMode()!=NM_Standalone){
+                    const auto* Timebase=W->GetGameState(); if(!Timebase)return;
+                    Travel=FMath::Max(0.,double(Timebase->GetServerWorldTimeSeconds()))*Cruise;
+                    At=Start+Dir*FMath::Fmod((Origin-Start)*Dir+Travel,FMath::Abs(End-Start));
+                }
+                const V P=Position(At),Tangent=(Position(At+Dir*44.)-Position(At-Dir*44.)).GetSafeNormal();
+                const bool Visible=Local && V::DistSquared2D(P,Local->GetActorLocation())<FMath::Square(7950.);
+                if(Vehicle->IsHidden()==Visible){
+                    Vehicle->SetActorHiddenInGame(!Visible);
+                    for(auto* Component:Wheels)Component->GetOwner()->SetActorHiddenInGame(!Visible);
+                }
+                if(W->GetNetMode()==NM_Standalone){
+                    double Free=(End-At)*Dir;
+                    if(Free<40.){
+                        Queue+=Dt;
+                        const bool Far=!Local || (V::Dist2D(Local->GetActorLocation(),P)>8200. && V::Dist2D(Local->GetActorLocation(),Position(Start))>8200.);
+                        // Reuse a car once it is off camera, even if the observer stays near a terminal.
+                        auto Outside=[&](const V& Point){
+                            if(!Local || !PC)return true;
+                            const V Delta=Point-Local->GetActorLocation();
+                            return Delta.SizeSquared2D()>FMath::Square(8000.) ||
+                                (Delta.SizeSquared2D()>FMath::Square(900.) && V::DotProduct(Delta,PC->GetControlRotation().Vector())< -460.);
+                        };
+                        if(Far || (Queue>.4 && Outside(P) && Outside(Position(Start))) ||
+                           (Queue>7. && Local && V::Dist2D(Local->GetActorLocation(),Position(Start))>1450.)){
+                            At=Start;Speed=Cruise;Queue=0.;Vehicle->SetActorLocation(Position(Start));return;
+                        }
+                    }
+                    for(TActorIterator<ASLRunner> It(W);It;++It){
+                        const V Delta=It->GetActorLocation()-P; const double Ahead=V::DotProduct(Tangent,Delta);
+                        if(Ahead>0. && FMath::Abs(Delta.Z)<270. && FMath::Abs(Delta.X*Tangent.Y-Delta.Y*Tangent.X)<(Bike?85.:158.))
+                            Free=FMath::Min(Free,FMath::Max(0.,Ahead-(Bike?165.:323.)));
+                    }
+                    const double Brake=Bike?203.:345.;
+                    const double Wanted=FMath::Min(Cruise,FMath::Sqrt(2.*Brake*FMath::Max(0.,Free)));
+                    Speed=FMath::FInterpConstantTo(Speed,Wanted,Dt,Wanted<Speed?Brake:142.);
+                    const double Step=FMath::Min(Speed*Dt,FMath::Max(0.,Free)); At+=Dir*Step;Travel+=Step;
+                }
+                FRotator R=Tangent.Rotation();R.Roll=Bike?1.7*FMath::Sin(Travel/68.):0.;
+                Vehicle->SetActorLocationAndRotation(Position(At),R);
+                if(Body && Bike)Body->Phase=FMath::Fmod(Travel/68.,2.*UE_DOUBLE_PI);
+                for(int K=0;K<Wheels.Num();++K)Wheels[K]->SetRelativeRotation(FRotator(-FMath::RadiansToDegrees(Travel/(K==2?68.:34.)),0,0));
+                if(Now>=Report){Report=Now+16.;UE_LOG(LogTemp,Display,TEXT("SL_TRAFFIC id=%d v=%.1f speed=%.1f wheels=%d"),Number,At,Speed,Wheels.Num());}
+            }),1.f/90.f,FTimerManagerTimerParameters{true,true,.04f});
+        }
+    }
     // Population on measured paths. Tree batches now belong to streamed survey cells.
     void Residents(ASLFieldState* Field)
     {
         UWorld* W=Field->GetWorld();
-        Reader(W);
+        Reader(W); StreetTraffic(Field);
         auto* Type=LoadClass<AActor>(nullptr,TEXT("/MetaHumanCrowdContent/Actor_BPs/BP_MassHighRes.BP_MassHighRes_C"));
         auto* Step=LoadObject<UAnimSequence>(nullptr,TEXT("/MetaHumanCrowdContent/Animations/AS_MH_Neutral_Walk_Loop_F.AS_MH_Neutral_Walk_Loop_F"));
         if (!Type || !Step) { UE_LOG(LogTemp,Warning,TEXT("SL_CITY missing crowd assets")); return; }
         const TCHAR* Looks[]={TEXT("MHI_g0_bbody_1_fface_7_v0"),TEXT("MHI_g10_bbody_5_fface_26_v10"),TEXT("MHI_g0_bbody_9_fface_45_v0"),TEXT("MHI_g3_bbody_4_fface_20_v3")};
         static const FFootway Walk;
-        for (int32 I=0;I<31;++I)
+        FRandomStream Session(FMath::Rand());
+        const double AlleeStart=Session.FRand()*2., BankStart=Session.FRand()*2.;
+        const double GroupRail=Session.FRandRange(-455.f,280.f),GroupSquare=Session.FRandRange(-162.f,200.f);
+        UE_LOG(LogTemp,Display,TEXT("SL_RESIDENTS promenade=%.3f river=%.3f group=%.1f"),AlleeStart,BankStart,GroupRail);
+        for (int32 I=0;I<39;++I)
         {
-            const FString Path=FString::Printf(TEXT("/MetaHumanCrowdContent/Instances/%s.%s"),Looks[I%4],Looks[I%4]);
+            const int Style=Session.RandRange(0,3);
+            const FString Path=FString::Printf(TEXT("/MetaHumanCrowdContent/Instances/%s.%s"),Looks[Style],Looks[Style]);
             UObject* Outfit=LoadObject<UObject>(nullptr,*Path);
             if (!Outfit) continue;
             const bool AtRail=I>=6 && I<=10;
@@ -160,16 +345,18 @@ namespace SLLanes
             const bool Bridge=I>=15 && I<19;
             const bool WestEnd=I>=19 && I<21;
             const bool Riverside=I>=21 && I<27;
-            const bool Avenue=I>=27;
+            const bool Avenue=I>=27 && I<31, Platform=I>=31 && I<35, Hall=I>=35;
+            const double StartOffset=Avenue?AlleeStart:Riverside?BankStart:Session.FRand()*2.;
+            const double Scatter=Session.FRandRange(-.045f,.045f);
             // Opposite walkers share a lap time so nobody catches the person ahead.
-            const double Speed=Avenue?128.:Riverside?122.:I<4?(I%2?133.:116.):111.+((I*7)%35);
-            const FVector Centre=Avenue?FVector(-107061,1426,3986):Riverside?FVector(-27950,14650,170):Bridge?FVector(49500,-21050,1995):WestEnd?FVector(-11930,-9880,3620):AtRail?FVector(-88845,-20269,4106):Palace?FVector(-57500,-5600,4250):FVector(0,I<4?-10100.:I>=13?-4170.:-2050.,3390);
-            auto Road=[W,Speed,I,AtRail,Palace,Social,Bridge,WestEnd,Riverside,Avenue](double Time, FVector& Pos,FRotator& Rotation)
+            const double Speed=Platform?117.:Hall?123.:Avenue?128.:Riverside?122.:I<4?(I%2?133.:116.):111.+((I*7)%35);
+            const FVector Centre=Hall?FVector(-90100,-25200,4097):Platform?FVector(-115764,-21138,4090):Avenue?FVector(-107061,1426,3986):Riverside?FVector(-27950,14650,170):Bridge?FVector(49500,-21050,1995):WestEnd?FVector(-11930,-9880,3620):AtRail?FVector(-88845,-20269,4106):Palace?FVector(-57500,-5600,4250):FVector(0,I<4?-10100.:I>=13?-4170.:-2050.,3390);
+            auto Road=[W,Speed,I,AtRail,Palace,Social,Bridge,WestEnd,Riverside,Avenue,StartOffset,Scatter,GroupRail,GroupSquare,Platform,Hall](double Time, FVector& Pos,FRotator& Rotation)
             {
                 // Rounded ends keep the torso facing into each turn.
-                const double Run=Avenue?9600.:Riverside?Walk.D[FFootway::Count-1]:Bridge?7860.:WestEnd?4010.:AtRail?4790.:Palace?3460.:I>=4?5200.:6420.;
+                const double Run=Hall?4040.:Platform?5360.:Avenue?9600.:Riverside?Walk.D[FFootway::Count-1]:Bridge?7860.:WestEnd?4010.:AtRail?4790.:Palace?3460.:I>=4?5200.:6420.;
                 const double TrailPhase[]={.094,.394,.682,1.109,1.351,1.742};
-                const double Phase=Avenue?.12+.5*(I-27):Riverside?TrailPhase[I-21]:.175+I*.327;
+                const double Phase=2.+StartOffset+Scatter+(Avenue?.12+.5*(I-27):Riverside?TrailPhase[I-21]:.175+I*.327);
                 const double U=FMath::Fmod(Phase*Run+Time*Speed,2.*Run);
                 const double Forward=U<Run?1.:-1.;
                 const double Along=FMath::Min(U,2.*Run-U);
@@ -182,7 +369,16 @@ namespace SLLanes
                 if(Ease<1.) Dist+=(Along<Run*.5?1.:-1.)*(Radius*1.570796327-Radius*FMath::Cos(Angle)-Turn);
                 const double Drift=9.*FMath::Sin(Time*.54+I*3.56);
                 double X,Y,Z,Heading;
-                if(Avenue){
+                if(Platform){
+                    const int K=I-31;
+                    const double South[]={3790.,2180.,735.,-815.},East[]={3480.,1852.,535.,-1088.};
+                    const double L=150.+Dist,D=FMath::Lerp(South[K],East[K],L/6000.)+Offset+Drift;
+                    X=-115764.+.963460613*L+.267850046*D;Y=-21138.-.267850046*L+.963460613*D;
+                    Z=4090.; Heading=-15.536+FMath::RadiansToDegrees(FMath::Atan2(East[K]-South[K],6000.));
+                }else if(Hall){
+                    const double L=2310.+(I-35)*397.+Offset+Drift,D=-1490.-Dist;
+                    X=-92110.+L*.971014+D*.239022;Y=-21346.-L*.239022+D*.971014;Z=4097.;Heading=-103.83;
+                }else if(Avenue){
                     const double L=600.+Dist,D=Offset+Drift;
                     X=-105700.-.252*L-.967727237*D; Y=-3800.+.967727237*L-.252*D;
                     Z=4142.-.029*L; Heading=104.596;
@@ -202,13 +398,13 @@ namespace SLLanes
                     X=-14030.+Dist; Y=-9880.+(I==19?-136.:139.)+Offset+Drift;
                     Z=3740.-.044*Dist; Heading=0.;
                 }else if(AtRail){
-                    const double L=Social?(I==9?3984.:4115.):380.+Dist;
+                    const double L=Social?GroupRail+(I==9?3984.:4115.):380.+Dist;
                     const double D=Social?(I==9?2955.:3016.):1150.+(I-6)*592.+Offset+Drift;
                     X=-92110.+L*.971014+D*.239022; Y=-21346.-L*.239022+D*.971014; Z=4125.; Heading=-13.83;
                 }else if(Palace){
                     X=-59260.+Dist; Y=-5310.-(X+57500.)*.123+(I==11?0.:700.)+Offset+Drift; Z=4250.; Heading=-7.;
                 }else if(Social){
-                    X=I==13?640.:762.; Y=I==13?-4045.:-3995.; Z=3415.; Heading=0.;
+                    X=(I==13?640.:762.)+GroupSquare; Y=I==13?-4045.:-3995.; Z=3415.; Heading=0.;
                 }else if(I>=4){
                     X=-2460.+Dist; Y=-2100.-X*.09+Offset+Drift+(I==4?-95.:97.); Z=3390.; Heading=-5.14;
                 }else{
@@ -269,7 +465,7 @@ namespace SLLanes
             A->ProcessEvent(Set,&Choice);
             const double Start=W->GetTimeSeconds();
             FTimerHandle Timer;
-            FTimerDelegate Move=FTimerDelegate::CreateWeakLambda(A,[A,Holder,Step,Road,Speed,Start,W,I,Centre,Social,Visual=TWeakObjectPtr<USkeletalMeshComponent>(),Ready=false,Reported=false,Gesturing=false,Height=90.,LastTime=-1.]() mutable
+            FTimerDelegate Move=FTimerDelegate::CreateWeakLambda(A,[A,Holder,Step,Road,Speed,Start,W,I,Centre,Social,StartOffset,Visual=TWeakObjectPtr<USkeletalMeshComponent>(),Ready=false,Reported=false,Gesturing=false,Height=90.,LastTime=-1.]() mutable
             {
                 const double Age=W->GetTimeSeconds()-Start;
                 if (!Ready)
@@ -305,7 +501,7 @@ namespace SLLanes
                     {
                         Node->SetRootMotionMode(ERootMotionMode::IgnoreRootMotion);
                         Node->SetPlayRate(Social?(.82f+.05f*(I%4)):float(Speed/142.));
-                        Node->SetPosition(Clip->GetPlayLength()*FMath::Fmod(.273f*I,1.f),false);
+                        Node->SetPosition(Clip->GetPlayLength()*FMath::Fmod(.273f*I+float(StartOffset),1.f),false);
                     }
                     Ready=true;
                     UE_LOG(LogTemp,Display,TEXT("SL_CITY walker=%d dressed=%d height=%.1f"),I,Dressed,Height);
@@ -503,14 +699,16 @@ namespace SLPlaces
         {{-9340,-8870,3641.15},-2.,TEXT("Brunnenblick")},
         {{-22200,11300,140},-90.,TEXT("Aaretreppe")},
         {{-22200,8750,21},-28.,TEXT("Aareschwimmen")},
-        {{-111861,-17739,4712},-148.,TEXT("Schanzenbrücke")},
+        {{-111293,-17897,4712},-127.,TEXT("Schanzenbrücke")},
         {{-115223,-18071,4748},-105.52,TEXT("Welle Bern")},
         {{-88364,-18303,4156},76.17,TEXT("Baldachin")},
         {{-89585,-12133,4223},14.5,TEXT("Tramperron")},
         {{-105417,-4863,4168},102.95,TEXT("Bubenbergdenkmal")},
-        {{-108081,5345,3886},104.60,TEXT("Widmannbrunnen")}
+        {{-108081,5345,3886},104.60,TEXT("Widmannbrunnen")},
+        {{-89745,-23938,4097},-103.83,TEXT("Bahnhofhalle")},
+        {{-118251,-16510,4090},-16.4,TEXT("Perron 1 / 2")}
     };
-    static const TCHAR* const Codes[]={TEXT("1"),TEXT("2"),TEXT("3"),TEXT("4"),TEXT("5"),TEXT("6"),TEXT("7"),TEXT("8"),TEXT("9"),TEXT("0"),TEXT("N"),TEXT("I"),TEXT("T"),TEXT("Y"),TEXT("F6"),TEXT("F7"),TEXT("F3"),TEXT("F4"),TEXT("F5"),TEXT("F8"),TEXT("F1"),TEXT("F2")};
+    static const TCHAR* const Codes[]={TEXT("1"),TEXT("2"),TEXT("3"),TEXT("4"),TEXT("5"),TEXT("6"),TEXT("7"),TEXT("8"),TEXT("9"),TEXT("0"),TEXT("N"),TEXT("I"),TEXT("T"),TEXT("Y"),TEXT("F6"),TEXT("F7"),TEXT("F3"),TEXT("F4"),TEXT("F5"),TEXT("F8"),TEXT("F1"),TEXT("F2"),TEXT("B"),TEXT("V")};
     static_assert(UE_ARRAY_COUNT(Codes)==UE_ARRAY_COUNT(Stops));
     int32 Nearby(const FVector& P)
     {
@@ -577,7 +775,7 @@ namespace SLPlaces
             return;
         }
         if(Player->bPhone && !Player->bMap) return;
-        static const FKey Keys[]={EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,EKeys::Five,EKeys::Six,EKeys::Seven,EKeys::Eight,EKeys::Nine,EKeys::Zero,EKeys::N,EKeys::I,EKeys::T,EKeys::Y,EKeys::F6,EKeys::F7,EKeys::F3,EKeys::F4,EKeys::F5,EKeys::F8,EKeys::F1,EKeys::F2};
+        static const FKey Keys[]={EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,EKeys::Five,EKeys::Six,EKeys::Seven,EKeys::Eight,EKeys::Nine,EKeys::Zero,EKeys::N,EKeys::I,EKeys::T,EKeys::Y,EKeys::F6,EKeys::F7,EKeys::F3,EKeys::F4,EKeys::F5,EKeys::F8,EKeys::F1,EKeys::F2,EKeys::B,EKeys::V};
         static_assert(UE_ARRAY_COUNT(Keys)==UE_ARRAY_COUNT(Stops));
         for(int I=0;I<int(UE_ARRAY_COUNT(Keys));++I) if(PC->WasInputKeyJustPressed(Keys[I]))
         {
@@ -1046,7 +1244,7 @@ void ASLHud::DrawHUD()
                 const auto A=Mark(SLRegion::AarePath[I-1]),B=Mark(SLRegion::AarePath[I]);
                 DrawLine(A.X,A.Y,B.X,B.Y,FLinearColor(1.f,.72f,.25f),1.8f*S);
             }
-            const int Rows=Explore?11:5;
+            const int Rows=Explore?12:5;
             for(int I=0;I<(Explore?int(UE_ARRAY_COUNT(SLPlaces::Stops)):9);++I)
             {
                 const auto& Stop=SLPlaces::Stops[I];

@@ -81,6 +81,40 @@ void USLStrokeMesh::FinalizeBoneTransform()
         auto Effector=[&](int32 Target,int32 Joint){
             if(Target>=0 && Joint>=0 && Target<N && Joint<N) Pose[Target]=Pose[Joint];
         };
+        // Pedals and steering targets in the source skeleton's +Y forward coordinates.
+        if(TravelPose!=0){
+            const bool Cycle=TravelPose==1;
+            const int32 RootHip=Id(TEXT("pelvis"));
+            if(RootHip>=0 && RootHip<N){
+                const FVector Pelvis=Pose[RootHip].GetLocation();
+                Turn(Id(TEXT("spine_01")),FQuat(FVector::ForwardVector,Cycle?-.36:.07));
+                Turn(Id(TEXT("neck_01")),FQuat(FVector::ForwardVector,Cycle?.26:-.06));
+                auto Solve=[&](int32 A,int32 B,int32 C,const FVector& Goal,const FVector& Pole){
+                    if(A<0||B<0||C<0||A>=N||B>=N||C>=N) return;
+                    const FVector Base=Pose[A].GetLocation(),Delta=Goal-Base,Dir=Delta.GetSafeNormal();
+                    const double L=FVector::Dist(Base,Pose[B].GetLocation()),R=FVector::Dist(Pose[B].GetLocation(),Pose[C].GetLocation());
+                    if(L<1. || R<1. || Dir.IsNearlyZero())return;
+                    const double D=FMath::Clamp(Delta.Size(),FMath::Abs(L-R)+.1,L+R-.1);
+                    const double X=(D*D+L*L-R*R)/(2.*D);
+                    const FVector Bend=(Pole-Dir*FVector::DotProduct(Dir,Pole)).GetSafeNormal();
+                    Aim(A,B,X*Dir+FMath::Sqrt(FMath::Max(0.,L*L-X*X))*Bend);
+                    Aim(B,C,Base+D*Dir-Pose[B].GetLocation());
+                };
+                for(int J=0;J<2;++J){
+                    const double T=Phase+J*UE_DOUBLE_PI, Side=J?-1.:1.;
+                    const int32 Ankle=Id(J?TEXT("foot_r"):TEXT("foot_l")),Hand=Id(J?TEXT("hand_r"):TEXT("hand_l"));
+                    const FVector Boot=Cycle?FVector(12.*Side,9.+16.*FMath::Sin(T),-62.+16.*FMath::Cos(T)):FVector(14.*Side,55.,-29.);
+                    Solve(Id(J?TEXT("thigh_r"):TEXT("thigh_l")),Id(J?TEXT("calf_r"):TEXT("calf_l")),Ankle,Pelvis+Boot,FVector(.09*Side,1.,.33));
+                    Aim(Ankle,Id(J?TEXT("ball_r"):TEXT("ball_l")),FVector(0,1,Cycle?-.54:-.25));
+                    const FVector Grip=Cycle?FVector(24.*Side,49.,9.):FVector(15.*Side,35.,23.);
+                    Solve(Id(J?TEXT("upperarm_r"):TEXT("upperarm_l")),Id(J?TEXT("lowerarm_r"):TEXT("lowerarm_l")),Hand,Pelvis+Grip,FVector(.42*Side,-.36,-1.));
+                    Effector(Id(J?TEXT("ik_foot_r"):TEXT("ik_foot_l")),Ankle);
+                    Effector(Id(J?TEXT("ik_hand_r"):TEXT("ik_hand_l")),Hand);
+                }
+            }
+            Super::FinalizeBoneTransform();
+            return;
+        }
         const double Roll=.26*Pace*FMath::Sin(Phase+.32);
         Turn(Id(TEXT("spine_01")),FQuat(FVector::UpVector,Roll));
         Turn(Id(TEXT("neck_01")),FQuat(FVector::ForwardVector,.23+.54*Pace));
@@ -146,7 +180,11 @@ ASLRunner::ASLRunner(const FObjectInitializer& Initializer)
         FSoftObjectPath(TEXT("/Game/Characters/UEFN_Mannequin/Animations/Slide/M_Relaxed_Slide_FootOut_Out_Moving_Run.M_Relaxed_Slide_FootOut_Out_Moving_Run")),
         FSoftObjectPath(TEXT("/Game/Characters/UEFN_Mannequin/Animations/LookAtPOI/LookAtPOI_test_relaxed_gesture_come_on_in.LookAtPOI_test_relaxed_gesture_come_on_in")),
         FSoftObjectPath(TEXT("/Game/Characters/UEFN_Mannequin/Animations/LookAtPOI/LookAtPOI_test_relaxed_gesture_agree_v2.LookAtPOI_test_relaxed_gesture_agree_v2")),
-        FSoftObjectPath(TEXT("/Game/Characters/UEFN_Mannequin/Animations/LookAtPOI/LookAtPOI_test_relaxed_gesture_disagree_v2.LookAtPOI_test_relaxed_gesture_disagree_v2"))
+        FSoftObjectPath(TEXT("/Game/Characters/UEFN_Mannequin/Animations/LookAtPOI/LookAtPOI_test_relaxed_gesture_disagree_v2.LookAtPOI_test_relaxed_gesture_disagree_v2")),
+        FSoftObjectPath(TEXT("/Game/Characters/UEFN_Mannequin/Animations/Idle/M_Relaxed_Stand_Idle_Break_v02.M_Relaxed_Stand_Idle_Break_v02")),
+        FSoftObjectPath(TEXT("/Game/Characters/UEFN_Mannequin/Animations/Idle/M_Relaxed_Stand_Idle_Break_v05.M_Relaxed_Stand_Idle_Break_v05")),
+        FSoftObjectPath(TEXT("/Game/Characters/UEFN_Mannequin/Animations/Idle/M_Relaxed_Stand_Idle_Break_v09.M_Relaxed_Stand_Idle_Break_v09")),
+        FSoftObjectPath(TEXT("/Game/Characters/UEFN_Mannequin/Animations/Idle/M_Relaxed_Stand_Idle_Break_v12.M_Relaxed_Stand_Idle_Break_v12"))
     };
     bReplicates = true;
     bUseControllerRotationYaw = false;
@@ -359,10 +397,10 @@ void ASLRunner::UpdateRiver(float Dt)
     const bool Wet=!bSeated && Motor->IsMovingOnGround() && SLRegion::Aare::Surface(Foot,bInRiver,SurfaceZ);
     if(Wet!=bInRiver){
         bInRiver=Wet;
-        Motor->MaxWalkSpeed=Wet?242.f:828.f;
-        Motor->MaxAcceleration=Wet?398.f:2110.f;
+        Motor->MaxWalkSpeed=Wet?388.f:828.f;
+        Motor->MaxAcceleration=Wet?545.f:2110.f;
         Motor->GroundFriction=Wet?2.45f:7.8f;
-        Motor->BrakingDecelerationWalking=Wet?208.f:1420.f;
+        Motor->BrakingDecelerationWalking=Wet?245.f:1420.f;
         BufferedJump=0.f; SlideDuration=0.; PreviousZSpeed=0.; Landing=0.;
         GroundedAt=-20.; FallRate=0.; bAirClip=false;
         if(Wet){ StopJumping(); if(bIsCrouched) UnCrouch(); }
@@ -378,8 +416,8 @@ void ASLRunner::UpdateRiver(float Dt)
     if(!Wet && (Driver->Blend<.002 || bSeated || FMath::Abs(RiverZ-Foot.Z)>110.)){
         Driver->Pace=0.; Driver->Blend=0.; StreetLook->SetRelativeTransform(FTransform::Identity);return;
     }
-    const double SpeedAlpha=FMath::Clamp(GetVelocity().Size2D()/242.,0.,1.);
-    Driver->Phase=FMath::Fmod(Driver->Phase+2.*UE_DOUBLE_PI*Dt*(.36+.63*SpeedAlpha),2.*UE_DOUBLE_PI);
+    const double SpeedAlpha=FMath::Clamp(GetVelocity().Size2D()/388.,0.,1.);
+    Driver->Phase=FMath::Fmod(Driver->Phase+2.*UE_DOUBLE_PI*Dt*(.36+.91*SpeedAlpha),2.*UE_DOUBLE_PI);
     const double Cycle=Driver->Phase, A=Driver->Blend, B=Driver->Pace;
     const FQuat Tilt(-FVector::ForwardVector,A*(.28+.94*B));
     const FVector Hip=Driver->GetSocketTransform(FName(TEXT("pelvis")),RTS_Component).GetLocation();
@@ -446,6 +484,19 @@ void ASLRunner::UpdateStreetMotion()
     if(GestureClip>=27){
         if(Index!=0 || bPhone || bInRiver || !AllowsMovement() || Now>=GestureUntil) GestureClip=-1;
         else if(BernLoaded.IsValidIndex(GestureClip)) Index=GestureClip;
+    }
+    // Begin a full optional idle only after a continuous pause. Motion cancels it immediately.
+    if(Index!=0 || bPhone || bInRiver || !AllowsMovement() || Speed>4.){
+        IdleDue=Now+7.+(GetUniqueID()%7); IdleVariant=-1;
+    }else if(BernLoaded.Num()>=34){
+        if(IdleDue<=0.) IdleDue=Now+8.;
+        if(Now>=IdleDue){
+            IdleVariant=30+FMath::RandHelper(4);
+            const auto* Rest=Cast<UAnimSequence>(BernLoaded[IdleVariant].Get());
+            IdleFinish=Now+(Rest?Rest->GetPlayLength():0.);
+            IdleDue=IdleFinish+FMath::FRandRange(8.f,17.f);
+        }
+        if(IdleVariant>=30 && Now<IdleFinish) Index=IdleVariant;
     }
     UAnimSequence* Sequence = Cast<UAnimSequence>(BernLoaded[Index].Get());
     if(!Sequence && Index>=11){
@@ -653,7 +704,7 @@ void ASLRunner::UpdateCameraRig(float Dt)
     Arm->CameraLagMaxDistance = float((bCloseView ? 5 : 18)*(1.-.75*Rig.focus));
     View->SetFieldOfView(float(Rig.fov+6.5*PaceFov*(1.-Rig.focus)));
 #if !UE_BUILD_SHIPPING
-    const int32 Gait = bInRiver ? (V<12.?6:V>186.?8:7) : !OnGround ? 5 : V<10. ? 0 : bIsCrouched ? 1 : V<185. ? 2 : V<535. ? 3 : 4;
+    const int32 Gait = bInRiver ? (V<12.?6:V>269.?8:7) : !OnGround ? 5 : V<10. ? 0 : bIsCrouched ? 1 : V<185. ? 2 : V<535. ? 3 : 4;
     if(Gait!=LastGait && (Gait>=5 || Gait==0 || (Gait==1&&V>111.) || (Gait==2&&V>149.&&bSlowIntent) || (Gait==3&&V>338.&&!bSprintIntent) || (Gait==4&&V>732.)))
     {
         UE_LOG(LogTemp,Display,TEXT("SL_GAIT mode=%d cmps=%.1f pos=%s"),Gait,V,*GetActorLocation().ToCompactString());
@@ -789,7 +840,7 @@ void ASLRunner::Forward(float V)
     bSprintIntent = !bSlowIntent && !bIsCrouched && Axis.X > .32 &&
         (FastForward || GenericShift || PC->IsInputKeyDown(EKeys::LeftShift) || PC->IsInputKeyDown(EKeys::RightShift) ||
          PC->IsInputKeyDown(EKeys::Gamepad_LeftThumbstick));
-    const float Scale = bInRiver ? (bSprintIntent?1.f:(bSlowIntent?83.f:162.f)/242.f) :
+    const float Scale = bInRiver ? (bSprintIntent?1.f:(bSlowIntent?105.f:219.f)/388.f) :
         (bIsCrouched || bSprintIntent ? 1.f : (bSlowIntent ? 155.f : 345.f)/828.f);
     AddMovementInput(FRotator(0.,GetControlRotation().Yaw,0.).RotateVector(Axis),Scale);
 }

@@ -51,6 +51,7 @@ class SEEKERLAND_API USLStrokeMesh : public USkeletalMeshComponent
 {
     GENERATED_BODY()
 public:
+    uint8 TravelPose=0; // 0 swimmer, 1 pedal cycle, 2 steering wheel
     double Blend=0., Pace=0., Phase=0.;
     virtual void FinalizeBoneTransform() override;
 };
@@ -124,7 +125,8 @@ private:
     UFUNCTION(NetMulticast, Unreliable) void ShowSlide();
     UFUNCTION(Server, Reliable) void ServerGesture(uint8 Kind);
     UFUNCTION(NetMulticast, Unreliable) void ShowGesture(uint8 Kind);
-    int32 GestureClip=-1;
+    int32 GestureClip=-1, IdleVariant=-1;
+    double IdleDue=0., IdleFinish=0.;
     double NextGesture=0.,GestureUntil=0.;
     virtual void OnJumped_Implementation() override;
     void UpdateStreetMotion();
