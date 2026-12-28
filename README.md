@@ -1,12 +1,68 @@
-# Seekerland
+# Seekerland · Verstecken in Bern
 
-**Unreal Engine 5.9.0 · Bern, Switzerland · native C++ · development source**
+**Mac-Entwicklungsversion für zwei Personen im selben lokalen Netz**  
+Stand 28. Dezember 2026 · Unreal Engine 5.9 · Region Bern–Wabern
 
-The editor module compiled on Apple Silicon. In a local UE 5.9.0 session the Bern survey spawned a controlled player and rendered the LV95 phone map. A second build improved the heading, ground and highlights. A 25 m walk, hint menu and a wall contact were checked in play. Visual production approval remains open. No packaged game, imported character, cooked level or verified gameplay footage is included. The editor script builds the level locally. Unreal may add local Android connection settings to DefaultEngine.ini. Review tracked changes before committing and keep machine-generated keys and local connection settings private. A licensed human rig and matching Animation Blueprint are required for a duel. The standalone path allows a survey inspection without a visible character.
+Du bist gleichzeitig auf der Suche und auf der Flucht. Willst du für eine Fahrt deinen Standort verraten? Ein Selfie bringt dir das erste Billett. Vielleicht erkennt dein Gegenüber im Hintergrund das Münster.
 
-[Project dashboard](Dashboard/index.html) · [Mac playtest gallery](Dashboard/Bern.html) · [Verification](Docs/Verification.md) · [Asset register](Docs/Assets.md) · [Portable CI](https://github.com/kaitool/Seekerland/actions/workflows/portable.yml)
+## Eine Partie starten
 
-Open `Dashboard/index.html` from a local checkout for the interactive German dashboard. The dashboard is a dated snapshot. GitHub shows HTML source.
+1. Öffnet auf beiden Macs denselben Build. Die lokale App liegt im Projekt unter **Builds/Aare/Mac/Seekerland.app**. Ihr startet in der freien Erkundung, bis ihr eine LAN-Partie eröffnet oder beitretet.
+2. Eine Person drückt **K** und wartet, bis das Spiel auf den zweiten Teilnehmer wartet. Die lokale IPv4-Adresse des Hosts steht in macOS unter Systemeinstellungen → Netzwerk → aktive Verbindung → Details → TCP/IP.
+3. Die andere Person drückt **J**, tippt die lokale IPv4 mit Punkten ein und bestätigt mit **Eingabe**. J bricht die Eingabe ab. Verwendet die Zahlenreihe. Das Spiel nutzt den Unreal-Standardport 7777. Es gibt keine öffentliche Spielersuche. Nutzt ein vertrauenswürdiges lokales Netz.
+4. Sobald beide Figuren bereit sind, beginnt die Runde mit 20 Sekunden Schutzzeit. Danach kannst du die andere Person im Sichtfeld aus höchstens 5,5 Metern mit **F** fangen. Wände blockieren den Zugriff. Ein Fang beendet das Duell. **O** verlässt die Partie.
+
+Du hast fünf Herzen. Die Zone beginnt nach einer Minute zu schrumpfen. Alle 20 Sekunden ausserhalb der Zone kostet es dich ein Herz. Wer übrig bleibt, gewinnt. Ist nach drei Stunden niemand ausgeschieden, endet das Duell unentschieden. Wiederverbinden ist in dieser Version noch nicht möglich.
+
+## Mit Informationen bezahlen
+
+- **Tab** öffnet das Telefon. Mit ↑ und ↓ wählst du einen von zehn Hinweisen und mit Eingabe gibst du ihn gegen Spiel-Franken weiter. ← und → blättern durch empfangene Nachrichten. Der Host berechnet den Betrag und die Sperrzeit.
+- **Selfie** bringt CHF 10, mit zehn Minuten Pause. Der Host fotografiert die Spielfigur und ihre Umgebung. Scheitert die Aufnahme, gibt es keine Gutschrift.
+- **Kanton** bringt CHF 30, mit 20 Minuten Pause. Aktuell liegt die ganze Karte im Kanton Bern. Dieser Hinweis verrät daher sehr wenig.
+- **Live-Ort** bringt CHF 55. Für zehn Minuten sieht die Gegenseite deine aktuelle Position auf der Karte. Die Sperrzeit ab Aktivierung beträgt 15 Minuten.
+- **M** öffnet die Karte. 1 bis 9 lösen im Duell für CHF 10 eine sofortige Fahrt aus. Zwischen Fahrten liegen 75 Sekunden. Ein Ziel muss mindestens 50 Meter entfernt und innerhalb der Zone sein. Fahrzeuge und die eigentliche Fahrt sind noch nicht simuliert.
+- **U** kostet CHF 25 und gibt eine grobe Himmelsrichtung und die Distanz in 25-Meter-Schritten. Die andere Person wird gewarnt. Wartezeit 60 Sekunden. Fahrten und Peilungen sind während der Schutzzeit gesperrt.
+
+## Bern erkunden
+
+**WASD** bewegen · **Shift + W** oder **X** sprinten · **Leertaste** springen, in der Luft nochmals drücken für den Doppelsprung · **E** hinsetzen und aufstehen · **G** ducken · **C** Kamera · **M** Karte · **H** Anzeigen · **L** Abendlicht · **F9** Bildschirmfoto. Die Ortswahl ist ausserhalb der Partie kostenlos.
+
+| Taste | Ort |
+| --- | --- |
+| 1 | Münstergasse |
+| 2 | Münsterplattform und Kaffeestand |
+| 3 | Altstadt West |
+| 4 | Bundesplatz |
+| 5 | Bahnhofplatz |
+| 6 | Nydegg |
+| 7 | Aare beim Kirchenfeld |
+| 8 | Aare bei Wabern |
+| 9 | Wabern |
+
+## Was du im Stadtmodell ausprobieren kannst
+
+- **2** startet an einer Bank auf der Münsterplattform. Tritt nah an die Bank, bleib stehen und drücke **E**. Beim Aufstehen bleibt die Figur vor der Sitzfläche. Die Steuerung funktioniert auch mit **Leertaste** zum Aufstehen.
+- **4** zeigt die Bundeshausfront mit drei nach dem Höhenprofil rekonstruierten Kuppeln. **5** richtet die Kamera auf den Bahnhof. Die Mitte der Front hat drei Öffnungen und einen rund zehn Meter tiefen Vorraum. Die Anzeige in der Halle ist dekorativ. Es gibt noch keinen Zugang zu den Perrons.
+- Der Sprint erreicht 8,28 m/s. Die Spielfigur hat eigene Clips für den Absprung aus dem Stand und im Sprint, für den freien Fall und für leichte und schwere Landungen. Für den zweiten Sprung wird der Absprung erneut angesetzt.
+- Bis zu 15 lokale Passanten verteilen sich auf die Münstergasse, Münsterplattform, den Bundesplatz und Bahnhofplatz. Zwei Paare gestikulieren. Passanten werden ausserhalb der Umgebung ausgeblendet. Sie haben keine Dialoge oder eigene Reiserouten durchs ganze Stadtgebiet.
+
+## Daten und Grenzen
+
+Gelände, Gebäude und Oberflächen © swisstopo. Die Region erstreckt sich über 3 × 3 km in LV95 von E 2 599 000 bis 2 602 000 und N 1 197 000 bis 1 200 000. Die Quellen sind swissALTI3D 2025, swissBUILDINGS3D 3.0 von 2021 und swissSURFACE3D Raster 2023. Die 24 979 möglichen Kronen beruhen auf Oberflächenhöhen und einem Dachfilter. Stammpositionen, Baumarten und Formen sind angenähert. Der Bahnhof, die drei Brücken, das Bundeshaus, die Münsterfenster und die Ladenfronten sind gestalterische Rekonstruktionen. Es fehlen unter anderem vollständige Strassenbeläge, begehbare Geschäfte, ein zusammenhängendes Verkehrsnetz, synchronisierte Passanten und weitere Quartiere. Die Ausbaurichtung ist der Kanton Bern, zuerst Stadt und Agglomeration.
+
+Das lokale Quellarchiv enthält Kartendaten, die Generatoren für die Materialien und den Projektcode. Im öffentlichen Repository werden die grossen regionalen Datendateien und die binären Inhalte nicht mitgeliefert. Die separat lizenzierten Epic- und Fab-Originaldateien bleiben im installierten Projekt. Für einen neuen Rechner braucht es zusätzlich das Game Animation Sample mit Kellan, das MetaHuman Crowd Sample sowie die Pakete Norway Maple und Common Hazel in den Pfaden aus Config/DefaultEditor.ini. Die Mac-App ist ein separates lokales Build. Ausserhalb dieser Umgebung ist ein neuer Build erforderlich.
+
+## Der erste Spielzug
+
+Eine Person startet an der Münstergasse, die andere auf dem Bundesplatz. Ihr jagt euch gegenseitig. Mit dem Live-Ort kannst du dir fünf Fahrten leisten, gibst aber auch nach einer Fahrt deine neue Position preis. Wenn du lieber unerkannt bleibst, such dir für das Selfie einen Hintergrund ohne markante Gebäude. Die Peilung verrät eine Richtung und eine gerundete Distanz, der Empfänger erfährt von deiner Abfrage.
+
+## Lokaler Netzwerktest für die Entwicklung
+
+Bei geschlossenem Editor einen leeren Projektordner `Saved/TestBernDuel` anlegen und Seekerland im Unreal-Editor öffnen. Der Test vergleicht den Startort der beiden Figuren und sendet Aktionen vom Client an den Server. Das Ergebnis steht in `Saved/TestBernDuel/result.txt` und im Editorlog unter SL_DUEL, SL_CONTRACT, SL_BEARING, SL_TRIP und SL_ARRIVE. Die Testdaten bleiben im Projekt. Für den Testlauf sollte kein gleichzeitiger Build laufen. Das Testskript startet nur einmal pro leerem Anforderungsordner. Zwei externe Geräte müssen zusätzlich im LAN getestet werden.
+
+## Frühere technische Dokumentation
+
+Die folgenden Abschnitte dokumentieren frühere Entwicklungsstände. Für Spielregeln, Bedienung und aktuelle Kartengrösse gilt der Abschnitt oben. Die alte 504-Meter-Karte bleibt als technische Reserve erhalten.
 
 ## Build a local field test
 
@@ -54,9 +110,13 @@ To request a local standalone session, with the editor closed, create an **empty
 | Function | Keyboard and mouse | Controller |
 | --- | --- | --- |
 | Move and look | WASD, mouse | Sticks |
+| Sprint forward | Shift + W or X alone | Left stick forward and click |
+| Walk slowly | Alt + movement or Z alone | Partial stick |
+| Jump | Space | Bottom face button outside phone |
+| View / light / HUD | C / L / H | Keyboard |
 | Camera distance | Wheel or = / - | D-pad right / left |
 | Shoulder, FOV | Q, V | Right, left bumper |
-| Crouch | Left Ctrl | East face button |
+| Crouch | G or Left Ctrl | East face button |
 | Phone, map | Tab, M | Menu, north face button |
 | Select and share | Up / Down, Enter | D-pad up / down, south face button |
 | Read older / newer clues | Left / right | D-pad left / right with phone open |
@@ -66,8 +126,8 @@ To request a local standalone session, with the editor closed, create an **empty
 
 ## Implementation boundaries
 
-- [World](Docs/World.md) covers the LV95 survey, elevation encoding, coverage index and validation. The default 504 m square uses 16 synchronously loaded procedural cells. The raw surfaces lack dressed streets, water, interiors, foliage and authored facades. World Partition, HLODs and regional streaming remain open.
+- [World](Docs/World.md) covers the LV95 survey, elevation encoding, coverage index and validation. The default 504 m square uses 16 synchronously loaded procedural cells. The central lane is dressed at runtime. Most raw surfaces still lack street details, water, interiors, foliage and authored facades. World Partition, HLODs and regional streaming remain open.
 - The two-person regional test uses a shrinking 140 m to 12 m circle. It does not claim national route reachability. The 40 original contract terms are preserved in `SeekerRules.h`. Seven have a server evidence path (original zero-based IDs 0, 1, 2, 5, 28, 34 and 39). Credits, travel, public matchmaking and AI opponents are pending. [Transit](Docs/Transit.md) documents the separate timetable importer.
 - Attach `USLWitness` to a dedicated replicated gameplay actor with collision on Visibility, never a shared level container. Assign one role and set actor eye position, forward direction, light visibility and reliability. Both participants in an incident must be visible to its witness. Police may track only a directly observed suspect while sight is unbroken. Authored NPC meshes, behaviour and patrol routes are required. No civilians are generated by the map script.
 - The camera uses the spring arm sweep, eases back along the current clear path after contact, shortens under low ceilings, and moves between shoulders. The focus dot projects the interaction ray independently of its target. Room transitions, obstruction, close-up mesh hiding and controller feel still need runtime validation.
-- The second material pass adds the suffix `_V2` and preserves older packages. Run the one-shot inspection to generate those assets for a previously generated map. The material generator produces four procedural candidates with a wetness parameter. A seven-minute repeating study modulates sun, sky and three shared surface instances. Roofs, stone and soil dry at different rates. There is no simulated precipitation, rain sound or real weather input yet. Ground, wall and roof are provisional universal assignments. Setts require confirmed paved areas. Test the shaded arcades and wet street in motion before approving any art. UE render settings are unprofiled starting points. Runtime procedural geometry does not supply the same distance-field or Nanite data as baked static meshes.
+- The Sprint material pass adds the suffix `_V3` and preserves older packages. Run the one-shot inspection to generate those assets for a previously generated map. The material generator produces twelve procedural materials with a wetness parameter. A seven-minute repeating study modulates sun, sky and three shared surface instances. Roofs, stone and soil dry at different rates. There is no simulated precipitation, rain sound or real weather input yet. Ground, wall and roof are provisional universal assignments. The central lane uses a limited setts mask. Test the shaded arcades and wet street in motion before approving any art. UE render settings are unprofiled starting points. Runtime procedural geometry does not supply the same distance-field or Nanite data as baked static meshes.
