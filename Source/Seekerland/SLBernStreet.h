@@ -1222,7 +1222,7 @@ struct FBuilder
             for(int J=0;J<16;++J){
                 const V A=Arc(J,0),B=Arc(J+1,0),C=Arc(J+1,Edge),D=Arc(J,Edge);
                 Face(Mat,A,B,C,D,V::RightVector);
-                Face(C,D,D-V(0,16,0),C-V(0,16,0),A-V(X,Y,Z));
+                Face(Mat,C,D,D-V(0,16,0),C-V(0,16,0),A-V(X,Y,Z));
                 const V Mid(X,Y-4,Z-.1);
                 Face(DeepGlass,A-V(0,4,0),B-V(0,4,0),Mid+(B-Mid)*.001,Mid+(A-Mid)*.001,V::RightVector);
             }
