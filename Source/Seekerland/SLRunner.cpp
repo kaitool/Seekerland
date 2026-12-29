@@ -881,7 +881,7 @@ void ASLRunner::ServerBench_Implementation(bool Leave)
     const int Seat=SLRegion::NearestSeat(Origin);
     if(Seat==INDEX_NONE) return;
     if(GetNetMode()==NM_Standalone && (!BernLoaded.IsValidIndex(11) || !BernLoaded[11])) { ClientNotice(TEXT("Sitzanimation fehlt")); return; }
-    const FRotator Face(0,Seat>=15?(Seat<19?14.596:-165.404):(Seat<4?84.857:-95.143),0);
+    const FRotator Face(0,SLRegion::SeatFacing(Seat),0);
     const FVector Goal=SLRegion::Seats[Seat]+Face.Vector()*67.-Face.RotateVector(FVector::RightVector)*(Seat==1?43.:0.);
     FCollisionQueryParams Q(NAME_None,false,this);
     FHitResult Hit;
