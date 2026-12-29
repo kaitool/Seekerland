@@ -832,11 +832,18 @@ namespace SLPlaces
         {{935,-15720,3411},-4,TEXT("Kreuzgassbrunnen"),5},
         {{22920,4430,123},-102.33,TEXT("Tychsteg"),-5},
         {{13879,-12035,3074},78.29,TEXT("Erlacherhof"),6},
-        {{-61770,-14270,4205},3,TEXT("Bärenplatz Ost"),4},
-        {{51964,68855,5283.56},28.37,TEXT("Thunplatz"),8}
+        {{-61770,-14270,4194},3,TEXT("Bärenplatz Ost"),4},
+        {{51964,68855,5283.56},28.37,TEXT("Thunplatz"),8},
+        {{-161723,54270,2426},-160,TEXT("Depot Eigerplatz"),5},
+        {{-119571,-27558,5704},-106.9,TEXT("Obergericht"),19},
+        {{47172,69066,5178},52.57,TEXT("Le Pavillon"),12},
+        {{-70912,-8505,4230},-84.4,TEXT("Schauplatzgasse"),14},
+        {{61095,-14447,2125},105.14,TEXT("Altes Tramdepot"),8},
+        {{-161520,49480,2458},-127,TEXT("Hotel City"),11},
+        {{-70063,12335,1458.56},-67,TEXT("Marzilibahn"),23}
     };
     static const TCHAR* const Codes[]={TEXT("1"),TEXT("2"),TEXT("3"),TEXT("4"),TEXT("5"),TEXT("6"),TEXT("7"),TEXT("8"),TEXT("9"),TEXT("0"),TEXT("N"),TEXT("I"),TEXT("T"),TEXT("Y"),TEXT("F6"),TEXT("F7"),TEXT("F3"),TEXT("F4"),TEXT("F5"),TEXT("F8"),TEXT("F1"),TEXT("F2"),TEXT("B"),TEXT("V"),TEXT("Shift+1"),TEXT("Shift+2"),TEXT("Shift+3"),TEXT("Shift+4"),TEXT("Shift+5"),TEXT("Shift+6"),TEXT("Shift+7"),TEXT("Shift+8"),TEXT("Shift+9"),TEXT("Shift+0"),TEXT("Shift+N"),TEXT("Shift+I"),TEXT("Shift+T"),TEXT("Shift+Y"),TEXT("Shift+B"),TEXT("Shift+V"),TEXT("Shift+F1"),TEXT("Shift+F2"),TEXT("Shift+F3"),TEXT("Shift+F4"),TEXT("Shift+F5"),TEXT("Shift+F6"),TEXT("Shift+F7"),TEXT("Shift+F8"),
-        TEXT("Alt+1"),TEXT("Alt+2"),TEXT("Alt+3"),TEXT("Alt+4"),TEXT("Alt+5"),TEXT("Alt+6"),TEXT("Alt+7"),TEXT("Alt+8"),TEXT("Alt+9"),TEXT("Alt+0"),TEXT("Alt+N"),TEXT("Alt+I"),TEXT("Alt+T"),TEXT("Alt+Y"),TEXT("Alt+B"),TEXT("Alt+V"),TEXT("Alt+F1")};
+        TEXT("Alt+1"),TEXT("Alt+2"),TEXT("Alt+3"),TEXT("Alt+4"),TEXT("Alt+5"),TEXT("Alt+6"),TEXT("Alt+7"),TEXT("Alt+8"),TEXT("Alt+9"),TEXT("Alt+0"),TEXT("Alt+N"),TEXT("Alt+I"),TEXT("Alt+T"),TEXT("Alt+Y"),TEXT("Alt+B"),TEXT("Alt+V"),TEXT("Alt+F1"),TEXT("Alt+F2"),TEXT("Alt+F3"),TEXT("Alt+F4"),TEXT("Alt+F5"),TEXT("Alt+F6"),TEXT("Alt+F7"),TEXT("Alt+F8")};
     static_assert(UE_ARRAY_COUNT(Codes)==UE_ARRAY_COUNT(Stops));
     int32 Nearby(const FVector& P)
     {
@@ -867,7 +874,7 @@ namespace SLPlaces
             P->GetCharacterMovement()->SetMovementMode(MOVE_Walking);
             P->UpdateRiver(.95f);
         }
-        const FRotator Look(I==3?13.3:I==4?6.3:I==7?-8.:I==1?5.:I==6?1.8:I==9?-6.:I==10?3.:I==11?7.5:I==12?8.:I==13?5.:I==14?-13.:I==15?-7.:I==16?3.:I==17?7.5:I==18?5.2:I==19?4.:I==20?9.:I==21?3.:I==22?10.:Stop.Pitch!=0.?Stop.Pitch:I>=3?2.:-6.,Stop.Yaw,0);
+        const FRotator Look(I==3?13.3:I==4?6.3:I==7?-8.:I==1?5.:I==6?1.8:I==9?-6.:I==10?3.:I==11?7.5:I==12?8.:I==13?5.:I==14?Stop.Pitch:I==15?-7.:I==16?3.:I==17?7.5:I==18?5.2:I==19?4.:I==20?9.:I==21?3.:I==22?10.:Stop.Pitch!=0.?Stop.Pitch:I>=3?2.:-6.,Stop.Yaw,0);
         PC->SetControlRotation(Look);
         if(P->HasAuthority() && !PC->IsLocalController())
         {
@@ -906,7 +913,7 @@ namespace SLPlaces
         }
         if(Player->bPhone && !Player->bMap) return;
         static const FKey Keys[]={EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,EKeys::Five,EKeys::Six,EKeys::Seven,EKeys::Eight,EKeys::Nine,EKeys::Zero,EKeys::N,EKeys::I,EKeys::T,EKeys::Y,EKeys::F6,EKeys::F7,EKeys::F3,EKeys::F4,EKeys::F5,EKeys::F8,EKeys::F1,EKeys::F2,EKeys::B,EKeys::V,EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,EKeys::Five,EKeys::Six,EKeys::Seven,EKeys::Eight,EKeys::Nine,EKeys::Zero,EKeys::N,EKeys::I,EKeys::T,EKeys::Y,EKeys::B,EKeys::V,EKeys::F1,EKeys::F2,EKeys::F3,EKeys::F4,EKeys::F5,EKeys::F6,EKeys::F7,EKeys::F8,
-            EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,EKeys::Five,EKeys::Six,EKeys::Seven,EKeys::Eight,EKeys::Nine,EKeys::Zero,EKeys::N,EKeys::I,EKeys::T,EKeys::Y,EKeys::B,EKeys::V,EKeys::F1};
+            EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,EKeys::Five,EKeys::Six,EKeys::Seven,EKeys::Eight,EKeys::Nine,EKeys::Zero,EKeys::N,EKeys::I,EKeys::T,EKeys::Y,EKeys::B,EKeys::V,EKeys::F1,EKeys::F2,EKeys::F3,EKeys::F4,EKeys::F5,EKeys::F6,EKeys::F7,EKeys::F8};
         static_assert(UE_ARRAY_COUNT(Keys)==UE_ARRAY_COUNT(Stops));
         // Travel and the on-screen map must select the same range, including on macOS Option.
         const int First=Player->bMap?Page(PC)*PageSize:0;
