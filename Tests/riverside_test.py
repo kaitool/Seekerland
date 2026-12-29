@@ -334,6 +334,21 @@ def terrain():
 
 @unittest.skipUnless(REGION.exists(), 'local Bern region not installed')
 class Survey(unittest.TestCase):
+    def test_cold_start_and_movement_budget(self):
+        runner=(SRC/'SLRunner.cpp').read_text()
+        grid=(SRC/'BernPreview.h').read_text()
+        move=float(re.search(r'MaxSimulationTimeStep=([.0-9]+)f',runner).group(1))
+        loops=int(re.search(r'MaxSimulationIterations=(\d+)',runner).group(1))
+        self.assertLessEqual(move,.025)
+        self.assertGreaterEqual(move*loops,.400)
+        startup=runner.split('if(bStartup && Person){',1)[1].split('#endif',1)[0]
+        self.assertIn('FMaterial::FinishCompilation(',startup)
+        self.assertNotIn('FinishAllCompilation',startup)
+        self.assertIn('Pending.AddUnique(Resource)',startup)
+        self.assertIn('Grid->StreetWarmup=UAssetManager::GetStreamableManager().RequestAsyncLoad(',grid)
+        self.assertIn('Before<NextDistantWorkAt',grid)
+        self.assertIn('if(AllowTrim && Near>=FMath::Square(22600.)',grid)
+
     def test_travel_apron_and_facade_prefetch(self):
         grid = (SRC/'BernPreview.h').read_text()
         half = 6300.

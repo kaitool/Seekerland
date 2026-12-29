@@ -28,6 +28,8 @@
 #if WITH_EDITOR
 #include "Misc/QueuedThreadPool.h"
 #include "TextureCompiler.h"
+#include "MaterialShared.h"
+#include "Materials/MaterialInterface.h"
 #endif
 #include "Engine/TextureRenderTarget2D.h"
 #include "Engine/World.h"
@@ -213,7 +215,8 @@ ASLRunner::ASLRunner(const FObjectInitializer& Initializer)
     Move->bMaintainHorizontalGroundVelocity=false;
     Move->SetWalkableFloorAngle(47.f);
     Move->MaxSimulationTimeStep=.025f;
-    Move->MaxSimulationIterations=10;
+    // Cover a 400 ms frame plus rounding without an oversized final sweep.
+    Move->MaxSimulationIterations=18;
     Move->PerchAdditionalHeight=30.f;
     Move->FallingLateralFriction=.13f;
     Move->AirControl = .345f;
@@ -289,7 +292,7 @@ namespace
 {
 // Kellan's material instances already reference these five colour maps.
 // Keep the process local to this avatar. Don't flush the world or stall other players.
-void WarmKellanColours(UWorld* World)
+void WarmKellanColours(UWorld* World, AActor* Person)
 {
     if (!World || !FApp::CanEverRender() || World->GetNetMode() == NM_DedicatedServer) return;
     const TCHAR* const Paths[] = {
@@ -315,6 +318,29 @@ void WarmKellanColours(UWorld* World)
     for (UTexture* Map : Colours)
         Compiler.RequestPriorityChange(Map, EQueuedWorkPriority::Highest);
     if (bStartup) Compiler.FinishCompilation(Colours);
+#if PLATFORM_MAC
+    // A ready albedo alone does not make the shader ready. Only wait on
+    // the player's actual slots and the already loaded first-view surfaces.
+    // No full shader/texture flush, no waiting during travel or respawns.
+    if(bStartup && Person){
+        TArray<FMaterial*> Pending;
+        auto IncludeMaterial=[&](UMaterialInterface* Mat){
+            if(!Mat)return;
+            if(auto* Resource=Mat->GetMaterialResource(GMaxRHIShaderPlatform))
+                if(!Resource->IsCompilationFinished())Pending.AddUnique(Resource);
+        };
+        TInlineComponentArray<USkeletalMeshComponent*> Parts(Person);
+        for(auto* Part:Parts)if(Part && Part->GetSkeletalMeshAsset())
+            for(int32 Slot=0;Slot<Part->GetNumMaterials();++Slot)IncludeMaterial(Part->GetMaterial(Slot));
+        for(const TCHAR* Family : { TEXT("Commons"),TEXT("ClayRoof"),TEXT("Sandstone"),TEXT("Setts"),
+            TEXT("Lime"),TEXT("Grey"),TEXT("Shop"),TEXT("DeepGlass"),TEXT("Oak"),TEXT("Pine") }){
+            const FString Path=FString::Printf(TEXT("/Game/Seekerland/Materials/M_Bern%s_V3.M_Bern%s_V3"),Family,Family);
+            IncludeMaterial(FindObject<UMaterialInterface>(nullptr,FStringView(Path)));
+        }
+        if(Pending.Num()>0)FMaterial::FinishCompilation(TEXT("Seekerland first view"),Pending);
+        UE_LOG(LogTemp,Display,TEXT("SL_BERN_INITIAL_SHADERS jobs=%d"),Pending.Num());
+    }
+#endif
     UE_LOG(LogTemp, Display, TEXT("SL_AVATAR_COLOURS found=%d expected=%d startup=%d ms=%.2f"),
         Colours.Num(), int32(UE_ARRAY_COUNT(Paths)), int32(bStartup), (FPlatformTime::Seconds()-Start)*1000.);
 #endif
@@ -386,7 +412,7 @@ void ASLRunner::BeginPlay()
     }
     if (bHasAvatar && StreetLook)
     {
-        if (GetNetMode() == NM_Standalone || IsLocallyControlled()) WarmKellanColours(GetWorld());
+        if (GetNetMode() == NM_Standalone || IsLocallyControlled()) WarmKellanColours(GetWorld(),StreetLook->GetChildActor());
         Rig.length = Rig.preferred = SavedDistance = 358.;
         Arm->TargetArmLength = 358.f;
         bCloseView = false;

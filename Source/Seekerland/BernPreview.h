@@ -10,6 +10,8 @@
 #include "ProceduralMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "SLBernMesh.h"
+#include "Engine/AssetManager.h"
+#include "Engine/StreamableManager.h"
 #include "Serialization/MemoryReader.h"
 
 #include "GameFramework/PlayerController.h"
@@ -222,6 +224,8 @@ struct FGrid
     TWeakObjectPtr<UMaterialInterface> Materials[3];
     // The loaded sections own their materials. Let the weak cache expire with them.
     TWeakObjectPtr<UMaterialInterface> FacadeFinish[13];
+    double NextDistantWorkAt=0.;
+    TSharedPtr<FStreamableHandle> StreetWarmup;
     TArray<FCell> Cells;
     TArray<uint8> Cover;
     TMap<FIntPoint,TArray<FVector>> Crowns;
@@ -3013,15 +3017,19 @@ struct FGrid
         // Give preceding frames time to release stale physics bodies after teleport.
         if(!Next && !Grove && !TrimCell)return;
         const bool AllowTrim=!Next || Best>=FMath::Square(22600.);
+        // A slow cell must not make the next timer callback immediately run
+        // another remote build. Keep near collision and detail responsive.
+        const double Before=FPlatformTime::Seconds();
+        if(AllowTrim && Near>=FMath::Square(22600.) && TrimDist>=FMath::Square(22600.) &&
+            Before<NextDistantWorkAt)return;
         const bool Buildings=AllowTrim && TrimCell && (!Grove || TrimDist<=Near);
         const bool Trees=AllowTrim && !Buildings && Grove;
         FCell& Work=Buildings?*TrimCell:Trees?*Grove:*Next;
-#if !UE_BUILD_SHIPPING
-        const double Before=FPlatformTime::Seconds();
-#endif
         if(Buildings)DetailCell(Work); else if(Trees)PlantCell(Work); else Load(Work);
+        const double After=FPlatformTime::Seconds();
+        NextDistantWorkAt=After+FMath::Clamp((After-Before)*2.,.045,.18);
 #if !UE_BUILD_SHIPPING
-        const double Ms=(FPlatformTime::Seconds()-Before)*1000.;
+        const double Ms=(After-Before)*1000.;
         if(Ms>4.) UE_LOG(LogTemp,Display,TEXT("SL_CELL kind=%s x=%.0f y=%.0f ms=%.2f"),Buildings?TEXT("facade"):Trees?TEXT("canopy"):TEXT("district"),Work.Centre.X,Work.Centre.Y,Ms);
 #endif
     }
@@ -3051,6 +3059,18 @@ inline bool BuildBern(UWorld* World, UMaterialInterface* Terrain = nullptr,
     const FString Folder=FPaths::ProjectContentDir()/TEXT("Geo/Bern");
     const bool Regional=FPaths::FileExists(Folder/TEXT("region.bin"));
     if(Regional) Grid->ReadCanopy(Folder);
+#if PLATFORM_MAC && WITH_EDITOR
+    // Queue these before the first district needs them. Their handle lives
+    // only as long as the grid. No synchronous wait on the first visible frame.
+    if(Regional && World->WorldType==EWorldType::Game && FApp::CanEverRender() &&
+       World->GetNetMode()!=NM_DedicatedServer && UAssetManager::IsInitialized()){
+        TArray<FSoftObjectPath> Warm;
+        for(const TCHAR* Resource : {TEXT("/Game/dumpsters/Meshes/SM_papers.SM_papers"),
+            TEXT("/Game/RestaurantScene/Materials/MI_DirtStrip.MI_DirtStrip"),
+            TEXT("/Game/RestaurantScene/Materials/MI_Stains.MI_Stains")}) Warm.Emplace(Resource);
+        Grid->StreetWarmup=UAssetManager::GetStreamableManager().RequestAsyncLoad(MoveTemp(Warm));
+    }
+#endif
     const FString Path=Folder/(Regional?TEXT("region.bin"):TEXT("preview.bin"));
     auto& Bytes=Grid->Bytes;
     if(!FFileHelper::LoadFileToArray(Bytes,*Path) || Bytes.Num()<8 || FMemory::Memcmp(Bytes.GetData(),"SL01",4) || !Grid->Index()) return false;
