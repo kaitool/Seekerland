@@ -610,7 +610,7 @@ void ASLRunner::Tick(float Dt)
             if (GetNetMode()==NM_Standalone && (GetWorld()->GetTimeSeconds() < .85 || Local->IsInputKeyDown(EKeys::R)))
             {
                 if (GetWorld()->GetMapName().EndsWith(TEXT("Bern")))
-                    Local->SetControlRotation(FRotator(-7., -179., 0.));
+                    Local->SetControlRotation(FRotator(-7., Local->IsInputKeyDown(EKeys::R)?GetActorRotation().Yaw:-179., 0.));
             }
             else
             {
@@ -750,7 +750,8 @@ void ASLRunner::UpdateCameraRig(float Dt)
     }
     Arm->TargetArmLength = float(FMath::Lerp(Rig.length,FMath::Min(212.,Rig.length),Enclosure));
     Arm->SocketOffset.Y = (bCloseView ? 0. : Rig.shoulder*(1.-.57*Enclosure))+Sway;
-    Arm->bEnableCameraLag = Rig.damped;
+    // Do not drag the previous camera origin across a survey jump.
+    Arm->bEnableCameraLag = Rig.damped && !GetCharacterMovement()->bJustTeleported;
     Arm->CameraLagSpeed = float((bCloseView ? 29 : 17) + 20*Rig.focus);
     Arm->CameraLagMaxDistance = float((bCloseView ? 5 : 18)*(1.-.75*Rig.focus));
     View->SetFieldOfView(float(Rig.fov+6.5*PaceFov*(1.-Rig.focus)));
