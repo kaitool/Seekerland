@@ -78,7 +78,7 @@ Für die Ausarbeitung dienten die [Südfassade des Rathauses](https://www.sta.be
 
 **Weitere Ziele in der freien Erkundung**
 
-Öffne die Karte mit **M**. Halte **Shift** für die zweite oder **Alt** (am Mac **⌥**) für die dritte Seite. **Shift + Alt** zusammen zeigt die vierte Seite. Im Mehrspielermodus gelten weiterhin die neun ursprünglichen Fahrziele.
+Öffne die Karte mit **M**. Halte **Shift** für die zweite oder **Alt** (am Mac **⌥**) für die dritte Seite. **Shift + Alt** zeigt die vierte Seite, **Z** die fünfte. Alternativ blätterst du mit den Pfeiltasten links und rechts und wählst das Ziel mit der eingeblendeten Taste. Bei geöffneter Karte stehen in der freien Erkundung 106 Ziele zur Wahl. **R** richtet die Kamera wieder in Blickrichtung der Figur aus. Im Mehrspielermodus gelten weiterhin die neun ursprünglichen Fahrziele.
 
 | Taste bei offener Karte | Ort | Worauf du beim Rundgang achten kannst |
 | --- | --- | --- |
@@ -143,6 +143,23 @@ Halte in der offenen Karte **Shift + Alt** und drücke die angegebene Taste. Im 
 | F7 | UniS | Velos, rote Stele, auskragendes Vordach und offene Fensterflügel |
 | F8 | Alpines Museum | Vom Café am Helvetiaplatz rechts um die Ecke zur Schulwarte |
 
+**Vom Bahnhof Weissenbühl ans Wasser**
+
+Drücke **M** und dann **←**, um direkt zur letzten Seite zu springen. Die Ziffern gelten auf dieser Seite auch ohne gehaltenes Z.
+
+| Taste | Ort | Rundgang |
+| --- | --- | --- |
+| 1 | Weissenbühl | Vom Vorplatz zum hölzernen Giebel mit Uhr und drei Stufen |
+| 2 | Perron 2 | Unter dem Dach entlang der Stützen über die Gleise zum Hausperron schauen |
+| 3 | Bahnhofinsel | Von der Einfahrt zur niedrigen Steinmauer und zur Haltestelle der Linie 28 |
+| 4 | Südbahnhofstrasse | Über den gelben Fussgängerstreifen und Richtung Wendeschlaufe |
+| 5 | Dampfzentrale | Südgiebel mit sechs Rundbögen, Storen und ausgefahrener Markise |
+| 6 | Haupteingang | Zum Schriftzug über dem Westportal und zur Foyerseite |
+| 7 | Marziliufer | Auf dem Uferweg an der Halle vorbei unter die Monbijoubrücke |
+| 8 | Kiesufer | Am Eichholz vom Wasser auf den flachen Randstreifen steigen |
+| 9 | Schulwarte | Über die Stufen zu den Fenstern und den Fahnen |
+| 0 | Maschinenhalle | Vom Fluss zu den hohen, unterteilten Hallenfenstern schauen |
+
 **Grenzen des Modells**
 
 An der [UniS](https://bern.wordcamp.org/2017/location/) zeigen die Bilder von der [Schanzeneckstrasse](https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=46.9503844,7.4358473&heading=214&pitch=11&fov=90) und der [Blick entlang der Velos](https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=46.9503844,7.4358473&heading=232&pitch=0&fov=54) das Vorbild für die Fensterreihen, die Leuchten und die Stele. Die Räder der zwölf Velos folgen dem Gefälle. Die fünf Stufen laufen teilweise im ansteigenden Vorplatz aus. Die Tür bleibt geschlossen.
@@ -156,6 +173,14 @@ Vom Schönausteg führt ein rund 548 m langer Weg zum bestehenden Abschnitt am [
 Das [Aufnahmegebäude](https://bauinventar.bern.ch/pdfs/suedbahnhofstrasse_14_14a.pdf) an der Südbahnhofstrasse steht zwischen dem Vorplatz und dem Hausperron. Der [Holzgiebel](https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=46.9358235,7.4303056&heading=246&pitch=7&fov=90), die [historische Strassenansicht](https://commons.wikimedia.org/wiki/File:SBB_Historic_-_F_122_00095_003_-_Bern_Weissenbuehl_GBS_BLS_Stationsgebaeude_Strassenseite.jpg) und das [Foto vom Gegenperron](https://stellwerke.info/stw/img/ch-BNWE/27649/2ea15a109fbdbc4cd2954c0b2af940af.jpg) liefern die Fassadenvorlagen. Die Uhr steht still. Träger und Leitungen unter den Dächern sind vereinfacht.
 
 Die [BLS](https://www.bls.ch/-/media/bls/pdf/uebrige-pdfs/trassen-netzzugang/infrastruktur-trassen-betriebspunkte.pdf?la=de&vs=1) führt zwei Perrons mit 234 und 220 m Länge. Aktuell sind davon jeweils 74 m mit 55 cm Kantenhöhe über der Schienenoberkante und beidseitig vier Metern Auslauf modelliert. Der Gleismittenabstand von 4,40 m ist aus den Dachkanten abgeleitet. Die Spurweite beträgt 1435 mm. Die rotweissen Abschrankungen markieren die provisorischen Enden. Hier fährt noch kein Zug.
+
+An der [Südbahnhofstrasse](https://bkm-bauinv.bern.ch/gruppen/weissenbuehl.pdf) schliesst die Wendeschlaufe der [Linie 28 nach Wankdorf](https://www.bernmobil.ch/de/fahrplan-netz/fahrplan-nach-linien/linie-28) an. Der Inselrand folgt dem geneigten Vorplatz. Die [Ansicht der Grüninsel](https://commons.wikimedia.org/wiki/File:Kalksteinskulptur_Fr%C3%BChling_(Walter_Schnegg_1951)_01.jpg) zeigt die Bruchsteinmauer und die farbigen Behälter rechts vom Eingang. Die Skulptur ist nur im Umriss angedeutet. Die Lage der Haltestellentafel ist geschätzt. Busverkehr und Schleppkurven sind hier noch offen.
+
+**Dampfzentrale und Marziliufer**
+
+Am [Südgiebel](https://www.yonder.fr/sites/default/files/styles/lg-insert/public/contenu/destinations/Dampfzentrale%20Bern_Foto_Sabine%20Burger.jpg?itok=K25OEol7) sitzen die Fenster paarweise zwischen den Zierbändern. [Der Schriftzug](https://assets01.sdd1.ch/assets/lbwp-cdn/baerner-meitschi/files/1686569621/dampfzentrale_070623_anninamilena01-768x512.jpg) steht auf der kurzen Westseite. Die hohen Sprossenfenster zur Aare folgen der [Ansicht der Stadt Bern](https://www.bern.ch/themen/planen-und-bauen/stadtentwicklung/stadtentwicklungsprojekte/gaswerkareal/gaswerkareal/20200805-08.jpg/%40%40images/1fe80a99-d354-4369-a295-8a310c2d2ae2.jpeg). Für diese Fenster ist das dunkle, undurchsichtige Glas aus City Sample Buildings vorgesehen. Foyer und Halle sind noch geschlossen. Der rund 400 m lange [Weg entlang der Aare](https://www.bern.ch/mediencenter/medienmitteilungen/aktuell_ptk/marzili-gaswerkareal-ende-der-bauarbeiten-entlang-der-aare) ist dem lokalen Gelände angepasst. Die genaue Uferlinie nach dem Umbau bleibt zu prüfen.
+
+**Neuengasse und Bollwerk**
 
 Die [Neuengasse-Unterführung im SBB-Plan](https://cdnsource.sbb.ch/content/dam/infrastruktur/trafimage/bahnhofplaene/plan-bern-a4.pdf.sbbdownload.pdf) und die [Aussenansicht](https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=46.9492355,7.4407032&heading=137&pitch=-10&fov=95) geben die Verbindung vor. Der Weg im Spiel verläuft gerade. Die Breite von 6,20 m, die Stufenzahl, das Lichtband und die Ladenaufteilung sind Modellannahmen. Die Rolltreppen stehen still. Beim Abstieg verkürzt sich der Kameraabstand, eine nähere Zoomstufe bleibt erhalten. Am [Bollwerk 15](https://bauinventar.bern.ch/pdfs/bollwerk_15_neuengasse_46.pdf) erkennt man die [Markisen](https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=46.9492355,7.4407032&heading=25&pitch=9&fov=90).
 
@@ -209,7 +234,7 @@ Am Helvetiaplatz führen Treppen zum gerundeten Vorbau der Kunsthalle. Gegenübe
 
 Als Vorlagen dienten die [Pläne zum Inselplatz](https://www.bern.ch/politik-und-verwaltung/stadtverwaltung/tvs/tiefbau/projekte/abgeschlossene-projekte/optimierung-inselplatz-fuer-oev-und-veloverkehr), die [Fassaden von sitem-insel](https://buero-b.ch/projekt/sitem-insel/), die [Kunsthalle](https://www.mqb.ch/de/institutionen/kunsthalle-bern), das [Hochhaus am Eigerplatz](https://www.emchberger.ch/de/referenz/hochhaus-eigerplatz), die [Kleine Schanze](https://www.openhouse-bern.org/programm/kleine-schanze), der [Situationsplan Marzili](https://www.bern.ch/politik-und-verwaltung/stadtverwaltung/prd/hochbau-stadt-bern/bauprojekte/gesamtsanierung-und-erneuerung-freibad-marzili/projektbeschrieb/beilagen/Situationsplan.jpg/download), die [Beschreibung der Matte](https://www.bern.ch/politik-und-verwaltung/stadtverwaltung/tvs/tiefbau/gestaltung_nutzung/platzgeschichten/matte) und die [Mattentreppe](https://commons.wikimedia.org/wiki/File:Mattetreppe.jpg). Die Höhenprüfungen verwenden die lokalen Dreiecke des Geländes. Die Fab-Pakete bleiben im lokalen Unreal-Projekt.
 
-Mit `python3 -B Tests/riverside_test.py` werden bei vorhandener lokaler `region.bin` unter anderem 25’811 Höhenproben über 45 Streckenzüge mit insgesamt 11,48 km Länge, die Antritte beider Rathaustreppen und das Höhenprofil des Trams geprüft. Die Entwicklungsversion misst 240 aufeinanderfolgende Bilder bei aktivem Fenster. Nach grösseren Ortswechseln beginnt eine neue Messung. Die Felder `peak_x`, `peak_y` und `peak_z` geben die Position der Spielfigur beim langsamsten Einzelbild an. Im Log stehen dafür `SL_BERN_TIMING` und bei mehr als vier Millisekunden pro nachgeladener Zelle `SL_CELL`.
+Mit `python3 -B Tests/riverside_test.py` werden bei vorhandener lokaler `region.bin` unter anderem 27’086 Höhenproben über 47 Streckenzüge mit insgesamt 12,04 km Länge, die Antritte beider Rathaustreppen und das Höhenprofil des Trams geprüft. Die Entwicklungsversion misst 240 aufeinanderfolgende Bilder bei aktivem Fenster. Nach grösseren Ortswechseln beginnt eine neue Messung. Die Felder `peak_x`, `peak_y` und `peak_z` geben die Position der Spielfigur beim langsamsten Einzelbild an. Im Log stehen dafür `SL_BERN_TIMING` und bei mehr als vier Millisekunden pro nachgeladener Zelle `SL_CELL`.
 
 ## Vom Bubenbergdenkmal zum Widmannbrunnen
 
