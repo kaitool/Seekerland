@@ -17,7 +17,7 @@ if terrain.get_name() != "M_BernUfer_V3":
     raise RuntimeError("Unexpected Bern material")
 for finish, kind in [("Aare","aare"), ("Vorplatz","forecourt"), ("Hallenboden","hallfloor")]:
     surface = material("M_Bern" + finish, family=kind)
-    if surface.get_name() != "M_Bern" + finish + "_V3":
+    if surface.get_name() != "M_Bern" + finish + ("_V4" if kind=="forecourt" else "_V3"):
         raise RuntimeError("Missing material " + finish)
 if os.environ.get("SL_CITY_PROPS") == "1":
     try:

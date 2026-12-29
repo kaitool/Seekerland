@@ -13453,7 +13453,8 @@ struct FBuilder
             // Area-specific finishes must not enter the global swatch cache.
             if(Id==LocalFloor || (Id==Ridge && bRiver)){
                 const TCHAR* LocalName=Id==Ridge?TEXT("Aare"):Id==WalnutSeat?TEXT("Hallenboden"):TEXT("Vorplatz");
-                const FString LocalPath=FString::Printf(TEXT("/Game/Seekerland/Materials/M_Bern%s_V3.M_Bern%s_V3"),LocalName,LocalName);
+                const int Version=(Id==Ridge || Id==WalnutSeat)?3:4;
+                const FString LocalPath=FString::Printf(TEXT("/Game/Seekerland/Materials/M_Bern%s_V%d.M_Bern%s_V%d"),LocalName,Version,LocalName,Version);
                 auto* LocalMat=LoadObject<UMaterialInterface>(nullptr,*LocalPath,nullptr,LOAD_NoWarn|LOAD_Quiet);
                 if(SLRegion::Usable(LocalMat)){
                     if(Palette && Id!=WalnutSeat && Id!=Ridge){

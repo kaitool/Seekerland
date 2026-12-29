@@ -55,16 +55,28 @@ float {key};
 float2 slRoad = StoneUV + .09*float2(slPatch,slMacro)+.026*slChip;
 float slScar = abs(frac(slRoad.x*.104 + slRoad.y*.043+.019*slMacro)-.5);
 float slSeam = (1.-smoothstep(.0006,.0035+slPx*.12,slScar))*(1.-smoothstep(.025,.16,slPx));
-float slRepair = smoothstep(.065,.135,slMacro-.31*slPatch+.08*slChip);
-float slFines = saturate(.44+1.37*slSand+slGrit);
-float slLow = .45+.88*slMacro-.43*slPatch-.17*slChip+.18*slSeam;
+// Vary the direction and aspect of old utility cuts per cell. Local UV
+// coordinates are metres, both in the courtyard and on the outer apron.
+float2 slCutUV=float2(.934*slRoad.x+.357*slRoad.y,.934*slRoad.y-.357*slRoad.x);
+float2 slCell=slCutUV/float2(6.4,4.8);
+float3 slID=frac(floor(slCell).xyx*float3(.1031,.1030,.0973));
+slID+=dot(slID,slID.yzx+33.33);
+float2 slRandom=frac((slID.xx+slID.yz)*slID.zy);
+float2 slLocal=(frac(slCell)-.5+.28*(slRandom-.5))*float2(6.4,4.8);
+float2 slEdge=abs(slLocal)-float2(.53+1.52*slRandom.x,.22+.44*slRandom.y);
+float slBoundary=max(slEdge.x,slEdge.y)+.033*slChip+.018*slGrit;
+float slRepair=(1.-smoothstep(-.03-slPx,.03+slPx,slBoundary))*smoothstep(.23,.45,slRandom.x);
+float slTar=(1.-smoothstep(.005,.028+slPx,abs(slBoundary)))*smoothstep(.23,.45,slRandom.x);
+slSeam=max(slSeam,slTar*(1.-smoothstep(.022,.16,slPx)));
+float slFines=smoothstep(.07,.43,slSand+.74*slGrit+.17*slChip);
+float slLow=.39+.77*slMacro-.34*slPatch-.17*slChip+.24*slSeam-.09*slRepair;
 float slPond = smoothstep(.65,.81,slLow*slRain);
 float slDamp = saturate((slLow+.21)*slRain);
-float3 slMix = lerp(float3(.115,.105,.094),float3(.061,.063,.066),slRepair);
-slMix *= (1.+.42*slPatch+.27*slChip+.38*slGrit+.4*slSand-.39*slSeam);
-slMix += float3(.04,.038,.036)*slFines*slFines;
-StoneNormal=normalize(float3(slRelief*(1.18-.99*slPond),1.));
-StoneRough=lerp(.855-.29*slDamp+.082*slChip,.158+.04*slPatch,slPond);
+float3 slMix=lerp(float3(.054,.051,.048),float3(.031,.032,.034),slRepair);
+slMix *= max(.32,1.+.14*slMacro+.13*slPatch+.22*slChip+.52*slGrit+.48*slSand-.46*slSeam);
+slMix += float3(.036,.033,.028)*slFines*(1.-.52*slRepair);
+StoneNormal=normalize(float3(slRelief*(1.39-1.23*slPond),1.));
+StoneRough=lerp(.855-.29*slDamp+.082*slChip-.19*slSeam,.158+.04*slPatch,slPond);
 StoneAO=saturate(.96-.23*slSeam+.11*slGrit);
 return slMix*(1.-.39*slDamp);
 """
@@ -331,7 +343,7 @@ def prop(obj, **settings):
 
 
 def material(name, paving=False, family="stone"):
-    name += "_V3"
+    name += "_V4" if family == "forecourt" else "_V3"
     path = ROOT + "/" + name
     if A.does_asset_exist(path):
         asset = A.load_asset(path)

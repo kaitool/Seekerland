@@ -35,6 +35,7 @@ static AActor* MakeResident(ASLFieldState* Field,UClass* Type,UObject* Outfit,co
     if (!Set || Set->ParmsSize!=sizeof(UObject*)) { Holder->Destroy(); return nullptr; }
     struct FLook { UObject* Instance; } Choice{Outfit};
     A->ProcessEvent(Set,&Choice);
+    Crowd.Pedestrians.RemoveAllSwap([](const TWeakObjectPtr<AActor>& P){ return !P.IsValid(); });
     Crowd.Pedestrians.Add(A);
     return A;
 }
@@ -57,6 +58,7 @@ struct FTownAction
     enum class EMove : uint8 { Swing, Stagger, Down };
     struct FLayer {
         TWeakObjectPtr<USkeletalMeshComponent> Mesh;
+        TWeakObjectPtr<AActor> Subject;
         FDelegateHandle Handle;
         EMove Move;
         double End;
@@ -158,7 +160,7 @@ struct FTownAction
         const auto Call=FOnBoneTransformsFinalizedMultiCast::FDelegate::CreateWeakLambda(Mesh,[Mesh,Move,Push,Now](){
             if(Mesh->GetOwner() && Mesh->GetWorld()) Pose(Mesh,Move,Push,Mesh->GetWorld()->GetTimeSeconds()-Now);
         });
-        Layers.Add({Mesh,Mesh->RegisterOnBoneTransformsFinalizedDelegate(Call),Move,
+        Layers.Add({Mesh,Mesh->GetOwner(),Mesh->RegisterOnBoneTransformsFinalizedDelegate(Call),Move,
                     Now+(Swing?.56:Move==EMove::Stagger?.62:5.3)});
     }
 
@@ -166,11 +168,14 @@ struct FTownAction
     {
         for(int32 I=Layers.Num()-1;I>=0;--I){
             const FLayer& Layer=Layers[I];
-            if(Now<Layer.End) continue;
+            if(Now<Layer.End && Layer.Mesh.IsValid()) continue;
+            // The outfit may replace its body component while a reaction is active.
+            if(Layer.Move!=EMove::Swing){
+                if(auto* Actor=Layer.Subject.Get()) Actor->Tags.Remove(FTownClock::Tag());
+            }
             if(auto* Mesh=Layer.Mesh.Get()){
                 Mesh->UnregisterOnBoneTransformsFinalizedDelegate(Layer.Handle);
                 if(Layer.Move!=EMove::Swing){
-                    if(auto* Actor=Mesh->GetOwner()) Actor->Tags.Remove(FTownClock::Tag());
                     if(auto* Clip=Mesh->GetSingleNodeInstance()) Clip->SetPlaying(true);
                 }
             }
@@ -227,6 +232,8 @@ struct FTownAction
                 FCollisionShape::MakeSphere(34.f),Trace) &&
             W->LineTraceSingleByChannel(Floor,End,End-FVector(0,0,135),ECC_Visibility,Trace) &&
             Floor.ImpactNormal.Z>.82 && FMath::Abs(Centre.Z-Floor.ImpactPoint.Z-90.)<23.;
+        for(auto It=Recent.CreateIterator();It;++It)
+            if(!It.Key().IsValid() || It.Value()<=Now) It.RemoveCurrent();
         Recent.Add(Person,Down?0.:Now+2.6);
         Start(Body,Down?EMove::Down:EMove::Stagger,Direction,Now);
     }
@@ -236,7 +243,7 @@ struct FTownAction
 // and witness simulation are independent of these client-side background roles.
 struct FTownLife
 {
-    static constexpr int32 Capacity=10;
+    static constexpr int32 Capacity=12;
     enum class ECue : uint8 { Quiet, Greeting, Reply, Rehearsal };
     struct FRoute
     {
@@ -252,7 +259,7 @@ struct FTownLife
         TWeakObjectPtr<UAnimSequence> Playing;
         FTownClock Clock;
         int32 Route=INDEX_NONE, Attempts=0;
-        double Created=0., Height=90., Last=-1., TraceAt=-1., Floor=0.;
+        double Created=0., ProbeAt=0., RetryAt=0., Height=90., Last=-1., TraceAt=-1., Floor=0.;
         bool Grounded=false;
         void Park()
         {
@@ -271,7 +278,7 @@ struct FTownLife
     TSharedPtr<FStreamableHandle> Extras[3];
     TSharedPtr<FResidentMotion> Clips;
     int32 Style[Capacity]={0,4,1,5,2,6,3,0};
-    double PollAt=0., SpawnAt=0., NextTick=0.;
+    double PollAt=0., SpawnAt=0., NextTick=0., OutfitDeadline=0.;
     bool Active=false;
     FTownAction Action;
 
@@ -306,6 +313,11 @@ struct FTownLife
         Job(TEXT("SL.TableService"),Hall(-2100+Court,-1380),Hall(-2100+Court,-2913),H,H,3,4);
         Pair(TEXT("SL.TojoGuest"),TEXT("SL.TojoHost"),Hall(-2210,-3270+Court),Hall(-2062,-3300+Court));
         Pair(TEXT("SL.TableSpectator"),TEXT("SL.TableGuest"),Hall(-3518,3150+Court),Hall(-3075,3150+Court));
+
+        // Two arrivals between the window and the west pier, outside the shop
+        // and passage axes. They share timing but not the same animation phase.
+        const double Line=Rng.FRandRange(-43.f,43.f);
+        Pair(TEXT("SL.BoxOffice"),TEXT("SL.GigGuest"),Hall(-1090+Line,2875),Hall(-949+Line,2943));
 
         // Church bench, taxi shelter and departure board. Keep the crossing clear.
         const double C=Nave.Rotation().Yaw;
@@ -345,6 +357,7 @@ struct FTownLife
         // Keep adjacent speakers distinct.
         for(int32 I=0;I<7;++I) Swap(Style[I],Style[Rng.RandRange(I,6)]);
         Style[7]=Style[0]; Style[8]=Style[3]; Style[9]=Style[5];
+        Style[10]=Style[2]; Style[11]=Style[4];
     }
 
     void Nearby(const FVector& P)
@@ -378,12 +391,18 @@ struct FTownLife
         FSlot& S=Slots[Id];
         if(USkeletalMeshComponent* Body=S.Body.Get(); Body && S.Person.IsValid()) return Body;
         if(!S.Person.IsValid()){
-            if(Now<SpawnAt || S.Attempts>=3 || !Class.IsValid()) return nullptr;
+            if(Now<SpawnAt || Now<S.RetryAt || !Class.IsValid()) return nullptr;
+            // Slow streaming may miss an entire cycle. Cool down before another
+            // cycle, keeping the shared cap of one spawn per 160 ms.
+            if(S.Attempts>=3){
+                S.Attempts=0; S.RetryAt=Now+15.+.2*Id;
+                return nullptr;
+            }
             const int32 Look=Style[Id];
             UObject* Choice=nullptr;
             if(!S.Attempts && Look>=4){
                 const auto& Request=Extras[Look-4];
-                if(Request && !Request->HasLoadCompleted() && Now<4.) return nullptr;
+                if(Request && !Request->HasLoadCompleted() && Now<OutfitDeadline) return nullptr;
                 if(Request && Request->HasLoadCompleted()) Choice=Request->GetLoadedAsset();
             }
             if(!Choice) Choice=Base[(Look+S.Attempts)%4].Get();
@@ -392,11 +411,13 @@ struct FTownLife
             AActor* Holder=nullptr;
             const FTransform Site(FRotator::ZeroRotator,Routes[S.Route].A+FVector(0,0,90));
             if(AActor* A=MakeResident(Field,Class.Get(),Choice,Site,Holder,*Clips)){
-                S.Owner=Holder; S.Person=A; S.Created=Now;
+                S.Owner=Holder; S.Person=A; S.Created=Now; S.ProbeAt=Now+.32;
+                S.Clock=FTownClock(); S.Playing.Reset(); S.Last=-1.; S.TraceAt=-1.; S.Grounded=false;
             }
             return nullptr;
         }
-        if(Now-S.Created<.32) return nullptr;
+        if(Now<S.ProbeAt) return nullptr;
+        S.ProbeAt=Now+(Now-S.Created>3.?.5:.12);
         AActor* A=S.Person.Get();
         TInlineComponentArray<USkeletalMeshComponent*> Parts(A);
         USkeletalMeshComponent* Mesh=nullptr; int32 Dressed=0;
@@ -407,14 +428,14 @@ struct FTownLife
             if(Name.StartsWith(TEXT("Outfit"))) ++Dressed;
         }
         if(!Mesh || Dressed<2){
-            if(Now-S.Created>14.){
+            if(Now-S.Created>35.){
                 if(AActor* Holder=S.Owner.Get()) Holder->Destroy();
                 S.Person.Reset();
             }
             return nullptr;
         }
         if(auto* Sync=A->FindComponentByClass<ULODSyncComponent>()) Sync->MinLOD=FMath::Max(2,Sync->MinLOD);
-        S.Body=Mesh;
+        S.Body=Mesh; S.Attempts=0;
         S.Height=FMath::Clamp(A->GetActorLocation().Z-Mesh->GetComponentLocation().Z,0.,120.);
         Mesh->VisibilityBasedAnimTickOption=EVisibilityBasedAnimTickOption::AlwaysTickPoseAndRefreshBones;
         Mesh->bEnableUpdateRateOptimizations=false;
@@ -499,6 +520,7 @@ struct FTownLife
                 TInlineComponentArray<USkeletalMeshComponent*> Parts(A);
                 for(auto* M:Parts) if(M->GetSkeletalMeshAsset()) M->SetComponentTickEnabled(true);
                 A->Tags.AddUnique(R.Job);
+                if(S.Last<0.) UE_LOG(LogTemp,Verbose,TEXT("SL_ROLE job=%s slot=%d"),*R.Job.ToString(),Id);
             }
             const bool Show=R.Cue==ECue::Rehearsal, Walking=Rate>.12;
             auto* Gesture=Cue>=0. && Cue<(Show?8.:7.) ? Clips->Gesture(Show) : nullptr;
@@ -543,6 +565,7 @@ static void TownLife(ASLFieldState* Field,UClass* Type,const TSharedRef<FResiden
     Crew->Clips=Clips; Crew->Class.Reset(Type);
     for(int Index=0;Index<4;++Index) Crew->Base[Index].Reset(Looks[Index]);
     Crew->Plan(W,Rng);
+    Crew->OutfitDeadline=W->GetTimeSeconds()+4.;
     if(UAssetManager::IsInitialized()){
         const TCHAR* Extra[]={TEXT("MHI_g1_bbody_8_fface_44_v1"),TEXT("MHI_g2_bbody_3_fface_17_v2"),
                               TEXT("MHI_g11_bbody_6_fface_32_v11")};

@@ -411,13 +411,38 @@ namespace SLLanes
             const FString Path=FString::Printf(TEXT("/MetaHumanCrowdContent/Instances/%s.%s"),Looks[Style],Looks[Style]);
             CachedLooks[Style]=LoadObject<UObject>(nullptr,*Path);
         }
-        for (int32 I=0;I<49;++I)
+        // Stagger the expensive construction of the high-resolution actors.
+        // Retain the assets through GC until the final queued spawn.
+        struct FStreetQueue
         {
+            FTimerHandle Handle;
+            TStrongObjectPtr<UClass> Kind;
+            TStrongObjectPtr<UObject> Looks[4];
+            int32 Next=0;
+            double Started=FPlatformTime::Seconds(), MaxMillis=0.;
+        };
+        const auto Batch=MakeShared<FStreetQueue>();
+        Batch->Kind.Reset(Type);
+        for(int32 J=0;J<4;++J) Batch->Looks[J].Reset(CachedLooks[J]);
+        const double Epoch=W->GetTimeSeconds();
+        W->GetTimerManager().SetTimer(Batch->Handle,FTimerDelegate::CreateWeakLambda(Field,
+            [Field,W,Batch,AliveWorld=TWeakObjectPtr<UWorld>(W),Order,Session,AlleeStart,BankStart,GroupRail,GroupSquare,CrowdClips,Epoch]() mutable
+        {
+            if(!AliveWorld.IsValid()) return;
+            if(Batch->Next>=49 || Field->GetWorld()!=W || W->bIsTearingDown){
+                if(Batch->Next>=49)
+                    UE_LOG(LogTemp,Display,TEXT("SL_CROWD_QUEUE seconds=%.3f max_spawn_ms=%.2f"),
+                           FPlatformTime::Seconds()-Batch->Started,Batch->MaxMillis);
+                W->GetTimerManager().ClearTimer(Batch->Handle);
+                return;
+            }
+            const int32 I=Batch->Next++;
+            const double Issued=FPlatformTime::Seconds();
             const int32 Slot=I%4;
             Swap(Order[Slot],Order[Session.RandRange(Slot,3)]);
             const int Style=Order[Slot];
-            UObject* Outfit=CachedLooks[Style];
-            if (!Outfit) continue;
+            UObject* Outfit=Batch->Looks[Style].Get();
+            if (!Outfit) return;
             const bool AtRail=I>=6 && I<=10;
             const bool Palace=I==11 || I==12;
             const bool Social=I==9 || I==10 || I==13 || I==14;
@@ -539,18 +564,24 @@ namespace SLLanes
                 return false;
             };
             FVector P; FRotator R;
-            Road(0.,P,R);
+            Road(W->GetTimeSeconds()-Epoch,P,R);
             AActor* Holder=nullptr;
-            auto* A=MakeResident(Field,Type,Outfit,FTransform(R,P+FVector(0,0,90)),Holder,*CrowdClips);
-            if(!A) continue;
+            auto* A=MakeResident(Field,Batch->Kind.Get(),Outfit,FTransform(R,P+FVector(0,0,90)),Holder,*CrowdClips);
+            Batch->MaxMillis=FMath::Max(Batch->MaxMillis,1000.*(FPlatformTime::Seconds()-Issued));
+            if(!A) return;
             const double Start=W->GetTimeSeconds();
             FTimerHandle Timer;
-            FTimerDelegate Move=FTimerDelegate::CreateWeakLambda(A,[A,Holder,CrowdClips,Road,Speed,Start,W,I,Centre,Social,StartOffset,Visual=TWeakObjectPtr<USkeletalMeshComponent>(),Ready=false,Reported=false,Gesturing=false,Height=90.,LastTime=-1.,WalkClock=FTownClock()]() mutable
+            FTimerDelegate Move=FTimerDelegate::CreateWeakLambda(A,[A,HolderWeak=TWeakObjectPtr<AActor>(Holder),AliveWorld,CrowdClips,Road,Speed,Start,Epoch,W,I,Centre,Social,StartOffset,Visual=TWeakObjectPtr<USkeletalMeshComponent>(),Ready=false,Reported=false,Gesturing=false,ProbeAt=.3,Height=90.,LastTime=-1.,WalkClock=FTownClock()]() mutable
             {
+                if(!AliveWorld.IsValid() || !HolderWeak.IsValid()) return;
                 if(WalkClock.Held(A,W->GetTimeSeconds())) return;
-                const double Age=W->GetTimeSeconds()-Start-WalkClock.Paused;
+                const double Age=W->GetTimeSeconds()-Epoch-WalkClock.Paused;
                 if (!Ready)
                 {
+                    // Hidden residents can finish an outfit after a long cold load.
+                    const double LoadAge=W->GetTimeSeconds()-Start;
+                    if(LoadAge<ProbeAt) return;
+                    ProbeAt=LoadAge+(LoadAge>3.?.5:.12);
                     TInlineComponentArray<USkeletalMeshComponent*> Parts(A);
                     USkeletalMeshComponent* Body=nullptr;
                     int32 Dressed=0;
@@ -560,12 +591,12 @@ namespace SLLanes
                         if (M->GetName().StartsWith(TEXT("VisualMesh"))) Body=M;
                         if (M->GetName().StartsWith(TEXT("Outfit"))) ++Dressed;
                     }
-                    if (!Reported && (Dressed>=2 || Age>5.))
+                    if (!Reported && (Dressed>=2 || LoadAge>5.))
                     {
                         Reported=true;
                         for (auto* M:Parts) UE_LOG(LogTemp,Display,TEXT("SL_CITY %d %s %s"),I,*M->GetName(),*GetNameSafe(M->GetSkeletalMeshAsset()));
                     }
-                    if (!Body || Dressed<2 || Age<.3) { if (Age>15.) Holder->Destroy(); return; }
+                    if (!Body || Dressed<2) return;
                     if(auto* Sync=A->FindComponentByClass<ULODSyncComponent>()) Sync->MinLOD=FMath::Max(2,Sync->MinLOD);
                     Visual=Body;
                     Height=FMath::Clamp(A->GetActorLocation().Z-Body->GetComponentLocation().Z,0.,120.);
@@ -573,7 +604,7 @@ namespace SLLanes
                     Body->bEnableUpdateRateOptimizations=false;
                     Body->SetComponentTickEnabled(true);
                     UAnimSequence* Clip=Social?CrowdClips->Idle.Get():CrowdClips->Walk.Get();
-                    if(!Clip) { Holder->Destroy(); return; }
+                    if(!Clip) { HolderWeak->Destroy(); return; }
                     Body->PlayAnimation(Clip,true);
                     if (auto* Node=Body->GetSingleNodeInstance())
                     {
@@ -668,7 +699,7 @@ namespace SLLanes
                 A->SetActorHiddenInGame(false);
             });
             W->GetTimerManager().SetTimer(Timer,Move,1.f/120.f,FTimerManagerTimerParameters{true,true,.35f});
-        }
+        }),.045f,FTimerManagerTimerParameters{true,true,.12f});
         CrowdClips->QueueGestures();
         TownLife(Field,Type,CrowdClips,CachedLooks,Session);
     }

@@ -3677,7 +3677,9 @@ class Reitschule(unittest.TestCase):
 
     def test_town_life(self):
         c=(SRC/'SLTownLife.inl').read_text()
-        self.assertIn('Capacity=10',c)
+        self.assertIn('Capacity=12',c)
+        for job in ['SL.BoxOffice','SL.GigGuest']:
+            self.assertIn('TEXT("'+job+'")',c)
         self.assertIn('GetNetMode()==NM_Standalone',c)
         self.assertIn('LineTraceTestByChannel',c)
         self.assertNotIn('LoadObject<',c)
@@ -3693,6 +3695,30 @@ class Reitschule(unittest.TestCase):
             self.assertGreater(x-38-(-2343),35)
             self.assertGreater(-1688-x-38,35)
         self.assertGreater(math.dist(ends[0],ends[1]),1400)
+
+    def test_residents_recover_from_streaming_delays(self):
+        town=(SRC/'SLTownLife.inl').read_text()
+        city=(SRC/'SLField.cpp').read_text()
+        self.assertIn('OutfitDeadline=W->GetTimeSeconds()+4.',town)
+        self.assertIn('Now<OutfitDeadline',town)
+        self.assertIn('Now<S.RetryAt',town)
+        self.assertIn('S.Attempts=0; S.RetryAt=Now+15.',town)
+        self.assertIn('S.Body=Mesh; S.Attempts=0;',town)
+        self.assertIn('if(LoadAge<ProbeAt) return;',city)
+        self.assertIn('const double LoadAge=W->GetTimeSeconds()-Start;',city)
+        self.assertIn('W->GetTimeSeconds()-Epoch-WalkClock.Paused',city)
+        queue=city.split('struct FStreetQueue',1)[1].split('CrowdClips->QueueGestures();',1)[0]
+        self.assertIn('Batch->Next>=49',queue)
+        self.assertIn('SetTimer(Batch->Handle,FTimerDelegate::CreateWeakLambda(Field,',queue)
+        self.assertIn('ClearTimer(Batch->Handle)',queue)
+        self.assertIn('FTimerManagerTimerParameters{true,true,.12f}',queue)
+        self.assertIn('Batch->Kind.Get()',queue)
+        self.assertIn('Batch->Looks[Style].Get()',queue)
+        self.assertNotIn('if (Age>15.) Holder->Destroy();',city)
+        release=town.split('const FLayer& Layer=Layers[I];',1)[1].split('Layers.RemoveAtSwap(I);',1)[0]
+        self.assertIn('Layer.Mesh.IsValid()',release)
+        self.assertLess(release.index('Layer.Subject.Get()'),release.index('Layer.Mesh.Get()'))
+        self.assertIn('Tags.Remove(FTownClock::Tag())',release)
 
     def test_bays_clear_of_test_walk(self):
         ride=(SRC/'SLRide.inl').read_text()
@@ -3729,11 +3755,15 @@ class Reitschule(unittest.TestCase):
         exec(compile(ast.Module(body=[shader],type_ignores=[]),'sl_art.py','exec'),env)
         cfg=(ROOT/'Config/DefaultEditor.ini').read_text().splitlines()
         for name,family in [('Aare','aare'),('Vorplatz','forecourt'),('Hallenboden','hallfloor')]:
-            self.assertEqual(cfg.count('+Map=/Game/Seekerland/Materials/M_Bern'+name+'_V3'),1)
+            suffix='_V4' if family=='forecourt' else '_V3'
+            self.assertEqual(cfg.count('+Map=/Game/Seekerland/Materials/M_Bern'+name+suffix),1)
             text=env['shader'](False,family)
             self.assertEqual(text.count('{'),text.count('}'))
             for value in ('StoneNormal','StoneRough','StoneAO','return '):
                 self.assertIn(value,text)
+            if family=='forecourt':
+                for term in ['slRepair','slTar','slPond','slFines','slRandom']:
+                    self.assertIn(term,text)
             if family=='aare':
                 self.assertIn('FlowTime',text)
                 self.assertIn('slBank',text)
@@ -3743,6 +3773,11 @@ class Reitschule(unittest.TestCase):
                 if not path.startswith('/Game/Seekerland/CityProps/'):
                     self.assertIn('+Map='+path,cfg)
         self.assertIn('ReitSoundcheck();',self.model)
+        self.assertIn('ReitFrontDetails();',self.model)
+        details=self.model.split('void ReitFrontDetails()',1)[1].split('void ReitHall()',1)[0]
+        self.assertNotIn('Block(',details)
+        self.assertNotIn('Box(Stone,',details)
+        self.assertNotIn('Box(Slate,',details)
         self.assertIn('ReitMarquee();',self.model)
 
     def test_local_art_and_cook(self):
@@ -3793,6 +3828,9 @@ class ReitDevelopmentWalk(unittest.TestCase):
             self.assertEqual(entries[int(idx)][2],shown)
         self.assertIn('FPlatformTime::Seconds()',walk)
         self.assertIn('SL_WALK_TIME',code)
+        resume=code.split('if(Step==EStep::Done){',1)[1].split('return true;',1)[0]
+        for token in ['EKeys::Z','EKeys::BackSpace','SLMounted','SLReitTest','*this=FReitWalk()']:
+            self.assertIn(token,resume)
         self.assertIn('PC->SetViewTarget(P)',code)
 
 

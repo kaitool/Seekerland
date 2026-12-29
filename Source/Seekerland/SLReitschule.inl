@@ -540,6 +540,69 @@ void ReitSoundcheck()
     }
 }
 
+// Gable and folded timber doors. Keep the lower reveal clear across the
+// full collision opening. These details use the same batches as the shell.
+void ReitFrontDetails()
+{
+    Box(CutStone,-1040,1040,2538,2553,712,731);
+    Box(Zinc,-1037,1037,2553,2558,710,716);
+    for(double S:{-1.,1.}){
+        const double X=1246.*S;
+        // Tower belt courses, rainwater heads and running joints at the base.
+        for(double H:{68.,675.,758.}){
+            Box(CutStone,X-209,X+209,2581,2594,H,H+12);
+            Box(Zinc,X-209,X+209,2593,2598,H+11,H+15);
+        }
+        const double Pipe=X-184*S;
+        Rod(Zinc,V(Pipe,2602,26),V(Pipe,2602,732),5.3,8);
+        Rod(Forged,V(Pipe,2602,3),V(Pipe,2602,85),7.,8);
+        Box(Graphite,Pipe-14,Pipe+14,2590,2616,720,744);
+        for(double H:{92.,247.,458.,642.})
+            Rod(PowderSteel,V(Pipe,2602,H),V(Pipe,2602,H+3.5),7.,8);
+        // A narrow boarded vent to each side of the painted lettering.
+        const double L=S*537;
+        Box(Recess,L-73,L+73,2538,2545,869,1037);
+        for(int J=0;J<10;++J){
+            const double H=878.+J*15.;
+            Face(WornWood,V(L-68,2556,H),V(L+68,2556,H),V(L+68,2545,H+13),V(L-68,2545,H+13),V::RightVector);
+        }
+        for(double A:{L-73,L+73}) Box(RedCedar,A-6,A+6,2539,2559,859,1042);
+        Box(Oak,L-82,L+82,2540,2561,854,868);
+        Box(CutStone,L-82,L+82,2540,2561,1038,1052);
+        // Riveted hinges, edge strips and worn kick plate on the open leaves.
+        const double Inside=167.*S;
+        for(int J=0;J<13;++J){
+            const double Y=2190.+J*25.;
+            Rod(Oak,V(Inside,Y,8),V(Inside,Y,485),1.1,4);
+        }
+        for(double Z:{39.,240.,464.}){
+            Rod(Forged,V(Inside,2190.,Z),V(Inside,2490,Z),3.,5);
+            for(double Y:{2200.,2290.,2380.,2470.})
+                Rod(Zinc,V(Inside-S*3.,Y,Z),V(Inside-S*5.,Y,Z),2.,5);
+        }
+        Rod(Alloy,V(Inside,2442,98),V(Inside,2442,136),2.7,6);
+        Face(PowderSteel,V(Inside,2188,6),V(Inside,2494,6),V(Inside,2494,31),V(Inside,2188,31),V(-S,0,0));
+        // Cast-iron lamps under the canopy.
+        Rod(Graphite,V(S*330,2690,676),V(S*330,2690,642),2.5,5);
+        Rod(Forged,V(S*330,2690,641),V(S*330,2690,632),20,12);
+        Rod(LitShade,V(S*330,2690,632),V(S*330,2690,623),13.,10);
+    }
+    // A narrow fanlight and the folded zinc roof edge above the open gate.
+    Box(Graphite,-337,337,2540,2552,1169,1280);
+    for(int J=-3;J<=3;++J){
+        const double X=J*94.;
+        Box(FactoryGlass,X-42,X+42,2552,2555,1179,1272);
+        Box(RedCedar,X-2,X+2,2555,2561,1180,1273);
+    }
+    Box(CutStone,-351,351,2540,2562,1156,1174);
+    Box(Zinc,-545,545,2826,2832,670,694);
+    for(int J=-5;J<=5;++J)Box(Forged,J*95.-2,J*95.+2,2832,2835,667,694);
+    // Hand-lettered event panel on the side, away from the main lettering.
+    Box(WornWood,-892,-536,2540,2561,746,826);
+    Box(Oxblood,-885,-543,2561,2565,751,820);
+    Letter(TEXT("ABENDKASSE"),V(-714,2568,787),31,FColor(252,226,180));
+}
+
 void ReitHall()
 {
     HallFrame();
@@ -625,6 +688,7 @@ void ReitHall()
     Glow(V(0,-1700,414),740.f,790.f,3300.f,3400.f);
     Box(Graphite,-535,535,2535,2820,676,700);
     Box(Oak,-538,538,2812,2827,660,682);
+    ReitFrontDetails();
     Letter(TEXT("GROSSE HALLE"),V(0,2546,1009),89,FColor(233,223,201));
     // Nine longitudinal bays. The trusses must be visible from both entrances.
     for(int J=0;J<=9;++J){
@@ -903,6 +967,24 @@ void ReitCourt()
     for(double Y:{-820.,-1810.,-2530.,-3360.}){
         Box(Recess,-1541,-1498,Y-27,Y+27,.8,1.7);
         for(int K=0;K<9;++K)Box(Forged,-1541,-1498,Y-26.+K*6,Y-23.+K*6,1.7,2.18);
+    }
+    // The forecourt drains into a narrow channel along the facade.
+    // Keep a gap opposite each door. None of the slot covers block movement.
+    for(int Side:{-1,1}){
+        for(int J=0;J<11;++J){
+            const double X=Side*(285.+J*103.);
+            Box(GraniteBase,X-51,X+51,2640,2676,.09,.62);
+            Box(Recess,X-49,X+49,2646,2670,.62,.95);
+            for(int K=0;K<12;++K)
+                Box(Forged,X-48+8*K,X-44+8*K,2646,2670,.95,1.38);
+        }
+    }
+    for(int J=0;J<92;++J){
+        const double X=Sweep.FRandRange(-1435.f,1415.f);
+        if(FMath::Abs(X)<235.) continue;
+        const V P(X,Sweep.FRandRange(2605.f,2695.f),1.51+.011*J);
+        const V D(Sweep.FRandRange(2,8),Sweep.FRandRange(-7,7),.16),Q(-.4*D.Y,.4*D.X,.58);
+        Face(J%8?J%3?Thyme:Oak:Canvas,P-D,P+Q,P+D,P-Q,V::UpVector);
     }
     // Weathered outdoor table, painted centre line and perforated metal net.
     Box(CopperShade,-3437,-3163,3074,3226,75.5,77);

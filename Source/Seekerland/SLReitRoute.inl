@@ -145,10 +145,21 @@ struct FReitWalk
             *this=FReitWalk();
             Owner=P;WasHidden=P->bHideFieldHud;Since=Now;
         }
-        if(Step==EStep::Done)return false;
+        if(Step==EStep::Done){
+            // Optional development tour. No restarts during normal play or a ride.
+            if(!FParse::Param(FCommandLine::Get(),TEXT("SLReitTest")) ||
+               !PC->IsInputKeyDown(EKeys::Z) || !PC->WasInputKeyJustPressed(EKeys::BackSpace) ||
+               P->bPhone || P->bMap || P->bSeated || P->bInRiver || P->ActorHasTag(FName(TEXT("SLMounted"))))
+                return false;
+            *this=FReitWalk();
+            Owner=P; WasHidden=P->bHideFieldHud; Since=Now;
+            P->ClientNotice(TEXT("Fotolauf startet erneut   ·   WASD zum Übernehmen"));
+            return true;
+        }
         if(PC->WasInputKeyJustPressed(EKeys::BackSpace) || PC->IsInputKeyDown(EKeys::W) ||
            PC->IsInputKeyDown(EKeys::A) || PC->IsInputKeyDown(EKeys::S) || PC->IsInputKeyDown(EKeys::D) || P->bPhone){
             Restore(P,PC);Change(EStep::Done,Now);
+            P->ClientNotice(TEXT("Freies Spiel   ·   Z + Rückschritt startet den Fotolauf erneut"));
             UE_LOG(LogTemp,Display,TEXT("SL_REIT_CANCEL manual input"));
             return false;
         }
@@ -157,11 +168,11 @@ struct FReitWalk
             {TEXT("Vorplatz"),{-2030,3860,187},{-1520,2110,553},112.f},
             {TEXT("Innenhof"),{-1771,86,164},{-1990,-2280,274},91.f},
             {TEXT("GrosseHalle"),{357,965,167},{-76,-1430,528},88.f},
-            {TEXT("Schweizerhof"),{-84545,-23778,4297},{-83261,-24238,4756},95.f,113},
+            {TEXT("Schweizerhof"),{-85668,-23650,4484},{-83251,-24248,5360},101.f,113},
             {TEXT("Hotelhalle"),{-82745,-24376,4268},{-81976,-24564,4276},96.f,113},
-            {TEXT("Landoltstrasse24"),{-90419,113287,2113},{-91508,113465,2226},91.f,114},
-            {TEXT("Sulgenau"),{-121877,65830,2214},{-120678,66346,2472},97.f,107},
-            {TEXT("Baerengraben"),{59612,-18104,2220},{60201,-16048,1714},95.f,47},
+            {TEXT("Landoltstrasse24"),{-90118,113289,2114},{-91439,113616,2384},89.f,114},
+            {TEXT("Sulgenau"),{-122616,65963,2241},{-120640,66385,2809},94.f,107},
+            {TEXT("Baerengraben"),{60295,-17884,2328},{59581,-16474,1792},97.f,47},
             {TEXT("Aare"),{54502,-12231,180},{49600,-11033,-312},87.f,33}};
         ++FrameCount;
         const double Elapsed=Now-Since;
@@ -174,6 +185,8 @@ struct FReitWalk
                 }
                 return true;
             }
+            if(FParse::Param(FCommandLine::Get(),TEXT("SLReitTest")))
+                P->ClientNotice(TEXT("9 Fotos und Wegtest laufen   ·   WASD für freies Spiel"));
             Change(EStep::Settle,Now);
             break;
         case EStep::Settle:
