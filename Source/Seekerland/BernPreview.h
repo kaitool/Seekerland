@@ -213,7 +213,7 @@ struct FCell
     int64 Offset=0;
     FVector Centre=FVector::ZeroVector;
     TWeakObjectPtr<AActor> Owner;
-    bool bCore=false,bLandmark=false,Planted=false;
+    bool bCore=false,bLandmark=false,Planted=false,Detailed=false;
 };
 struct FGrid
 {
@@ -2098,6 +2098,7 @@ struct FGrid
         AActor* Actor = World->SpawnActor<AActor>();
         if (!Actor) return Abort();
         C.Owner=Actor;
+        C.Detailed=C.Planted=false;
         auto* Mesh = NewObject<USLBernMesh>(Actor);
         Actor->SetRootComponent(Mesh);
         Actor->AddInstanceComponent(Mesh);
@@ -2951,8 +2952,18 @@ struct FGrid
         Mesh->SetCanEverAffectNavigation(false);
         Mesh->RegisterComponent();
         if(FApp::CanEverRender() && World->GetNetMode()!=NM_DedicatedServer && PaintCell(X,Y))RoadWear(Mesh,X,Y);
-        if(World->GetNetMode()!=NM_DedicatedServer) Facades(Mesh,FVector(X,Y,0));
+        if(C.bCore || C.bLandmark) DetailCell(C);
         return true;
+    }
+    void DetailCell(FCell& C)
+    {
+        if(C.Detailed)return;
+        AActor* Actor=C.Owner.Get();
+        if(!Actor)return;
+        C.Detailed=true;
+        if(Actor->GetNetMode()==NM_DedicatedServer || !FApp::CanEverRender())return;
+        if(auto* Mesh=Cast<UProceduralMeshComponent>(Actor->GetRootComponent()))
+            Facades(Mesh,Mesh->GetComponentLocation());
     }
     bool Focus(const FVector& P, bool Boot=false)
     {
@@ -2960,8 +2971,16 @@ struct FGrid
         for(auto& C:Cells)
         {
             // The core persists. On travel, build collision only for the near ring first.
-            if(!C.bCore && !C.bLandmark && FVector::DistSquared2D(P,C.Centre)>FMath::Square(Boot?47000.:16800.)) continue;
+            if(!C.bCore && !C.bLandmark){
+                if(Boot){
+                    if(FVector::DistSquared2D(P,C.Centre)>FMath::Square(47000.))continue;
+                }else{
+                    // 63 m half extent plus a 28 m apron, including diagonal seams.
+                    if(FMath::Abs(P.X-C.Centre.X)>9100. || FMath::Abs(P.Y-C.Centre.Y)>9100.)continue;
+                }
+            }
             if(!Load(C)) return false;
+            if(!Boot || FVector::DistSquared2D(P,C.Centre)<FMath::Square(42000.))DetailCell(C);
             if(Boot && !C.Planted && FVector::DistSquared2D(P,C.Centre)<FMath::Square(15800.)) PlantCell(C);
             ++Loaded;
         }
@@ -2975,7 +2994,9 @@ struct FGrid
         for(auto It=W->GetPlayerControllerIterator();It;++It)
             if(auto* PC=It->Get(); PC && PC->GetPawn()) Players.Add(PC->GetPawn()->GetActorLocation());
         if(Players.IsEmpty()) return;
-        FCell* Next=nullptr; FCell* Grove=nullptr;
+        FCell* Next=nullptr; FCell* Grove=nullptr; FCell* TrimCell=nullptr;
+        // 302 m trim cull + 89 m cell diagonal radius + 29 m prefetch.
+        double TrimDist=FMath::Square(42000.);
         double Best=FMath::Square(59600.), Near=FMath::Square(31400.);
         bool Dropped=false;
         for(auto& C:Cells)
@@ -2983,22 +3004,25 @@ struct FGrid
             double D=1.e18;
             for(const auto& P:Players) D=FMath::Min(D,FVector::DistSquared2D(P,C.Centre));
             if(C.Owner.IsValid() && !C.Planted && D<Near){Grove=&C;Near=D;}
+            if(C.Owner.IsValid() && !C.Detailed && D<TrimDist){TrimCell=&C;TrimDist=D;}
             if(C.bCore || C.bLandmark) continue;
             if(!C.Owner.IsValid()){ if(D<Best){Next=&C; Best=D;} }
             else if(D>FMath::Square(75000.) && !Dropped)
-            { C.Owner->Destroy(); C.Owner.Reset(); C.Planted=false; Dropped=true; }
+            { C.Owner->Destroy(); C.Owner.Reset(); C.Planted=C.Detailed=false; Dropped=true; }
         }
         // Give preceding frames time to release stale physics bodies after teleport.
-        if(!Next && !Grove)return;
-        const bool Trees=Grove && (!Next || Best>=FMath::Square(22600.));
-        FCell& Work=Trees?*Grove:*Next;
+        if(!Next && !Grove && !TrimCell)return;
+        const bool AllowTrim=!Next || Best>=FMath::Square(22600.);
+        const bool Buildings=AllowTrim && TrimCell && (!Grove || TrimDist<=Near);
+        const bool Trees=AllowTrim && !Buildings && Grove;
+        FCell& Work=Buildings?*TrimCell:Trees?*Grove:*Next;
 #if !UE_BUILD_SHIPPING
         const double Before=FPlatformTime::Seconds();
 #endif
-        if(Trees)PlantCell(Work); else Load(Work);
+        if(Buildings)DetailCell(Work); else if(Trees)PlantCell(Work); else Load(Work);
 #if !UE_BUILD_SHIPPING
         const double Ms=(FPlatformTime::Seconds()-Before)*1000.;
-        if(Ms>4.) UE_LOG(LogTemp,Display,TEXT("SL_CELL kind=%s x=%.0f y=%.0f ms=%.2f"),Trees?TEXT("canopy"):TEXT("district"),Work.Centre.X,Work.Centre.Y,Ms);
+        if(Ms>4.) UE_LOG(LogTemp,Display,TEXT("SL_CELL kind=%s x=%.0f y=%.0f ms=%.2f"),Buildings?TEXT("facade"):Trees?TEXT("canopy"):TEXT("district"),Work.Centre.X,Work.Centre.Y,Ms);
 #endif
     }
 };

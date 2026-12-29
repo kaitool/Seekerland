@@ -16,7 +16,7 @@ from tempfile import TemporaryDirectory, mkdtemp
 FILES = {
     "Source/Seekerland/BernPreview.h": [
         "ba9f9f321542da5a57090a4b86eebbbcde3918bd7b8d9b8c1d4716eae4c489e7",
-        "bbec6cda913d762f581337e82c5e15abd6b575d57cebacc794a4a0466a04d2c3"
+        "92bf8028946093e6ede5b078fb407e8c44680dc7e53a856fa6b2d2eeb4af9246"
     ],
     "Source/Seekerland/SLBernStreet.h": [
         "8f4168b8cffc614ca341b3d7b97c236c03f6fe4531665eb68591f35c91a7efac",
@@ -36,7 +36,7 @@ FILES = {
     ],
     "Tests/riverside_test.py": [
         "4535fb446a9f7e378eda3d51ea729396d42ed1a207be93a11ab53396ae69e925",
-        "2e51bb456ef6ecd718fd8288291896018e58b69eb47e9722a3e7be4f56ddb6e5"
+        "b3d8123251709b165b9cc4175bbf97e4a31cf9b88f0e55208af37941e26ad45a"
     ],
     "Config/DefaultEditor.ini": [
         "215200fceb52b2c7b009ff73abd7abadcef709ba2579c82daa9b66aaf6cff156",

@@ -334,6 +334,20 @@ def terrain():
 
 @unittest.skipUnless(REGION.exists(), 'local Bern region not installed')
 class Survey(unittest.TestCase):
+    def test_travel_apron_and_facade_prefetch(self):
+        grid = (SRC/'BernPreview.h').read_text()
+        half = 6300.
+        apron = float(re.search(r'Abs\(P.X-C.Centre.X\)>([\d.]+)',grid).group(1))
+        trim = float(re.search(r'TrimDist=FMath::Square\(([\d.]+)\)',grid).group(1))
+        cull = float(re.search(r'Trim->SetCullDistance\(([\d.]+)f\)',grid).group(1))
+        self.assertGreater(trim, cull + math.hypot(half,half))
+        for step in range(0,12601,50):
+            for delta in (-2800,0,2800):
+                cell = ((step+delta)//12600)*12600 + half
+                self.assertLessEqual(abs(step-cell),apron)
+        self.assertIn('C.Planted=C.Detailed=false',grid)
+        self.assertIn('if(Buildings)DetailCell(Work); else if(Trees)PlantCell(Work); else Load(Work);',grid)
+
     def test_station_spawn_and_neighbouring_tile(self):
         # The wrong cached collision made the player sink roughly a metre.
         z, nz = self.floor(-88013, -17978)
