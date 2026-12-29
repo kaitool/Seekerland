@@ -430,10 +430,10 @@ namespace SLLanes
                 }else if(Bridge){
                     // Unit tangent of the 171 m crossing. Keep clear of the curb and the lamp posts.
                     const double L=(I<17?260.:8550.)+Dist;
-                    const double D=(I%2?550.:-550.)+Offset*.43+Drift*.43;
+                    const double D=-195.+.004*L+(I%2?450.:-450.)+(Offset+Drift)*.55;
                     X=41000.+.99503719*L-.09950372*D;
                     Y=-21900.+.09950372*L+.99503719*D;
-                    Z=2025.-60.*L/17084.79; Heading=5.71059;
+                    Z=2037.-60.*L/17084.79; Heading=5.94;
                 }else if(WestEnd){
                     X=-14030.+Dist; Y=-9880.+(I==19?-136.:139.)+Offset+Drift;
                     Z=3740.-.044*Dist; Heading=0.;
@@ -461,7 +461,6 @@ namespace SLLanes
                 if(W->LineTraceSingleByChannel(Hit,FVector(X,Y,Z+170),FVector(X,Y,Z-170),ECC_Visibility,Params) && Hit.ImpactNormal.Z>.78){Pos=Hit.ImpactPoint;
                     if(Riverside) Pos.Z+=1.85;
                     if(Avenue) Pos.Z+=1.05;
-                    if(Bridge)Pos.Z+=6.; // Non-blocking curb finish above the collision deck.
                     return true;}
                 Pos=FVector(X,Y,Z);
                 return false;
@@ -749,7 +748,8 @@ void ASLGameMode::Logout(AController* Exiting)
 // Free survey travel in exploration, paid and authority-checked travel during a hunt.
 namespace SLPlaces
 {
-    struct FStop { FVector Ground; double Yaw; const TCHAR* Name; };
+    struct FStop { FVector Ground; double Yaw; const TCHAR* Name; double Pitch=0.; };
+    inline constexpr int ShiftStops=10;
     static const FStop Stops[]={
         {{2500,-10000,3389},-179.,TEXT("Münstergasse")},
         {{574,-2594,3383},-82.,TEXT("Münsterplattform")},
@@ -774,9 +774,19 @@ namespace SLPlaces
         {{-105417,-4863,4168},102.95,TEXT("Bubenbergdenkmal")},
         {{-108081,5345,3886},104.60,TEXT("Widmannbrunnen")},
         {{-89941,-24733,3654},-103.83,TEXT("Bahnhofhalle")},
-        {{-118251,-16510,4090},-16.4,TEXT("Perron 1 / 2")}
+        {{-118251,-16510,4090},-16.4,TEXT("Perron 1 / 2")},
+        {{-26100,-15340,3946.1},179.8,TEXT("Zytglogge")},
+        {{-18200,-15545,3759.45},178.,TEXT("Kramgasse")},
+        {{-61480,-11100,4204.8},-99.,TEXT("Bärenplatz")},
+        {{50500,-30900,410},87.,TEXT("Untertorbrücke")},
+        {{-101370,-38900,6008.35},-123.,TEXT("Grosse Schanze"),13.},
+        {{-15472,31479,3000.65},92.,TEXT("Helvetiaplatz"),7.},
+        {{-51070,39566,216.09},-43.,TEXT("Marzili"),-11.},
+        {{44650,-17850,-103},-62.,TEXT("Mattenenge"),12.},
+        {{33050,-23030,2237.65},22.,TEXT("Nydeggasse"),3.},
+        {{54430,-11800,-8},-118.,TEXT("Bärenpark"),5.}
     };
-    static const TCHAR* const Codes[]={TEXT("1"),TEXT("2"),TEXT("3"),TEXT("4"),TEXT("5"),TEXT("6"),TEXT("7"),TEXT("8"),TEXT("9"),TEXT("0"),TEXT("N"),TEXT("I"),TEXT("T"),TEXT("Y"),TEXT("F6"),TEXT("F7"),TEXT("F3"),TEXT("F4"),TEXT("F5"),TEXT("F8"),TEXT("F1"),TEXT("F2"),TEXT("B"),TEXT("V")};
+    static const TCHAR* const Codes[]={TEXT("1"),TEXT("2"),TEXT("3"),TEXT("4"),TEXT("5"),TEXT("6"),TEXT("7"),TEXT("8"),TEXT("9"),TEXT("0"),TEXT("N"),TEXT("I"),TEXT("T"),TEXT("Y"),TEXT("F6"),TEXT("F7"),TEXT("F3"),TEXT("F4"),TEXT("F5"),TEXT("F8"),TEXT("F1"),TEXT("F2"),TEXT("B"),TEXT("V"),TEXT("Shift+1"),TEXT("Shift+2"),TEXT("Shift+3"),TEXT("Shift+4"),TEXT("Shift+5"),TEXT("Shift+6"),TEXT("Shift+7"),TEXT("Shift+8"),TEXT("Shift+9"),TEXT("Shift+0")};
     static_assert(UE_ARRAY_COUNT(Codes)==UE_ARRAY_COUNT(Stops));
     int32 Nearby(const FVector& P)
     {
@@ -805,7 +815,7 @@ namespace SLPlaces
             P->GetCharacterMovement()->SetMovementMode(MOVE_Walking);
             P->UpdateRiver(.95f);
         }
-        const FRotator Look(I==3?13.3:I==4?6.3:I==7?-8.:I==1?5.:I==6?1.8:I==9?-6.:I==10?3.:I==11?7.5:I==12?8.:I==13?5.:I==14?-13.:I==15?-7.:I==16?3.:I==17?7.5:I==18?5.2:I==19?4.:I==20?9.:I==21?3.:I==22?10.:I>=3?2.:-6.,Stop.Yaw,0);
+        const FRotator Look(I==3?13.3:I==4?6.3:I==7?-8.:I==1?5.:I==6?1.8:I==9?-6.:I==10?3.:I==11?7.5:I==12?8.:I==13?5.:I==14?-13.:I==15?-7.:I==16?3.:I==17?7.5:I==18?5.2:I==19?4.:I==20?9.:I==21?3.:I==22?10.:Stop.Pitch!=0.?Stop.Pitch:I>=3?2.:-6.,Stop.Yaw,0);
         PC->SetControlRotation(Look);
         if(P->HasAuthority() && !PC->IsLocalController())
         {
@@ -843,9 +853,12 @@ namespace SLPlaces
             return;
         }
         if(Player->bPhone && !Player->bMap) return;
-        static const FKey Keys[]={EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,EKeys::Five,EKeys::Six,EKeys::Seven,EKeys::Eight,EKeys::Nine,EKeys::Zero,EKeys::N,EKeys::I,EKeys::T,EKeys::Y,EKeys::F6,EKeys::F7,EKeys::F3,EKeys::F4,EKeys::F5,EKeys::F8,EKeys::F1,EKeys::F2,EKeys::B,EKeys::V};
+        static const FKey Keys[]={EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,EKeys::Five,EKeys::Six,EKeys::Seven,EKeys::Eight,EKeys::Nine,EKeys::Zero,EKeys::N,EKeys::I,EKeys::T,EKeys::Y,EKeys::F6,EKeys::F7,EKeys::F3,EKeys::F4,EKeys::F5,EKeys::F8,EKeys::F1,EKeys::F2,EKeys::B,EKeys::V,EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,EKeys::Five,EKeys::Six,EKeys::Seven,EKeys::Eight,EKeys::Nine,EKeys::Zero};
         static_assert(UE_ARRAY_COUNT(Keys)==UE_ARRAY_COUNT(Stops));
-        for(int I=0;I<int(UE_ARRAY_COUNT(Keys));++I) if(PC->WasInputKeyJustPressed(Keys[I]))
+        // Shift selects the second page of destinations while the exploration map is open.
+        const bool Extra=Player->bMap && (PC->IsInputKeyDown(EKeys::LeftShift) || PC->IsInputKeyDown(EKeys::RightShift));
+        const int FirstExtra=int(UE_ARRAY_COUNT(Keys))-ShiftStops;
+        for(int I=0;I<int(UE_ARRAY_COUNT(Keys));++I) if(((I>=FirstExtra)==Extra) && PC->WasInputKeyJustPressed(Keys[I]))
         {
             if(!Visit(World,PC,Player,I)) Player->ClientNotice(TEXT("Ziel nicht verfügbar"));
             return;
@@ -1305,22 +1318,34 @@ void ASLHud::DrawHUD()
             if(Regional) return FVector2D(X+22+(M.X+2001.)*320./3000.,130+(M.Y+501.)*320./3000.) * S;
             return FVector2D(X+182+M.X*320./504.,290+M.Y*320./504.) * S;
         };
+        const bool SecondPage=Explore && PlayerOwner && (PlayerOwner->IsInputKeyDown(EKeys::LeftShift) || PlayerOwner->IsInputKeyDown(EKeys::RightShift));
         if(Regional)
         {
+            if(Explore)for(const auto& Road:SLRegion::FGrid::DistrictRoads()){
+                for(int J=1;J<Road.Route.Num();++J){
+                    const auto A=Project(FVector2D(Road.Route[J-1].X,Road.Route[J-1].Y)*.01);
+                    const auto B=Project(FVector2D(Road.Route[J].X,Road.Route[J].Y)*.01);
+                    DrawLine(A.X,A.Y,B.X,B.Y,FLinearColor(.47f,.86f,.86f,.72f),1.1f*S);
+                }
+            }
             for(int I=1;I<int(UE_ARRAY_COUNT(SLRegion::AarePath));++I){
                 auto Mark=[&](FVector V){return Project(FVector2D(.01*V.X,.01*V.Y));};
                 const auto A=Mark(SLRegion::AarePath[I-1]),B=Mark(SLRegion::AarePath[I]);
                 DrawLine(A.X,A.Y,B.X,B.Y,FLinearColor(1.f,.72f,.25f),1.8f*S);
             }
-            const int Rows=Explore?12:5;
-            for(int I=0;I<(Explore?int(UE_ARRAY_COUNT(SLPlaces::Stops)):9);++I)
+            const int Split=int(UE_ARRAY_COUNT(SLPlaces::Stops))-SLPlaces::ShiftStops;
+            const int StartAt=SecondPage?Split:0,Count=Explore?(SecondPage?SLPlaces::ShiftStops:Split):9;
+            const int Rows=(Count+1)/2;
+            const int NearestPlace=SLPlaces::Nearby(P->GetActorLocation());
+            for(int Entry=0;Entry<Count;++Entry)
             {
+                const int I=StartAt+Entry;
                 const auto& Stop=SLPlaces::Stops[I];
                 const FVector2D Centre=Project(FVector2D(Stop.Ground.X*.01,Stop.Ground.Y*.01));
-                const FLinearColor C=SLPlaces::Nearby(P->GetActorLocation())==I?FLinearColor(.1f,1.f,.64f):White;
+                const FLinearColor C=NearestPlace==I?FLinearColor(.1f,1.f,.64f):White;
                 DrawRect(Red,Centre.X-2*S,Centre.Y-2*S,4*S,4*S);
-                const float Y=453+float(I%Rows)*(Explore?10:20);
-                Label(FString::Printf(TEXT("%s   %s"),SLPlaces::Codes[I],Stop.Name),X+22+(I/Rows)*164,Y,.83f,C);
+                const float Y=453+float(Entry%Rows)*(Explore && !SecondPage?11.25f:21.f);
+                Label(FString::Printf(TEXT("%s   %s"),SLPlaces::Codes[I],Stop.Name),X+22+(Entry/Rows)*164,Y,Explore?.78f:.83f,C);
             }
         }
         const auto Ring = [&](float Radius, const FLinearColor& Tint)
@@ -1365,8 +1390,8 @@ void ASLHud::DrawHUD()
         }
         if(Regional)
         {
-            Label(Explore?TEXT("0–9, N, I, T, Y, F1–F8     ·     M   Schliessen"):TEXT("1–9   Fahrt CHF 10   ·   75 s Pause"),X+22,568,.91f,White);
-            Label(Live ? TEXT("Rot   Live-Standort    ·    © swisstopo") : TEXT("3 × 3 km    ·    Nord oben    ·    © swisstopo"),X+22,594,.82f,Quiet);
+            Label(Explore?(SecondPage?TEXT("Ziffer wählen    ·    Shift loslassen für Seite 1"):TEXT("Shift halten für weitere Orte    ·    M zurück")):TEXT("1–9   Fahrt CHF 10   ·   75 s Pause"),X+22,Explore?593:568,.91f,White);
+            Label(Live ? TEXT("Rot   Live-Standort    ·    © swisstopo") : TEXT("3 × 3 km    ·    Nord oben    ·    © swisstopo"),X+22,Explore?610:594,.82f,Quiet);
             return;
         }
         Label(Field->Phase==ESLRound::Hunting ? TEXT("Weiss  ·  Du und die sichere Zone") :
