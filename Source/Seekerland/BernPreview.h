@@ -165,9 +165,14 @@ inline const FVector Seats[]={
     {-23300,11620,145},{-20900,11560,124},{-18600,11670,113},
     {-106524,-2031,4099},{-107028,-95,4037},{-107532,1840,3969},{-108036,3776,3907},
     {-105894,-1660,4074},{-106398,276,4021},{-106902,2211,3959},{-107406,4147,3911},
-    {32850,141300,497.5},{42100,136000,500.5},{-85129,14460,4580},{-185180,-13498,4329}
+    {32850,141300,497.5},{42100,136000,500.5},{-85129,14460,4580},{-185180,-13498,4329},
+    {-61266.89,-10320.36,4221},{-61120.36,-10333.11,4221},{-62009.01,-10303.61,4227},{-61896.39,-10209.01,4227},
+    {-61866.89,-9520.36,4221},{-61879.64,-9666.89,4221},{-61733.11,-9679.64,4221},{-61720.36,-9533.11,4221}
 };
 inline double SeatFacing(int Seat){
+    constexpr double TreeYaw[]={130.02864,40.02864,-94.97136,-4.97136,130.02864,-139.97136,-49.97136,40.02864};
+    static_assert(UE_ARRAY_COUNT(TreeYaw)+27==UE_ARRAY_COUNT(Seats));
+    if(Seat>=27 && Seat<int(UE_ARRAY_COUNT(Seats)))return TreeYaw[Seat-27];
     if(Seat==26)return -114.29152;
     if(Seat==25)return 72.275;
     if(Seat==23)return -135.;
@@ -789,6 +794,8 @@ struct FGrid
             if((Site-FVector(-30355.5,-15452.5,0)).SizeSquared2D()<4. || (Site-FVector(-30354.5,-15197.5,0)).SizeSquared2D()<4. ||
                (Site-FVector(-59726.5,-17625,0)).SizeSquared2D()<4. || (Site-FVector(-59677,-18001.5,0)).SizeSquared2D()<4.)continue;
             // Exclude only the measured faces with authored windows, including the clock gate.
+            if(Foot==3761. && N.X<-.998 && ((Site-FVector(-31044,-14903.5,0)).SizeSquared2D()<4. ||
+                (Site-FVector(-31049,-15737.5,0)).SizeSquared2D()<4.))continue;
             if(FMath::Abs(Site.X+103004.5)<4. && FMath::Abs(Site.Y+41507.)<4.)continue;
             if(Site.X> -29690. && Site.X< -29635. && Site.Y> -16040. && Site.Y< -14618. && N.X>.98)continue;
             const double NX=(Site.X-41000.+.1*(Site.Y+21900.))*.99503719, NY=(Site.Y+21900.-.1*(Site.X-41000.))*.99503719;
@@ -2117,7 +2124,29 @@ struct FGrid
                     Paint(7,0,Len,T-8,T+8);
                     Paint(2,0,Len,T-3,T+3);
                 }
-                for(double D:{-395.,395.})Paint(5,0,Len,D-5,D+5);
+                const bool Stop=Start.X==TramRoute[11].X || Start.X==TramRoute[12].X ||
+                    Start.X==TramRoute[13].X || Start.X==TramRoute[14].X;
+                if(!Stop){
+                    for(double D:{-395.,395.})Paint(5,0,Len,D-5,D+5);
+                }else{
+                    // Extend the footway behind the boarding edge up to the shopfronts.
+                    Paint(8,0,Len,470.,954.);
+                    Paint(6,0,Len,470.,509.);
+                    Paint(8,0,Len,-505.,-470.);
+                    Paint(5,0,Len,-400.,-390.);
+                    if(Start.Y==-4004.)Paint(5,0,Len,390.,400.);
+                    if(Start.Y==-3157.)Paint(5,0.,2790.,390.,400.);
+                    if(Start.Y==1624.)Paint(5,2250.,Len,390.,400.);
+                    if(Hi>=470. && Lo<=940.){
+                        for(double E:{548.,756.})Paint(1,0.,Len,E,E+1.1);
+                        for(double Joint=126.;Joint<Len-2.;Joint+=156.)
+                            if(R>=Joint && L<=Joint+1.1)Paint(1,Joint,Joint+1.1,510.,935.);
+                        if(Start.Y==-3157. || Start.Y==1624.){
+                            const double EntryX=Start.Y<0.?2540.:2310.;
+                            for(double T:{-8.,0.,8.})Paint(5,EntryX+T,EntryX+T+3.3,514.,830.);
+                        }
+                    }
+                }
                 continue;
             }
             if(Mode==2){
@@ -3431,6 +3460,10 @@ inline bool BuildBern(UWorld* World, UMaterialInterface* Terrain = nullptr,
             TEXT("/Game/CitySampleBuildings/Material/MI/Block/MI_Bldg_Block_Granite_Grey.MI_Bldg_Block_Granite_Grey"),
             TEXT("/Game/CitySampleBuildings/Material/MI/Block/MI_Bldg_Block_Limestone_Beige.MI_Bldg_Block_Limestone_Beige"),
             TEXT("/Game/CitySampleBuildings/Material/MI/Paint/MI_Bldg_PaintedMetal_Black.MI_Bldg_PaintedMetal_Black"),
+            TEXT("/Game/SDG/Core/_SDG_Materials/Surfaces/Full/Metal/Steel_PowderCoated/MI_Surface_Full_Metal_Steel_PowderCoated_Black.MI_Surface_Full_Metal_Steel_PowderCoated_Black"),
+            TEXT("/Game/SDG/Core/_SDG_Materials/Surfaces/Full/Wood/Walnut/MI_Surface_Full_Wood_AmericanWalnut.MI_Surface_Full_Wood_AmericanWalnut"),
+            TEXT("/Game/Pack_Bonus/Materials/M_Pack_Bonus_Stone_2.M_Pack_Bonus_Stone_2"),
+            TEXT("/Game/RestaurantScene/Materials/MI_WallPaint_2.MI_WallPaint_2"),
             TEXT("/Game/PN_FoliageCollection/Meshes/groundPlantMesh/ground_05_05.ground_05_05"),
             TEXT("/Game/PN_FoliageCollection/Meshes/grassMesh/lowGrass_04_03_SM.lowGrass_04_03_SM"),
             TEXT("/Game/AdvancedGlassPack/Materials/02_Dirty/_Examples/M_Glass_Dirty_01.M_Glass_Dirty_01"),

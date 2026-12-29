@@ -495,6 +495,88 @@ class Survey(unittest.TestCase):
                 return a[2] + s * uz + t * vz, 1 / math.hypot(1, slope)
         self.fail(f'Missing ground at {(x, y)}')
 
+    def test_postparc_approach_profiles(self):
+        code=(SRC/'SLBernStreet.h').read_text()
+        self.assertIn('PadG(Id,1360,1900,5100,6100,Z)',code)
+        self.assertIn('PadG(Id,1900,2210,5200,6100,Z)',code)
+        self.assertIn('NW(1900,-6800,545),NE(2210,-6800,556)',code)
+        length=math.hypot(964,268)
+        def terrain(x,d):
+            return self.floor(-115764+(964*x+268*d)/length,-21138+(964*d-268*x)/length)[0]
+        def surface(x,d):
+            return 4687.-(x-1360.)/108.-(d-5100.)*.059
+        for left,right,begin in [(1360,1900,5100),(1900,2210,5200)]:
+            for x in range(left,right+1,5):
+                for d in range(begin,6101,5):
+                    self.assertTrue(3.<surface(x,d)-terrain(x,d)<69.,(x,d))
+        for x,z in [(1800,4624),(2210,4620)]:
+            self.assertAlmostEqual(surface(x,6100),z,delta=.15)
+        for x in range(1900,2211,5):
+            for d in range(-6800,-6499,5):
+                u,v=(x-1900)/310,(d+6800)/300
+                z=5293+v+11*max(0,u-v)
+                self.assertTrue(3.<z-terrain(x,d)<17.,(x,d,z))
+                if d==-6800:self.assertLess(z-terrain(x,d),3.7)
+
+    def test_hirsch_stop_profile(self):
+        tr=points('BernPreview.h','TramRoute')
+        deck=points('SLHirschStop.inl','HirschDeck')
+        east,west=points('SLHirschStop.inl','HirschFlags')
+        x,y,_=tr[12]
+        length=math.dist(tr[12][:2],tr[15][:2])
+        c,s=(tr[15][0]-x)/length,(tr[15][1]-y)/length
+        def grade(u,d):
+            return self.floor(x+c*u-s*d,y+s*u+c*d)[0]
+        self.assertEqual(len(deck),24)
+        for i,(front,back,toe) in enumerate(deck):
+            u=2700+200*i
+            self.assertAlmostEqual(toe,grade(u,750)-4,delta=.1)
+            if 2<=i<=21:
+                self.assertTrue(18<front-grade(u,343)<33)
+                self.assertAlmostEqual(front-back,2,delta=.1)
+        for k in range(0,4601,10):
+            i=min(k//200,22)
+            f=k/200-i
+            a,b=deck[i:i+2]
+            self.assertLess(a[2]+f*(b[2]-a[2]),grade(2700+k,750)-1.)
+            self.assertLess(abs(a[0]-b[0])/200,.12)
+        self.assertAlmostEqual(east[2],grade(*east[:2])+.98,delta=.1)
+        k=(west[0]-2700)/200
+        a,b=deck[int(k):int(k)+2]
+        f,g=k-int(k),(west[1]-546)/204
+        top=a[1]+(b[2]-a[1])*min(f,g)+(a[2]-a[1])*max(0,g-f)+(b[1]-a[1])*max(0,f-g)
+        self.assertAlmostEqual(west[2],top,delta=.1)
+        stop=(SRC/'SLHirschStop.inl').read_text()
+        doors=list(map(float,stop.split('Doors[]={')[1].split('}')[0].split(',')))
+        self.assertEqual(len(doors),7)
+        for door in doors:
+            self.assertTrue(3100<door-63<door+63<6900)
+            self.assertGreater(abs(door-west[0]),200)
+
+    def test_baerenplatz_bench_access(self):
+        seats=points('BernPreview.h','Seats')[27:]
+        bases=points('SLBaerenSeats.inl','BankBases')
+        grid=(SRC/'BernPreview.h').read_text()
+        angles=list(map(float,grid.split('TreeYaw[]={')[1].split('}')[0].split(',')))
+        self.assertEqual((len(bases),len(seats),len(angles)),(3,8,8))
+        cover=(REGION.parent/'crowns.bin').read_bytes()
+        self.assertEqual(cover[:4],b'SLC1')
+        crowns={((x-1000)*200,(y-250)*200) for x,y,h in struct.iter_unpack('<HHB',cover[2250008:])}
+        for bx,by,bz in bases:
+            self.assertIn((bx,by),crowns)
+            for n in range(72):
+                a=n*math.pi/36
+                z=self.floor(bx+109*math.cos(a),by+109*math.sin(a))[0]
+                self.assertTrue(-23<z-bz<37)
+        for (x,y,z),angle in zip(seats,angles):
+            c,s=math.cos(math.radians(angle)),math.sin(math.radians(angle))
+            self.assertLess(min(math.dist((x-c*104,y-s*104,z),p) for p in bases),.02)
+            gx,gy=x+c*67,y+s*67
+            h,nz=self.floor(gx,gy)
+            self.assertGreater(nz,.8)
+            self.assertLess(abs(h-z),7.)
+            self.assertGreater(min(math.dist((gx,gy),p[:2]) for p in bases),165.)
+
     def test_south_deck(self):
         src=(SRC/'SLBernStreet.h').read_text()
         self.assertIn('SouthDeck();',src)
@@ -574,6 +656,19 @@ class Survey(unittest.TestCase):
                         if min(t[0] for t in tri)>max(x,b[0])+w or max(t[0] for t in tri)<min(x,b[0])-w:continue
                         p=[((i-x)*u+(j-y)*v,(j-y)*u-(i-x)*v,k) for i,j,k in tri]
                         self.assertFalse(hits(p,L,w,min(h)-5,max(h)+340),(name,a,tri))
+
+        # Test the two clearance boxes in the same frame as the clock and arch.
+        west=(SRC/'SLZytWest.inl').read_text()
+        self.assertIn('ClockNumerals(H,302,16,35);',west)
+        self.assertIn('Frame(V(-31046.5,-15320.5,0),V(-31042,-14614,0));',west)
+        self.assertNotRegex(west,r'\b(?:Stone|Slate|Block)\b')
+        length=math.hypot(4.5,706.5)
+        ax,ay=4.5/length,706.5/length
+        for j in (1,2):
+            for tri in survey_section((-37800,-25200),j):
+                local=[((x+31046.5)*ax+(y+15320.5)*ay,(y+15320.5)*ax-(x+31046.5)*ay,z) for x,y,z in tri]
+                for w,y0,y1,z0,z1 in [(435,1,38,5121,6338),(179,1,23,4019,4621)]:
+                    self.assertFalse(hits([(d-y0,u,z) for u,d,z in local],y1-y0,w,z0,z1),tri)
 
     def test_altstadt_peak(self):
         src=(SRC/'BernPreview.h').read_text()
@@ -1889,7 +1984,7 @@ class Survey(unittest.TestCase):
 
     def test_eichholz_standup(self):
         seats=points('BernPreview.h','Seats')
-        self.assertEqual(len(seats),27)
+        self.assertEqual(len(seats),35)
         # Seat 25 sits on a purpose-built stage, whose floor is checked separately.
         for (x,y,z),angle in ((seats[23],-135),(seats[24],-80),(seats[26],-114.29152)):
             yaw=math.radians(angle)
@@ -2100,6 +2195,10 @@ class BernDetails(unittest.TestCase):
             ('GraniteBase','CitySampleBuildings/Material/MI/Block/MI_Bldg_Block_Granite_Grey'),
             ('WarmAshlar','CitySampleBuildings/Material/MI/Block/MI_Bldg_Block_Limestone_Beige'),
             ('Graphite','CitySampleBuildings/Material/MI/Paint/MI_Bldg_PaintedMetal_Black'),
+            ('PowderSteel','SDG/Core/_SDG_Materials/Surfaces/Full/Metal/Steel_PowderCoated/MI_Surface_Full_Metal_Steel_PowderCoated_Black'),
+            ('WalnutSeat','SDG/Core/_SDG_Materials/Surfaces/Full/Wood/Walnut/MI_Surface_Full_Wood_AmericanWalnut'),
+            ('CutStone','Pack_Bonus/Materials/M_Pack_Bonus_Stone_2'),
+            ('AgedLime','RestaurantScene/Materials/MI_WallPaint_2'),
         ]:
             self.assertIn('+Map=/Game/'+material,editor)
             self.assertIn('/Game/'+material+'.'+material.split('/')[-1],grid)

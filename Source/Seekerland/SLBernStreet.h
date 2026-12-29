@@ -26,7 +26,7 @@ using V = FVector;
 enum EFinish : int32
 {
     Stone, Cap, Slate, Bronze, Pine, Oxblood, Chalk, Glass, DeepGlass, Oak, Brass,
-    Vermilion, Canvas, Recess, Honey, Lead, Myrtle, Thyme, Lime, Grey, Ridge, Hill, Haze, Linen, Amber, Copper, CopperShade, RailBlue, RailShade, Alloy, Masonry, ClearPane, SbbBlue, Terracotta, TrafficYellow, WornWood, Forged, Zinc, Asphalt, Concrete, GreenCedar, RedCedar, ShopPane, LitShade, LitRoom, PaintedPlaster, WornPlaster, PaleStone, Louvres, BridgeSteel, RedMetal, FactoryGlass, Lamella, GraniteBase, WarmAshlar, Graphite, Count
+    Vermilion, Canvas, Recess, Honey, Lead, Myrtle, Thyme, Lime, Grey, Ridge, Hill, Haze, Linen, Amber, Copper, CopperShade, RailBlue, RailShade, Alloy, Masonry, ClearPane, SbbBlue, Terracotta, TrafficYellow, WornWood, Forged, Zinc, Asphalt, Concrete, GreenCedar, RedCedar, ShopPane, LitShade, LitRoom, PaintedPlaster, WornPlaster, PaleStone, Louvres, BridgeSteel, RedMetal, FactoryGlass, Lamella, GraniteBase, WarmAshlar, Graphite, PowderSteel, WalnutSeat, CutStone, AgedLime, Count
 };
 struct FBatch
 {
@@ -80,9 +80,9 @@ struct FBuilder
         for (const V& Q : {A,B,C,D})
         {
             K.P.Add(At(Q)); K.N.Add(Axis(Normal));
-            if(Id==PaintedPlaster || Id==WornPlaster)K.Paint.Emplace(0,255,255,255);
+            if(Id==PaintedPlaster || Id==WornPlaster || Id==AgedLime)K.Paint.Emplace(0,255,255,255);
             K.T.Emplace(Axis(Tangent),Flip);
-            const double Unit=Id==Asphalt?1./625.:Id==Concrete?1./260.:Id==GraniteBase || Id==WarmAshlar?1./210.:Id==Lamella?1./240.:Id==PaintedPlaster || Id==WornPlaster?1./200.:.01;
+            const double Unit=Id==Asphalt?1./625.:Id==Concrete?1./260.:Id==GraniteBase || Id==WarmAshlar?1./210.:Id==WalnutSeat?1./155.:Id==CutStone || Id==AgedLime?1./215.:Id==PowderSteel?1./110.:Id==Lamella?1./240.:Id==PaintedPlaster || Id==WornPlaster?1./200.:.01;
             K.UV.Emplace(Unit*V::DotProduct(Q,U),Unit*V::DotProduct(Q,W));
         }
         K.I.Append({Base,Base+1,Base+2,Base,Base+2,Base+3});
@@ -6821,7 +6821,34 @@ struct FBuilder
             Letter(West?TEXT("Schanzenstrasse  G"):TEXT("Schanzenstrasse  H"),V(X,Y+14,Z+271),18,FColor::White);
             Letter(West?TEXT("20   Wankdorf Bahnhof"):TEXT("20   Länggasse"),V(X,Y+12,Z+234),16,FColor(255,193,70));
         };
-        Stop(true,1670,5790,-110);Stop(false,3927,5908,-115);
+        // Two strips follow the existing landing, deck and three kerb anchors.
+        // The two west stop columns sit below the actual roof cross-members.
+        auto WalkG=[](double X,double Y,double H=0.){
+            return V(X,Y,-61.-(X-1360.)/108.-(Y-5100.)*.059+H);
+        };
+        auto PadG=[&](int Id,double L,double R,double A,double B,double H){
+            Face(Id,WalkG(L,A,H),WalkG(R,A,H),WalkG(R,B,H),WalkG(L,B,H),V::UpVector);
+        };
+        for(int Id:{int(Slate),int(Concrete)}){
+            const double Z=Id==Slate?0.:.45;
+            PadG(Id,1360,1900,5100,6100,Z);
+            PadG(Id,1900,2210,5200,6100,Z);
+        }
+        Face(Concrete,WalkG(1360,5100),WalkG(1360,6100),WalkG(1360,6100,-84),WalkG(1360,5100,-84),-V::ForwardVector);
+        Face(Concrete,WalkG(2210,5200),WalkG(2210,6100),WalkG(2210,6100,-13),WalkG(2210,5200,-13),V::ForwardVector);
+        Face(Concrete,WalkG(1900,5200),WalkG(2210,5200),WalkG(2210,5200,-15),WalkG(1900,5200,-15),-V::RightVector);
+        for(double D=5227.;D<6099.;D+=137.)PadG(Lead,1361,2210,D,D+1.2,.64);
+        PadG(Zinc,2192,2210,5200,6100,.79);
+        for(double X:{2195.,2201.,2207.})PadG(Recess,X-1.,X+1.,5200,6100,.94);
+        for(double X:{1980.,1989.,1998.})PadG(Chalk,X,X+3,5200,6100,.91);
+        for(double D:{5227.,5912.}){
+            const V P=WalkG(1420,D),Q(1420,D,282.28);
+            Rod(BridgeSteel,P,Q,6.,10);
+            Block(P.X,P.Y,(P.Z+Q.Z)*.5,6.,6.,(Q.Z-P.Z)*.5);
+            Rod(Zinc,P,P+V(0,0,13),9.,14);
+            Rod(BridgeSteel,Q-V(0,0,64),V(1640,D,273.72),4.,7);
+        }
+        Stop(true,1670,5790,WalkG(1670,5790).Z+.45);Stop(false,3927,5908,-115);
         Along=E;Out=S;
         for(int I=0;I<7;++I){
             const double D=5090+137.*I;
@@ -6904,12 +6931,33 @@ struct FBuilder
             Face(Mat,Deck(L,A,Z),Deck(R,A,Z),Deck(R,B,Z),Deck(L,B,Z),V::UpVector);
         };
         Lane(Slate,1900,3600,-6500,5200,0);
-        Lane(Grey,1900,2210,-6500,5200,2); Lane(Grey,3290,3600,-6500,5200,2);
+        Lane(Concrete,1900,2210,-6500,5200,2);
+        Lane(Concrete,3290,3600,-6500,5200,2);
+        Lane(Asphalt,2210,3290,-6100,4590,.45);
+        // Blend the high north-west corner back into the surveyed pavement.
+        {
+            const V NW(1900,-6800,545),NE(2210,-6800,556);
+            const V SE=Deck(2210,-6500,0),SW=Deck(1900,-6500,0);
+            const V Top(0,0,2),Toe(0,0,16),Rise(0,0,.5);
+            Face(Slate,NW,NE,SE,SW,V::UpVector);
+            Face(Concrete,NW+Rise,NE+Rise,SE+Top,SW+Top,V::UpVector);
+            Face(Concrete,NW-Toe,SW-Toe,SW+Top,NW+Rise,-V::ForwardVector);
+            Face(Concrete,NE-Toe,SE-Toe,SE+Top,NE+Rise,V::ForwardVector);
+            Face(Concrete,NW-Toe,NE-Toe,NE+Rise,NW+Rise,-V::RightVector);
+        }
+        if(FApp::CanEverRender() && Host->GetNetMode()!=NM_DedicatedServer){
+            for(double X:{1900.,3290.}){
+                for(double Y=-6440.;Y<5115.;Y+=156.)Lane(Lead,X+2,X+308,Y,Y+1.1,2.27);
+                const double Rim=X<2750.?2172.:3328.;
+                Lane(PaleStone,Rim-13,Rim+13,-6498,5198,2.52);
+                for(double D=-6420.;D<5180.;D+=96.)Lane(Lead,Rim-13,Rim+13,D,D+1.1,2.76);
+            }
+        }
         Lane(Chalk,2200,2212,-6500,5200,3); Lane(Chalk,3288,3300,-6500,5200,3);
-        for(int I=0;I<10;++I)Lane(Brass,2250+I*102,2302+I*102,-6380,-6010,4.7);
+        for(int I=0;I<10;++I)Lane(TrafficYellow,2250+I*102,2302+I*102,-6380,-6010,4.7);
         for(int K=1;K<25;++K){
             const double D=-6480.+K*466.;Lane(Chalk,2745,2755,D,D+178,2);
-            for(double X:{2390.,3110.})Lane(Brass,X,X+11,D,D+298,2.4);
+            for(double X:{2390.,3110.})Lane(TrafficYellow,X,X+11,D,D+298,2.4);
         }
         for(double X:{1912.,3588.}){
             const V Side(X<2600.?-1.:1.,0,0);
@@ -6962,7 +7010,7 @@ struct FBuilder
             for(double Y:{-4170.,-933.,2150.,3870.}){
                 Lane(Chalk,X-8,X+8,Y-95,Y+95,3.5);
                 for(double J:{-1.,1.})Rod(Chalk,Deck(X,Y-S*95.,4),Deck(X+J*40,Y-S*36,4),7.,4);
-                auto Mark=[&](double A,double B,double C,double D){Rod(Brass,Deck(Bike+A,Y-B*S,3),Deck(Bike+C,Y-D*S,3),3.3,5);};
+                auto Mark=[&](double A,double B,double C,double D){Rod(TrafficYellow,Deck(Bike+A,Y-B*S,3),Deck(Bike+C,Y-D*S,3),3.3,5);};
                 for(double Wheel:{-52.,52.})for(int N=0;N<16;++N){
                     double A=N*PI/8.,B=(N+1)*PI/8.;
                     Mark(19*FMath::Cos(A),Wheel+26*FMath::Sin(A),19*FMath::Cos(B),Wheel+26*FMath::Sin(B));
@@ -7033,7 +7081,59 @@ struct FBuilder
         Along=EastAxis;Out=SouthAxis;
         SouthDeck();
         NorthPlaza();
-        for(int J=0;J<10;++J)Lane(Brass,2250+J*102,2302+J*102,3090,3400,4.7);
+        for(int J=0;J<10;++J){
+            const double X=2250.+J*102.;
+            // Worn margins stop short of the bright centre of each stripe.
+            for(int K=0;K<14;++K){
+                const double CrossY=3090.+K*22.;
+                Lane(TrafficYellow,X+.72*((J+K*3)%5),X+52.-.64*((3*J+K)%6),CrossY,CrossY+22.,4.7);
+            }
+        }
+        Lane(Chalk,2414,2740,3441,3467,4.5);
+        Lane(Chalk,2760,3086,3024,3050,4.5);
+        Lane(TrafficYellow,2218,2401,3441,3467,4.5);
+        Lane(TrafficYellow,3099,3282,3024,3050,4.5);
+        // The signal pair straddles the crossing. Keep the tactile route, bike lanes
+        // and central vehicle path free. Place every foot on the actual bridge grade.
+        for(double X:{2176.,3324.}){
+            const double CrossY=X<2750.?3032.:3458.,S=X<2750.?1.:-1.;
+            const V P=Deck(X,CrossY,2.);
+            Block(P.X,P.Y,P.Z+119.,7.,7.,120.);
+            if(!FApp::CanEverRender() || Host->GetNetMode()==NM_DedicatedServer)continue;
+            const double H=P.Z;
+            Rod(Zinc,P-V(0,0,4),P+V(0,0,348),5.4,12);
+            Rod(Alloy,P,P+V(0,0,17),10.,10);
+            for(double Z:{25.,117.,225.,317.,346.})Rod(Lead,P+V(0,0,Z),P+V(0,0,Z+3.),6.4,10);
+            Box(TrafficYellow,X-8,X+8,CrossY-9,CrossY+9,H+97,H+120);
+            const V Push=P+V(0,S*9,108.);
+            Rod(Graphite,Push,Push+V(0,S*2.,0),4.8,14);
+            Rod(Canvas,Push+V(0,S*2.,0),Push+V(0,S*2.6,0),2.8,14);
+            // A louvred vehicle head and a smaller pedestrian head at right angles.
+            for(int Head=0;Head<2;++Head){
+                const V F=Head?V(S,0,0):V(0,-S,0),U(-F.Y,F.X,0),Up=V::UpVector;
+                const int Lights=Head?2:3;
+                const V Base=P+F*17.+Up*(Head?207.:260.);
+                const V Edge=Base-Up*14.,Crown=Base+Up*(Lights*26.-12.);
+                Face(Graphite,Edge-U*15.,Edge+U*15.,Crown+U*15.,Crown-U*15.,F);
+                Face(BridgeSteel,Edge-U*15.-F*10.,Edge+U*15.-F*10.,Crown+U*15.-F*10.,Crown-U*15.-F*10.,-F);
+                for(double Side:{-15.,15.}){
+                    const V A0=Edge+U*Side,B0=Crown+U*Side;
+                    Face(Forged,A0,A0-F*10.,B0-F*10.,B0,U*Side);
+                }
+                Face(Lead,Crown-U*15.,Crown+U*15.,Crown+U*15.-F*10.,Crown-U*15.-F*10.,Up);
+                for(int J=0;J<Lights;++J){
+                    const V Lens=Base+Up*(J*26.);
+                    Rod(Lead,Lens,Lens+F*2.,11.5,16);
+                    Rod((Head?J==1:J==0)?(Head?Vermilion:Myrtle):Recess,Lens+F*2.,Lens+F*3.1,9.8,16);
+                    auto Hood=[&](int K){return Lens+U*(11.75*FMath::Cos(K*UE_PI/8.))+Up*(11.75*FMath::Sin(K*UE_PI/8.));};
+                    for(int K=0;K<8;++K){
+                        const V A0=Hood(K),B0=Hood(K+1);
+                        Face(Graphite,A0,B0,B0+F*21.,A0+F*21.,A0+B0-2.*Lens);
+                        Face(Recess,A0,B0,B0+F*21.,A0+F*21.,2.*Lens-A0-B0);
+                    }
+                }
+            }
+        }
         for(double Y:{-3230.,-230.,2040.}){
             for(int K=0;K<6;++K){
                 const double D0=Y+K*67.;
@@ -7106,13 +7206,14 @@ struct FBuilder
         };
         // The SFB mast pivot is at its foot, its curved bracket points down local +X.
         Frame(V(-105700,-3800,0),V(-108472,6845,0));
-        const double Levels[2][4]={{4115,4042,3941,3892},{4132,4045,3943,3873}};
+        const double Levels[2][4]={{4115,4042,3941,3892},{4134,4045,3943,3873}};
         for(int K=0;K<2;++K){
             const double S=K?1.:-1.;
             for(int J=0;J<4;++J){
                 const double A=510.+J*3000.,Z=Levels[K][J]-9.;
-                Install(LampMesh,At(V(A,S*767,Z)),S>0?14.596:-165.404,.92);
-                if(!Visual || LampMesh)Block(A,S*767,Z+157,12,12,170);
+            const double CrossLamp=(K==1 && J==0)?700.:S*767.;
+                Install(LampMesh,At(V(A,CrossLamp,Z)),S>0?14.596:-165.404,.92);
+                if(!Visual || LampMesh)Block(A,CrossLamp,Z+157,12,12,170);
             }
         }
         Frame(V(-115764,-21138,4748),V(-114800,-21406,4748));
@@ -8222,6 +8323,7 @@ struct FBuilder
             for(double X=3.;X<Span;X+=16.)Rod(Forged,V(X,1,5417),V(X,1,5512),1.35,5);
         }
     }
+#include "SLHirschStop.inl"
     void Hirschengraben()
     {
         auto Circle=[](double A,double R,double H){return V(R*FMath::Cos(A),R*FMath::Sin(A),H);};
@@ -8412,20 +8514,8 @@ struct FBuilder
             }
             Rod(Bronze,Wire(I,-569,626),Wire(I,569,626),1.5,4);
         }
-        for(int I:{12,14}){
-            const double S=I==12?-1.:1.;const V Pole=Wire(I,S*515,0);
-            Frame(Pole,Pole+V(-26.,95.,0)*S);
-            Rod(Alloy,V(0,0,-55),V(0,0,345),5.2,12);
-            Box(Vermilion,-126,126,-9,9,294,341);Box(Canvas,-126,126,-9,9,237,294);
-            Letter(TEXT("BERNMOBIL"),V(0,10,318),25,FColor::White);
-            Letter(TEXT("Hirschengraben"),V(0,10,267),26,FColor(20,24,26));
-            Box(Lead,-33,33,-9,9,91,188);Box(Canvas,-29,29,9,10,95,184);
-            for(int J=0;J<14;++J)Box(J<2?Vermilion:Grey,-25,24,10,11,170-5*J,172-5*J);
-            Frame(Pole,Pole-V(-26.,95.,0)*S);
-            Letter(TEXT("BERNMOBIL"),V(0,10,318),25,FColor::White);
-            Letter(TEXT("Hirschengraben"),V(0,10,267),26,FColor(20,24,26));
-        }
-        UE_LOG(LogTemp,Display,TEXT("SL_HIRSCHENGRABEN monuments=2 racks=20 bikes=8 benches=8 stops=2"));
+        HirschStop();
+        UE_LOG(LogTemp,Display,TEXT("SL_HIRSCHENGRABEN monuments=2 racks=20 bikes=16 benches=8 stops=2"));
     }
     // Passage and upper facade on Bärenplatz, between two non-parallel survey walls.
     void Baerenhof(){
@@ -8463,7 +8553,9 @@ struct FBuilder
             }
         }
     }
+#include "SLBaerenSeats.inl"
     void Baerenplatz(){
+        BaerenTreeSeats();
         Frame(V(-60270,-12612,4217),V(-60137,-11083,4217));
         Box(Slate,100,1420,260,570,-40,0);
         for(int K=0;K<4;++K)Block(260.+330.*K,419,39,59,99,41);
@@ -9622,6 +9714,7 @@ struct FBuilder
         Y+=3.;Line(Rad(Hr,-W*2.),Rad(Hr,R*.92),W*.20);
         Y+=1.;Line(Rad(M,-W*1.5),Rad(M,R+W*1.64),W*.13);
     }
+#include "SLZytWest.inl"
     void KaefigWest(){
         if(!FApp::CanEverRender() || Host->GetNetMode()==NM_DedicatedServer)return;
         Frame(V(-60221.5,-17882.5,0),V(-60288,-17373,0));
@@ -12680,7 +12773,8 @@ struct FBuilder
             {.42,.32,.21,.55,0},{.55,.41,.25,.5,0},
             {.61,.55,.46,.83,0},{.34,.31,.28,.9,0},
             {.48,.445,.37,.77,0},{.061,.058,.054,.61,.52},{.15,.155,.152,.55,.63},{.375,.033,.027,.48,.42},{.05,.105,.109,.25,.45},
-            {.33,.139,.046,.56,0},{.129,.133,.127,.84,0},{.36,.315,.23,.79,0},{.043,.045,.047,.43,.55}};
+            {.33,.139,.046,.56,0},{.129,.133,.127,.84,0},{.36,.315,.23,.79,0},{.043,.045,.047,.43,.55},
+            {.055,.053,.051,.61,.38},{.237,.109,.052,.72,0},{.32,.31,.27,.89,0},{.46,.44,.37,.84,0}};
         static_assert(UE_ARRAY_COUNT(Finishes)==Count);
         int32 Triangles=0;
         // CreateMeshSection updates physics even on decorative sections. Defer both collision sections.
@@ -12703,14 +12797,18 @@ struct FBuilder
                 if(Cache)Palette->Swatches[Id]=Paint;
                 Mesh->SetMaterial(Id,Paint);
             };
-            if(Id>=Lamella && Id<=Graphite && FApp::CanEverRender()){
+            if(Id>=Lamella && Id<=AgedLime && FApp::CanEverRender()){
                 // Only use packages already resident after warm-up. Do not stall on a missing library.
                 const TCHAR* const Pal[]={
                     TEXT("/Game/RestaurantScene/Materials/MI_WoodTrim.MI_WoodTrim"),
                     TEXT("/Game/CitySampleBuildings/Material/MI/Block/MI_Bldg_Block_Granite_Grey.MI_Bldg_Block_Granite_Grey"),
                     TEXT("/Game/CitySampleBuildings/Material/MI/Block/MI_Bldg_Block_Limestone_Beige.MI_Bldg_Block_Limestone_Beige"),
-                    TEXT("/Game/CitySampleBuildings/Material/MI/Paint/MI_Bldg_PaintedMetal_Black.MI_Bldg_PaintedMetal_Black")};
-                static_assert(UE_ARRAY_COUNT(Pal)==Graphite-Lamella+1);
+                    TEXT("/Game/CitySampleBuildings/Material/MI/Paint/MI_Bldg_PaintedMetal_Black.MI_Bldg_PaintedMetal_Black"),
+                    TEXT("/Game/SDG/Core/_SDG_Materials/Surfaces/Full/Metal/Steel_PowderCoated/MI_Surface_Full_Metal_Steel_PowderCoated_Black.MI_Surface_Full_Metal_Steel_PowderCoated_Black"),
+                    TEXT("/Game/SDG/Core/_SDG_Materials/Surfaces/Full/Wood/Walnut/MI_Surface_Full_Wood_AmericanWalnut.MI_Surface_Full_Wood_AmericanWalnut"),
+                    TEXT("/Game/Pack_Bonus/Materials/M_Pack_Bonus_Stone_2.M_Pack_Bonus_Stone_2"),
+                    TEXT("/Game/RestaurantScene/Materials/MI_WallPaint_2.MI_WallPaint_2")};
+                static_assert(UE_ARRAY_COUNT(Pal)==AgedLime-Lamella+1);
                 const FSoftObjectPath LibraryPath(Pal[Id-Lamella]);
                 auto* Finish=Cast<UMaterialInterface>(LibraryPath.ResolveObject());
                 if(CoatingReady(Finish)){Apply(Finish);continue;}
@@ -12781,7 +12879,7 @@ struct FBuilder
                     Apply(Finish); continue;
                 }
             }
-            const TCHAR* Suffix=Id==Lamella?TEXT("Oak"):Id==WarmAshlar?TEXT("Lime"):
+            const TCHAR* Suffix=Id==Lamella || Id==WalnutSeat?TEXT("Oak"):Id==CutStone?TEXT("Grey"):Id==WarmAshlar || Id==AgedLime?TEXT("Lime"):
                 Id==GraniteBase?TEXT("Grey"):Id==WornPlaster?TEXT("Grey"):(Id==PaleStone || Id==PaintedPlaster)?TEXT("Lime"):
                 Id==Concrete?TEXT("Grey"):Id==WornWood?TEXT("Oak"):Id==Forged || Id==Zinc?TEXT("Bronze"):(Id==Honey || Id==Linen || Id==Amber || Id==LitShade || Id==LitRoom)?TEXT("Honey"):Id==Bronze?TEXT("Bronze"):Id==Oak?TEXT("Oak"):
                 Id==Pine?TEXT("Pine"):Id==Ridge?TEXT("Flow"):Id==Glass?TEXT("Shop"):Id==DeepGlass?TEXT("DeepGlass"):
@@ -13022,7 +13120,7 @@ inline void Build(AGameStateBase* Clock, UMaterialInterface* Paving)
     CityTram(Clock,StoneMat,Master,true);
     CityTram(Clock,StoneMat,Master);
     FBuilder Tracks; Tracks.Share(B); Tracks.Platforms(); Tracks.ThroughPerrons(); Tracks.EastPerrons(); Tracks.WestPassage49(); Tracks.FinishRails(); Tracks.CommitBands(StoneMat,Master,36500.f,-120500.);
-    FBuilder Gates; Gates.Share(B); Gates.ClockGates(); Gates.KaefigWest(); Gates.Baerenhof(); Gates.Commit(StoneMat,Master,29000.f);
+    FBuilder Gates; Gates.Share(B); Gates.ClockGates(); Gates.ZytWest(); Gates.KaefigWest(); Gates.Baerenhof(); Gates.Commit(StoneMat,Master,29000.f);
     FBuilder North; North.Share(B); North.Waisenhaus(); North.Hollaender(); North.Commit(StoneMat,Master,27200.f);
     FBuilder WestBlock; WestBlock.Share(B); WestBlock.LaupenHauser(); WestBlock.Commit(StoneMat,Master,21300.f);
     FBuilder Passage; Passage.Share(B); Passage.Welle(); Passage.Hirschengraben(); Passage.StationAssets(); Passage.LaupenEcke(); Passage.CommitBands(StoneMat,Master,36500.f,-98200.);
