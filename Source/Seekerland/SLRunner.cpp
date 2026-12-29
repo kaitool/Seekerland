@@ -628,11 +628,14 @@ void ASLRunner::Tick(float Dt)
         static TArray<double> Durations;
         static FVector SampleOrigin=FVector::ZeroVector;
         static FVector FirstLocation=FVector::ZeroVector, PreviousLocation=FVector::ZeroVector;
-        static double Travel=0.;
+        static double Travel=0., PeakMs=0.;
+        static FVector Slowest=FVector::ZeroVector;
         static TWeakObjectPtr<ASLRunner> Tracked;
         static double NextSample=0.;
         const FVector Here=GetActorLocation();
-        if(Tracked.Get()!=this || FVector::DistSquared2D(Here,SampleOrigin)>FMath::Square(8500.)){
+        // Two nearby map stops may be in the same 85 m radius. Reject a teleport within that radius too.
+        if(Tracked.Get()!=this || FVector::DistSquared2D(Here,SampleOrigin)>FMath::Square(8500.) ||
+           (Frames>0 && Frames<=240 && FVector::DistSquared(Here,PreviousLocation)>FMath::Square(1250.))){
             Tracked=this; SampleOrigin=Here; Frames=0; Durations.Reset(); NextSample=0.;
         }
         if(Frames>240 && GetWorld()->GetTimeSeconds()>=NextSample){
@@ -643,9 +646,11 @@ void ASLRunner::Tick(float Dt)
         {
             const double Now = FPlatformTime::Seconds();
             if (Frames == 0) {
-                StartTime=Now; FirstLocation=Here; Travel=0.;
+                StartTime=Now; FirstLocation=Here; Travel=0.; PeakMs=0.; Slowest=Here;
             } else {
-                Durations.Add((Now - Previous) * 1000.);
+                const double Elapsed=(Now-Previous)*1000.;
+                Durations.Add(Elapsed);
+                if(Elapsed>PeakMs){PeakMs=Elapsed; Slowest=Here;}
                 Travel+=FVector::Dist(Here,PreviousLocation);
             }
             PreviousLocation=Here;
@@ -655,9 +660,9 @@ void ASLRunner::Tick(float Dt)
                 Durations.Sort();
                 int32 Over50=0,Over100=0;
                 for(double Ms:Durations){Over50+=Ms>50.; Over100+=Ms>100.;}
-                UE_LOG(LogTemp, Display, TEXT("SL_BERN_TIMING frames=240 mean_fps=%.2f median_ms=%.2f p95_ms=%.2f max_ms=%.2f x=%.0f y=%.0f p99_ms=%.2f over50=%d over100=%d start_x=%.0f start_y=%.0f metres=%.1f"),
+                UE_LOG(LogTemp, Display, TEXT("SL_BERN_TIMING frames=240 mean_fps=%.2f median_ms=%.2f p95_ms=%.2f max_ms=%.2f x=%.0f y=%.0f p99_ms=%.2f over50=%d over100=%d start_x=%.0f start_y=%.0f metres=%.1f peak_x=%.0f peak_y=%.0f peak_z=%.0f"),
                     240. / (Now - StartTime), (Durations[119] + Durations[120]) * .5, Durations[227], Durations.Last(),Here.X,Here.Y,
-                    Durations[237],Over50,Over100,FirstLocation.X,FirstLocation.Y,Travel*.01);
+                    Durations[237],Over50,Over100,FirstLocation.X,FirstLocation.Y,Travel*.01,Slowest.X,Slowest.Y,Slowest.Z);
                 Durations.Reset(); NextSample=GetWorld()->GetTimeSeconds()+30.;
             }
             ++Frames;
