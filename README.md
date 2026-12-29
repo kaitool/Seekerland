@@ -72,11 +72,41 @@ Der Mac-Build [676241e](https://github.com/kaitool/Seekerland/tree/676241e72d719
 
 ### Weitere Arbeiten im Quellcode
 
-Die nächsten drei Ziele erfordern einen neuen Build. **Shift + F1** zeigt die Freitreppe des Rathauses mit dem Vennerbrunnen. **Shift + F2** führt zum Casinoplatz mit den drei Durchgängen und dem zurückgesetzten Obergeschoss. **Shift + F3** führt zur Haltestelle Hasler. Die Linie 3 pendelt im Modell zwischen Kocherpark und Eigerplatz auf einem Gleis mit Zwischenhalt. Die zweite Schiene dient der Darstellung. Der Verlauf und die Zeiten sind angenähert.
+Die zusätzlichen Ziele erfordern einen neuen Build. **Shift + F1** zeigt die Freitreppe des Rathauses mit dem Vennerbrunnen. **Shift + F2** führt zum Casinoplatz mit den drei Durchgängen und dem zurückgesetzten Obergeschoss. **Shift + F3** führt zur Haltestelle Hasler. Die Linie 3 pendelt im Modell zwischen Kocherpark und Eigerplatz auf einem Gleis mit Zwischenhalt. Die zweite Schiene dient der Darstellung. Der Verlauf und die Zeiten sind angenähert.
 
 Für die Ausarbeitung dienten die [Südfassade des Rathauses](https://www.sta.be.ch/de/start/themen/rathaus.html), die [Aussenansicht des Casinos](https://www.casinobern.ch/assets/lbwp-cdn/casinobern/files/1573555698/190920_casino_doku_354-haus-aussen.jpg) und die Strassenansichten von [Rathausplatz](https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=46.9483611,7.4522987&heading=20.2&pitch=11&fov=96) und [Hasler](https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=46.9439906,7.4322263&heading=144&pitch=1&fov=90) als Sichtreferenzen. Die Gebäudedaten bestimmen die Lage. Details wie Uhr, Brunnen und Geländer sind nach Sicht modelliert.
 
-Mit `python3 -B Tests/riverside_test.py` werden bei vorhandener lokaler `region.bin` unter anderem 12’960 Höhenproben über 28 Streckenzüge, die Antritte beider Rathaustreppen und das Höhenprofil des Trams geprüft. Die Entwicklungsversion misst 240 aufeinanderfolgende Bilder bei aktivem Fenster. Nach grösseren Ortswechseln beginnt eine neue Messung. Im Log stehen dafür `SL_BERN_TIMING` und bei mehr als vier Millisekunden pro nachgeladener Zelle `SL_CELL`.
+**Weitere Ziele in der freien Erkundung**
+
+Öffne die Karte mit **M**. Halte **Shift** für die zweite oder **Alt** (am Mac **⌥**) für die dritte Seite. Im Mehrspielermodus gelten weiterhin die neun ursprünglichen Fahrziele.
+
+| Taste bei offener Karte | Ort | Worauf du beim Rundgang achten kannst |
+| --- | --- | --- |
+| Shift + F4 | Gerechtigkeitsgasse | Durchgang unter den Lauben und Blick auf die Waage am Brunnen |
+| Shift + F5 | Kleine Schanze | Musikpavillon, Sitzbank auf der Bühne und Gartencafé |
+| Shift + F6 | Marzilibad | Bahnmarkierungen im 50-Meter-Becken, Sprungturm und Garderobenzeile |
+| Shift + F7 | Mühlenplatz | Beide Brunnentröge und Abdeckung des Mattebachs |
+| Shift + F8 | Bärengraben | Rundgang auf der gekrümmten Mauer am alten Graben |
+| Alt + 1 | Inselplatz | Haltestelle der Linie 12, Veloführung und gedeckter Gehweg vor sitem-insel |
+| Alt + 2 | Mattentreppe | Von der Münsterplattform über vier Podeste hinunter zur Badgasse |
+| Alt + 3 | Kornhausplatz | Bogenreihe, Mittelteil, Kindlifresserbrunnen und Schienen zum Casinoplatz |
+| Alt + 4 | Eigerplatz Süd | Die Ladenzeile und der Rücksprung unter den zwölf Bürogeschossen |
+| Alt + 5 | Schwarzenburgstrasse | Steigung und Quergefälle bis zur Weissensteinstrasse |
+| Alt + 6 | Laupenstrasse | Rundung des SUVA-Hauses, Mittelportal der Nummer 7 und Blick zum Hirschengraben |
+| Alt + 7 | Passage 49/50 | Von der Welle über die gedeckte Brücke zu den beiden Abgängen |
+| Alt + 8 | Schwellenmätteli | Von der Restaurantterrasse zum Wehr und zur Kiesinsel schauen |
+
+**Rundgänge im neuen Quellstand**
+
+Die fünf Perrons zwischen der Welle und dem östlichen Bahnhof sind durchgehend modelliert. Die Schienen folgen einer gemeinsamen Achse mit 1,435 m zwischen den inneren Fahrkanten. Bei Gleis 49/50 sind die Abgänge angenähert, der Lift und die Weichen fehlen. Die Anzeigetafel benutzt eine simulierte Uhr. Der [Bahnhofplan der SBB](https://cdnsource.sbb.ch/content/dam/infrastruktur/trafimage/bahnhofplaene/plan-bern-a4.pdf.sbbdownload.pdf) und die [Beschreibung des Zugangs zu Gleis 49/50](https://zukunftbahnhofbern.ch/news/gleis-49-50-die-brennendsten-fragen-und-antworten) dienen zur Orientierung.
+
+Die [Ansicht an der Laupenstrasse 7](https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=46.9472667,7.4366598&heading=194&pitch=26&fov=93) und das [Bauinventar](https://bauinventar.bern.ch/pdfs/laupenstrasse_7.pdf) zeigen die sieben Lukarnen. Die Schaufenster bleiben geschlossen. Beim [Schwellenmätteli](https://www.schwellenmaetteli.ch/restaurant-terrasse/) folgen Wasserfläche und Schwimmhöhe demselben Längsprofil. Die vier Gruppen der [Mattenschwelle](https://www.bs-ing.ch/projekte/projekt-3125) sind feststehend. Weitere Details liegen am Nydegghof sowie am Löschbrunnen in der Münstergasse.
+
+Am Helvetiaplatz führen Treppen zum gerundeten Vorbau der Kunsthalle. Gegenüber hat das Historische Museum eine eigene Fensterreihe und ein vereinfachtes Mosaik. Die Fensterteilung, Dachaufbauten und Gebrauchsspuren sind gestalterische Ergänzungen. Das Marzilibad zeigt einen Sommerbetrieb. Die dargestellten Schienen sind nicht alle befahren. Die Karte bildet einen Ausschnitt von rund 3 × 3 km ab.
+
+Als Vorlagen dienten die [Pläne zum Inselplatz](https://www.bern.ch/politik-und-verwaltung/stadtverwaltung/tvs/tiefbau/projekte/abgeschlossene-projekte/optimierung-inselplatz-fuer-oev-und-veloverkehr), die [Fassaden von sitem-insel](https://buero-b.ch/projekt/sitem-insel/), die [Kunsthalle](https://www.mqb.ch/de/institutionen/kunsthalle-bern), das [Hochhaus am Eigerplatz](https://www.emchberger.ch/de/referenz/hochhaus-eigerplatz), die [Kleine Schanze](https://www.openhouse-bern.org/programm/kleine-schanze), der [Situationsplan Marzili](https://www.bern.ch/politik-und-verwaltung/stadtverwaltung/prd/hochbau-stadt-bern/bauprojekte/gesamtsanierung-und-erneuerung-freibad-marzili/projektbeschrieb/beilagen/Situationsplan.jpg/download), die [Beschreibung der Matte](https://www.bern.ch/politik-und-verwaltung/stadtverwaltung/tvs/tiefbau/gestaltung_nutzung/platzgeschichten/matte) und die [Mattentreppe](https://commons.wikimedia.org/wiki/File:Mattetreppe.jpg). Die Höhenprüfungen verwenden die lokalen Dreiecke des Geländes. Die Fab-Pakete bleiben im lokalen Unreal-Projekt.
+
+Mit `python3 -B Tests/riverside_test.py` werden bei vorhandener lokaler `region.bin` unter anderem 18’069 Höhenproben über 34 Streckenzüge, die Antritte beider Rathaustreppen und das Höhenprofil des Trams geprüft. Die Entwicklungsversion misst 240 aufeinanderfolgende Bilder bei aktivem Fenster. Nach grösseren Ortswechseln beginnt eine neue Messung. Im Log stehen dafür `SL_BERN_TIMING` und bei mehr als vier Millisekunden pro nachgeladener Zelle `SL_CELL`.
 
 ## Vom Bubenbergdenkmal zum Widmannbrunnen
 
