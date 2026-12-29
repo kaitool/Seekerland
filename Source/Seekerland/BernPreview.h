@@ -962,9 +962,9 @@ struct FGrid
                     for(double T:{-378.,-285.,-67.,67.,285.,378.})Paint(0,U-173.,U+173.,T-22.,T+22.);
                 }
                 if(Mode==31){Paint(5,0,Len,W-15.,W-4.);continue;}
-                if(Mode==30 && Start.X==-50800.)for(int J=-3;J<=3;++J)Paint(0,690.,990.,J*69.-16.,J*69.+16.);
+                if(Mode==30 && Start.X==-50800.)for(int Stripe=-3;Stripe<=3;++Stripe)Paint(0,690.,990.,Stripe*69.-16.,Stripe*69.+16.);
                 if(Mode==29){
-                    for(double U:{152.,5400.})for(int J=-5;J<=5;++J)Paint(0,U,U+355.,J*78.-21,J*78.+21);
+                    for(double U:{152.,5400.})for(int Stripe=-5;Stripe<=5;++Stripe)Paint(0,U,U+355.,Stripe*78.-21,Stripe*78.+21);
                     for(double U=730.;U<5090.;U+=300.){
                         Paint(5,U,U+213.,-24.,24.);
                         for(double D:{-294.,294.})Paint(0,U,U+157.,D-6.,D+6.);
