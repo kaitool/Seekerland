@@ -49,6 +49,7 @@ struct FBuilder
         TWeakObjectPtr<UMaterialInstanceDynamic> Bedroom,LivingRoom;
     };
     FPalette* Palette=nullptr;
+#include "SLReitschule.inl"
     void Share(const FBuilder& Base){Host=Base.Host;Palette=Base.Palette;}
     V Origin = V::ZeroVector, Along = V::ForwardVector, Out = V::RightVector;
     double Span = 0.;
@@ -13756,6 +13757,13 @@ inline void Build(AGameStateBase* Clock, UMaterialInterface* Paving)
     CityTram(Clock,StoneMat,Master);
     FBuilder Tracks; Tracks.Share(B); Tracks.Platforms(); Tracks.ThroughPerrons(); Tracks.EastPerrons(); Tracks.WestPassage49(); Tracks.FinishRails(); Tracks.CommitBands(StoneMat,Master,36500.f,-120500.);
     FBuilder Gates; Gates.Share(B); Gates.ClockGates(); Gates.ZytWest(); Gates.KaefigWest(); Gates.Baerenhof(); Gates.Commit(StoneMat,Master,29000.f);
+    {
+        FBuilder Apron; Apron.Share(B); Apron.Schuetzenmatte(); Apron.Commit(Paving?Paving:StoneMat,Master);
+        FBuilder Rail; Rail.Share(B); Rail.SchuetzenViadukt(); Rail.Commit(StoneMat,Master,44800.f);
+        FBuilder Kultur; Kultur.Share(B); Kultur.ReitHall(); Kultur.ReitRanges(); Kultur.Commit(StoneMat,Master,38700.f);
+        FBuilder Hof; Hof.Share(B); Hof.ReitCourt(); Hof.Commit(StoneMat,Master,14800.f);
+        FBuilder Sommer; Sommer.Share(B); Sommer.ReitGrove(); Sommer.Commit(StoneMat,Master,28700.f);
+    }
     FBuilder North; North.Share(B); North.Waisenhaus(); North.Hollaender(); North.Commit(StoneMat,Master,27200.f);
     FBuilder WestBlock; WestBlock.Share(B); WestBlock.LaupenHauser(); WestBlock.Commit(StoneMat,Master,21300.f);
     FBuilder Passage; Passage.Share(B); Passage.Welle(); Passage.Hirschengraben(); Passage.StationAssets(); Passage.LaupenEcke(); Passage.CommitBands(StoneMat,Master,36500.f,-98200.);

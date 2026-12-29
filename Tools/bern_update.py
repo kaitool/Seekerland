@@ -1,4 +1,4 @@
-"""Apply the Bern source update to a local project at the 70c87bad baseline.
+"""Apply the Bern source update to a local project at the 97c27057 baseline.
 
 Run with Python 3 from the installed Seekerland project root. No binary assets, maps,
 Fab packages or saved games are replaced. Use --check for a read-only preflight.
@@ -17,36 +17,36 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory, mkdtemp
 
-# Each entry describes a single file in the public 70c87bad source tree
+# Each entry describes a single file in the public 97c27057 source tree
 # and the corresponding file in this update. None denotes a new file.
 FILES = {
     "Source/Seekerland/SLBernStreet.h": [
         "3329ea903bf27294301460d66c4dd8a83a8964421a5d61e9cc4f4a5fc4ec1564",
-        "3329ea903bf27294301460d66c4dd8a83a8964421a5d61e9cc4f4a5fc4ec1564"
+        "bcf7daa5693899f1edb3050c9b38e718d1e34698ac58ede20a4a23eb03a00305"
     ],
     "Source/Seekerland/BernPreview.h": [
         "00afa3bfc2a806c55e8768e9407e13acbfdac4d16ec1c043f7e26e1ebbc2ada6",
-        "00afa3bfc2a806c55e8768e9407e13acbfdac4d16ec1c043f7e26e1ebbc2ada6"
+        "ef58923e802fc0b562a0e3ff0559d11ca3ffd57dc1b61c4b0cb5833b2a0e627f"
     ],
     "Source/Seekerland/SLField.cpp": [
         "bf50011588264ac8ec42bf8c123df56298d610ceb8c4bda484d8768a64b34749",
-        "bf50011588264ac8ec42bf8c123df56298d610ceb8c4bda484d8768a64b34749"
+        "d4daa04b5d0b95505b093e9f570774cf8d2a3bd5bf13dba494ac04416d37c9ba"
     ],
     "Source/Seekerland/SLRunner.cpp": [
-        "8d1f9bf8f3169b662b7185711aafa157ca5125960a53d985d9989ec159463699",
+        "dce9d3e0170dea1060df3e1619d5a225373469d1c85e0b71fc6f62f044126d91",
         "dce9d3e0170dea1060df3e1619d5a225373469d1c85e0b71fc6f62f044126d91"
     ],
     "Tests/riverside_test.py": [
-        "aeadfd4a171be69e3160f215d89a34102494a3f7a4f67d8ecdc7c80c3cfb389e",
-        "d1d5f2e6f9f14cc5c594077349dd1742561428fa427330008bbc6f5557c14634"
+        "d1d5f2e6f9f14cc5c594077349dd1742561428fa427330008bbc6f5557c14634",
+        "1abdc161e935681b8063b504043663b40c11ce5fb9a3cbf6e625ed49e586aa29"
     ],
     "Source/Seekerland/SLBernMesh.h": [
         "d64a84392c1c53c8b06199fe411ad981e12559ae53c336247efad02aee1f8bbc",
         "d64a84392c1c53c8b06199fe411ad981e12559ae53c336247efad02aee1f8bbc"
     ],
     "Config/DefaultEditor.ini": [
-        "3854345ae0fbf8c8f0ec73fba4fbe89d4b9884fe4210a996316a4cbfb43ac976",
-        "8b2abc7d03ef98f366e86cd986c2449350d09f62d5ffd72402804c972a82a4ed"
+        "8b2abc7d03ef98f366e86cd986c2449350d09f62d5ffd72402804c972a82a4ed",
+        "f485cb9779cd650b1829de3835447c182baf0d9e9718a709615bb3cfd61ee6ad"
     ],
     "Source/Seekerland/SLRunner.h": [
         "e9bfa6fc7a7b0eca42e46fb103b67e782eaae1977e9439118debbcb0b9912547",
@@ -107,6 +107,10 @@ FILES = {
     "Source/Seekerland/SLMillDetail.inl": [
         "38d3877c074c24d5a803b4a26a3d8990e3ee7d38c570135e3868632cadecf32b",
         "38d3877c074c24d5a803b4a26a3d8990e3ee7d38c570135e3868632cadecf32b"
+    ],
+    "Source/Seekerland/SLReitschule.inl": [
+        None,
+        "56758ebbdede62402b8be587badac06b13c027a67c7e198d04138e22ba5bd0c6"
     ]
 }
 

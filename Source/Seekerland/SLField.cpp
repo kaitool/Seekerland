@@ -956,13 +956,14 @@ namespace SLPlaces
         {{-116578.01,109687.15,3027.61},9.59,TEXT("Wander"),2},
         {{-58882.83,67745.04,298.32},-1.,TEXT("Dampf · Garten"),4.},
         {{3500,-7790,3386.3},-174.02,TEXT("Münsterchor"),41.},
-        {{-88204.73,-21998.35,3672.62},51.,TEXT("Confiserie"),-3.}
+        {{-88204.73,-21998.35,3672.62},51.,TEXT("Confiserie"),-3.},
+        {{-81997,-67590,3390},-133.,TEXT("Reitschule"),6.}
     };
     static const TCHAR* const Codes[]={TEXT("1"),TEXT("2"),TEXT("3"),TEXT("4"),TEXT("5"),TEXT("6"),TEXT("7"),TEXT("8"),TEXT("9"),TEXT("0"),TEXT("N"),TEXT("I"),TEXT("T"),TEXT("Y"),TEXT("F6"),TEXT("F7"),TEXT("F3"),TEXT("F4"),TEXT("F5"),TEXT("F8"),TEXT("F1"),TEXT("F2"),TEXT("B"),TEXT("V"),TEXT("Shift+1"),TEXT("Shift+2"),TEXT("Shift+3"),TEXT("Shift+4"),TEXT("Shift+5"),TEXT("Shift+6"),TEXT("Shift+7"),TEXT("Shift+8"),TEXT("Shift+9"),TEXT("Shift+0"),TEXT("Shift+N"),TEXT("Shift+I"),TEXT("Shift+T"),TEXT("Shift+Y"),TEXT("Shift+B"),TEXT("Shift+V"),TEXT("Shift+F1"),TEXT("Shift+F2"),TEXT("Shift+F3"),TEXT("Shift+F4"),TEXT("Shift+F5"),TEXT("Shift+F6"),TEXT("Shift+F7"),TEXT("Shift+F8"),
         TEXT("Alt+1"),TEXT("Alt+2"),TEXT("Alt+3"),TEXT("Alt+4"),TEXT("Alt+5"),TEXT("Alt+6"),TEXT("Alt+7"),TEXT("Alt+8"),TEXT("Alt+9"),TEXT("Alt+0"),TEXT("Alt+N"),TEXT("Alt+I"),TEXT("Alt+T"),TEXT("Alt+Y"),TEXT("Alt+B"),TEXT("Alt+V"),TEXT("Alt+F1"),TEXT("Alt+F2"),TEXT("Alt+F3"),TEXT("Alt+F4"),TEXT("Alt+F5"),TEXT("Alt+F6"),TEXT("Alt+F7"),TEXT("Alt+F8"),
         TEXT("S+A+1"),TEXT("S+A+2"),TEXT("S+A+3"),TEXT("S+A+4"),TEXT("S+A+5"),TEXT("S+A+6"),TEXT("S+A+7"),TEXT("S+A+8"),TEXT("S+A+9"),TEXT("S+A+0"),TEXT("S+A+N"),TEXT("S+A+I"),TEXT("S+A+T"),TEXT("S+A+Y"),TEXT("S+A+B"),TEXT("S+A+V"),TEXT("S+A+F1"),TEXT("S+A+F2"),TEXT("S+A+F3"),TEXT("S+A+F4"),TEXT("S+A+F5"),TEXT("S+A+F6"),TEXT("S+A+F7"),TEXT("S+A+F8"),
         TEXT("Z+1"),TEXT("Z+2"),TEXT("Z+3"),TEXT("Z+4"),TEXT("Z+5"),TEXT("Z+6"),TEXT("Z+7"),TEXT("Z+8"),TEXT("Z+9"),TEXT("Z+0"),
-        TEXT("Z+N"),TEXT("Z+I"),TEXT("Z+T"),TEXT("Z+Y"),TEXT("Z+B"),TEXT("Z+V")};
+        TEXT("Z+N"),TEXT("Z+I"),TEXT("Z+T"),TEXT("Z+Y"),TEXT("Z+B"),TEXT("Z+V"),TEXT("Z+F1")};
     static_assert(UE_ARRAY_COUNT(Codes)==UE_ARRAY_COUNT(Stops));
     inline constexpr int PageCount=(UE_ARRAY_COUNT(Stops)+PageSize-1)/PageSize;
     static_assert(PageCount==5);
@@ -1059,7 +1060,7 @@ namespace SLPlaces
             UE_LOG(LogTemp,Display,TEXT("SL_EXPLORE disabled_view_shortcuts=%d"),Removed);
         }
         const FVector Pos=Player->GetActorLocation();
-        if(Pos.X< -199800. || Pos.X>99600. || Pos.Y< -49800. || Pos.Y>249600. || Pos.Z< -2000.)
+        if(Pos.X< -199800. || Pos.X>99600. || Pos.Y<SLBernStreet::FBuilder::NorthLimit(Pos.X) || Pos.Y>249600. || Pos.Z< -2000.)
         {
             const int SafeStop=Pos.Y>180000.?8:Pos.Y>105000.?7:0;
             if(!Visit(World,PC,Player,SafeStop) && SafeStop!=0) Visit(World,PC,Player,0);
@@ -1079,7 +1080,7 @@ namespace SLPlaces
         // Local exploration only. Advance once per key press, including after
         // walking away from the last viewpoint. A failed landing skips no steps.
         if(!Player->bMap && Field->Phase==ESLRound::Explore && PC->WasInputKeyJustPressed(EKeys::U)){
-            static constexpr int Tour[]={4,111,17,106,107,108,109,110};
+            static constexpr int Tour[]={4,111,17,106,107,108,109,110,112};
             static TWeakObjectPtr<ASLRunner> TourOwner;
             static int Next=0;
             if(TourOwner.Get()!=Player){TourOwner=Player;Next=0;}
@@ -1097,7 +1098,7 @@ namespace SLPlaces
             EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,EKeys::Five,EKeys::Six,EKeys::Seven,EKeys::Eight,EKeys::Nine,EKeys::Zero,EKeys::N,EKeys::I,EKeys::T,EKeys::Y,EKeys::B,EKeys::V,EKeys::F1,EKeys::F2,EKeys::F3,EKeys::F4,EKeys::F5,EKeys::F6,EKeys::F7,EKeys::F8,
             EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,EKeys::Five,EKeys::Six,EKeys::Seven,EKeys::Eight,EKeys::Nine,EKeys::Zero,EKeys::N,EKeys::I,EKeys::T,EKeys::Y,EKeys::B,EKeys::V,EKeys::F1,EKeys::F2,EKeys::F3,EKeys::F4,EKeys::F5,EKeys::F6,EKeys::F7,EKeys::F8,
             EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,EKeys::Five,EKeys::Six,EKeys::Seven,EKeys::Eight,EKeys::Nine,EKeys::Zero,
-            EKeys::N,EKeys::I,EKeys::T,EKeys::Y,EKeys::B,EKeys::V};
+            EKeys::N,EKeys::I,EKeys::T,EKeys::Y,EKeys::B,EKeys::V,EKeys::F1};
         static_assert(UE_ARRAY_COUNT(Keys)==UE_ARRAY_COUNT(Stops));
         // Travel and the on-screen map must select the same range, including on macOS Option.
         const int First=Player->bMap?Page(PC)*PageSize:0;
@@ -1162,9 +1163,9 @@ void ASLGameMode::Advance(double Elapsed)
         {
             if (!P->GetController()) P->Rules.forfeit();
             const FVector At=P->GetActorLocation();
-            if(At.X< -199800. || At.X>99600. || At.Y< -49800. || At.Y>249600. || At.Z< -2000.)
+            if(At.X< -199800. || At.X>99600. || At.Y<SLBernStreet::FBuilder::NorthLimit(At.X) || At.Y>249600. || At.Z< -2000.)
             {
-                FVector Back=At; Back.X=FMath::Clamp(Back.X,-199200.,99000.); Back.Y=FMath::Clamp(Back.Y,-49200.,249000.);
+                FVector Back=At; Back.X=FMath::Clamp(Back.X,-199200.,99000.); Back.Y=FMath::Clamp(Back.Y,SLBernStreet::FBuilder::NorthLimit(Back.X)+600.,249000.);
                 if(At.Z>= -2000.) { P->GetCharacterMovement()->StopMovementImmediately(); P->SetActorLocation(Back,false,nullptr,ETeleportType::TeleportPhysics); }
                 else if(auto* PC=Cast<APlayerController>(P->GetController())) SLPlaces::Visit(GetWorld(),PC,P,0);
             }
@@ -1276,7 +1277,7 @@ void ASLGameMode::Act(ASLRunner* Sender, int32 Action)
     TArray<uint8> Frame;
     FString Clue;
     const FVector Position = Sender->GetActorLocation();
-    if (Position.X< -199800 || Position.X>99600 || Position.Y< -49800 || Position.Y>249600) return;
+    if (Position.X< -199800 || Position.X>99600 || Position.Y<SLBernStreet::FBuilder::NorthLimit(Position.X) || Position.Y>249600) return;
     switch (Action)
     {
     case 0:
@@ -1555,15 +1556,32 @@ void ASLHud::DrawHUD()
         Label(Regional?TEXT("Bern   /   Wabern"):TEXT("Bern    /    Nord oben"),X+22,45,1.6f,White);
         Label(SwissPosition(P->GetActorLocation()),X+22,92,1.1f,White);
         if (!PhoneMap) { Label(TEXT("Kartendaten fehlen"),X+22,139,1,Red); return; }
-        DrawTextureSimple(PhoneMap.Get(),(X+22)*S,130*S,S*320.f/float(PhoneMap->GetSizeX()),false);
+        // Reserve 30 logical pixels for the northern extension above the survey raster.
+        const float MapWidth=Regional?290.f:320.f;
+        DrawTextureSimple(PhoneMap.Get(),(X+182-MapWidth*.5f)*S,(450-MapWidth)*S,S*MapWidth/float(PhoneMap->GetSizeX()),false);
         const auto Project = [X,S,Regional](FVector2D M)
         {
-            if(Regional) return FVector2D(X+22+(M.X+2001.)*320./3000.,130+(M.Y+501.)*320./3000.) * S;
+            if(Regional) return FVector2D(X+37+(M.X+2001.)*290./3000.,160+(M.Y+501.)*290./3000.) * S;
             return FVector2D(X+182+M.X*320./504.,290+M.Y*320./504.) * S;
         };
         const int MapPage=Explore?SLPlaces::Page(PlayerOwner):0;
         if(Regional)
         {
+            using NorthGrid=SLBernStreet::FBuilder;
+            const auto NorthCorner=Project({NorthGrid::ReitWest*.01,NorthGrid::ReitNorth*.01});
+            const auto End=Project({NorthGrid::ReitEast*.01,-501.});
+            DrawRect(FLinearColor(.12f,.19f,.18f),NorthCorner.X,NorthCorner.Y,End.X-NorthCorner.X,End.Y-NorthCorner.Y);
+            auto Lane=[&](const auto& Path){
+                for(int J=1;J<int(UE_ARRAY_COUNT(Path));++J){
+                    const auto A=Project({Path[J-1].X*.01,Path[J-1].Y*.01});
+                    const auto B=Project({Path[J].X*.01,Path[J].Y*.01});
+                    DrawLine(A.X,A.Y,B.X,B.Y,FLinearColor(.47f,.86f,.86f,.78f),S);
+                }
+            };
+            Lane(NorthGrid::Neubrueck); Lane(NorthGrid::Schuetzenmatt); Lane(NorthGrid::BollwerkNord);
+            const auto Hall=NorthGrid::HallOrigin();
+            const auto Aisle=Project({Hall.X*.01,Hall.Y*.01});
+            DrawLine(Aisle.X-2*S,Aisle.Y-2*S,Aisle.X+2*S,Aisle.Y+2*S,FLinearColor(.93f,.64f,.32f),3.f*S);
             if(Explore)for(const auto& Road:SLRegion::FGrid::DistrictRoads()){
                 for(int J=1;J<Road.Route.Num();++J){
                     const auto A=Project(FVector2D(Road.Route[J-1].X,Road.Route[J-1].Y)*.01);

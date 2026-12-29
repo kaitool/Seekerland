@@ -1,0 +1,765 @@
+// Schuetzenmatte, Bern. World coordinates are centimetres in the project LV95 frame.
+// Sources: Stadt Bern, Bauliche Anpassungen Reitschule (plan, section, front photo),
+// Grosse Halle factsheet April 2026, ZBB 3b Schuetzenmatte & Bremspfeiler.
+// The survey ends at Y=-50400. The extension is an authored approximation north
+// of that exact edge, not a second overlapping copy of the original terrain.
+static constexpr int ReitWest=-96000, ReitEast=-73800, ReitNorth=-80600;
+static constexpr double ReitGround=3390.;
+static double NorthLimit(double X)
+{
+    return X>=ReitWest+100. && X<=ReitEast-100. ? ReitNorth+100. : -49800.;
+}
+static V HallOrigin(){return V(-83373,-71638,ReitGround);}
+void HallFrame(){Frame(HallOrigin(),HallOrigin()+V(731,-682,0));}
+
+// Keep the phone map and the road surface on the same centreline.
+inline static const V Neubrueck[]={
+    {-94200,-75600,0},{-93489,-74990,0},{-91435,-73307,0},{-89150,-71236,0},
+    {-87392,-69376,0},{-85662,-67023,0},{-84849,-65472,0},{-84203,-63760,0},
+    {-83746,-61759,0},{-83694,-59582,0},{-84022,-56645,0},{-84558,-53290,0},{-84248,-50400,0}};
+inline static const V Schuetzenmatt[]={
+    {-92545,-74992,0},{-91345,-74376,0},{-90376,-74342,0},{-87964,-74995,0},
+    {-86583,-75450,0},{-85549,-75720,0},{-84444,-75466,0},{-83603,-74862,0},
+    {-80173,-71186,0},{-76621,-67379,0},{-74610,-65700,0}};
+inline static const V BollwerkNord[]={
+    {-84022,-56645,0},{-82747,-57700,0},{-79938,-59930,0},{-77650,-61800,0},{-74610,-65700,0}};
+
+void Schuetzenmatte()
+{
+    Frame(V::ZeroVector,V::ForwardVector);
+    constexpr int EdgeZ[]={5226,5207,5185,5165,5138,5106,5074,5040,5016,4989,4962,4931,4896,4860,4825,4790,4754,4720,4688,4690,4692,4701,
+        4000,3995,3991,3986,3972,3980,3982,3977,3995,3988,3992,3999,3995,3997,3990,3996,3999,3997,4000,3996,3991,4003,
+        3996,3996,4006,4016,3582,3582,3585,3585,3575,3562,3566,3572,3572,3573,3579,3577,3579,3575,3574,3577,3578,3601,
+        3579,3560,3541,3522,3503,3484,3465,3446,3427,3406,3386,3373,3371,3368,3484,3481,3483,3479,3493,3495,3499,3498,
+        3498,3501,3517,3527,3534,3535,3538,3539,3543,3543,3530,3516,3503,3504,3521,3499,3509,3513,3518,3522,3526,3530,3534,3535};
+    static_assert((UE_ARRAY_COUNT(EdgeZ)-1)*200==ReitEast-ReitWest);
+    // Unmodified region.bin vertices at the shared edge. Keep the change of level
+    // on the railway side outside the walking line into the Bollwerk.
+    auto Terrain=[](double X,double Y,double Z){
+        return V(X,Y,FMath::Lerp(ReitGround,Z,FMath::Clamp((Y+56600.)/6200.,0.,1.)));
+    };
+    for(int I=0;I<int(UE_ARRAY_COUNT(EdgeZ))-1;++I){
+        const double X=ReitWest+200.*I;
+        for(int J=0;J<2;++J){
+            const double A=J?-56600.:double(ReitNorth), B=J?-50400.:-56600.;
+            Face(Stone,Terrain(X,A,EdgeZ[I]),Terrain(X+200,A,EdgeZ[I+1]),
+                 Terrain(X+200,B,EdgeZ[I+1]),Terrain(X,B,EdgeZ[I]),V::UpVector);
+        }
+    }
+    // Low retaining edges along the three new outer boundaries. Keep the whole
+    // south edge open. The gap to the stock region is zero even on the embankment.
+    Box(Slate,ReitWest,ReitEast,ReitNorth,ReitNorth+128,3320,3510);
+    for(double X:{ReitWest+64.,ReitEast-64.}){
+        const double H=X<-90000.?EdgeZ[0]:EdgeZ[UE_ARRAY_COUNT(EdgeZ)-1];
+        Box(Slate,X-64,X+64,ReitNorth,-56600,3320,3510);
+        for(double S:{-1.,1.}){
+            const V A(X+S*64,-56600,3330),B(X+S*64,-50400,3330);
+            Face(Slate,A,B,B+V(0,0,H-3210),A+V(0,0,180),V(S,0,0));
+        }
+        Face(Slate,V(X-64,-56600,3510),V(X+64,-56600,3510),
+             V(X+64,-50400,H+120),V(X-64,-50400,H+120),V::UpVector);
+    }
+    // Rising street on the west, lower square under the rail deck. Elevations
+    // interpolated from the ZBB longitudinal section, then eased into region.bin.
+    constexpr double LaneZ[]={4010,3970,3880,3775,3688,3589,3543,3515,3485,3452,3437,0,0};
+    static_assert(UE_ARRAY_COUNT(LaneZ)==UE_ARRAY_COUNT(Neubrueck));
+    auto WestSide=[](int I){
+        if(I==10)return V(-1,0,0);
+        const V Tangent=(Neubrueck[FMath::Min(I+1,12)]-Neubrueck[FMath::Max(0,I-1)]).GetSafeNormal2D();
+        return V(-Tangent.Y,Tangent.X,0);
+    };
+    for(int I=1;I<=10;++I){
+        const V A=Neubrueck[I-1]+V(0,0,LaneZ[I-1]),B=Neubrueck[I]+V(0,0,LaneZ[I]);
+        const V U=WestSide(I-1),W=WestSide(I);
+        Face(Slate,A-U*515,B-W*515,B+W*515,A+U*515,V::UpVector);
+        for(double S:{-1.,1.}){
+            V P=A+U*(515*S),Q=B+W*(515*S);
+            Face(Stone,P,Q,V(Q.X,Q.Y,ReitGround-5),V(P.X,P.Y,ReitGround-5),U*S);
+            if(I<6 && FApp::CanEverRender()){
+                for(double Z:{53.,98.})Rod(Forged,P+V(0,0,Z),Q+V(0,0,Z),3.2,5);
+                for(int K=0;K<9;++K){
+                    const V Root=FMath::Lerp(P,Q,K/9.);
+                    Rod(PowderSteel,Root,Root+V(0,0,103),3.,5);
+                }
+            }
+        }
+    }
+    // Cap the high end of the approach.
+    const V End=Neubrueck[0]+V(0,0,LaneZ[0]),HalfSpan=WestSide(0)*515;
+    Face(Stone,End-HalfSpan,End+HalfSpan,End+HalfSpan-V(0,0,635),End-HalfSpan-V(0,0,635),V(-1,-1,0));
+    // Route down from the pavement to the forecourt. No step at either end.
+    const V Top=Neubrueck[6]-WestSide(6)*515+V(0,0,LaneZ[6]);
+    const V Bottom=Neubrueck[8]-WestSide(8)*515+V(0,0,LaneZ[8]);
+    const V Toe=V(Bottom.X,Bottom.Y,ReitGround+1);
+    const V Mid=Neubrueck[7]-WestSide(7)*515+V(0,0,LaneZ[7]);
+    const V Corner=Toe-WestSide(8)*256;
+    const V TopOut=Top-WestSide(6)*236,MidOut=Mid-WestSide(7)*251-V(0,0,60);
+    Face(Slate,Top,Mid,MidOut,TopOut,V::UpVector);
+    Face(Slate,Mid,Bottom,Corner,MidOut,V::UpVector);
+    auto Ground=[](V P){return V(P.X,P.Y,ReitGround-2.);};
+    Face(Stone,TopOut,MidOut,Ground(MidOut),Ground(TopOut),-WestSide(6));
+    Face(Stone,MidOut,Corner,Ground(Corner),Ground(MidOut),-WestSide(8));
+    auto Road=[&](const auto& Path,double Half,const double* Profile=nullptr){
+        const int N=int(UE_ARRAY_COUNT(Path));
+        auto Across=[&](int I){
+            V Dir=(Path[FMath::Min(N-1,I+1)]-Path[FMath::Max(0,I-1)]).GetSafeNormal2D();
+            return V(-Dir.Y,Dir.X,0);
+        };
+        for(int J=1;J<N;++J){
+            V A=Path[J-1]+V(0,0,ReitGround+1.3),B=Path[J]+V(0,0,ReitGround+1.3);
+            if(B.Y> -56600.)break;
+            if(Profile){A.Z=Profile[J-1]+1.3;B.Z=Profile[J]+1.3;}
+            const V U=Across(J-1),W=Profile && J==10?WestSide(10):Across(J);
+            auto Stripe=[&](int Id,double L,double R,double DZ){
+                const V H(0,0,DZ);
+                Face(Id,A+U*L+H,B+W*L+H,B+W*R+H,A+U*R+H,V::UpVector);
+            };
+            Stripe(Asphalt,-Half,Half,0);
+            for(double S:{-1.,1.}){
+                Stripe(Concrete,S*Half,S*(Half+125),.3);
+                Stripe(PaleStone,S*(Half-4),S*(Half+15),.65);
+                Stripe(Chalk,S*(Half-37),S*(Half-29),.36);
+            }
+            const double Length=V::Dist2D(A,B);
+            const V Dir=(B-A)/Length,Side(-Dir.Y,Dir.X,0);
+            for(double T=110;T<Length-220.;T+=630.){
+                const V P=A+Dir*T+V(0,0,.48),Q=P+Dir*185.;
+                Face(Chalk,P-Side*5,P+Side*5,Q+Side*5,Q-Side*5,V::UpVector);
+            }
+        }
+    };
+    if(FApp::CanEverRender()){Road(Neubrueck,390.,LaneZ);Road(Schuetzenmatt,355.);Road(BollwerkNord,392.);}
+    // Follow the 2 m survey samples all the way to the boulevard. Each
+    // transverse strip shares points with its neighbour, including the crown.
+    auto EndPoint=[&](double X,double Y){
+        const double T=FMath::Clamp((X-ReitWest)/200.,0.,double(UE_ARRAY_COUNT(EdgeZ)-1));
+        const int I=FMath::Min(int(T),int(UE_ARRAY_COUNT(EdgeZ))-2);
+        const double Z=FMath::Lerp(double(EdgeZ[I]),double(EdgeZ[I+1]),T-I);
+        V P=Terrain(X,Y,Z);
+        const double Weight=FMath::Clamp((-Y-50400.)/6245.,0.,1.);
+        P.Z+=1.+47.*Weight;
+        return P;
+    };
+    auto NorthLip=[&](double Y,double DX){
+        const double T=(-Y-50400.)/6245.;
+        return EndPoint(-84248.+226.*T+FMath::Lerp(640.,390.,T)*DX,Y);
+    };
+    for(int I=0;I<44;++I){
+        const double Y=-50400.-I*(6245./44.),B=Y-6245./44.;
+        for(int J=-6;J<6;++J){
+            const double A=J/5.,C=(J+1)/5.;
+            const V P=NorthLip(Y,A),Q=NorthLip(Y,C),R=NorthLip(B,C),T=NorthLip(B,A);
+            Face(Slate,P,Q,R,T,V::UpVector);
+            if(FApp::CanEverRender()){
+                const V Up(0,0,1.65);
+                Face(J==-6||J==5?Concrete:Asphalt,P+Up,Q+Up,R+Up,T+Up,V::UpVector);
+            }
+        }
+    }
+    for(double S:{-1.,1.}){
+        V A=NorthLip(-56645.,-1.2*S);
+        const V Outer=Neubrueck[10]+WestSide(10)*S*515+V(0,0,LaneZ[10]);
+        Face(Stone,A,Outer,Ground(Outer),Ground(A),V::RightVector);
+        for(int I=1;I<=44;++I){
+            const V B=NorthLip(-56645.+I*6245./44.,-1.2*S);
+            Face(Stone,A,B,Ground(B),Ground(A),WestSide(10)*S);
+            A=B;
+        }
+    }
+    if(!FApp::CanEverRender())return;
+    // Swiss yellow crossings, with individual gaps.
+    for(int J:{3,10}){
+        const V A=Neubrueck[J-1]+V(0,0,LaneZ[J-1]),B=Neubrueck[J]+V(0,0,LaneZ[J]);
+        const V Dir=(B-A)/V::Dist2D(A,B),Side(-Dir.Y,Dir.X,0);
+        const V C=FMath::Lerp(A,B,J==3?.39:.78)+V(0,0,3.5);
+        for(int I=-3;I<=3;++I){
+            const V P=C+Side*(I*99.)-Dir*155.,Q=P+Dir*310.;
+            Face(TrafficYellow,P-Side*24,Q-Side*24,Q+Side*24,P+Side*24,V::UpVector);
+        }
+    }
+}
+
+// Four tracks. The bridge crosses the square diagonally, with the brake pier
+// beside the skate bowl rather than a continuous retaining wall across the street.
+void SchuetzenViadukt()
+{
+    const V Base(-81273,-66160,ReitGround);
+    Frame(Base,Base+V(402,-916,0));
+    constexpr double L=-17250.,R=14940.;
+    Box(Slate,L,R,-980,980,476,612);
+    for(double A:{-16250.,-13600.,-10950.,-2660.,3240.,7440.,11240.,14320.}){
+        Box(Stone,A-235,A+235,-895,895,-35,453);
+        Box(Slate,A-270,A+270,-922,922,439,476);
+        if(FApp::CanEverRender()){
+            Box(Concrete,A-237,A+237,-897,897,2,439);
+            Box(GraniteBase,A-244,A+244,-905,905,0,52);
+            Wear(V(A,898,260),true,168.);
+            ReitPrint(A>0?1:2,V(A,897,184),413,241);
+            // Both broad sides of the brake pier face a pedestrian approach.
+            if(A==-2660. || A==3240.){
+                const V U=Along,W=Out;
+                for(double S:{-1.,1.}){
+                    Origin=Base+U*(A+S*237);
+                    Along=-W*S;Out=U*S;
+                    for(int K=0;K<4;++K)ReitPrint(K+(S>0?2:0),V(-661+K*440.,0,160),428,256);
+                    ReitPosters(-830,1,147,S>0?7:3);
+                }
+                Origin=Base;Along=U;Out=W;
+            }
+        }
+    }
+    if(!FApp::CanEverRender())return;
+    for(double S:{-1.,1.}){
+        const double Y=S*986;
+        Box(BridgeSteel,L,R,Y-9,Y+9,474,608);
+        for(double Z:{475.,602.})Box(Graphite,L,R,Y-16,Y+16,Z,Z+10);
+        for(double A=L+45;A<R;A+=228.)Box(PowderSteel,A,A+9,Y-13,Y+13,479,605);
+        for(double A=L+52;A<R;A+=302.)Box(Forged,A,A+7,Y-4,Y+4,608,728);
+        for(double Z:{656.,724.})Box(Forged,L,R,Y-3,Y+3,Z,Z+5);
+    }
+    for(double Y:{-665.,-222.,222.,665.}){
+        Box(GraniteBase,L,R,Y-172,Y+172,612,638);
+        for(double S:{-1.,1.}){
+            const double G=Y+S*71.75;
+            Box(BridgeSteel,L,R,G-6,G+6,638,663);
+            Box(Alloy,L,R,G-4,G+4,663,669);
+        }
+        Rod(Forged,V(L,Y,1220),V(R,Y,1220),1.4,4);
+    }
+    for(double A=L+1200;A<R;A+=4600.){
+        for(double S:{-1.,1.}) Box(Zinc,A-11,A+11,907*S-11,907*S+11,610,1370);
+        Box(Zinc,A-9,A+9,-919,919,1330,1364);
+        for(double Y:{-665.,-222.,222.,665.})Rod(Forged,V(A,Y,1220),V(A,Y,1333),3.,5);
+    }
+}
+
+// Local Fab instances are optional. No vendor textures or meshes in source control.
+void ReitPrint(int I,V P,double Width,double Height)
+{
+    if(!FApp::CanEverRender() || Host->GetNetMode()==NM_DedicatedServer)return;
+    const TCHAR* Art[]={
+        TEXT("/Game/Graffiti_Street_Art/Decals/M_T_0010_Inst.M_T_0010_Inst"),
+        TEXT("/Game/Graffiti_Street_Art/Decals/M_T_0011_Inst.M_T_0011_Inst"),
+        TEXT("/Game/Graffiti_Street_Art/Decals/M_T_0018_Inst.M_T_0018_Inst"),
+        TEXT("/Game/Graffiti_Street_Art/Decals/M_T_0021_Inst.M_T_0021_Inst"),
+        TEXT("/Game/Graffiti_Street_Art/Decals/M_T_0027_Inst.M_T_0027_Inst"),
+        TEXT("/Game/Graffiti_Street_Art/Decals/M_T_0032_Inst.M_T_0032_Inst")};
+    auto* Source=LoadObject<UMaterialInterface>(nullptr,Art[I%UE_ARRAY_COUNT(Art)],nullptr,LOAD_NoWarn | LOAD_Quiet);
+    if(!Source)return;
+    auto* Film=NewObject<UDecalComponent>(Host);
+    Host->AddInstanceComponent(Film);
+    Film->SetupAttachment(Host->GetRootComponent());
+    Film->SetRelativeLocationAndRotation(At(P)-Host->GetActorLocation(),
+        FRotationMatrix::MakeFromXY(-Out,-V::UpVector).Rotator());
+    Film->DecalSize=V(4.,Height*.5,Width*.5);
+    Film->SetFadeScreenSize(.019f);
+    Film->SetDecalMaterial(Source);
+    Film->RegisterComponent();
+}
+void ReitPosters(double X,double Y,double Z,int Seed)
+{
+    // Stagger the torn paper edges. Use one batched quad for each printed area.
+    FRandomStream Random(775+Seed);
+    const int Paper[]={Canvas,TrafficYellow,RedMetal,RailBlue,Chalk,Copper};
+    for(int I=0;I<14;++I){
+        const double W=Random.FRandRange(22,41),H=Random.FRandRange(36,58);
+        V A(X+Random.FRandRange(-43,28),Y+.12*I,Z+Random.FRandRange(-64,36));
+        const V T(W,0,Random.FRandRange(-5,5)),U(-T.Z*H/W,0,H);
+        Face(Paper[(Seed+I)%6],A,A+T,A+T+U,A+U,V::RightVector);
+        for(int J=0;J<3;++J){
+            const V B=A+V(0,.047,0)+T*.1+U*(.19+.13*J),D=T*(J==1?.57:.8),E=U*(J==2?.29:.052);
+            Face((I+Seed)%6==2?Chalk:Graphite,B,B+D,B+D+E,B+E,V::RightVector);
+        }
+    }
+}
+void ReitWindow(double X,double Y,double Z,double W,double H,int Panes)
+{
+    const double L=X-W*.5,R=X+W*.5;
+    Box(Recess,L-8,R+8,Y,Y+4,Z-9,Z+H+9);
+    Box(FactoryGlass,L,R,Y+4,Y+6,Z,Z+H);
+    for(double A:{L-10,R+10})Box(WarmAshlar,A-8,A+8,Y,Y+18,Z-14,Z+H+14);
+    for(int I=0;I<=Panes;++I){
+        const double A=L+I*(W/Panes);
+        Box(WornWood,A-3.4,A+3.4,Y+6,Y+12,Z,Z+H);
+    }
+    for(double Q:{0.,.61,1.})Box(RedCedar,L,R,Y+6,Y+13,Z+H*Q-3,Z+H*Q+3);
+    Box(CutStone,L-23,R+23,Y,Y+26,Z-18,Z-6);
+    Box(WarmAshlar,L-19,R+19,Y,Y+21,Z+H+7,Z+H+23);
+}
+// A truncated pyramidal roof with pronounced eaves and an open iron crown.
+void ReitTurret(double X,double Y,double Z,double D,double H,bool Crown)
+{
+    const double R=D*.5,T=Crown?R*.19:4.;
+    const V C(X,Y,Z),Top=C+V(0,0,H);
+    Box(Graphite,X-R,X+R,Y-R,Y+R,Z-16,Z);
+    for(int I=0;I<4;++I){
+        auto Corner=[](int K){return V((K==0||K==3)?-1.:1.,K<2?-1.:1.,0);};
+        const V A=Corner(I),B=Corner((I+1)%4);
+        Face(Graphite,C+A*R,C+B*R,Top+B*T,Top+A*T,V::UpVector);
+        Rod(Zinc,C+A*R,Top+A*T,3.,5);
+        if(Crown){
+            for(int K=0;K<5;++K){
+                const V P=Top+FMath::Lerp(A,B,K*.2)*T;
+                Rod(Forged,P,P+V(0,0,81),2.,4);
+            }
+            for(double Rise:{8.,63.})Rod(Forged,Top+A*T+V(0,0,Rise),Top+B*T+V(0,0,Rise),3.,4);
+        }
+    }
+    Rod(Forged,Top,Top+V(0,0,Crown?395.:81.),3.,6);
+}
+void ReitHall()
+{
+    HallFrame();
+    // Clear floor measures 28.50 x 50.00 m. Outer walls are built around it.
+    // The south portal stays open and the stage leaves both side aisles clear.
+    constexpr double Half=1425.,End=2500.,Door=162.;
+    for(double S:{-1.,1.}){
+        const double X=S*(Half+19.);
+        Box(Stone,X-19,X+19,-End-38,End+38,-30,730);
+        Box(Stone,S<0?-Half:Door,S<0?-Door:Half,End,End+38,-18,730);
+    }
+    Box(Stone,-Half,Half,-End-38,-End,-30,730);
+    for(double X:{-1246.,1246.})Block(X,2560,411,207,22,411);
+    Arch(0,2538,494,Door,162,38,730);
+    Box(Slate,-887,887,-2440,-1700,0,95);
+    for(int I=0;I<5;++I)Box(Slate,-887,-666,-1700+I*32,-1668+I*32,0,95-I*19);
+    if(!FApp::CanEverRender())return;
+    // Reverse faces line the inside, the lantern continues all the way to the gables.
+    auto Roof=[&](V A,V B,V C,V D,int Finish){
+        Face(Finish,A,B,C,D,V::UpVector);
+        const V H(0,0,9);
+        Face(WornWood,A-H,B-H,C-H,D-H,-V::UpVector);
+    };
+    Box(WalnutSeat,-Half+1,Half-1,-End+1,End-1,.2,1.6);
+    Box(WornWood,-888,888,-2441,-1701,94,96.2);
+    Box(Recess,-922,922,-2475,-2450,95,669);
+    for(double S:{-1.,1.}){
+        Roof(V(S*1558,-2610,685),V(S*1558,2610,685),V(S*352,2610,1360),V(S*352,-2610,1360),Graphite);
+        Roof(V(S*412,-2580,1580),V(S*412,2580,1580),V(0,2580,1800),V(0,-2580,1800),Graphite);
+        Box(FactoryGlass,S*352-7,S*352+7,-2538,2538,1353,1615);
+        for(double A=-2530;A<2540;A+=115.)Box(Oak,S*352-14,S*352+14,A,A+9,1340,1610);
+        for(double Z:{1350.,1580.})Box(WornWood,S*352-18,S*352+18,-2560,2560,Z,Z+19);
+        Rod(Zinc,V(S*1557,-2580,683),V(S*1557,2580,683),8.,7);
+        for(double H:{726.,1324.})Rod(WornWood,V(S*(H<800?1400:365),-2499,H),V(S*(H<800?1400:365),2499,H),13.,5);
+        // Gable infill, fanlight and timber fascia.
+        const double Y=S*2538;
+        const V N(0,S,0);
+        for(double D:{-1.,1.}){
+            const V A(D*1463,Y,730),B(D*352,Y,1358),C(0,Y,1358),E(0,Y,730);
+            Face(WarmAshlar,A,B,C,E,N);
+            const V H(0,40*S,0);
+            Face(WornPlaster,A-H,B-H,C-H,E-H,-N);
+            Rod(RedCedar,A+N*9,B+N*9,13.,6);
+        }
+        Box(FactoryGlass,-352,352,Y-7,Y+7,1353,1608);
+        for(int I=-3;I<=3;++I)Box(WornWood,97.*I-5,97.*I+5,Y-13,Y+13,1353,1610);
+        Face(Lamella,V(-351,Y,1608),V(351,Y,1608),V(5,Y,1787),V(-5,Y,1787),N);
+        // Tall end windows and paired corner towers.
+        const double X=S*1246;
+        Box(WarmAshlar,X-207,X+207,2538,2581,0,844);
+
+        Box(GraniteBase,X-212,X+212,2578,2588,0,55);
+        ReitTurret(X,2365,870,525,421,true);
+        for(int K=-3;K<=3;++K)Box(Oak,X+K*56-7,X+K*56+7,2581,2617,788,856);
+        ReitWindow(X,2581,315,182,290,2);
+        ReitWindow(S*677,2538,311,357,311,5);
+        for(double A:{S*241,S*963}){
+            Box(WarmAshlar,A-30,A+30,2538,2578,0,720);
+            Box(GraniteBase,A-35,A+35,2538,2584,0,74);
+        }
+        Box(WarmAshlar,S<0?-1037:270,S<0?-270:1037,2538,2541,0,274);
+        ReitPrint(S<0?0:1,V(S*671,2541,142),636,245);
+        ReitPrint(S<0?5:3,V(X,2581,162),345,257);
+        ReitPosters(S*239,2579,139,S<0?2:5);
+        // Park the hinged leaves against the inside reveals.
+        Box(RedCedar,S*178-9,S*178+9,2180,2499,5,489);
+        for(double Z:{35.,236.,460.})Box(Forged,S*178-11,S*178+11,2180,2499,Z,Z+9);
+        for(double A:{-2450.,2220.})Rod(Zinc,V(S*1480,A,6),V(S*1480,A,725),7.,6);
+        Rod(WornWood,V(S*235,2566,424),V(S*235,2760,682),13.,5);
+        Rod(WornWood,V(S*235,2566,676),V(S*235,2805,676),12.,6);
+        // Braced stage wings and a rig of warm spots.
+        Box(Graphite,S*838-45,S*838+45,-1990,-1875,96,396);
+        Rod(Forged,V(S*812,-1860,96),V(S*812,-1860,576),8.,6);
+    }
+    Rod(Forged,V(-812,-1860,576),V(812,-1860,576),10.,6);
+    for(int J=-3;J<=3;++J){
+        V P(200.*J,-1860,558),Q=P+V(0,34,-46);
+        Rod(Forged,P,Q,17.,8); Rod(J%2?Amber:LitShade,Q,Q+V(0,2,-3),14.,14);
+    }
+    Glow(V(0,-1700,414),740.f,790.f,3300.f,3400.f);
+    Box(Graphite,-535,535,2535,2820,676,700);
+    Box(Oak,-538,538,2812,2827,660,682);
+    Letter(TEXT("GROSSE HALLE"),V(0,2546,1009),89,FColor(233,223,201));
+    // Nine longitudinal bays. The trusses must be visible from both entrances.
+    for(int J=0;J<=9;++J){
+        const double Y=-2460.+J*(4920./9.);
+        Rod(WornWood,V(-1414,Y,712),V(0,Y,995),12.,6);
+        Rod(WornWood,V(0,Y,995),V(1414,Y,712),12.,6);
+        Rod(RedCedar,V(0,Y,995),V(0,Y,1771),9.,5);
+        for(double S:{-1.,1.}){
+            const V Knee(1368*S,Y,740),Peak(352*S,Y,1332);
+            Rod(WornWood,Knee,Peak,13.,6);
+            Rod(WornWood,V(0,Y,995),Peak,9.,6);
+            Rod(Oak,V(851*S,Y,825),V(851*S,Y,1042),9.,5);
+            Box(WornWood,1397*S-13,1397*S+13,Y-14,Y+14,0,752);
+            Rod(Graphite,V(1397*S,Y,485),V(1130*S,Y,861),9.,5);
+            if(J<9){
+                Box(FactoryGlass,S*1422-2,S*1422+2,Y+125,Y+414,348,621);
+                for(int K=1;K<=4;++K)Box(Lamella,S*1418-3,S*1418+3,Y+65+K*57,Y+72+K*57,348,621);
+            }
+        }
+        if(J%2){
+            Rod(Forged,V(0,Y,995),V(0,Y,756),1.6,4);
+            Rod(LitShade,V(0,Y,765),V(0,Y,751),29.,14);
+        }
+    }
+    // Rotate the long walls so windows, wear and decals face outwards.
+    for(double S:{-1.,1.}){
+        HallFrame();
+        const V P=At(V(S*1463,0,0)),D=-Out*S;
+        Frame(P,P+D);
+        for(int J=0;J<9;++J){
+            const double X=-2186.+J*(4920./9.);
+            Box(WarmAshlar,X-271,X+271,0,4,0,707);
+            ReitWindow(X,4,347,295,270,4);
+            Box(CutStone,X-280,X-246,0,31,0,713);
+            Box(GraniteBase,X-246,X+266,4,8,0,38);
+            if(S<0 || J%2==0)ReitPrint(J+2,V(X,4,157),448,238);
+            if(J%3==1)Wear(V(X+164,5,313),true,176.);
+        }
+    }
+}
+
+// Long ranges around the courtyard, in the same frame as the riding hall.
+void ReitRanges()
+{
+    HallFrame();
+    struct FWing { double L,R,Rear,Front,Eave,Peak; };
+    const FWing Wings[]={
+        {-1380,430,-4330,-2538,592,943},       // cinema / remise
+        {-3480,-1380,-5010,-3520,644,1030},    // Tojo
+        {-3630,-2540,-3520,-800,715,995},      // print shop
+        {-3840,-2050,-800,2050,648,1260}};     // Sous le Pont / Dachstock
+    for(const auto& W:Wings){
+        Box(Stone,W.L,W.R,W.Rear,W.Front,-20,W.Eave);
+        if(!FApp::CanEverRender())continue;
+        const double X=(W.L+W.R)*.5;
+        for(double S:{-1.,1.}){
+            const double Edge=S<0?W.L-56:W.R+56;
+            const V A(Edge,W.Rear-48,W.Eave-30),B(Edge,W.Front+48,W.Eave-30);
+            const V C(X,W.Front+48,W.Peak),D(X,W.Rear-48,W.Peak);
+            Face(Graphite,A,B,C,D,V::UpVector);
+            Face(WornWood,A-V(0,0,7),B-V(0,0,7),C-V(0,0,7),D-V(0,0,7),-V::UpVector);
+            Rod(Zinc,A,B,7.,7);Rod(RedCedar,B,C,12.,6);
+            for(double Y=W.Rear+42;Y<W.Front;Y+=193.)
+                Rod(PowderSteel,V(Edge,Y,W.Eave-28),V(X,Y,W.Peak+2),2.6,4);
+            const double Y=S<0?W.Rear:W.Front;
+            Face(AgedLime,V(W.L,Y,W.Eave),V(W.R,Y,W.Eave),V(X+6,Y,W.Peak),V(X-6,Y,W.Peak),V(0,S,0));
+        }
+        Rod(Zinc,V(X,W.Rear-48,W.Peak),V(X,W.Front+48,W.Peak),11.,6);
+    }
+    // Stone arch with stepped merlons. The bottom 3.50 m of the opening are clear.
+    constexpr double Centre=-1756.,Radius=207.;
+    Box(Stone,-2050,Centre-Radius,1990,2110,-24,612);
+    Box(Stone,Centre+Radius,-1463,1990,2110,-24,612);
+    Arch(Centre,2110,350,Radius,204,120,612);
+    // Three shallow steps terminate short of the gateway.
+    for(int I=0;I<3;++I)Box(Slate,-3820,-2184,2050,2376-I*46,0,15.+15*I);
+    if(!FApp::CanEverRender())return;
+    for(int K=-2;K<=2;++K){
+        const double X=Centre+K*111.,Z=820.-FMath::Abs(K)*92.;
+        Box(WarmAshlar,X-56,X+56,1990,2110,610,Z);
+        ReitTurret(X,2050,Z,133,K?58.:118.,false);
+    }
+    Box(RedCedar,Centre-9,Centre+9,2110,2117,623,795);
+    for(double S:{-1.,1.}){
+        ReitPosters(Centre+S*248,2111,152,S<0?2:4);
+        Rod(Forged,V(Centre,2091,354),V(Centre+S*148,2091,491),4.,6);
+    }
+    Rod(Forged,V(Centre-Radius,2091,350),V(Centre+Radius,2091,350),7.,7);
+    Rod(Forged,V(Centre,2091,354),V(Centre,2091,554),4.,6);
+    for(int K=0;K<5;++K){
+        auto Star=[&](int J){return V(Centre+FMath::Sin(J*2.*PI/5.)*50,2121,604+FMath::Cos(J*2.*PI/5.)*50);};
+        Rod(Vermilion,Star(K),Star(K+2),5.,5);
+    }
+    Letter(TEXT("REITSCHULE"),V(Centre,2119,383),35,FColor(245,226,186));
+    // Painted half timber: repeated lozenges and rings, tall projecting central gable.
+    Box(WornPlaster,-3840,-2050,2050,2056,43,648);
+    for(double Z:{376.,413.,604.})Box(RedCedar,-3850,-2048,2057,2074,Z,Z+19);
+    constexpr double Mid=-2945.;
+    for(int K=-4;K<=4;++K){
+        const double X=Mid+K*194.;
+        Box(RedCedar,X-103,X-91,2057,2076,410,614);
+        if(FMath::Abs(K)<2)continue;
+        if(K%2){
+            auto Ring=[&](int J){return V(X+65*FMath::Sin(J*PI/8),2072,527+65*FMath::Cos(J*PI/8));};
+            for(int J=0;J<16;++J)Rod(RedCedar,Ring(J),Ring(J+1),9.,5);
+            Rod(RedCedar,V(X,2072,422),V(X,2072,466),9.,5);
+        }else{
+            for(double S:{-1.,1.})Rod(RedCedar,V(X,2072,491),V(X+92*S,2072,599),10.,5);
+            Rod(RedCedar,V(X,2072,425),V(X,2072,495),10.,5);
+        }
+    }
+    for(double S:{-1.,1.}){
+        const double X=Mid+S*590.;
+        for(double D:{-115.,115.}){
+            ReitWindow(X+D,2056,164,92,158,2);
+            for(int I=-2;I<=2;++I)Box(Forged,X+D+I*17-1.3,X+D+I*17+1.3,2070,2075,162,323);
+        }
+        ReitPrint(S>0?2:0,V(X,2056,103),516,112);
+        const V A(Mid+S*410,2203,629),B(Mid+S*134,2203,1056),C(Mid,2203,1124);
+        Rod(WornWood,A,B,23.,7);Rod(WornWood,B,C,23.,7);
+        for(const auto& Line:{TPair<V,V>(A,B),TPair<V,V>(B,C)}){
+            const V H(0,-520,0);
+            Face(Graphite,Line.Key,Line.Value,Line.Value+H,Line.Key+H,V::UpVector);
+        }
+        Face(PaintedPlaster,V(Mid,2152,590),V(Mid+S*384,2152,590),
+             V(Mid+S*112,2152,1050),V(Mid,2152,1112),V::RightVector);
+        Rod(RedCedar,V(Mid+S*310,2174,593),V(Mid+S*93,2174,1038),14.,5);
+        Rod(RedCedar,V(Mid+S*261,2167,625),V(Mid+S*261,2167,405),12.,5);
+        Rod(WornWood,V(Mid+S*271,2067,321),V(Mid+S*342,2198,615),15.,5);
+        Rod(RedCedar,V(Mid,2182,1034),V(Mid+S*181,2182,873),11.,5);
+        ReitWindow(Mid+S*73,2152,627,105,234,2);
+    }
+    Box(WornWood,Mid-294,Mid+294,2056,2153,405,612);
+    Box(WornWood,Mid-22,Mid+22,2153,2173,583,1114);
+    ReitPrint(3,V(Mid,2154,507),440,180);
+    Box(Recess,Mid-154,Mid+154,2056,2061,45,372);
+    for(int I=-1;I<=1;++I)Box(RedCedar,Mid+142*I-9,Mid+142*I+9,2061,2072,45,353);
+    for(double S:{-1.,1.})Box(Glass,Mid+S*70-55,Mid+S*70+55,2061,2068,109,318);
+    Letter(TEXT("DACHSTOCK"),V(Mid,2079,386),38,FColor(252,231,195));
+    ReitPosters(Mid-222,2061,214,8);ReitPosters(Mid+227,2061,201,6);
+    for(double X:{-3768.,-2132.}){
+        Box(RedCedar,X-64,X+64,1938,2071,605,827);
+        Box(Canvas,X-47,X+47,2071,2076,680,811);
+        ReitTurret(X,2005,842,219,223,false);
+        Rod(Zinc,V(X,2082,47),V(X,2082,613),6.,6);
+    }
+    // Open-sided pitched passage, with a raised strip of glazing along the ridge.
+    for(double S:{-1.,1.}){
+        const V Edge(Centre+S*303,-790,457),Peak(Centre+S*67,-790,581),T(0,2780,0);
+        Face(Graphite,Edge,Peak,Peak+T,Edge+T,V::UpVector);
+        const V H(0,0,8);
+        Face(WornWood,Edge-H,Peak-H,Peak+T-H,Edge+T-H,-V::UpVector);
+        Rod(RedCedar,Peak-H,Peak+T-H,11.,6);
+    }
+    Box(ClearPane,Centre-67,Centre+67,-790,1988,580,583);
+    for(int I=0;I<9;++I){
+        const double Y=1930-I*331.;
+        for(double S:{-1.,1.}){
+            Rod(Oak,V(Centre+S*299,Y,438),V(Centre,Y,598),10.,5);
+            Rod(WornWood,V(Centre+S*278,Y,321),V(Centre+S*165,Y,504),9.,5);
+        }
+        Rod(Forged,V(Centre-283,Y,421),V(Centre+283,Y,421),2.,5);
+        for(int J=-4;J<=4;++J){
+            const double X=Centre+J*54;
+            const int Tints[]={TrafficYellow,Copper,Canvas,RedMetal,RailBlue};
+            const V A(X-19,Y,420),B(X+19,Y,420),C(X+4,Y+5,369),D(X+1,Y+5,369);
+            Face(Tints[(J+I+4)%5],A,B,C,D,V::RightVector);
+            Face(Tints[(J+I+4)%5],A,B,C,D,-V::RightVector);
+        }
+        if(I%2==0){
+            Rod(Forged,V(Centre,Y,420),V(Centre,Y,345),1.4,4);
+            for(int K=0;K<8;++K){
+                auto Globe=[&](int M,double Angle){
+                    const double R=25.*FMath::Cos(Angle);
+                    return V(Centre+R*FMath::Cos(M*PI/4),Y+R*FMath::Sin(M*PI/4),321+24*FMath::Sin(Angle));
+                };
+                for(int J=-2;J<2;++J){
+                    const double A=J*.728,B=A+.728;
+                    Face(LitShade,Globe(K,A),Globe(K+1,A),Globe(K+1,B),Globe(K,B),Globe(K,A)-V(Centre,Y,321));
+                }
+            }
+            if(I%4==0)Glow(V(Centre,Y,305),342.f,461.f,2800.f,2320.f);
+        }
+    }
+    // Shopfronts facing into the lane. +X points out of the west range.
+    for(int K=0;K<2;++K){
+        HallFrame();
+        const V A=At(K?V(-2540,-800,0):V(-2050,1960,0)),D=-Out;
+        Frame(A,A+D);
+        PlasterSkin(WornPlaster,0,2698,2,0,610,24);
+        for(int J=0;J<6;++J){
+            const double X=220+J*449;
+            ReitWindow(X,2,371,217,155,3);
+            if(J%3==0){
+                Box(Recess,X-95,X+95,2,7,0,274);
+                Box(Oak,X-80,X+80,7,13,0,247);
+                Box(Glass,X-60,X+60,13,16,95,226);
+                ReitPosters(X-151,4,156,J+K);
+                Letter(K?(J?TEXT("KINO"):TEXT("DRUCKEREI")):(J?TEXT("SOUS LE PONT"):TEXT("RÖSSLI")),V(X,18,296),28,FColor(255,235,191));
+            }else ReitPrint(J+K,V(X,2,164),364,226);
+        }
+    }
+    HallFrame();
+    Box(WornPlaster,-2540,-1380,-3520,-3516,0,644);
+    ReitWindow(-2230,-3516,304,309,214,4);
+    ReitWindow(-1660,-3516,304,309,214,4);
+    Box(RedCedar,-2111,-1844,-3516,-3508,0,249);
+    Letter(TEXT("TOJO THEATER"),V(-1977,-3505,271),36,FColor(250,225,185));
+    ReitPrint(5,V(-2324,-3516,140),264,233);
+}
+
+void ReitCourt()
+{
+    HallFrame();
+    // Collision on the table, fixed tree seats and long planters. Keep furniture
+    // out of the straight route from the spawn through the arch to the theatre.
+    Box(Slate,-3437,-3163,3074,3226,67,76);
+    for(double X:{-3380.,-3220.})Box(Slate,X-10,X+10,3097,3203,0,68);
+    for(double Y:{-3120.,-2060.,-1210.})Box(Stone,-2504,-2345,Y-141,Y+141,0,49);
+    for(double X:{-2680.,-2175.})Box(Stone,X-76,X+76,2738,2804,0,46);
+    // A shallow asymmetric concrete transition, keep the north half open as an exit.
+    const V Bowl(-3748,5853,0);
+    auto Rim=[&](int K,int J){
+        const double A=K*PI/18.,T=J*.2;
+        const double Rise=FMath::SmoothStep(-.65,.28,FMath::Sin(A+.94));
+        const double R=(.67+.33*T)*(1.+.092*FMath::Sin(3*A));
+        return Bowl+V(717*R*FMath::Cos(A),643*R*FMath::Sin(A),1.+113*Rise*(1.-FMath::Cos(T*PI*.5)));
+    };
+    for(int K=0;K<36;++K){
+        for(int J=0;J<5;++J){
+            Face(Slate,Rim(K,J),Rim(K+1,J),Rim(K+1,J+1),Rim(K,J+1),V::UpVector);
+            if(FApp::CanEverRender()){
+                const V T(0,0,.65);
+                Face(Concrete,Rim(K,J)+T,Rim(K+1,J)+T,Rim(K+1,J+1)+T,Rim(K,J+1)+T,V::UpVector);
+            }
+        }
+        const V P=Rim(K,5),Q=Rim(K+1,5);
+        Face(Slate,P,Q,V(Q.X,Q.Y,-4),V(P.X,P.Y,-4),P-Bowl);
+        if(FApp::CanEverRender())Rod(Zinc,P,Q,3.,5);
+    }
+    if(!FApp::CanEverRender())return;
+    Face(Asphalt,V(-4170,2053,.63),V(1465,2053,.63),V(1465,4800,.63),V(-4170,4950,.63),V::UpVector);
+    for(double X:{-1852.,-1660.}){
+        Box(CutStone,X-34,X+34,-3460,2110,.12,1.1);
+        Box(GraniteBase,X-2,X+2,-3460,2110,1.1,1.27);
+        for(double Y=-3330;Y<2100;Y+=119)Box(Grey,X-34,X+34,Y,Y+1.6,1.1,1.36);
+    }
+    for(double Y:{-2760.,-600.,1340.,2622.}){
+        Rod(Graphite,V(-1756,Y,1),V(-1756,Y,2),30,16);
+        Rod(Zinc,V(-1756,Y,2),V(-1756,Y,2.3),23,14);
+        for(int J=-2;J<=2;++J)Box(Forged,-1770,-1742,Y+6*J-1,Y+6*J+1,2.3,2.6);
+    }
+    // Weathered outdoor table, painted centre line and perforated metal net.
+    Box(CopperShade,-3437,-3163,3074,3226,75.5,77);
+    for(double Y:{3076.,3224.,3150.})Box(Canvas,-3437,-3163,Y-1,Y+1,77,77.3);
+    for(double X:{-3435.,-3165.})Box(Canvas,X-1,X+1,3074,3226,77,77.3);
+    for(int J=0;J<=36;++J)Box(Forged,-3300.5,-3299.5,3069+4.5*J,3070+4.5*J,77,92);
+    for(double Z:{81.,86.,91.})Box(Zinc,-3301,-3299,3067,3234,Z,Z+1.3);
+    Wear(V(-3355,3167,77),false,61.);
+    Cycle(-3760,2510,RedMetal,1);Cycle(-3553,2511,Pine,1);
+    Cycle(480,2664,Copper,1);Cycle(701,2664,Graphite,1);
+    for(double X:{-2680.,-2175.})Box(Concrete,X-77,X+77,2737,2805,1,47);
+    // Small outdoor tables against the long wall. The clear aisle is 3.4 m wide.
+    for(int J=0;J<4;++J){
+        const double Y=-1380.-J*511.,X=-1644.;
+        Rod(Graphite,V(X,Y,0),V(X,Y,75),4.,6);
+        Rod(Lamella,V(X,Y,71),V(X,Y,76),44.,16);
+        Rod(Canvas,V(X+15,Y+6,76),V(X+15,Y+6,86),4.8,14);
+        Rod(Oak,V(X+15,Y+6,86),V(X+15,Y+6,86.4),3.8,14);
+        for(double S:{-1.,1.}){
+            const int Paint=(J%2==0)==(S>0.)?RedMetal:GreenCedar;
+            const double Q=Y+S*67;
+            for(int K=0;K<4;++K)Box(Paint,X-21,X+21,Q-19+10*K,Q-11+10*K,42,45);
+            for(double D:{-18.,18.}){
+                Rod(PowderSteel,V(X+D,Q-S*23,1),V(X+D,Q+S*26,86),1.6,5);
+                Rod(PowderSteel,V(X+D,Q+S*21,1),V(X+D,Q-S*19,43),1.6,5);
+            }
+            Box(Paint,X-21,X+21,Q+S*23-2,Q+S*23+2,72,85);
+        }
+    }
+    for(double Y:{-3120.,-2060.,-1210.}){
+        Box(Lamella,-2506,-2343,Y-143,Y+143,2,50);
+        Box(Oak,-2499,-2350,Y-135,Y+135,50,52);
+        for(int K=-2;K<=2;++K){
+            Rod(Forged,V(-2352,Y+K*65,50),V(-2352,Y+K*65,116),2.,5);
+            for(int J=0;J<6;++J){
+                const double A=K*.8+J*PI/3;
+                const V P(-2424,Y+K*53,51),D(54*FMath::Cos(A),47*FMath::Sin(A),42.+J*6.);
+                const V T(-D.Y*.24,D.X*.24,0);
+                Face(J%2?Myrtle:Thyme,P,P+D*.65+T,P+D,P+D*.65-T,V::UpVector);
+            }
+        }
+        Rod(Forged,V(-2352,Y-139,116),V(-2352,Y+139,116),3.,6);
+    }
+    // Additional rear arcade and street elevation on the west ranges.
+    const V Start=At(V(-3840,-800,0)),Side=Out;
+    Frame(Start,Start+Side);
+    for(int J=0;J<7;++J){
+        const double X=206.+J*404.;
+        Box(WarmAshlar,X-198,X+198,0,4,0,640);
+        ReitWindow(X,4,316,215,227,3);
+        Box(CutStone,X-199,X-172,0,24,0,640);
+        ReitPrint(J,V(X,4,151),339,205);
+    }
+    Box(RedCedar,0,2850,4,17,578,605);
+    HallFrame();
+    const V Back=At(V(-1380,-5010,0)),D=Along;
+    Frame(Back,Back-D);
+    for(int J=0;J<8;++J){
+        ReitWindow(134+J*259,0,282,133,209,2);
+        if(J%2)ReitPrint(J,V(123+J*259,0,128),253,197);
+    }
+}
+
+// Batch canopy instances by species. Reuse the already cooked local Fab trees.
+// Some trunks in the city concept are elms. The meshes here are stand-ins.
+inline static const V ReitTrees[]={
+        {-84528,-67039,958},{-84104,-66190,893},{-83662,-65359,826},
+        {-82578,-60623,749},{-82539,-59763,978},{-82555,-58885,806},
+        {-83308,-67929,784},{-87350,-72280,713},
+        {-90400,-67140,1250},{-89930,-66900,1040},{-91150,-67640,1370},
+        {-92970,-66150,1450},{-93560,-65200,982},{-92450,-64750,1120},
+        {-89900,-63450,1320},{-90650,-62500,918},{-92100,-61800,1270},
+        {-89050,-60780,910},{-88900,-59550,812},{-88800,-58450,1050},
+        {-79200,-61850,809},{-78320,-62600,940},{-77100,-63800,833}};
+static void ReitCanopy(AActor* Owner,UStaticMesh* Plant,int J)
+{
+    if(!IsValid(Owner) || !Plant || !Owner->GetRootComponent())return;
+    auto* Batch=NewObject<UInstancedStaticMeshComponent>(Owner);
+    Owner->AddInstanceComponent(Batch);
+    Batch->SetupAttachment(Owner->GetRootComponent());
+    Batch->SetStaticMesh(Plant);
+    Batch->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    Batch->SetCanEverAffectNavigation(false);
+    Batch->SetGenerateOverlapEvents(false);
+    Batch->SetCullDistances(18200,32500);
+    const auto Bounds=Plant->GetBoundingBox();
+    for(int I=J;I<int(UE_ARRAY_COUNT(ReitTrees));I+=3){
+        const V P=ReitTrees[I];
+        const double Scale=P.Z/FMath::Max(1.,Bounds.Max.Z-Bounds.Min.Z);
+        const V Foot(P.X,P.Y,ReitGround);
+        const double Width=Scale*(I<8?.72:.96);
+        Batch->AddInstance(FTransform(FRotator(0,I*137.,0),
+            Foot-Owner->GetActorLocation()-V(0,0,Bounds.Min.Z*Scale+8),V(Width,Width,Scale)));
+    }
+    Batch->RegisterComponent();
+}
+void ReitGrove()
+{
+    Frame(V::ZeroVector,V::ForwardVector);
+    for(int I=0;I<8;++I){
+        const V Foot(ReitTrees[I].X,ReitTrees[I].Y,ReitGround);
+        Rod(GraniteBase,Foot,Foot+V(0,0,6),81,16);
+        Rod(Oak,Foot+V(0,0,6),Foot+V(0,0,7),65,16);
+    }
+    if(!FApp::CanEverRender())return;
+    const TCHAR* Paths[]={
+        TEXT("/Game/NorwayMaple/Geometry/SimpleWind/SM_NorwayMaple_Field_02.SM_NorwayMaple_Field_02"),
+        TEXT("/Game/EuropeanHornbeam/Geometry/SimpleWind/SM_EuropeanHornbeam_Field_02.SM_EuropeanHornbeam_Field_02"),
+        TEXT("/Game/EuropeanBeech/Geometry/SimpleWind/SM_EuropeanBeech_Field_01.SM_EuropeanBeech_Field_01")};
+    // Never capture the stack builder. Keep a weak owner across travel.
+    for(int J=0;J<3;++J){
+        const FSoftObjectPath Path(Paths[J]);
+        if(auto* Plant=Cast<UStaticMesh>(Path.ResolveObject())){
+            ReitCanopy(Host,Plant,J);
+            continue;
+        }
+        const TWeakObjectPtr<AActor> Owner(Host);
+        UAssetManager::GetStreamableManager().RequestAsyncLoad(Path,
+            FStreamableDelegate::CreateLambda([Owner,Path,J](){
+                if(Owner.IsValid())ReitCanopy(Owner.Get(),Cast<UStaticMesh>(Path.ResolveObject()),J);
+            }));
+    }
+}

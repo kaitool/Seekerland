@@ -2251,7 +2251,7 @@ class Survey(unittest.TestCase):
                 self.assertGreater(nz,.75,(name,x,y))
                 previous=x,y,h
                 probes+=1
-        self.assertEqual(probes,28301)
+        self.assertEqual(probes,28326)
 
     def test_belp_car_clearance(self):
         rail=points('SLBernStreet.h','Stops')
@@ -2677,7 +2677,7 @@ class BernDetails(unittest.TestCase):
             for i,(a,b) in enumerate(segments(line)):
                 self.assertLess(abs(mitres[i])*int(outer),120.,name)
                 self.assertGreater(math.dist(a,b)-abs(mitres[i]+mitres[i+1])*int(outer),0.,name)
-        self.assertAlmostEqual(length/100,12585.20,delta=.05)
+        self.assertAlmostEqual(length/100,12596.28,delta=.05)
         self.assertEqual(points('BernPreview.h','KramLine')[-1][:2],points('BernPreview.h','NydeggGasse')[0][:2])
         self.assertEqual(points('BernPreview.h','TramRoute')[-1][:2],points('BernPreview.h','Effinger')[0][:2])
         self.assertIn(points('BernPreview.h','EichZugang')[0],points('BernPreview.h','EichUfer'))
@@ -2691,13 +2691,13 @@ class BernDetails(unittest.TestCase):
         stops=code.split('static const FStop Stops[]={',1)[1].split('};',1)[0]
         labels=code.split('static const TCHAR* const Codes[]={',1)[1].split('};',1)[0]
         keys=code.split('static const FKey Keys[]={',1)[1].split('};',1)[0]
-        self.assertEqual(stops.count('TEXT('),112)
-        self.assertEqual(labels.count('TEXT('),112)
-        self.assertEqual(keys.count('EKeys::'),112)
+        self.assertEqual(stops.count('TEXT('),113)
+        self.assertEqual(labels.count('TEXT('),113)
+        self.assertEqual(keys.count('EKeys::'),113)
         titles=re.findall(r'TEXT\("([^"]+)"\)',stops)
         tour=list(map(int,code.split('int Tour[]={',1)[1].split('}',1)[0].split(',')))
         self.assertEqual([titles[i] for i in tour],['Bahnhofplatz','Confiserie','Welle Bern',
-            'Hirschengraben','Sulgenau','Wander','Dampf · Garten','Münsterchor'])
+            'Hirschengraben','Sulgenau','Wander','Dampf · Garten','Münsterchor','Reitschule'])
         self.assertIn('GetNetMode() == NM_Standalone',code.split('SLPlaces::Update(Field,GetWorld());')[0])
         self.assertIn('!Player->bMap && Field->Phase==ESLRound::Explore && PC->WasInputKeyJustPressed(EKeys::U)',code)
         self.assertIn('Next=(Next+1)%N;',code)
@@ -3544,6 +3544,123 @@ class Station(unittest.TestCase):
             gap=114*math.hypot(c-a,d-b)
             self.assertLess(gap,29)
             self.assertLess(30+gap,59)
+
+
+class Reitschule(unittest.TestCase):
+    """Check the real authored coordinates before starting the engine."""
+    @classmethod
+    def setUpClass(cls):
+        cls.model=(SRC/'SLReitschule.inl').read_text()
+        cls.game=(SRC/'SLField.cpp').read_text()
+        cls.edge=list(map(int,re.search(r'EdgeZ\[\]=\{([^}]+)',cls.model).group(1).split(',')))
+        cls.west,cls.east,cls.north=map(int,re.search(
+            r'ReitWest=(-?\d+), ReitEast=(-?\d+), ReitNorth=(-?\d+)',cls.model).groups())
+        cls.hall=tuple(map(float,re.search(r'HallOrigin\(\)\{return V\(([-\d]+),([-\d]+),',cls.model).groups()))
+        cls.deg=math.atan2(-682,731)
+        cls.street=points('SLReitschule.inl','Neubrueck')
+
+    def local(self,x,y):
+        u=x-self.hall[0]
+        v=y-self.hall[1]
+        c,s=math.cos(self.deg),math.sin(self.deg)
+        return u*c+v*s,-u*s+v*c
+
+    @unittest.skipUnless(REGION.exists(), 'local Bern region not installed')
+    def test_all_north_vertices_match(self):
+        heights=defaultdict(set)
+        for cell in range(self.west//12600,1+self.east//12600):
+            for tri in survey_section((cell*12600,-50400),0):
+                for x,y,z in tri:
+                    if abs(y+50400)<.01 and self.west<=x<=self.east:
+                        heights[round(x)].add(z)
+        self.assertEqual(len(self.edge),1+(self.east-self.west)//200)
+        for i,z in enumerate(self.edge):
+            x=self.west+200*i
+            self.assertEqual(heights[x],{z},x)
+        self.assertGreater(len(heights),100)
+
+    def test_approach(self):
+        a,b=points('BernPreview.h','Bollwerk')[-2:]
+        self.assertEqual(b,self.street[-1])
+        self.assertEqual(b[1],-50400)
+        last=self.street[-2]
+        self.assertLess(abs(math.atan2(b[0]-a[0],a[1]-b[1])-math.atan2(last[0]-b[0],b[1]-last[1])),.24)
+        heights=list(map(float,re.search(r'LaneZ\[\]=\{([^}]+)',self.model).group(1).split(',')))
+        self.assertEqual(len(heights),len(self.street))
+        for i,(a,b) in enumerate(segments(self.street[:11])):
+            self.assertLess(abs(heights[i+1]-heights[i])/math.dist(a,b),.06)
+        # Both paths must have terrain on either side, even at a sharp bend.
+        for name in ('Neubrueck','Schuetzenmatt','BollwerkNord'):
+            for x,y,z in points('SLReitschule.inl',name):
+                self.assertTrue(self.west+600<x<self.east-600 and self.north+600<y<=-50400,(name,x,y))
+        for pos in ('Pos','At','Position'):
+            self.assertIn(f'{pos}.Y<SLBernStreet::FBuilder::NorthLimit({pos}.X)',self.game)
+        self.assertIn('Lane(NorthGrid::Neubrueck)',self.game)
+
+    def test_gate_sightline_and_clearance(self):
+        spawn=re.search(r'\{\{([-.\d]+),([-.\d]+),([-.\d]+)\},([-.\d]+),TEXT\("Reitschule"\)',self.game)
+        x,y,z,yaw=map(float,spawn.groups())
+        self.assertEqual(z,float(re.search(r'ReitGround=([\d.]+)',self.model).group(1)))
+        u,v=self.local(x,y)
+        gate,radius=map(float,re.search(r'Centre=([-\d.]+),Radius=([\d.]+)',self.model).groups())
+        self.assertGreater(v,3300)
+        self.assertLess(abs(u-gate),5)
+        self.assertLess(abs(math.degrees(self.deg)-90-yaw),1)
+        self.assertGreater(radius,150)
+        self.assertIn('Arch(Centre,2110,350,Radius',self.model)
+        # Centreline continues through the closed rear court to the theatre entrance.
+        for x0,y0,_ in points('SLReitschule.inl','ReitTrees'):
+            a,b=self.local(x0,y0)
+            if -3400<b<v+100:
+                self.assertGreater(abs(a-u),120)
+        for a,b,c,d,e,f in re.findall(r'Box\((?:Stone|Slate),([-\d.]+),([-\d.]+),([-\d.]+),([-\d.]+),([-\d.]+),([-\d.]+)\)',self.model.split('void ReitCourt()')[1]):
+            a,b,c,d,e,f=map(float,(a,b,c,d,e,f))
+            self.assertFalse(a-55<u<b+55 and c<v and d>-3400 and e<200 and f>0)
+        self.assertIn('TEXT("Z+F1")',self.game)
+
+    def test_hall_and_railway(self):
+        w,h,r=map(float,re.search(r'Half=([\d.]+),End=([\d.]+),Door=([\d.]+)',self.model).groups())
+        self.assertEqual((2*w,2*h),(2850,5000))
+        self.assertGreater(2*r,270)
+        self.assertIn('V(0,2580,1800)',self.model)
+        self.assertIn('Arch(0,2538,494,Door,162,38,730)',self.model)
+        # The near girder must fall beyond both projecting tower caps.
+        a,b=map(float,re.search(r'Base\(([-\d]+),([-\d]+),ReitGround\)',self.model).groups())
+        c,s=math.cos(self.deg),math.sin(self.deg)
+        for u in (-1509.,1509.):
+            dx=self.hall[0]+c*u-s*2630-a
+            dy=self.hall[1]+s*u+c*2630-b
+            self.assertLess((916*dx+402*dy)/math.hypot(916,402),-985)
+        self.assertIn('Box(Slate,L,R,-980,980,476,612)',self.model)
+        self.assertIn('A-235,A+235,-895,895',self.model)
+        bridge=self.model.split('void SchuetzenViadukt()')[1]
+        piers=list(map(float,re.search(r'for\(double A:\{([^}]+)',bridge).group(1).split(',')))
+        # Test the oriented pier rectangles, not just their centres.
+        for road,half in (('Schuetzenmatt',355),('Neubrueck',390),('BollwerkNord',392)):
+            for x,y,_ in samples(points('SLReitschule.inl',road),35):
+                along=(402*(x-a)-916*(y-b))/math.hypot(402,916)
+                side=(916*(x-a)+402*(y-b))/math.hypot(402,916)
+                distance=min(math.hypot(max(0.,abs(along-p)-235),max(0.,abs(side)-895)) for p in piers)
+                self.assertGreater(distance,half+25,(road,x,y,distance))
+        x,y=map(float,re.search(r'Bowl\(([-\d]+),([-\d]+),0',self.model).groups())
+        dx=self.hall[0]+c*x-s*y-a
+        dy=self.hall[1]+s*x+c*y-b
+        along=(402*dx-916*dy)/math.hypot(402,916)
+        self.assertGreater(min(abs(along-p)-235 for p in piers),717*1.092)
+
+    def test_local_art_and_cook(self):
+        config=(ROOT/'Config'/'DefaultEditor.ini').read_text().splitlines()
+        paths=re.findall(r'TEXT\("(/Game/[^."]+)\.([^"]+)"\)',self.model)
+        self.assertEqual(len(set(paths)),9)
+        for path,name in paths:
+            self.assertEqual(path.rsplit('/',1)[1],name)
+            self.assertEqual(config.count('+Map='+path),1,path)
+            if (ROOT/'Content'/path.split('/')[2]).is_dir():
+                self.assertTrue((ROOT/'Content'/(path[6:]+'.uasset')).is_file(),path)
+        for name in ('ReitHall','ReitRanges','ReitCourt','ReitGrove','Schuetzenmatte','SchuetzenViadukt'):
+            self.assertEqual((SRC/'SLBernStreet.h').read_text().count('.'+name+'();'),1)
+        self.assertNotIn('LoadObject<UStaticMesh>',self.model)
+        self.assertIn('RequestAsyncLoad(Path',self.model)
 
 
 if __name__ == '__main__':
