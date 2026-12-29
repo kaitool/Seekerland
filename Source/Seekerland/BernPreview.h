@@ -28,20 +28,25 @@ inline bool Usable(UMaterialInterface* M){
 namespace Aare
 {
 inline const FVector Main[]={ {-42000,-49900,-444},{-26000,-40500,-444},{-10000,-35900,-435},{2000,-36200,-425},{22000,-39700,-410},{38000,-40200,-402},{46500,-37000,-393},{50000,-32000,-374},{51000,-24000,-371},{51000,-16000,-366},{51000,-8000,-356},{46000,0,-335},{40000,3900,-327},{32000,8300,-325},{24000,12900,-326},{16000,13500,-305},{4000,15800,-277},{-8000,15000,-277} };
-inline const FVector Upper[]={ {24000,3250,21},{16000,5400,21},{0,7900,21},{-24500,8700,21},{-31000,9600,35},{-36600,11000,58},{-40900,16000,58},{-44400,24200,58},{-47000,35500,58},{-49400,50000,58},{-50600,58000,58},{-51800,66000,58},{-53100,74000,67},{-54300,82000,70},{-55600,90000,75},{-56500,98000,80},{-56100,106000,85},{-55200,114000,94},{-52500,122000,101},{-49000,130000,121},{-46000,133900,128},{-42000,138600,137},{-38000,142000,145},{-30000,146500,166},{-22000,148900,178},{-14000,150700,198},{-6000,151700,204},{2000,151700,218},{10000,149100,232},{18000,144300,251},{26000,139500,279},{34000,134200,298},{42000,131200,315},{50000,130600,319},{58000,132600,325},{62000,135000,328},{66000,139000,331},{70000,146900,342},{74200,158000,342},{77600,166000,342},{82600,174000,355},{90300,182000,387},{97500,190000,401},{99800,192200,408} };
+inline const FVector Upper[]={ {24000,3250,21},{16000,5400,21},{0,7900,21},{-24500,8700,21},{-31000,9600,35},{-36600,11000,58},{-40900,16000,58},{-45500,22800,58},{-46900,25500,58},{-48400,31500,58},{-47000,35500,58},{-49400,50000,58},{-50600,58000,58},{-51800,66000,58},{-53100,74000,67},{-54300,82000,70},{-55600,90000,75},{-56500,98000,80},{-56100,106000,85},{-55200,114000,94},{-52500,122000,101},{-49000,130000,121},{-46000,133900,128},{-42000,138600,137},{-38000,142000,145},{-30000,146500,166},{-22000,148900,178},{-14000,150700,198},{-6000,151700,204},{2000,151700,218},{10000,149100,232},{18000,144300,251},{26000,139500,279},{34000,134200,298},{42000,131200,315},{50000,130600,319},{58000,132600,325},{62000,135000,328},{66000,139000,331},{70000,146900,342},{74200,158000,342},{77600,166000,342},{82600,174000,355},{90300,182000,387},{97500,190000,401},{99800,192200,408} };
 inline constexpr double MainWidth=3150., UpperWidth=2920.;
+// Half widths of the two banks by Dalmazi and Marzili. Gameplay and mesh share them.
+inline double SectionWidth(double Y,double Fallback){
+    return Y==16000.?4400.:Y==22800.?3500.:Y==25500.?4000.:Y==31500.?6500.:Y==35500.?3920.:Fallback;
+}
 inline double Lift(double Y){ return Y>50000.?10.:5.; }
 inline bool Surface(const FVector& Foot,bool Wet,double& Level)
 {
     double Best=1.e12;
     auto Reach=[&](const FVector* Path,int32 Count,double Width)
     {
-        const double Limit=Width-(Wet?30.:82.);
         for(int32 I=1;I<Count;++I){
             const FVector A=Path[I-1],D=Path[I]-A;
             const double U=((Foot.X-A.X)*D.X+(Foot.Y-A.Y)*D.Y)/D.SizeSquared2D();
             if((I==1 && U<0.) || (I==Count-1 && U>1.)) continue;
-            const FVector Q=A+D*FMath::Clamp(U,0.,1.);
+            const double Blend=FMath::Clamp(U,0.,1.);
+            const FVector Q=A+D*Blend;
+            const double Limit=(Path==Upper?FMath::Lerp(SectionWidth(A.Y,Width),SectionWidth(Path[I].Y,Width),Blend):Width)-(Wet?30.:82.);
             const double R=FVector::DistSquared2D(Q,Foot);
             if(R>=Limit*Limit || R>=Best) continue;
             const double Z=Q.Z+Lift(Foot.Y);
@@ -185,6 +190,9 @@ struct FGrid
             FHitResult H;
             if(!Mesh->LineTraceComponent(H,Top,Top-FVector(0,0,24600),Ray) || H.ImpactNormal.Z<.62 || H.FaceIndex>=Mesh->GetProcMeshSection(0)->ProcIndexBuffer.Num()/3) continue;
             const double Z=H.ImpactPoint.Z;
+            // Ignore crowns intersecting the decks, retain the lower canopy in the Aare valley.
+            if(Q.X>=-49800. && Q.X<=-49000. && FMath::Abs(Q.Y-21400.-.477612*(Q.X+49000.))<530.)continue;
+            if(Q.X> -84580. && Q.X< -45520. && FMath::Abs(Q.Y-75476.+.0525*(Q.X+81930.))<1177.+.25*FMath::Min(Q.Z,2390.) && Z+FMath::Min(Q.Z,2390.)>1470.)continue;
             if(Q.Y>0 && Q.Y<25000 && FMath::Abs(Q.X+26140.-.183*Q.Y)<925. && FMath::Abs(Z+Q.Z-(3783.-.0225*Q.Y))<360.) continue;
             if((Z<70. && Q.Y<39000.) || (Z<149. && Q.Y>=39000. && Q.Y<117000.) || (Z<270. && Q.Y>=117000. && Q.X<14200.) || (Z<436. && Q.X>=14200. && Q.Y>117000.)) continue;
             if(Q.X>1050. && Q.X<2100. && Q.Y> -2460. && Q.Y< -1710.) continue;
@@ -326,6 +334,10 @@ struct FGrid
             const double Len=FVector::Dist2D(A,B);
             if(Len<188. || Len>7350.)continue;
             const FVector T=(B-A).GetSafeNormal2D(),N(-T.Y,T.X,0.),Mid=(A+B)*.5,Site=Mid+Origin;
+            const double FacadeU=.9071*(Site.X+157367.)+.4209*(Site.Y-56921.);
+            const double FacadeV=.9071*(Site.Y-56921.)-.4209*(Site.X+157367.);
+            if(FacadeU>=-590. && FacadeU<=2856. && FacadeV>=-12. && FacadeV<78.)continue;
+            if(FMath::Abs(Site.X-66645.)<4. && FMath::Abs(Site.Y+47665.5)<4.)continue;
             // Exclude only the measured faces with authored windows, including the clock gate.
             if(FMath::Abs(Site.X+103004.5)<4. && FMath::Abs(Site.Y+41507.)<4.)continue;
             if(Site.X> -29690. && Site.X< -29635. && Site.Y> -16040. && Site.Y< -14618. && N.X>.98)continue;
@@ -774,6 +786,33 @@ struct FGrid
         {42100,135650,0},{45000,134840,0},{47800,134510,0}};
     inline static const FVector EichZugang[]={
         {26900,143760,0},{27200,145370,0},{28200,147550,0},{28100,149970,0},{28000,150400,0}};
+    inline static const FVector TierparkUfer[]={
+        {-43500,130970,0},{-42200,132150,0},{-40700,134450,0},{-38600,136940,0},{-36700,138650,0},{-34500,139870,0},{-32000,141350,0},{-30650,142410,0},{-28200,143200,0},{-26400,143970,0},{-24400,144500,0},{-22500,145060,0},{-20400,145630,0},{-18200,146240,0}
+    };
+    inline static const FVector EigerTram[]={
+        {-158565,57120,0},{-157273,61847,0}
+    };
+    inline static const FVector EigerWest[]={
+        {-160068,56494,0},{-158486,62282,0}
+    };
+    inline static const FVector Rosenweg[]={
+        {65091,-49068,0},{65375,-48574,0},{65657,-48193,0},{66330,-47138,0},{66733,-46469,0},{67086,-46025,0},{67340,-45620,0},{67640,-45020,0},{67820,-44300,0},{67980,-43500,0},{68132,-42500,0},{68262,-41500,0},{68340,-40550,0}
+    };
+    inline static const FVector Brueckenstrasse[]={
+        {-52995,20090,0},{-54200,20250,0},{-57300,20680,0},{-59300,20950,0},{-61700,21240,0},{-63900,21530,0}
+    };
+    inline static const FVector Aarstrasse[]={
+        {-49200,14800,0},{-50350,16400,0},{-51250,17750,0},{-51630,18500,0},{-51916,19252,0}
+    };
+    inline static const FVector DalmaziWest[]={
+        {-51454,20288,0},{-50800,20540,0},{-49000,21400,0}
+    };
+    inline static const FVector MarziliSued[]={
+        {-52570,20710,0},{-53620,22600,0},{-54390,24200,0},{-55205,26000,0},{-56230,28200,0},{-57310,30300,0},{-58990,33800,0}
+    };
+    inline static const FVector MarziliKreis[]={
+        {-51567,20000,0},{-51579,20123,0},{-51615,20242,0},{-51674,20352,0},{-51752,20448,0},{-51848,20526,0},{-51958,20585,0},{-52077,20621,0},{-52200,20633,0},{-52323,20621,0},{-52442,20585,0},{-52552,20526,0},{-52648,20448,0},{-52726,20352,0},{-52785,20242,0},{-52821,20123,0},{-52833,20000,0},{-52821,19877,0},{-52785,19758,0},{-52726,19648,0},{-52648,19552,0},{-52552,19474,0},{-52442,19415,0},{-52323,19379,0},{-52200,19367,0},{-52077,19379,0},{-51958,19415,0},{-51848,19474,0},{-51752,19552,0},{-51674,19648,0},{-51615,19758,0},{-51579,19877,0},{-51567,20000,0}
+    };
     struct FDistrictRoad {
         TConstArrayView<FVector> Route;
         int Mode;
@@ -798,6 +837,9 @@ struct FGrid
             case 21:return 275.;
             case 25:return 440.;
             case 26:return 370.;
+            case 28:return 365.;
+            case 29:return 455.;
+            case 30:return 260.;
             default:return Outer;
             }
         }
@@ -820,7 +862,16 @@ struct FGrid
             {Effinger,25,800},
             {Bundesgasse,26,770},
             {EichUfer,22,108},
-            {EichZugang,24,95}
+            {EichZugang,24,95},
+            {TierparkUfer,27,150},
+            {EigerTram,28,660},
+            {EigerWest,29,620},
+            {Rosenweg,22,110},
+            {Brueckenstrasse,30,390},
+            {Aarstrasse,30,390},
+            {DalmaziWest,30,390},
+            {MarziliSued,30,350},
+            {MarziliKreis,31,278}
         };
         return MakeArrayView(Roads);
     }
@@ -882,23 +933,23 @@ struct FGrid
                 auto& Batch=Marks[Ink]; const int32 Base=Batch.Points.Num();
                 const double Levels[]={2.9,1.7,2.65,.78,1.05,1.55,1.10,1.70,.98,1.21};
                 // Side streets pass underneath the continuous tram surface at a junction.
-                const double Bias=Mode==15 || Mode==17 || Mode==25?.64:Mode==18?.27:Mode==20 || Mode==22?-.26:Mode==13?.34:0.;
+                const double Bias=Mode==31?.45:Mode==15 || Mode==17 || Mode==25 || Mode==28?.64:Mode==18?.27:Mode==20 || Mode==22?-.26:Mode==13?.34:0.;
                 for(const auto& Q:Polygon) Batch.Points.Add(BasePoint+Dir*Q.X+Across*Q.Y+FVector(0,0,Q.Z+Levels[Ink]+Bias));
                 for(int32 K=2;K<Polygon.Num();++K) Batch.Triangles.Append({Base,Base+K-1,Base+K});
             };
             if(Road){
                 const double W=Road->Carriage(Start.X);
                 const bool Stop=Mode==15 && Start.X==-18537.;
-                const bool Rails=Mode==15 || Mode==17 || Mode==25;
-                const bool Foot=Mode==20 || Mode==22 || Mode==24;
+                const bool Rails=Mode==15 || Mode==17 || Mode==25 || Mode==28;
+                const bool Foot=Mode==20 || Mode==22 || Mode==24 || Mode==27;
                 if(Foot){
-                    Paint(9,0,Len,-W,W);
+                    Paint(Mode==27?3:9,0,Len,-W,W);
                     for(double Sign:{-1.,1.})Paint(6,0,Len,Sign*W-7.,Sign*W+7.);
                     continue;
                 }
                 Paint(Mode<=13?6:3,0,Len,-W,W);
                 if(Rails){
-                    const double Offset=Mode==25?200.:Mode==15?170.:195.;
+                    const double Offset=Mode==25?200.:(Mode==15 || Mode==28)?170.:195.;
                     for(double D:{-Offset,Offset})for(double S:{-50.,50.}){
                         const double T=D+S;
                         Paint(7,0,Len,T-8,T+8);
@@ -910,6 +961,16 @@ struct FGrid
                     const double U=Start.X==-127800.?1600.:3541.;
                     for(double T:{-378.,-285.,-67.,67.,285.,378.})Paint(0,U-173.,U+173.,T-22.,T+22.);
                 }
+                if(Mode==31){Paint(5,0,Len,W-15.,W-4.);continue;}
+                if(Mode==30 && Start.X==-50800.)for(int J=-3;J<=3;++J)Paint(0,690.,990.,J*69.-16.,J*69.+16.);
+                if(Mode==29){
+                    for(double U:{152.,5400.})for(int J=-5;J<=5;++J)Paint(0,U,U+355.,J*78.-21,J*78.+21);
+                    for(double U=730.;U<5090.;U+=300.){
+                        Paint(5,U,U+213.,-24.,24.);
+                        for(double D:{-294.,294.})Paint(0,U,U+157.,D-6.,D+6.);
+                    }
+                }
+                if(Mode==28)for(double D:{-421.,421.})for(double T:{-7.,0.,7.})Paint(5,290.,Len-310.,D+T-2.,D+T+2.);
                 if(Mode==23 || Stop){
                     for(double D:{-21.,21.})Paint(5,0,Len,D-5,D+5);
                 }
@@ -1042,8 +1103,11 @@ struct FGrid
             auto Corridor=[&](TConstArrayView<FVector> Line,int Kind,const FDistrictRoad* Road=nullptr){
                 const int Last=Line.Num()-1;
                 auto Mitre=[&](int K){
-                    if(K<1 || K>=Last) return 0.;
-                    const FVector A=(Line[K]-Line[K-1]).GetSafeNormal2D(),B=(Line[K+1]-Line[K]).GetSafeNormal2D();
+                    if(K<1 || K>=Last){
+                        if(Last<3 || !Line[0].Equals(Line[Last],.1))return 0.;
+                        K=0;
+                    }
+                    const FVector A=(Line[K]-Line[K?K-1:Last-1]).GetSafeNormal2D(),B=(Line[K+1]-Line[K]).GetSafeNormal2D();
                     return (A.X*B.Y-A.Y*B.X)/(1.+FVector::DotProduct(A,B));
                 };
                 for(int K=1;K<=Last;++K)Segment(Line[K-1],Line[K],Kind,Mitre(K-1),Mitre(K),Road);
