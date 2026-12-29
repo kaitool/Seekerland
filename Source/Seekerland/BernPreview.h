@@ -3,6 +3,7 @@
 #include "Engine/World.h"
 #include "GameFramework/Actor.h"
 #include "Materials/MaterialInterface.h"
+#include "MaterialShared.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
@@ -17,6 +18,12 @@
 
 namespace SLRegion
 {
+inline bool Usable(UMaterialInterface* M){
+    if(!M)return false;
+    if(!FPlatformProperties::RequiresCookedData())return true;
+    auto* Resource=M->GetMaterialResource(GMaxRHIShaderPlatform);
+    return Resource && Resource->IsGameThreadShaderMapComplete();
+}
 // One surveyed centreline for the render strip, server and local movement.
 namespace Aare
 {
@@ -77,6 +84,8 @@ inline int NearestSeat(const FVector& P)
     return Index;
 }
 
+// Best fit plane from 555 terrain samples in the paving footprint, LN02 cm.
+inline double FederalDatum(double U,double D){return 4200.696+.00626694*U+.01013824*D;}
 // Local coordinates in centimetres, lower and upper landing centre and measured platform Z.
 struct FPerronCut { double Lower,Upper,Elevation; };
 inline constexpr FPerronCut PerronCuts[]={
@@ -143,19 +152,27 @@ struct FGrid
         const FVector O=Mesh->GetComponentLocation();
         const auto* Points=Crowns.Find(FIntPoint(FMath::RoundToInt32(O.X/12600.),FMath::RoundToInt32(O.Y/12600.)));
         if(!Points) return;
-        TArray<FTransform> Beds[8];
-        UStaticMesh* Trees[8]={};
+        constexpr int Species=11;
+        TArray<FTransform> Beds[Species];
+        UStaticMesh* Trees[Species]={};
+        bool Missing[Species]={};
+        int LowCount=0;
         const TCHAR* Paths[]={TEXT("/Game/NorwayMaple/Geometry/SimpleWind/SM_NorwayMaple_Field_02.SM_NorwayMaple_Field_02"),TEXT("/Game/CommonHazel/Geometry/SimpleWind/SM_CommonHazel_Field_02.SM_CommonHazel_Field_02"),TEXT("/Game/CommonHazel/Geometry/SimpleWind/SM_CommonHazel_Sapling_03.SM_CommonHazel_Sapling_03"),
             TEXT("/Game/NorwayMaple/Geometry/SimpleWind/SM_NorwayMaple_Field_01.SM_NorwayMaple_Field_01"),
             TEXT("/Game/CommonHazel/Geometry/SimpleWind/SM_CommonHazel_Field_03.SM_CommonHazel_Field_03"),
             TEXT("/Game/NorwayMaple/Geometry/SimpleWind/SM_NorwayMaple_Sapling_02.SM_NorwayMaple_Sapling_02"),
             TEXT("/Game/EuropeanBeech/Geometry/SimpleWind/SM_EuropeanBeech_Field_01.SM_EuropeanBeech_Field_01"),
-            TEXT("/Game/EuropeanHornbeam/Geometry/SimpleWind/SM_EuropeanHornbeam_Field_02.SM_EuropeanHornbeam_Field_02")};
+            TEXT("/Game/EuropeanHornbeam/Geometry/SimpleWind/SM_EuropeanHornbeam_Field_02.SM_EuropeanHornbeam_Field_02"),
+            TEXT("/Game/PN_FoliageCollection/Meshes/groundPlantMesh/ground_05_04.ground_05_04"),
+            TEXT("/Game/PN_FoliageCollection/Meshes/grassMesh/lowGrass_04_03_SM.lowGrass_04_03_SM"),
+            TEXT("/Game/PN_FoliageCollection/Meshes/flowerMesh/flower_04_01.flower_04_01")};
+        static_assert(UE_ARRAY_COUNT(Paths)==Species);
         FCollisionQueryParams Ray(NAME_None,true); Ray.bReturnFaceIndex=true;
         for(const FVector& Q:*Points)
         {
             // The survey gives canopy centres on a 2 m grid. Keep both mature trunks;
             // offset the small hazel behind the shared bench and clear the sight line.
+            if(InRoad(FVector(Q.X,Q.Y,0.),40.))continue;
             const bool BySeat=Q.X==-400. && Q.Y==-2800.;
             const bool OverSeat=(Q.X==200. && Q.Y==-2600.) || (Q.X==800. && Q.Y==-2800.);
             const FVector Top(Q.X,Q.Y-(BySeat?205.:0.),21200.);
@@ -197,14 +214,64 @@ struct FGrid
             FRandomStream RNG(FMath::RoundToInt32(Q.X*71.+Q.Y*223.));
             const double Width=Scale*(Promenade?FMath::Min(.89,780./Q.Z):RNG.FRandRange(.76f,1.05f)*(BySeat?.68:OverSeat?.62:1.));
             Beds[K].Emplace(FRotator(0.,RNG.FRand()*360.,0.),H.ImpactPoint-O-FVector(0,0,Box.Min.Z*Scale+11.),FVector(Width,Width,Scale));
+            // Seed small clearings around a subset of tall crowns, using the same 2 m cover raster.
+            if(Promenade || Q.Y<=0. || Q.Z<=870. || Mix%3 || LowCount>=60 || Cover.Num()<2250008)continue;
+            const auto Distance=[](const auto& Line,const FVector& Test,double& Level){
+                double Best=1.e12;
+                for(int I=1;I<int(UE_ARRAY_COUNT(Line));++I){
+                    const FVector D=Line[I]-Line[I-1];
+                    const double U=FMath::Clamp(((Test.X-Line[I-1].X)*D.X+(Test.Y-Line[I-1].Y)*D.Y)/D.SizeSquared2D(),0.,1.);
+                    const FVector Near=Line[I-1]+D*U;
+                    const double Dist=FVector::DistSquared2D(Near,Test);
+                    if(Dist<Best){Best=Dist;Level=Near.Z;}
+                }
+                return FMath::Sqrt(Best);
+            };
+            double Level=0.;
+            const double FromRiver=Distance(Aare::Upper,Q,Level);
+            if(FromRiver<2650. || FromRiver>5200.) continue;
+            const int Amount=RNG.RandRange(3,6);
+            const double Phase=RNG.FRand()*2.*PI;
+            for(int I=0;I<Amount && LowCount<60;++I){
+                const double Angle=Phase+I*1.29+RNG.FRand()*.65,Radius=RNG.FRandRange(95.f,280.f);
+                const FVector Probe=Top+FVector(FMath::Cos(Angle),FMath::Sin(Angle),0.)*Radius;
+                const int GX=FMath::RoundToInt32(Probe.X/200.)+1000,GY=FMath::RoundToInt32(Probe.Y/200.)+250;
+                if(GX<=0 || GY<=0 || GX>=1499 || GY>=1499)continue;
+                const int Cell=8+GX+1500*GY;
+                if(Cover[Cell]<86)continue;
+                int Close=0;
+                for(int Delta:{-1500,-1,1,1500})if(Cover[Cell+Delta]>85)++Close;
+                if(Close<2 || (Probe.X> -40000. && Probe.X< -35000. && Probe.Y>16000. && Probe.Y<20000.))continue;
+                double Ignore=0.;
+                if(Distance(AarePath,Probe,Ignore)<360. || InRoad(FVector(Probe.X,Probe.Y,0.),115.))continue;
+                const double BankDist=Distance(Aare::Upper,Probe,Level);
+                if(BankDist<2970. || BankDist>4900.)continue;
+                FHitResult Hit;
+                if(!Mesh->LineTraceComponent(Hit,Probe,Probe-FVector(0,0,24600),Ray) || Hit.FaceIndex<0 ||
+                    Hit.FaceIndex>=Mesh->GetProcMeshSection(0)->ProcIndexBuffer.Num()/3 || Hit.ImpactNormal.Z<.85 ||
+                    Hit.ImpactPoint.Z<Level+Aare::Lift(Probe.Y)+45. || NearestSeat(Hit.ImpactPoint+FVector(0,0,92))!=INDEX_NONE)continue;
+                const int Type=I==0 && Mix==0?2:I==1 && Mix==3?10:8+((I+Mix)%2);
+                if(!Trees[Type] && !Missing[Type]){
+                    Trees[Type]=LoadObject<UStaticMesh>(nullptr,Paths[Type],nullptr,LOAD_NoWarn | LOAD_Quiet);
+                    Missing[Type]=!Trees[Type];
+                }
+                if(!Trees[Type])continue;
+                const double Size=RNG.FRandRange(.68f,1.21f)*(Type==2?.45:1.);
+                const double Sink=Trees[Type]->GetBoundingBox().Min.Z*Size+4.;
+                const FQuat Spin(FVector::UpVector,Angle);
+                const FQuat Tilt=Type==2?FQuat::Identity:FQuat::FindBetweenNormals(FVector::UpVector,Hit.ImpactNormal);
+                Beds[Type].Emplace(Tilt*Spin,Hit.ImpactPoint-O-FVector(0,0,Sink),FVector(Size));
+                ++LowCount;
+            }
         }
-        for(int K=0;K<8;++K) if(Trees[K] && Beds[K].Num())
+        for(int K=0;K<Species;++K) if(Trees[K] && Beds[K].Num())
         {
             auto* Cluster=NewObject<UInstancedStaticMeshComponent>(Actor);
             Actor->AddInstanceComponent(Cluster); Cluster->SetupAttachment(Mesh);
             Cluster->SetStaticMesh(Trees[K]); Cluster->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-            Cluster->SetCanEverAffectNavigation(false); Cluster->SetCastShadow(K%3!=2);
-            Cluster->SetCullDistances(K>=6 || K%3==0?17600:K%3==1?9400:5100,K>=6 || K%3==0?21700:K%3==1?12400:7350);
+            Cluster->SetCanEverAffectNavigation(false); Cluster->SetCastShadow(K<8 && K%3!=2);
+            if(K>=8)Cluster->SetCullDistances(3000,5000);
+            else Cluster->SetCullDistances(K>=6 || K%3==0?17600:K%3==1?9400:5100,K>=6 || K%3==0?21700:K%3==1?12400:7350);
             if(K>=6)UE_LOG(LogTemp,Display,TEXT("SL_GROVE mesh=%s count=%d"),*Trees[K]->GetName(),Beds[K].Num());
             Cluster->AddInstances(Beds[K],false,false,false); Cluster->RegisterComponent();
         }
@@ -225,7 +292,7 @@ struct FGrid
             TArray<FVector2D> UV;
             TArray<int32> I;
             TArray<FProcMeshTangent> T;
-        } Panels[5];
+        } Panels[8];
         auto Key=[](const FVector& P){return FIntPoint(FMath::RoundToInt32(P.X),FMath::RoundToInt32(P.Y));};
         TMap<FIntPoint,double> Corners;
         for(const auto& V:Wall->ProcVertexBuffer){
@@ -238,7 +305,8 @@ struct FGrid
             return Ground->ProcVertexBuffer[X+Y*Side].Position.Z;
         };
         // Spend a fixed quad budget on street fronts before filling the back courts.
-        constexpr int32 Budget=10400;
+        constexpr int32 Budget=10400,OrnamentLimit=1750;
+        int32 Ornament=0;
         int32 Total=0;
         TSet<FIntVector> Done;
         const FVector Plazas[]={{-89000,-13400,0},{-106500,-1050,0},{-57300,-6100,0},{39800,-22200,0},{-20700,205000,0},{-37000,-10300,0}};
@@ -252,6 +320,14 @@ struct FGrid
             const double Len=FVector::Dist2D(A,B);
             if(Len<188. || Len>7350.)continue;
             const FVector T=(B-A).GetSafeNormal2D(),N(-T.Y,T.X,0.),Mid=(A+B)*.5,Site=Mid+Origin;
+            // Exclude only the measured faces with authored windows, including the clock gate.
+            if(FMath::Abs(Site.X+103004.5)<4. && FMath::Abs(Site.Y+41507.)<4.)continue;
+            if(Site.X> -29690. && Site.X< -29635. && Site.Y> -16040. && Site.Y< -14618. && N.X>.98)continue;
+            const double NX=(Site.X-41000.+.1*(Site.Y+21900.))*.99503719, NY=(Site.Y+21900.-.1*(Site.X-41000.))*.99503719;
+            if(((NX>2900.&&NX<3830.)||(NX>16210.&&NX<17160.))&&((NY>551.&&NY<617.)||(NY> -928.&&NY< -855.))&&Len>300.)continue;
+            if(Site.X> -17070. && Site.X< -16335. && Site.Y>199700. && Site.Y<200440. && Len<=560.)continue;
+            if((FMath::Abs(Site.X+19106.)<3. && FMath::Abs(Site.Y-38657.5)<3.) ||
+               (FMath::Abs(Site.X+19958.5)<3. && FMath::Abs(Site.Y-38470.)<3.))continue;
             if(FMath::Abs(Site.X)<25200. && FMath::Abs(Site.Y)<25200.)continue;
             if(FVector::DistSquared2D(Site,FVector(-57493,229,0))<1740.*1740.)continue;
             if(Site.X>-60590 && Site.X<-54918 && Site.Y>-2800 && Site.Y<-1550 && N.Y<-.94)continue;
@@ -278,6 +354,17 @@ struct FGrid
                     Faces(Alley5,1000.) || Faces(Alley6,1000.) || Faces(Alley7,1000.);
             }
 
+            if(!Front)for(const auto& Road:DistrictRoads()){
+                if(!Road.Near(Site.X,Site.Y,890.))continue;
+                for(int Piece=1;Piece<Road.Route.Num();++Piece){
+                    const FVector V0Road=Road.Route[Piece-1],RoadDir=Road.Route[Piece]-V0Road;
+                    const FVector Offset(Site.X-V0Road.X,Site.Y-V0Road.Y,0);
+                    const FVector Ray=RoadDir*FMath::Clamp((Offset|RoadDir)/RoadDir.SizeSquared2D(),0.,1.)-Offset;
+                    const double Dist=Ray.Size2D();
+                    if(Dist>150. && Dist<Road.Outer+890. && (N|Ray)>.78*Dist){Front=true;break;}
+                }
+                if(Front)break;
+            }
             for(const FVector& Target:Plazas){
                 const FVector Ray=Target-Site;
                 if(Ray.SizeSquared2D()<9400.*9400. && (N|Ray)>.52*Ray.Size2D()){Front=true;break;}
@@ -292,16 +379,19 @@ struct FGrid
             Done.Add(Tag);
             const int Style=FMath::Abs(FMath::RoundToInt32(.12*Site.X+.23*Site.Y));
             const int Levels=FMath::Clamp(FMath::RoundToInt32((Height-15.)/328.),1,11);
-            const int Bays=FMath::Clamp(FMath::RoundToInt32(Len/275.),1,20);
+            const double BaySize=RailFace?275.:250.+13.*(Style%5);
+            const int Bays=FMath::Clamp(FMath::RoundToInt32(Len/BaySize),1,20);
             const double Rise=(Height-15.)/Levels,Pitch=Len/Bays;
             const bool Rich=Front && Total<6350;
             auto P=[&](double X,double Y,double Z){return A+T*X+N*Y+FVector(0.,0.,Z-A.Z);};
             auto Quad=[&](int Id,FVector Q0,FVector Q1,FVector Q2,FVector Q3){
                 auto& R=Panels[Id];const int H=R.P.Num();
                 const FVector Axis=(Q1-Q0).GetSafeNormal(),Normal=((Q3-Q0)^Axis).GetSafeNormal();
+                if(Normal.IsNearlyZero())return;
+                const FVector Across=Normal^Axis;
                 for(const FVector& Corner:{Q0,Q1,Q2,Q3}){
                     R.P.Add(Corner);R.N.Add(Normal);R.T.Emplace(Axis,false);
-                    R.UV.Emplace(.01*((Corner|T)+(Corner|N)),-.01*Corner.Z);
+                    R.UV.Emplace(.01*(Corner|Axis),.01*(Corner|Across));
                 }
                 R.I.Append({H,H+1,H+2,H,H+2,H+3});++Total;
             };
@@ -326,7 +416,36 @@ struct FGrid
             Strip(1,12,0,Len,Eaves-29,Eaves-12);
             Quad(1,P(0,1,Eaves-40),P(Len,1,Eaves-40),P(Len,12,Eaves-29),P(0,12,Eaves-29));
             if(Levels>1)Strip(1,11,0,Len,Base+Rise-12,Base+Rise+4);
-            if(Rich)Strip(2,7,6,13,Base-30,Eaves-40);
+            // Lower stonework follows the slope. Keep small features in a separate budget
+            // so the last wall of a dense sector still gets windows.
+            const bool Detail=(Rich || (Pass==1 && Style%3==1)) && Ornament+80<=OrnamentLimit;
+            const int BeforeDress=Total;
+            if(Detail){
+                const double A0=Grade(P(12,65,Base)),B0=Grade(P(Len-12,65,Base));
+                const double Band=40.+Style%25;
+                if(FMath::Max(FMath::Abs(A0-Base),FMath::Abs(B0-Base))<145.){
+                    Quad(3,P(1,1.4,A0-26),P(Len-1,1.4,B0-26),P(Len-1,1.4,B0+Band),P(1,1.4,A0+Band));
+                    Quad(1,P(1,2,A0+Band),P(Len-1,2,B0+Band),P(Len-1,2,B0+Band+6),P(1,2,A0+Band+6));
+                    const int Stones=FMath::Min(22,FMath::RoundToInt32(Len/85.));
+                    for(int J0=1;J0<Stones;++J0){
+                        const double U=Len*J0/Stones,H=FMath::Lerp(A0,B0,double(J0)/Stones);
+                        Strip(5,1.9,U-.65,U+.65,H-4,H+Band);
+                    }
+                }
+                if(Len>430. && Levels>1){
+                    const double U=Style%2?18.:Len-18.,Floor=Grade(P(U,65,Base));
+                    if(FMath::Abs(Floor-Base)<145.){
+                        // Discolouration under the gutter, cast collar rings and shoe.
+                        Quad(3,P(U-9,.9,Floor+14),P(U+11,.9,Floor+39),P(U+17,.9,Eaves-45),P(U-15,.9,Eaves-45));
+                        Strip(5,11,U-5,U+5,Floor-11,Eaves-39);
+                        Quad(5,P(U-5,11,Eaves-39),P(U+5,11,Eaves-39),P(U+5,29,Eaves-5),P(U-5,29,Eaves-5));
+                        for(double L0=Floor+71.;L0<Eaves-56.;L0+=276.)Strip(6,13,U-7,U+7,L0,L0+5.5);
+                        Strip(6,13,U-7,U+7,Floor-7,Floor+46);
+                    }
+                }
+                Ornament+=Total-BeforeDress; Total=BeforeDress;
+            }
+
             // Chamfered bays, projecting cornices and balcony rails interrupt the flat survey walls.
             // These layers are purely visual and stay above the walkable street clearance.
             if((Rich || (Pass==1 && Len>940. && Style%4==0)) && Levels>=2 && Pitch>=202. && Total+190<Budget){
@@ -399,7 +518,8 @@ struct FGrid
                         Strip(1,16,L-15,R+15,Hi+12,Hi+20);
                         Strip(1,21,L-14,R+14,Lo-18,Lo-10);
                     }else Strip(1,2,L-8,R+8,Lo-9,Hi+10);
-                    Strip(Door?2:0,4,L,R,Lo,Hi);
+                    const int Glazing=(I*71+Style*31+F*13)%9<3?4:0;
+                    Strip(Door?(Rich && Style%4==0?7:2):Glazing,4,L,R,Lo,Hi);
                     Strip(1,7,C-2.5,C+2.5,Lo,Hi);
                     Strip(1,8,L,R,Hi-51,Hi-45);
                     if(Door)Strip(0,9,L+5,R-5,Hi-44,Hi-5);
@@ -411,23 +531,65 @@ struct FGrid
                     }else if(Style%3 && Pitch>242.){
                         for(double S:{-1.,1.}){
                             const double M=C+S*(H+36);
-                            Strip(2,9,M-21,M+21,Lo,Hi);
+                            Strip(Rich && Style%7==0?7:Style%5==1?3:2,9,M-21,M+21,Lo,Hi);
                             if(Rich)Strip(1,10,M-20,M+20,Lo+23,Lo+26);
                         }
+                    }
+                    const int BeginTrim=Total;
+                    if(Detail && Ornament+32<OrnamentLimit && Hi-Lo>124.){
+                        if(Door){
+                            for(double S:{-1.,1.}){
+                                const double A1=C+H*S*.48,Half=H*.33;
+                                for(double Z1:{Lo+17.,Lo+79.}){
+                                    const double H1=FMath::Min(Hi-59.,Z1+53.);
+                                    if(H1>Z1+9.){
+                                        Strip(5,9,A1-Half,A1+Half,Z1,H1);
+                                        Strip(Style%4?2:7,10,A1-Half+3,A1+Half-3,Z1+3,H1-3);
+                                    }
+                                }
+                            }
+                            Strip(6,12,C+6,C+10,Lo+80,Lo+109);Strip(5,13,C+7,C+22,Lo+100,Lo+104);
+                        }else if(Shop && Hi-GroundZ>245.){
+                            for(int K0=0;K0<5;++K0){
+                                const double X0=L-9.+(R-L+18.)*K0/5.;
+                                const double X1=X0+(R-L+18.)*.093;
+                                Quad(Style%2?1:2,P(X0,101,Hi-17),P(X1,101,Hi-17),P(X1,17,Hi+17),P(X0,17,Hi+17));
+                                Strip(1,102,X0,X1,Hi-30,Hi-18);
+                            }
+                        }else if(!Shop){
+                            for(double S:{-1.,1.}){
+                                const double Edge=C+S*(H-2.);
+                                const double H0=Lo-FMath::Min(Lo-GroundZ-3.,32.+(I*19+F*11+Style)%31);
+                                if(H0<Lo-20.)Quad(3,P(Edge-1,.98,H0),P(Edge+1,.98,H0+4),P(Edge+4,.98,Lo-9),P(Edge-6,.98,Lo-9));
+                                if(Style%3 && Pitch>242.){
+                                    const double M=C+S*(H+36);
+                                    for(double Z1:{Lo+11.,Hi-14.})Strip(5,12,M-21,M+21,Z1,Z1+3.5);
+                                    if(F<3 && (Style+I)%2==0)for(int J0=1;J0<=6;++J0){
+                                        const double L0=Lo+26.+(Hi-Lo-48.)*J0/7.; Strip(6,11,M-16,M+16,L0,L0+2.1);
+                                    }
+                                }
+                            }
+                        }
+                        Ornament+=Total-BeginTrim; Total=BeginTrim;
                     }
                     if(Rich && !Door && !Shop && (Style+I*3+F*7)%6==0)Strip(1,5,L,R,Hi-34,Hi);
                 }
             }
         }
         if(!Total)return;
-        const TCHAR* Names[]={TEXT("Shop"),TEXT("Lime"),TEXT("Pine"),TEXT("Grey"),TEXT("DeepGlass")};
-        for(int I=0;I<5;++I)
+        const TCHAR* Names[]={TEXT("Shop"),TEXT("Lime"),TEXT("Pine"),TEXT("Grey"),TEXT("DeepGlass"),TEXT("Bronze"),TEXT("Grey"),TEXT("Oak")};
+        static_assert(UE_ARRAY_COUNT(Names)==UE_ARRAY_COUNT(Panels));
+        for(int I=0;I<int(UE_ARRAY_COUNT(Names));++I)
         {
             auto& R=Panels[I]; if(!R.P.Num()) continue;
             const FString Path=FString::Printf(TEXT("/Game/Seekerland/Materials/M_Bern%s_V3.M_Bern%s_V3"),Names[I],Names[I]);
-            UMaterialInterface* Mat=LoadObject<UMaterialInterface>(nullptr,*Path);
+            UMaterialInterface* Mat=nullptr;
+            if(I==6 || I==7)Mat=LoadObject<UMaterialInterface>(nullptr,I==6?TEXT("/Game/MetalMat/Materials/MI_MetallMat_Inst8.MI_MetallMat_Inst8"):
+                TEXT("/Game/MeshRift_CW_MaterialPackSample/Materials/Instances/MI_Chiselled_Smooth_Damaged.MI_Chiselled_Smooth_Damaged"),nullptr,LOAD_NoWarn | LOAD_Quiet);
+            if(!Usable(Mat))Mat=LoadObject<UMaterialInterface>(nullptr,*Path);
             if(!Mat) continue;
-            const int Slot=I<3?3+I:22+I-3;
+            // 24 belongs to the station skin. Reserve 25..27 for the wear pass.
+            const int Slot=I<3?3+I:I<5?19+I:20+I;
             Mesh->CreateMeshSection(Slot,R.P,R.I,R.N,R.UV,{},{},{},{},R.T,false);
             Mesh->SetMaterial(Slot,Mat);
         }
@@ -544,10 +706,112 @@ struct FGrid
     inline static const FVector RoadRoute[]={
         {-111723,-16864,4665},{-110900,-14000,4492},{-110350,-12000,4360},{-109800,-10000,4255},
         {-109250,-8000,4194},{-108900,-7060,4169},{-108100,-6620,4181},{-107300,-5940,4189},{-106980,-5300,4179}};
+    // Local XY in centimetres. Only the host triangle supplies the height.
+    // Each end is surveyed independently of the road paint and the foliage mask.
+    inline static const FVector NydeggGasse[]={
+        {28000,-22735,0},{29000,-23053,0},{30400,-23260,0},{32000,-23060,0},{35100,-22725,0},
+        {37900,-22419,0},{40840,-22113,0}};
+    inline static const FVector NydeggStalden[]={
+        {31100,-23980,0},{31600,-24400,0},{33000,-24400,0},{34000,-24500,0},{35500,-24840,0},
+        {36750,-25375,0},{37325,-25930,0},{37950,-27150,0},{39075,-28920,0},{40260,-30310,0},
+        {41590,-31005,0},{42580,-31095,0},{43850,-30905,0},{44820,-30650,0},{45675,-30377,0},
+        {46490,-30344,0}};
+    inline static const FVector Matte[]={
+        {45110,-29950,0},{46100,-28400,0},{46630,-27430,0},{46855,-26470,0},{46815,-24550,0},
+        {46490,-22700,0},{46300,-21400,0},{45830,-20400,0},{45438,-19129,0},{44210,-17150,0},
+        {42500,-14675,0},{40102,-11940,0},{38650,-10960,0},{37400,-10350,0},{35900,-9400,0},
+        {35100,-8100,0},{32200,-6200,0},{29651,-4488,0}};
+    inline static const FVector ThunAchse[]={
+        {-21528,25200,0},{-21279,26562,0},{-21137,27147,0},{-20931,27714,0},{-20663,28254,0},
+        {-20337,28760,0},{-19956,29227,0},{-19525,29649,0},{-19050,30020,0},{-18537,30335,0},
+        {-13000,33325,0},{-9000,35485,0},{-4000,38185,0},{0,40345,0},{4000,42505,0},
+        {7400,44341,0},{11500,46555,0},{16000,48985,0}};
+    inline static const FVector HelvetiaAchse[]={
+        {-12406,33646,0},{-11605,38100,0},{-10634,43500,0},{-9620,49200,0},{-8560,55000,0}};
+    inline static const FVector WabTram[]={
+        {-29250,180740,0},{-28150,182370,0},{-26700,183720,0},{-24700,184990,0},{-21100,187090,0},
+        {-17400,189060,0},{-14500,190600,0},{-11500,191950,0},{-9570,193100,0},{-5750,196540,0}};
+    inline static const FVector WabKirch[]={
+        {-32250,187960,0},{-27800,190830,0},{-20900,195310,0},{-14350,200050,0}};
+    inline static const FVector WabDorf[]={
+        {-28150,182370,0},{-32250,187960,0},{-34100,192500,0},{-36300,197800,0}};
+    inline static const FVector WabPath[]={
+        {-20400,205200,0},{-19100,205200,0},{-18180,205290,0},{-17365,204900,0},{-16800,204150,0}};
+    inline static const FVector WabWald[]={
+        {-16800,204150,0},{-14350,200050,0},{-13382,198047,0},{-10200,193970,0},{-9570,193100,0}};
+    inline static const FVector MarziliUfer[]={
+        {-50885,38892,0},{-50980,39600,0},{-51195,41600,0},{-51265,42800,0},{-51525,43900,0},
+        {-51740,45100,0},{-51810,46110,0}};
+    inline static const FVector SchanzenLine[]={
+        {-114856,-28137,0},{-116610,-34450,0},{-117570,-37900,0},{-118820,-42400,0},{-119360,-43460,0},
+        {-121035,-45090,0},{-122700,-47050,0},{-124730,-49150,0}};
+    inline static const FVector HochschulLine[]={
+        {-115600,-37400,0},{-112000,-37750,0},{-107000,-38500,0},{-104000,-39150,0},{-102450,-39700,0},
+        {-100500,-41300,0},{-98600,-43000,0}};
+    struct FDistrictRoad {
+        TConstArrayView<FVector> Route;
+        int Mode;
+        double Outer;
+        FBox2D Extent{ForceInit};
+        FDistrictRoad(TConstArrayView<FVector> Points,int Kind,double Width):Route(Points),Mode(Kind),Outer(Width){
+            for(const auto& Point:Points)Extent+=FVector2D(Point.X,Point.Y);
+        }
+        bool Near(double X,double Y,double Extra=0.) const {
+            const double D=Outer+Extra;
+            return X>=Extent.Min.X-D && Y>=Extent.Min.Y-D && X<=Extent.Max.X+D && Y<=Extent.Max.Y+D;
+        }
+        double Carriage(double Easting) const {
+            switch(Mode){
+            case 12:return 450.; // Nydeggasse
+            case 13:return Easting<34000.?180.:300.;
+            case 14:return 211.; // Gerberngasse
+            case 15:return Easting< -18537.?420.:Easting< -13000.?325.:470.;
+            case 16:return 410.;
+            case 17:return 470.;
+            case 18:case 19:return 300.;
+            case 21:return 275.;
+            default:return Outer;
+            }
+        }
+    };
+    static TConstArrayView<FDistrictRoad> DistrictRoads(){
+        static const FDistrictRoad Roads[]={
+            {NydeggGasse,12,650},
+            {NydeggStalden,13,300},
+            {Matte,14,275},
+            {ThunAchse,15,810},
+            {HelvetiaAchse,16,680},
+            {WabTram,17,740},
+            {WabKirch,18,450},
+            {WabDorf,19,450},
+            {WabPath,20,120},
+            {WabWald,21,395},
+            {MarziliUfer,22,108},
+            {SchanzenLine,23,544},
+            {HochschulLine,24,275}
+        };
+        return MakeArrayView(Roads);
+    }
+    static bool InRoad(const FVector& Q,double Buffer){
+        for(const auto& Road:DistrictRoads()){
+            if(!Road.Near(Q.X,Q.Y,Buffer))continue;
+            for(int K=1;K<Road.Route.Num();++K){
+                const FVector& A=Road.Route[K-1]; const FVector D=Road.Route[K]-A;
+                const double U=FMath::Clamp(((Q-A)|D)/D.SizeSquared2D(),0.,1.);
+                if(FVector::DistSquared2D(Q,A+D*U)<FMath::Square(Road.Carriage(A.X)+Buffer))return true;
+            }
+        }
+        return false;
+    }
+    static bool PaintCell(int32 X,int32 Y){
+        if(X>=-113400 && X<=25200 && Y>=-37800 && Y<=0)return true;
+        for(const auto& Road:DistrictRoads())if(Road.Near(X+6300.,Y+6300.,6790.))return true;
+        return false;
+    }
     void PlatformLines(UProceduralMeshComponent* Mesh,const TArray<FVector>& P,const TArray<int32>& Tris,int32 X,int32 Y)
     {
-        struct FInk { TArray<FVector> Points; TArray<int32> Triangles; } Marks[7];
-        auto Segment=[&](FVector Start,FVector End,int Mode,double Entry=0.,double Exit=0.){
+        struct FInk { TArray<FVector> Points; TArray<int32> Triangles; } Marks[10];
+        auto Segment=[&](FVector Start,FVector End,int Mode,double Entry=0.,double Exit=0.,const FDistrictRoad* Road=nullptr){
             const double Border=Mode==0?14000.:1450.;
             if(FMath::Min(Start.X,End.X)>X+12600.+Border || FMath::Max(Start.X,End.X)<X-Border ||
                FMath::Min(Start.Y,End.Y)>Y+12600.+Border || FMath::Max(Start.Y,End.Y)<Y-Border) return;
@@ -559,15 +823,19 @@ struct FGrid
                 const double L=FMath::Min3(A.X,B.X,C.X),R=FMath::Max3(A.X,B.X,C.X),Lo=FMath::Min3(A.Y,B.Y,C.Y),Hi=FMath::Max3(A.Y,B.Y,C.Y);
                 if(!Mode && (Hi<300 || Lo>12900 || L>8100 || R< -3300)) continue;
                 if(Mode && (R< -520 || L>Len+520 || Hi< -1380 || Lo>1380)) continue;
+                if(Road && (R< -120. || L>Len+120. || Hi< -Road->Outer-8. || Lo>Road->Outer+8.))continue;
             auto Paint=[&](int Ink,double MinX,double MaxX,double MinY,double MaxY,double Slope=0.){
                 const bool Joined=Mode==1 || Mode==2 || Mode>=4;
-                const double Pad=Joined?490.:0.;
+                const double Pad=Road?120.:Joined?490.:0.;
                 if(R<MinX-Pad || L>MaxX+Pad || Hi+Slope*R<MinY || Lo+Slope*L>MaxY) return;
                 TArray<FVector,TInlineAllocator<10>> Polygon={A,B,C},Clipped;
                 auto Cut=[&](int Axis,double Limit,double Sign){
                     if(Polygon.Num()<3) return;
                     Clipped.Reset();
-                    auto D=[&](FVector Q){return Sign*((Axis==0?Q.X+(Joined?Q.Y*(Sign>0.?-Entry:Exit):0.):Q.Y+Slope*Q.X)-Limit);};
+                    // Interpolate the two cuts. Applying the full road mitre to grating bars
+                    // stretches their far ends by up to a metre in tight bends.
+                    const double Skew=Joined && Axis==0?FMath::Lerp(-Entry,Exit,FMath::Clamp(Limit/Len,0.,1.)):0.;
+                    auto D=[&](FVector Q){return Sign*((Axis==0?Q.X+Q.Y*Skew:Q.Y+Slope*Q.X)-Limit);};
                     FVector Prev=Polygon.Last(); double From=D(Prev);
                     for(FVector Q:Polygon){
                         const double To=D(Q);
@@ -580,10 +848,77 @@ struct FGrid
                 Cut(0,MinX,1.); Cut(0,MaxX,-1.); Cut(1,MinY,1.); Cut(1,MaxY,-1.);
                 if(Polygon.Num()<3) return;
                 auto& Batch=Marks[Ink]; const int32 Base=Batch.Points.Num();
-                const double Levels[]={2.9,1.7,2.65,.78,1.05,1.55,1.10};
-                for(const auto& Q:Polygon) Batch.Points.Add(BasePoint+Dir*Q.X+Across*Q.Y+FVector(0,0,Q.Z+Levels[Ink]));
+                const double Levels[]={2.9,1.7,2.65,.78,1.05,1.55,1.10,1.70,.98,1.21};
+                // Side streets pass underneath the continuous tram surface at a junction.
+                const double Bias=Mode==15 || Mode==17?.64:Mode==18?.27:Mode==20 || Mode==22?-.26:Mode==13?.34:0.;
+                for(const auto& Q:Polygon) Batch.Points.Add(BasePoint+Dir*Q.X+Across*Q.Y+FVector(0,0,Q.Z+Levels[Ink]+Bias));
                 for(int32 K=2;K<Polygon.Num();++K) Batch.Triangles.Append({Base,Base+K-1,Base+K});
             };
+            if(Road){
+                const double W=Road->Carriage(Start.X);
+                const bool Stop=Mode==15 && Start.X==-18537.;
+                const bool Rails=Mode==15 || Mode==17;
+                const bool Foot=Mode==20 || Mode==22 || Mode==24;
+                if(Foot){
+                    Paint(9,0,Len,-W,W);
+                    for(double Sign:{-1.,1.})Paint(6,0,Len,Sign*W-7.,Sign*W+7.);
+                    continue;
+                }
+                Paint(Mode<=13?6:3,0,Len,-W,W);
+                if(Rails){
+                    const double Offset=Mode==15?170.:195.;
+                    for(double D:{-Offset,Offset})for(double S:{-50.,50.}){
+                        const double T=D+S;
+                        Paint(7,0,Len,T-8,T+8);
+                        Paint(2,0,Len,T-3,T+3);
+                    }
+                }
+                if(Mode==15 && Start.X==0.)for(double T:{-410.,-310.,-50.,50.,310.,410.})Paint(0,95.,495.,T-24.,T+24.);
+                if(Mode==23 || Stop){
+                    for(double D:{-21.,21.})Paint(5,0,Len,D-5,D+5);
+                }
+                for(double Sign:{-1.,1.}){
+                    const double Outward=Mode==15?(Stop?(Sign>0.?810.:590.):Start.X< -18537.?660.:790.):Mode==13?W:Road->Outer;
+                    // Leave the pavement open at the three side streets.
+                    double Begin=0.,EndU=Len;
+                    if((Mode==17 && Start.X==-28150. && Sign>0.) || (Mode==19 && Start.X==-32250. && Sign<0.))Begin=435.;
+                    if((Mode==17 && End.X==-28150. && Sign>0.) || (Mode==19 && End.X==-32250. && Sign<0.))EndU-=435.;
+                    if(Mode==17 && Sign>0. && Start.X==-9570.)Begin=385.;
+                    if(Mode==17 && Sign>0. && End.X==-9570.)EndU-=385.;
+                    if(Mode==15 && Sign>0. && Start.X==-13000.){
+                        Begin=1840.;Paint(8,0,520,470,790);Paint(5,0,520,448,468);
+                    }
+                    if(Mode==16 && Start.X==-12406.)Begin=Sign<0.?1150.:317.;
+                    if(Mode==19 && Start.X==-28150.)Begin=Sign<0.?565.:535.;
+                    if(Mode==21 && End.X==-9570.)EndU-=548.;
+                    if(Mode==18 && Start.X==-32250.)Begin=400.;
+                    if(Mode==18 && End.X==-14350.)EndU-=345.;
+                    if(Mode==21 && Sign<0. && End.X==-14350.)EndU-=345.;
+                    if(Mode==21 && Sign<0. && Start.X==-14350.)Begin=350.;
+                    if(Outward>W)Paint(8,Begin,EndU,Sign<0.?-Outward:W,Sign<0.?-W:Outward);
+                    const double G=Sign*(W-12.);
+                    Paint(Mode==14?6:5,Begin,EndU,G-10,G+10);
+                    Paint(1,Begin,EndU,G-1.5-Sign*12.,G+1.5-Sign*12.);
+                    if(Stop){
+                        const double Guide=Sign*(W+66.);
+                        for(double D:{-7.,0.,7.})Paint(5,700.,5670.,Guide+D-2,Guide+D+2);
+                    }
+                    // Individual recessed drain slots, broken kerb joints and repairs.
+                    if(Hi<G-46. || Lo>G+46.)continue;
+                    const double Phase=FMath::Fmod(FMath::Abs(Start.X+Start.Y+Sign*473.),615.);
+                    const double Pitch=Mode==14?46.:145.;
+                    for(double U=FMath::Max(0.,FMath::FloorToDouble((L-490.)/Pitch))*Pitch+31.;U<EndU-5. && U<R+490.;U+=Pitch){
+                        if(U>Begin)Paint(1,U,U+1.8,G-9,G+9);
+                    }
+                    for(double U=320.+Phase;U<EndU-85. && U<R+490.;U+=1980.){
+                        if(U<Begin || U+64.<L-490.)continue;
+                        const double V=G-Sign*29.;
+                        Paint(1,U,U+61,V-13,V+13);
+                        for(int Bar=0;Bar<9;++Bar)Paint(2,U+5.+Bar*6.,U+7.+Bar*6.,V-12,V+12);
+                    }
+                }
+                continue;
+            }
             if(Mode==11){
                 for(int K=0;K<7;++K){
                     const double D=20.+K*100.;
@@ -611,7 +946,7 @@ struct FGrid
                 if(Mode<=5){
                     for(double D:{-200.,200.})for(double S:{-50.,50.}){
                         const double T=D+S;
-                        Paint(1,0,Len,T-8,T+8);
+                        Paint(7,0,Len,T-8,T+8);
                         Paint(2,0,Len,T-3,T+3);
                     }
                 }else if(Mode==6){
@@ -629,7 +964,7 @@ struct FGrid
                 Paint(3,0,Len,-470,470);
                 for(double D:{-200.,200.})for(double S:{-50.,50.}){
                     const double T=D+S;
-                    Paint(1,0,Len,T-8,T+8);
+                    Paint(7,0,Len,T-8,T+8);
                     Paint(2,0,Len,T-3,T+3);
                 }
                 for(double D:{-395.,395.})Paint(5,0,Len,D-5,D+5);
@@ -659,30 +994,31 @@ struct FGrid
             }
             if(Hi>9550 && Lo<12350) for(double Line:{10600.,11000.}) for(double D:{-50.,50.}){
                 const double H=Line+258.+D;
-                Paint(1,-3220.,8000.,H-8,H+8,.0859652);
+                Paint(7,-3220.,8000.,H-8,H+8,.0859652);
                 Paint(2,-3220.,8000.,H-3,H+3,.0859652);
             }
         }
         };
         Segment(FVector(-92110,-21346,0),FVector(-86451,-22739,0),0);
         {
-            auto Corridor=[&](const auto& Line,int Kind){
-                const int Last=int(UE_ARRAY_COUNT(Line))-1;
+            auto Corridor=[&](TConstArrayView<FVector> Line,int Kind,const FDistrictRoad* Road=nullptr){
+                const int Last=Line.Num()-1;
                 auto Mitre=[&](int K){
                     if(K<1 || K>=Last) return 0.;
                     const FVector A=(Line[K]-Line[K-1]).GetSafeNormal2D(),B=(Line[K+1]-Line[K]).GetSafeNormal2D();
                     return (A.X*B.Y-A.Y*B.X)/(1.+FVector::DotProduct(A,B));
                 };
-                for(int K=1;K<=Last;++K)Segment(Line[K-1],Line[K],Kind,Mitre(K-1),Mitre(K));
+                for(int K=1;K<=Last;++K)Segment(Line[K-1],Line[K],Kind,Mitre(K-1),Mitre(K),Road);
             };
             Corridor(SpitalLine,4);Corridor(MarktLine,5);Corridor(KramLine,6);
             Corridor(Alley1,7);Corridor(Alley2,7);Corridor(Alley3,7);Corridor(Alley4,7);
             Corridor(Alley5,8);Corridor(Alley6,9);Corridor(Alley7,10);
             Corridor(TramRoute,1); Corridor(RoadRoute,2);
+            for(const auto& Road:DistrictRoads())if(Road.Near(X+6300.,Y+6300.,6790.))Corridor(Road.Route,Road.Mode,&Road);
             Segment(FVector(-107215,-7715,0),FVector(-107035,-5925,0),11);
             Segment(FVector(-105700,-3800,0),FVector(-108500,6700,0),3);
         }
-        for(int32 Id=0;Id<7;++Id){
+        for(int32 Id=0;Id<int(UE_ARRAY_COUNT(Marks));++Id){
             auto& Layer=Marks[Id]; if(Layer.Points.IsEmpty())continue;
             auto* TemplateMat=LoadObject<UMaterialInterface>(nullptr,TEXT("/Engine/TemplateResources/M_Template_Master.M_Template_Master"));
             if(!TemplateMat) continue;
@@ -691,9 +1027,9 @@ struct FGrid
             Colour->SetVectorParameterValue(TEXT("DiffuseColor"),Tone); Colour->SetVectorParameterValue(TEXT("Color"),Tone);
             Colour->SetScalarParameterValue(TEXT("Roughness"),Id==2?.26f:.7f); Colour->SetScalarParameterValue(TEXT("Metallic"),Id==2?.78f:0.f);
             TArray<FVector> N;N.Init(FVector::UpVector,Layer.Points.Num());
-            const int Section=Id==6?21:Id<3?8+Id:14+Id;
+            const int Section=Id==7?28:Id==8?29:Id==9?30:Id==6?21:Id<3?8+Id:14+Id;
             TArray<FVector2D> Mapping; Mapping.Reserve(Layer.Points.Num());
-            if(Id==6){
+            if(Id==3 || Id>=6){
                 TArray<FProcMeshTangent> Frames;Frames.SetNum(N.Num());
                 for(int32 J=0;J<Layer.Triangles.Num();J+=3){
                     const int32* Tri=Layer.Triangles.GetData()+J;
@@ -704,9 +1040,17 @@ struct FGrid
                     const FVector Dir=FVector::CrossProduct(FVector::RightVector,Normal).GetSafeNormal();
                     for(int K=0;K<3;++K){N[Tri[K]]=Normal;Frames[Tri[K]]=FProcMeshTangent(Dir,false);}
                 }
-                for(const auto& Q:Layer.Points)Mapping.Emplace((Q.X+X)*.01,(Q.Y+Y)*.01);
+                const double Unit=Id==3?1./625.:Id==8?1./260.:.01;
+                for(const auto& Q:Layer.Points)Mapping.Emplace((Q.X+X)*Unit,(Q.Y+Y)*Unit);
                 Mesh->CreateMeshSection(Section,Layer.Points,Layer.Triangles,N,Mapping,{},{},{},{},Frames,false);
-                if(auto* Paving=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Seekerland/Materials/M_BernSetts_V3.M_BernSetts_V3")))Mesh->SetMaterial(Section,Paving);
+                const TCHAR* Finish=Id==3?TEXT("/Game/UnrealDrive_CitySample/Materials/MI_Asphalt/MI_Asphalt_Raw.MI_Asphalt_Raw"):
+                    Id==8?TEXT("/Game/CitySampleBuildings/Material/MI/Concrete/MI_Bldg_Concrete_Dirty.MI_Bldg_Concrete_Dirty"):
+                    Id==9?TEXT("/Game/Seekerland/Materials/M_BernLime_V3.M_BernLime_V3"):
+                    Id==7?TEXT("/Game/Seekerland/Materials/M_BernBronze_V3.M_BernBronze_V3"):
+                    TEXT("/Game/Seekerland/Materials/M_BernSetts_V3.M_BernSetts_V3");
+                auto* Paving=LoadObject<UMaterialInterface>(nullptr,Finish,nullptr,LOAD_NoWarn | LOAD_Quiet);
+                if(!Usable(Paving) && Id==8)Paving=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Seekerland/Materials/M_BernGrey_V3.M_BernGrey_V3"),nullptr,LOAD_NoWarn);
+                if(Usable(Paving))Mesh->SetMaterial(Section,Paving);
                 else Mesh->SetMaterial(Section,Colour);
                 continue;
             }
@@ -769,6 +1113,32 @@ struct FGrid
                 Normals.Emplace(V[3],V[4],V[5]);
                 if(S==0){
                     const double East=X+V[0], South=Y+V[1];
+                    // Remove the asymmetric dip below the outbound tracks without flattening the bank.
+                    if(East>=-16600. && East<=-9900.){
+                        const double D=190600.+.49*(East+14500.)-South;
+                        if(D>0. && D<1650.){
+                            const double H=5112.+.005*(East+14500.)-.12*FMath::Max(0.,D-1150.);
+                            if(P.Last().Z<H){
+                                const double Fade=FMath::SmoothStep(0.,900.,FMath::Min(East+16600.,-9900.-East));
+                                P.Last().Z=FMath::Lerp(P.Last().Z,H,Fade);
+                                Normals.Last()=FMath::Lerp(Normals.Last(),FVector::UpVector,Fade).GetSafeNormal();
+                            }
+                        }
+                    }
+                    if(East==-5000. && South==37400. && P.Last().Z==3293.){P.Last().Z=3273.;Normals.Last()=FVector::UpVector;}
+                    if(East==-11400. && South==41000. && P.Last().Z==3090.){P.Last().Z=3070.;Normals.Last()=FVector::UpVector;}
+                    if(X==-63000 && Y==-12600 && V[2]>4150.f && V[2]<4320.f){
+                        const FVector Axis=FVector(2683,-330,0).GetSafeNormal2D(),Across(-Axis.Y,Axis.X,0);
+                        const FVector Local(East+61461.,South+7255.,0);
+                        const double U=FVector::DotProduct(Local,Axis),D=FVector::DotProduct(Local,Across);
+                        const double Outside=FMath::Max(FMath::Abs(U-3030.)-3030.,FMath::Abs(D-1830.)-1830.);
+                        if(Outside<510.){
+                            const double Weight=FMath::Clamp((510.-Outside)/224.,0.,1.);
+                            const FVector PlazaNormal=(FVector::UpVector-Axis*.00626694-Across*.01013824).GetSafeNormal();
+                            P.Last().Z=FMath::Lerp(P.Last().Z,FederalDatum(U,D),Weight);
+                            Normals.Last()=FMath::Lerp(Normals.Last(),PlazaNormal,Weight).GetSafeNormal();
+                        }
+                    }
                     // Remove raised survey ridges only where the new platform and ballast meshes replace them.
                     if(East<-107000. && East>-124000. && P.Last().Z>3870. && P.Last().Z<4120.){
                         const double U=.963460613*(East+115764.)-.267850046*(South+21138.);
@@ -908,7 +1278,7 @@ struct FGrid
                 Indices=MoveTemp(Kept);
             }
             if(S==0 && X>=-50400 && X<=-25200 && Y>=0 && Y<=12600 && FApp::CanEverRender()) Riverside(Mesh,P,Indices,X,Y);
-            if(S==0 && X>=-113400 && X<=25200 && Y>=-37800 && Y<=0 && FApp::CanEverRender())PlatformLines(Mesh,P,Indices,X,Y);
+            if(S==0 && FApp::CanEverRender() && PaintCell(X,Y))PlatformLines(Mesh,P,Indices,X,Y);
             if(S==0 && X>=-113400 && X<=-37800 && Y>=-50400 && Y<=0 && FApp::CanEverRender()){
                 // Reuse every surveyed vertex. The road skin never offsets or doubles the collision mesh.
 
@@ -1031,6 +1401,63 @@ struct FGrid
                     Finish->SetScalarParameterValue(TEXT("Roughness"),.46f);
                     Mesh->CreateMeshSection(24,P,Skin,Normals,UV,Canopy,{},{},{},Tangents,true);
                     Mesh->SetMaterial(24,Finish);Indices=MoveTemp(Remaining);
+                }
+            }
+            if(S==1 && FApp::CanEverRender() && !Indices.IsEmpty()){
+                // Fit one fall line to each connected roof, excluding custom glass and metal.
+                // The survey stores independent corners. Weight the plane by triangle area.
+                const int Num=Indices.Num()/3;
+                TArray<int32> Parent;Parent.SetNumUninitialized(Num);
+                TArray<FVector> Sum;Sum.Init(FVector::ZeroVector,Num);
+                TMap<FIntVector,int32> Shared;Shared.Reserve(Num*2);
+                auto Root=[&](int I){while(Parent[I]!=I){Parent[I]=Parent[Parent[I]];I=Parent[I];}return I;};
+                for(int I=0;I<Num;++I){
+                    Parent[I]=I;
+                    const int32* F=Indices.GetData()+3*I;
+                    const FVector N0=Normals[F[0]];
+                    if(N0.Z<.12)continue;
+                    for(int J=0;J<3;++J){
+                        const FVector Q=P[F[J]]+P[F[(J+1)%3]];
+                        const FIntVector Key(FMath::RoundToInt32(Q.X),FMath::RoundToInt32(Q.Y),FMath::RoundToInt32(Q.Z));
+                        const int Other=Shared.FindOrAdd(Key,I);
+                        if(Other!=I && (N0|Normals[Indices[3*Other]])>.996)Parent[Root(I)]=Root(Other);
+                    }
+                }
+                for(int I=0;I<Num;++I){
+                    const int32* F=Indices.GetData()+3*I;
+                    Sum[Root(I)]+=(P[F[2]]-P[F[0]])^(P[F[1]]-P[F[0]]);
+                }
+                auto* Flat=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Seekerland/Materials/M_BernGrey_V3.M_BernGrey_V3"),nullptr,LOAD_NoWarn);
+                TArray<int32> Tile,Deck;Tile.Reserve(Indices.Num());
+                TArray<FVector> FlatPoints,FlatNormals;
+                TArray<FVector2D> FlatUV;
+                TArray<FProcMeshTangent> FlatFrames;
+                for(int I=0;I<Num;++I){
+                    const int32* F=Indices.GetData()+3*I;
+                    const FVector Axis=Sum[Root(I)].GetSafeNormal();
+                    if(Flat && Axis.Z>.992){
+                        for(int J=0;J<3;++J){
+                            const int Vertex=F[J];
+                            Deck.Add(FlatPoints.Add(P[Vertex]));FlatNormals.Add(Normals[Vertex]);
+                            FlatUV.Add(UV[Vertex]);FlatFrames.Add(Tangents[Vertex]);
+                        }
+                        continue;
+                    }
+                    Tile.Append(F,3);
+                    if(Axis.Z<.12 || Axis.Z>.992)continue;
+                    const FVector U=FVector(Axis.Y,-Axis.X,0).GetSafeNormal(),Down=Axis^U;
+                    const FVector T=(Down^Normals[F[0]]).GetSafeNormal();
+                    for(int J=0;J<3;++J){
+                        const int Vertex=F[J];
+                        const FVector WorldPoint=P[Vertex]+FVector(X,Y,0);
+                        UV[Vertex]=FVector2D((WorldPoint|U)*.01,(WorldPoint|Down)*.01);
+                        Tangents[Vertex]=FProcMeshTangent(T,false);
+                    }
+                }
+                if(!Deck.IsEmpty()){
+                    Mesh->CreateMeshSection(31,FlatPoints,Deck,FlatNormals,FlatUV,{},{},{},{},FlatFrames,true);
+                    Mesh->SetMaterial(31,Flat);Indices=MoveTemp(Tile);
+                    if(Indices.IsEmpty())continue;
                 }
             }
             Mesh->CreateMeshSection(S,P,Indices,Normals,UV,Canopy,{},{},{},Tangents,true);
