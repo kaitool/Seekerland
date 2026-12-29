@@ -2323,8 +2323,14 @@ struct FBuilder
         };
         // Interior precast spandrels, clerestory and perimeter retail galleries.
         for(double Y:{-1080.,-6030.}){
-            Box(Lead,1388,4940,Y-17,Y+17,-30,412);
-            Block(3164,Y,185,1776,17,214);
+            if(Y< -5000.){
+                Box(Slate,1388,2670,Y-17,Y+17,-30,412);
+                Box(Slate,3530,4940,Y-17,Y+17,-30,412);
+                Box(Slate,2670,3530,Y-17,Y+17,287,412);
+            }else{
+                Box(Lead,1388,4940,Y-17,Y+17,-30,412);
+                Block(3164,Y,185,1776,17,214);
+            }
             Box(Lead,1388,4940,Y-17,Y+17,840,1345);
             for(double A:{1388.,3718.}){
                 const double B=A<2000.?2112.:4940.;
@@ -2558,6 +2564,119 @@ struct FBuilder
         Origin.Z-=77.;
         ServiceHall();
     }
+    // Main underpass in the lower hall frame. The west connection above is retained separately.
+    void PassengerTunnel(){
+        Box(Slate,2656,3544,-20748,-6065,-48,7);
+        Box(Slate,2540,3650,-20748,-6048,287,322);
+        Box(Slate,3530,3560,-20748,-6045,0,290);
+        Box(Slate,2655,3560,-20748,-20700,0,292);
+        Box(Lead,2630,3540,-20695,-6040,281,287);
+        for(double X:{2754.,3400.})for(int N=0;N<3;++N)Box(Chalk,X+9*N,X+9*N+3,-20500,-5975,7.3,7.8);
+        for(int K=0;K<166;++K){
+            const double Y=-6050.-88.*K;
+            Box(Lead,2668,3530,Y-1,Y,7.05,7.35);
+            Box(Alloy,2680,3527,Y-2,Y+2,279,281);
+        }
+        for(int K=0;K<34;++K){
+            double Y=-6230.-428.*K;
+            for(double X:{2890.,3310.}){
+                Rod(Alloy,V(X,Y,283),V(X,Y,271),46.,24);
+                Rod(Honey,V(X,Y,272),V(X,Y,269),42.,24);
+            }
+            if(!(K%2))Glow(V(3100,Y,248),21700.f,725.f,4420.f,3650.f);
+        }
+        const V Base=Origin,E=Along,F=Out;
+        // Vertical enamel panels and illuminated cases, with glass set back behind an aluminium rim.
+        for(int K=0;K<16;++K){
+            Origin=Base+E*3530.-F*(6600.+K*900.); Along=F; Out=-E;
+            Box(K%3?Chalk:Grey,-448,448,0,3,9,264);
+            Box(Lead,-449,449,2,8,9,30);
+            for(double X:{-447.,-224.,0.,224.,447.})Box(Alloy,X-2,X+2,3,7,31,265);
+            Box(Honey,-445,445,4,24,264,268);
+            Box(Lead,-283,283,3,10,55,226);
+            Box(K%3==0?RailBlue:K%3==1?Pine:Oxblood,-277,277,10,13,61,221);
+            const TCHAR* Posters[]={TEXT("BERN     /     AARE"),TEXT("GURTEN"),TEXT("THUN     /     INTERLAKEN"),TEXT("BERN     /     ALTSTADT")};
+            Letter(Posters[K%4],V(0,16,178),32,FColor::White);
+            for(int J=0;J<16;++J){
+                double X=-275.+J*34.;
+                Box(J%3==0?Brass:Canvas,X,X+30,13,15,66,81+(K*9+J*13)%51);
+            }
+            Face(ClearPane,V(-275,18,61),V(275,18,61),V(275,18,221),V(-275,18,221),V::RightVector);
+        }
+        Origin=Base;Along=E;Out=F;
+        double End=-6045.;
+        for(int I=0;I<6;++I){
+            const auto& Exit=SLRegion::PerronCuts[I];
+            const double Y=Exit.Lower,Top=Exit.Elevation-3647.;
+            const int Steps=I?26:25;
+            Box(Slate,2630,2670,Y+150,End,0,290);
+            Box(Chalk,2670,2675,Y+151,End,28,263);
+            Box(Honey,2671,2682,Y+151,End,253,261);
+            End=Y-150.;
+            Box(Slate,2548,2670,Y-150,Y+150,-21,7);
+            Box(Slate,2540,2671,Y-162,Y-150,4,300);
+            Box(Slate,2540,2671,Y+150,Y+162,4,300);
+            // Skewed stair footprints and DEM holes use the very same four corners.
+            auto Path=[&](double T,double D,double Z){return V(2550.-730.*T,Y+(Exit.Upper-Y)*T+D,Z);};
+            const V Up(0,0,1);
+            for(int J=0;J<Steps;++J){
+                const double S=double(J)/Steps,T=double(J+1)/Steps,H=7.+T*(Top-7.),Low=7.+S*(Top-7.);
+                const V A=Path(S,-151,H),B=Path(S,151,H),C=Path(T,151,H),D=Path(T,-151,H);
+                Face(Slate,A,B,C,D,Up);
+                Face(Slate,A,B,B-Up*(H-Low+.3),A-Up*(H-Low+.3),V::ForwardVector);
+                Face(Chalk,A+Up*.53,B+Up*.53,B+Up*.53+(C-B)*.16,A+Up*.53+(D-A)*.16,Up);
+            }
+            for(double Side:{-1.,1.}){
+                const double R=Side*150.;
+                const V A=Path(0,R,7),B=Path(1,R,Top),C=Path(0,R,Top);
+                const V N(0,-Side,0);
+                Face(Slate,A,B,B+(C-B)*.001+Up*.01,C,N);
+                Face(Grey,A+N*2.,B+N*2.,B+N*2.+Up*.1,C+N*2.,N);
+                Rod(Alloy,A+Up*96.+N*11.,B+Up*96.+N*11.,4.5,9);
+                Rod(Lead,C+Up*106.,B+Up*106.,4.5,9);
+                for(int J=0;J<=8;++J){
+                    const V P=FMath::Lerp(C,B,J/8.);
+                    Rod(Alloy,P-Up*28.,P+Up*108.,3.,7);
+                    if(J<8){
+                        V Q=FMath::Lerp(C,B,(J+1)/8.);
+                        Face(ClearPane,P,Q,Q+Up*100.,P+Up*100.,N);
+                        Face(Slate,P-Up*83.,Q-Up*83.,Q+Up*2.,P+Up*2.,N);
+                        Face(Slate,P,Q,Q+Up*2.,P+Up*2.,-N);
+                    }
+                    if(J%2==0){V H=FMath::Lerp(A,B,J/8.)+Up*92.;Rod(Alloy,H+N*13.,H-N*2.,2.,6);}
+                }
+                // Low sill closes the exposed soil beside the cut, even on the ballast edge.
+                Face(Slate,C-Up*125.,B-Up*125.,B,C,-N);
+            }
+            Box(Slate,2550,2566,Y-151,Y+151,317,Top);
+            Block(2558,Y,Top+52,7,151,52);
+            for(double Side:{-1.,1.}){
+                const V P=Path(0,Side*150.,Top),Q=Path(1,Side*150.,Top);
+                Origin=Base+E*P.X+F*P.Y;
+                Along=(E*(Q.X-P.X)+F*(Q.Y-P.Y)).GetSafeNormal2D();Out=V(-Along.Y,Along.X,0);
+                const double Half=V::Dist2D(P,Q)*.5;
+                Block(Half,0,Top+51,Half,4,51);
+            }
+            Origin=Base;Along=E;Out=F;
+            for(double H:{Top+23.,Top+100.})Rod(Lead,V(2555,Y-151,H),V(2555,Y+151,H),4.);
+            for(int J=-5;J<=5;++J)Rod(Alloy,V(2555,Y+J*29,Top),V(2555,Y+J*29,Top+102),2.6,6);
+            Box(SbbBlue,2690,3145,Y+238,Y+260,218,277);
+            const FString Caption=FString::Printf(TEXT("<     Gleis    %d    %d"),I==5?12:1+2*I,I==5?13:2+2*I);
+            Letter(*Caption,V(2917,Y+264,247),36,FColor::White);
+            Along=-E;Out=-F;
+            Letter(TEXT("Bahnhofplatz   /   Tram"),V(-2917,-Y-235,247),29,FColor::White);
+            Along=E;Out=F;
+            for(int J=0;J<3;++J)Box(Chalk,2550,3420,Y+9*J,Y+9*J+3,7.8,8.15);
+            Glow(V(2610,Y,236),12700.f,484.f,4050.f,2860.f);
+        }
+        Box(Slate,2630,2670,-20700,End,0,290);
+        Box(SbbBlue,2670,3530,-6043,-6006,263,367);
+        Letter(TEXT("Gleise    1 - 10    /    12   13"),V(3100,-6003,313),51,FColor::White);
+        Box(SbbBlue,3902,4328,-3882,-3857,239,298);
+        Letter(TEXT("Gleise   1 - 13"),V(4115,-3854,268),37,FColor::White);
+        for(double X:{3915.,4314.})Rod(Alloy,V(X,-3870,298),V(X,-3870,409),2.8);
+        UE_LOG(LogTemp,Display,TEXT("SL_UNDERPASS length=146.7 stairs=6 rises=155 hall=3654"));
+    }
     void Concourse(){
         Frame(V(-92110,-21346,4090),V(-86451,-22739,4090));
         // Bahnhofbeschrieb SBB. City and platforms share the 4097 datum. The hall is below.
@@ -2565,6 +2684,7 @@ struct FBuilder
         Box(Slate,1415,4904,-6065,-1000,-103,7);
         Box(Slate,1406,1421,-6050,-1070,-3,110);
         Atrium();
+        PassengerTunnel();
         CityStairs();
         for(int K=0;K<110;++K){
             const double Y=-1070.-45.*K;
@@ -2740,8 +2860,7 @@ struct FBuilder
         constexpr double H[][8]={{4592,4834,5280,5570,5651,5613,5434,5220},{4584,4818,5219,5483,5587,5551,5364,5168},{4595,4789,5170,5445,5536,5475,5291,5119},{4595,4787,5151,5395,5455,5405,5216,5015},{4587,4784,5125,5339,5390,5352,5132,4939},{4577,4755,5051,5234,5327,5289,5057,4816}};
         constexpr double North[][8]={{-4370,-4529,-4610,-4680,-4745,-4800,-4849,-4879},{-2660,-2718,-2786,-2838,-2882,-2897,-2909,-2920},{-1190,-1240,-1302,-1342,-1382,-1400,-1415,-1415},{373,319,266,242,230,228,237,253},{1854,1793,1760,1735,1723,1731,1757,1792},{3400,3377,3376,3383,3405,3440,3503,3538}};
         constexpr double South[][8]={{-3830,-3789,-3757,-3763,-3778,-3810,-3850,-3880},{-1980,-1922,-1888,-1876,-1875,-1892,-1930,-1972},{-395,-332,-292,-270,-262,-275,-305,-329},{1066,1134,1185,1220,1239,1239,1229,1198},{2590,2650,2711,2742,2753,2733,2687,2658},{4050,4120,4167,4189,4197,4192,4174,4156}};
-        for(int I=0;I<6;++I){
-            auto Point=[&](int K,double T,double Drop){
+        auto Skin=[&](int I,int K,double T,double Drop){
                 const int J=FMath::Min(6,K/5);const double F=(K-5*J)*.2;
                 const double Z0=H[I][J],Z1=H[I][J+1],Delta=U[J+1]-U[J];
                 const double M0=J==0?Z1-Z0:Delta*(Z1-H[I][J-1])/(U[J+1]-U[J-1]);
@@ -2750,9 +2869,13 @@ struct FBuilder
                 const double L=FMath::Lerp(North[I][J],North[I][J+1],F),R=FMath::Lerp(South[I][J],South[I][J+1],F);
                 return V(FMath::Lerp(U[J],U[J+1],F),FMath::Lerp(L,R,T),Z+(I==0?11.:-33.)*(T-.5));
             };
+        for(int I=0;I<6;++I){
+            auto Point=[&](int K,double T,double Drop){return Skin(I,K,T,Drop);};
             for(int K=0;K<35;++K){
                 const V A=Point(K,.012,64),B=Point(K+1,.012,64),C=Point(K+1,.988,64),D=Point(K,.988,64);
                 Face(Oak,A,B,C,D,-V::UpVector);
+                Face(Alloy,Point(K,.012,0),Point(K+1,.012,0),Point(K+1,.988,0),Point(K,.988,0),V::UpVector);
+                for(int Seam=1;Seam<12;++Seam)Rod(Lead,Point(K,Seam/12.,-1.),Point(K+1,Seam/12.,-1.),1.45,4);
                 for(double T:{.013,.987}){
                     const V P=Point(K,T,64),Q=Point(K+1,T,64);
                     Face(Alloy,P,Q,Q+V(0,0,71),P+V(0,0,71),V(0,T-.5,0));
@@ -2786,9 +2909,38 @@ struct FBuilder
             Letter(*Text,V(-286,Y+16,313),42,FColor::White);
             Rod(Honey,V(-462,Y,272),V(-110,Y,272),3.,6);
         }
+        // Tie each glulam shell to its neighbour with a shallow barrel of glazing.
+        for(int I=0;I<5;++I){
+            auto Pane=[&](int K,int Row){
+                const double T=Row/8.;
+                const V A=Skin(I,K,.987,12),B=Skin(I+1,K,.013,12);
+                return FMath::Lerp(A,B,T)+V(0,0,4.*T*(1.-T)*67.);
+            };
+            // Keep clear of the descending roof tails at platform level.
+            for(int K=13;K<27;++K){
+                for(int J=0;J<8;++J){
+                    const V A=Pane(K,J),B=Pane(K,J+1),C=Pane(K+1,J+1),D=Pane(K+1,J);
+                    Face(ClearPane,A,B,C,D,-V::UpVector);
+                    if((K-13)%2==0)Rod(Alloy,A,B,4.4,6);
+                    if(K==26)Rod(Lead,C,D,8.,8);
+                    if(J%2==0)Rod(Lead,A,D,2.,5);
+                }
+            }
+        }
+        // Steel tube girders on the east side of the pedestrian spine.
+        for(int I=0;I<5;++I){
+            const V A=Skin(I,24,.50,123),B=Skin(I+1,24,.50,123);
+            Rod(Alloy,A,B,17.,16);
+            for(double F:{.32,.5,.68}){
+                V P=FMath::Lerp(A,B,F);
+                Rod(Lead,P-V(0,6,0),P+V(0,6,0),19.,12);
+                for(int K:{21,26})Rod(Alloy,P,Skin(I,K,.987,63)*(1.-F)+Skin(I+1,K,.013,63)*F,4.,7);
+            }
+        }
         // Side rails and the west lift. The south-east opening leads onto the road bridge.
         auto Rail=[&](double X,double A,double B){
             const int Num=FMath::CeilToInt((B-A)/151.);
+            Face(ClearPane,V(X,A,16),V(X,B,16),V(X,B,109),V(X,A,109),V(X,0,0));
             for(double Z:{15.,68.,113.}) Rod(Lead,V(X,A,Z),V(X,B,Z),Z>110.?4.8:2.8,8);
             for(int I=0;I<=Num;++I){
                 const double Y=FMath::Lerp(A,B,double(I)/Num);
@@ -2834,14 +2986,47 @@ struct FBuilder
                 for(int J=-4;J<=4;++J) Box(Chalk,X-36,X+36,Y+J*8-2,Y+J*8+2,2,3);
             }
         }
-        for(int I=0;I<2;++I){
-            const double A=I?-83.:-111.,B=I?256.:236.,L=I?1025.:-2875.,R=I?1627.:-2541.,C=(A+B)*.5;
-            Box(Glass,A-4,B+4,L-6,R+6,-1,316);
-            for(double X:{A,B}) for(double Y:{L,R}) Box(Alloy,X-7,X+7,Y-8,Y+8,-1,323);
-            for(double Z:{12.,227.,304.}) Box(Lead,A-8,B+8,L-8,R+8,Z,Z+8);
-            Box(Lead,C-96,C+96,R+8,R+15,0,222);
-            for(double X:{C-42,C+42})Box(Alloy,X-40,X+40,R+15,R+18,2,210);
-            Box(RailBlue,C-96,C+96,R+9,R+16,240,287); Letter(TEXT("Lift"),V(C,R+18,265),31,FColor::White);
+        // Six lift enclosures, kept off both tactile strips and the bridge approach.
+        for(int I=0;I<6;++I){
+            const double C=86.,A=C-134.,B=C+134.,L=Island(I)-142.,R=L+274.;
+            const double Roof=H[I][4]-4880.;
+            Box(Masonry,A,B,L,L+43,0,Roof);
+            Box(Lead,A+5,B-5,L+43,R-15,3,21);
+            for(double X:{A,B}){
+                for(double Y:{L+5,L+153,R})Box(Alloy,X-5,X+5,Y-6,Y+6,0,Roof);
+                Face(ClearPane,V(X,L,11),V(X,R,11),V(X,R,Roof),V(X,L,Roof),V(X-C,0,0));
+                Box(Grey,X-12,X+12,L,L+60,0,Roof);
+                for(double Z:{24.,218.,308.})Box(Alloy,X-4,X+4,L,R,Z,Z+5);
+                Box(Lead,X-1,X+1,L+128,L+134,0,Roof);
+            }
+            Box(Glass,A+6,B-6,R-13,R-5,8,Roof);
+            Box(Lead,C-96,C+96,R-4,R+7,0,222);
+            for(double X:{C-42,C+42}){
+                Box(Alloy,X-40,X+40,R+7,R+11,2,211);
+                Box(DeepGlass,X-33,X+33,R+11,R+12,39,193);
+            }
+            Block(C,(L+R)*.5,158,137,141,159);
+            Box(Lead,B-34,B-14,R+4,R+10,93,142);
+            Rod(Honey,V(B-24,R+10,114),V(B-24,R+12,114),5,14);
+            Box(SbbBlue,A,B,R+5,R+15,227,283);
+            const FString Name=FString::Printf(TEXT("Lift     %d   %d"),I?11-2*I:12,I?12-2*I:13);
+            Letter(*Name,V(C,R+17,254),33,FColor::White);
+            if(I==0 || I==3 || I==5){
+                const V O(-175,R+126,310);
+                Rod(Lead,O,O+V(0,0,Roof-283.),3.6,8);
+                for(double Side:{-1.,1.}){
+                    const V N(0,Side,0),P=O+N*8.;
+                    Rod(Lead,O,P,50.,40); Rod(Canvas,P,P+N*1.8,46.,40);
+                    auto Tick=[&](int J,double R0,double R1,double Offset,int Id,double Width){
+                        const V D(Side*FMath::Sin(J*PI/30.),0,FMath::Cos(J*PI/30.));
+                        Rod(Id,P+D*R0+N*Offset,P+D*R1+N*Offset,Width,5);
+                    };
+                    for(int J=0;J<60;++J)Tick(J,J%5?39.:34.,43.,2.,Recess,J%5?.59:1.9);
+                    Tick(53,-6,26,3,Recess,3.); Tick(9,-7,39,4,Recess,2.);
+                    Tick(32,-7,35,6,Vermilion,.95);
+                    Rod(Vermilion,P+V(-Side*3.4,Side*6.,-32.),P+V(-Side*3.4,Side*7.,-32.),3.6,16);
+                }
+            }
         }
         RoadBridge();
     }
@@ -2865,6 +3050,7 @@ struct FBuilder
                 const V L=Deck(X,A,0),R=Deck(X,B,0),H(0,0,118);
                 for(double Z:{19.,70.,112.})Rod(Lead,L+V(0,0,Z),R+V(0,0,Z),Z>100?5.:3.,8);
                 for(double Y=A;Y<=B;Y+=138.) Rod(Alloy,Deck(X,Y,0),Deck(X,Y,112),4.,6);
+                for(double Y=A;Y+10<B;Y+=15.) Rod(Lead,Deck(X,Y,18),Deck(X,Y,111),1.,4);
                 for(int K=0;K<6;++K){
                     const V P=FMath::Lerp(L,R,K/6.),Q=FMath::Lerp(L,R,(K+1)/6.);
                     Block(X,(P.Y+Q.Y)*.5,(P.Z+Q.Z+H.Z)*.5,5,(Q.Y-P.Y)*.5,60+FMath::Abs(Q.Z-P.Z)*.5);
@@ -2880,6 +3066,60 @@ struct FBuilder
         for(double Y:{-3600.,-1768.,1337.,4590.}){
             for(double X:{2170.,3330.})Rod(Grey,V(X,Y,-830),Deck(X,Y,-60),55.,14);
             Rod(Lead,Deck(1912,Y,-65),Deck(3588,Y,-65),41.,6);
+        }
+        // Cross-spans carry the paired trolley wires. Keep bridge exit and cycle lanes open.
+        for(double X:{2485.,2580.,2920.,3015.})Rod(Lead,Deck(X,-6500,584),Deck(X,5200,584),1.6,6);
+        for(double Y:{-4910.,-1830.,1250.,4400.}){
+            for(double X:{1912.,3588.})Rod(Lead,Deck(X,Y,617),Deck(2750,Y,590),1.8,5);
+            for(double X:{2485.,2580.,2920.,3015.})Rod(Recess,Deck(X,Y,582),Deck(X,Y,602),3.5,6);
+            Rod(Alloy,Deck(2750,Y,590),Deck(2750,Y,559),3.,6);
+            Rod(Lead,Deck(2750,Y,562),Deck(2750,Y,553),29.,16);
+            Rod(Honey,Deck(2750,Y,554),Deck(2750,Y,550),24.,16);
+        }
+        for(double X:{2221.,3279.}){
+            Lane(Lead,X-5,X+5,-6500,5200,1.1);
+            for(int K=0;K<10;++K){
+                const double Y=-6000.+K*1140.;
+                Lane(Recess,X-12,X+12,Y,Y+44,2.1);
+                for(int J=0;J<8;++J)Lane(Alloy,X-11,X+11,Y+5*J+1,Y+5*J+3,2.6);
+            }
+        }
+        for(double Y:{-6100.,-3600.,-1768.,1337.,4590.}){
+            Lane(Recess,1910,3590,Y-2,Y+2,3.2);
+            for(double J:{-4.,4.})Lane(Alloy,1910,3590,Y+J-1,Y+J+1,3.4);
+        }
+        for(double S:{-1.,1.}){
+            // Stencilled directional arrows and bicycle silhouettes.
+            const double X=2750.+S*177.,Bike=2750.+S*445.;
+            for(double Y:{-4170.,-933.,2150.,3870.}){
+                Lane(Chalk,X-8,X+8,Y-95,Y+95,3.5);
+                for(double J:{-1.,1.})Rod(Chalk,Deck(X,Y+S*95.,4),Deck(X+J*40,Y+S*36,4),7.,4);
+                auto Mark=[&](double A,double B,double C,double D){Rod(Brass,Deck(Bike+A,Y+B*S,3),Deck(Bike+C,Y+D*S,3),3.3,5);};
+                for(double Wheel:{-52.,52.})for(int N=0;N<16;++N){
+                    double A=N*PI/8.,B=(N+1)*PI/8.;
+                    Mark(19*FMath::Cos(A),Wheel+26*FMath::Sin(A),19*FMath::Cos(B),Wheel+26*FMath::Sin(B));
+                }
+                Mark(0,-52,25,-13);Mark(25,-13,-3,-5);Mark(-3,-5,0,-52);Mark(-3,-5,28,29);Mark(28,29,0,52);Mark(28,29,36,22);Mark(25,-13,28,29);Mark(26,-23,26,-6);
+            }
+        }
+        // Pavement racks, alternating enamel frames and the blue parking signs.
+        for(double Y:{-4010.,-850.,1710.}){
+            const V P=Deck(3558,Y-62,1);
+            Rod(Alloy,P,P+V(0,0,258),4.,7);
+            Box(SbbBlue,3522,3594,Y-65,Y-59,P.Z+209,P.Z+283);
+            Letter(TEXT("P"),P+V(0,5,247),60,FColor::White);
+            for(int J=0;J<7;++J){
+                double D=Y+J*74.;
+                for(double X:{3424.,3532.})Rod(Alloy,Deck(X,D,0),Deck(X,D,71),2.8,7);
+                Rod(Alloy,Deck(3424,D,71),Deck(3532,D,71),2.8,7);
+                if(J!=2)Cycle(3421.+(J%2)*7,D+22.,J%3==0?Pine:J%3==1?Oxblood:Lead,Deck(3421,D+22.,2).Z);
+            }
+            Block(3475,Y+228,Deck(3475,Y+228,53).Z,92,251,56);
+        }
+        for(int J=0;J<8;++J){
+            const double Y=-2700.+J*182.;
+            Rod(Brass,Deck(2233,Y,3),Deck(2378,Y+91,3),5.,4);
+            Rod(Brass,Deck(2378,Y+91,3),Deck(2233,Y+182,3),5.,4);
         }
         // A short, gently twisted transition between the level passage and road grade.
         const V A(1660,2780,3),B(1660,3420,3),C=Deck(1950,3420,3),D=Deck(1950,2780,3);
