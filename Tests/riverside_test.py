@@ -100,7 +100,7 @@ def terrain():
             for i in range(-20,21):
                 v=w*i/20
                 needed.add(((x+c*u-s*v)//12600*12600,(y+s*u+c*v)//12600*12600))
-    needed.update({(-163800,50400),(63000,-50400),(-25200,138600),(25200,138600)})
+    needed.update({(0,-25200),(-163800,50400),(63000,-50400),(-25200,138600),(25200,138600)})
     cells = defaultdict(list)
     with REGION.open('rb') as stream:
         magic, count = struct.unpack('<4sI', stream.read(8))
@@ -230,7 +230,27 @@ class Survey(unittest.TestCase):
                 self.assertGreater(nz,.75,(name,x,y))
                 previous=x,y,h
                 probes+=1
-        self.assertEqual(probes,11323)
+        self.assertEqual(probes,12960)
+
+    def test_belp_car_clearance(self):
+        rail=points('SLBernStreet.h','Stops')
+        self.assertEqual(len(rail),46)
+        for x,y,z in samples(rail,10):
+            h,n=self.floor(x,y)
+            self.assertAlmostEqual(h,z,delta=8.,msg=(x,y,z))
+            self.assertGreater(n,.85)
+        self.assertEqual(points('BernPreview.h','Belp')[-1],points('BernPreview.h','EigerTram')[0])
+
+    def test_rathaus_stairs(self):
+        length=math.hypot(2161,-274)
+        for sign,z in [(-1,3239),(1,3196)]:
+            rise=(3790-z)/32
+            self.assertLess(rise,20.)
+            for v in (32.,160.,273.):
+                x=4205+(sign*1325*2161+274*v)/length
+                y=-22671+(-sign*1325*274+2161*v)/length
+                h,_=self.floor(x,y)
+                self.assertTrue(0<z+rise-h<35,(x,y,h))
 
     def test_bridge_approaches(self):
         for name,profile,_,_,x,y,c,s in valley_bridges():
@@ -258,7 +278,7 @@ class Survey(unittest.TestCase):
     def test_quarter_viewpoints(self):
         code=(SRC/'SLField.cpp').read_text()
         for name in ('Grosse Schanze','Helvetiaplatz','Marzili','Mattenenge','Nydeggasse','Bärenpark',
-                     'Eigerplatz','Dählhölzli','Eichholz','Rosengarten'):
+                     'Eigerplatz','Dählhölzli','Eichholz','Rosengarten','Rathausplatz','Casinoplatz','Hasler'):
             match=re.search(r'\{\{(-?\d+),(-?\d+),([-\d.]+)\},[-.\d]+,TEXT\("'+name+r'"\),([-.\d]+)\}',code)
             self.assertIsNotNone(match,name)
             x,y,z,pitch=map(float,match.groups())
@@ -461,7 +481,7 @@ class BernDetails(unittest.TestCase):
     def test_district_geometry(self):
         table=self.region.split('static const FDistrictRoad Roads[]={',1)[1].split('};',1)[0]
         roads=re.findall(r'\{(\w+),(\d+),(\d+)\}',table)
-        self.assertEqual(len(roads),26)
+        self.assertEqual(len(roads),28)
         length=0
         for name,mode,outer in roads:
             line=points('BernPreview.h',name)
@@ -474,7 +494,7 @@ class BernDetails(unittest.TestCase):
             for i,(a,b) in enumerate(segments(line)):
                 self.assertLess(abs(mitres[i])*int(outer),120.,name)
                 self.assertGreater(math.dist(a,b)-abs(mitres[i]+mitres[i+1])*int(outer),0.,name)
-        self.assertAlmostEqual(length/100,5035.26,delta=.05)
+        self.assertAlmostEqual(length/100,5757.43,delta=.05)
         self.assertEqual(points('BernPreview.h','KramLine')[-1][:2],points('BernPreview.h','NydeggGasse')[0][:2])
         self.assertEqual(points('BernPreview.h','TramRoute')[-1][:2],points('BernPreview.h','Effinger')[0][:2])
         self.assertIn(points('BernPreview.h','EichZugang')[0],points('BernPreview.h','EichUfer'))
@@ -485,12 +505,13 @@ class BernDetails(unittest.TestCase):
         stops=code.split('static const FStop Stops[]={',1)[1].split('};',1)[0]
         labels=code.split('static const TCHAR* const Codes[]={',1)[1].split('};',1)[0]
         keys=code.split('static const FKey Keys[]={',1)[1].split('};',1)[0]
-        self.assertEqual(stops.count('TEXT('),40)
-        self.assertEqual(labels.count('TEXT('),40)
-        self.assertEqual(keys.count('EKeys::'),40)
+        self.assertEqual(stops.count('TEXT('),43)
+        self.assertEqual(labels.count('TEXT('),43)
+        self.assertEqual(keys.count('EKeys::'),43)
         self.assertEqual(re.findall(r'Shift\+(\d)',labels),list('1234567890'))
-        self.assertIn('ShiftStops=16',code)
-        self.assertEqual(re.findall(r'Shift\+([A-Z])',labels),list('NITYBV'))
+        self.assertIn('ShiftStops=19',code)
+        self.assertEqual(re.findall(r'Shift\+([A-Z])"',labels),list('NITYBV'))
+        self.assertEqual(re.findall(r'Shift\+F(\d)',labels),list('123'))
         self.assertIn('((I>=FirstExtra)==Extra)',code)
 
     def test_cook_and_fallbacks(self):
