@@ -736,8 +736,20 @@ void ASLRunner::UpdateCameraRig(float Dt)
     const double Sway=Amount*(.5+.49*Sprint)*FMath::Sin(Wave);
     if (bCloseView) Rig.shoulder*=1.-Alpha;
     Arm->TargetOffset.Z = FMath::Clamp(Arm->TargetOffset.Z + (WantedZ+Lift-Arm->TargetOffset.Z)*Alpha, bInRiver?-72.:0., Top);
-    Arm->TargetArmLength = float(Rig.length);
-    Arm->SocketOffset.Y = (bCloseView ? 0. : Rig.shoulder)+Sway;
+    // Pre-compress the boom on the stair approach. The roof trace alone reacts
+    // only after crossing the lintel. Keep wheel zoom and shoulder choice intact.
+    double Enclosure=0.;
+    const FVector PawnBase=GetActorLocation()-FVector(0,0,GetCapsuleComponent()->GetScaledCapsuleHalfHeight());
+    if(!bCloseView && !bInRiver && PawnBase.Z>=3600. && PawnBase.Z<4180.){
+        const double X=PawnBase.X+92110.,Y=PawnBase.Y+21346.;
+        const double U=.971014*X-.239022*Y,D=.239022*X+.971014*Y;
+        const double Lateral=1.-FMath::SmoothStep(300.,396.,FMath::Abs(D+5200.));
+        const double HeightLimit=3835.+376.*FMath::Clamp((U-9290.)/805.,0.,1.);
+        Enclosure=Lateral*FMath::SmoothStep(4480.,5080.,U)*(1.-FMath::SmoothStep(9670.,10480.,U))
+            *(1.-FMath::SmoothStep(HeightLimit-65.,HeightLimit,PawnBase.Z));
+    }
+    Arm->TargetArmLength = float(FMath::Lerp(Rig.length,FMath::Min(212.,Rig.length),Enclosure));
+    Arm->SocketOffset.Y = (bCloseView ? 0. : Rig.shoulder*(1.-.57*Enclosure))+Sway;
     Arm->bEnableCameraLag = Rig.damped;
     Arm->CameraLagSpeed = float((bCloseView ? 29 : 17) + 20*Rig.focus);
     Arm->CameraLagMaxDistance = float((bCloseView ? 5 : 18)*(1.-.75*Rig.focus));
