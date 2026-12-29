@@ -1,4 +1,4 @@
-"""Apply the 55e1663a Bern update from an extracted source archive to an existing project.
+"""Apply the f82c239f Bern update from an extracted source archive to an existing project.
 
 Run with Python 3 from the installed Seekerland project root. No content, maps,
 Fab packages or saved games are replaced. Use --check for a read-only preflight.
@@ -11,36 +11,36 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory, mkdtemp
 
-# Each entry describes a single file in the public 55e1663a source tree
+# Each entry describes a single file in the public f82c239f source tree
 # and the corresponding file in this update. None denotes a new file.
 FILES = {
     "Source/Seekerland/BernPreview.h": [
-        "92bf8028946093e6ede5b078fb407e8c44680dc7e53a856fa6b2d2eeb4af9246",
-        "140f88a2b078970287d5213328dd3fc1c4db2babd538cbf9c5a83a24537f04ff"
+        "140f88a2b078970287d5213328dd3fc1c4db2babd538cbf9c5a83a24537f04ff",
+        "62be63585b7f59712e3c1ee24b5a24670a9e9356b7f67256365fe27cb060d7b4"
     ],
     "Source/Seekerland/SLBernStreet.h": [
         "6cb532c7003a244abfa045a25feee223fbc424cf1272b1c73b084167a9e5846a",
-        "6cb532c7003a244abfa045a25feee223fbc424cf1272b1c73b084167a9e5846a"
+        "b70008ae0b4b5a82593d9be29f1ae3543d661ade88e59f6f2c9646dcb43f1c56"
     ],
     "Source/Seekerland/SLField.cpp": [
         "57b5531447b00a4c080cb4a03f363a52c4f626d048adfee5e26ccfd72f12e783",
-        "57b5531447b00a4c080cb4a03f363a52c4f626d048adfee5e26ccfd72f12e783"
+        "ef61a15d747cbeda90132ac69c17d8a85b0d14f4b1def3bbe1cf0808f711d806"
     ],
     "Source/Seekerland/SLBernMesh.h": [
         "d64a84392c1c53c8b06199fe411ad981e12559ae53c336247efad02aee1f8bbc",
         "d64a84392c1c53c8b06199fe411ad981e12559ae53c336247efad02aee1f8bbc"
     ],
     "Source/Seekerland/SLRunner.cpp": [
-        "347fb4c5f2dee052eaed7c875dee164e293d03cb1d8e55415e01b5a87349bdfb",
+        "7113b4f2af8367ad4c8c6db7fdef13f02690912d2e1969afe41c3c060d2e4a56",
         "7113b4f2af8367ad4c8c6db7fdef13f02690912d2e1969afe41c3c060d2e4a56"
     ],
     "Tests/riverside_test.py": [
-        "b3d8123251709b165b9cc4175bbf97e4a31cf9b88f0e55208af37941e26ad45a",
-        "fcc827d38abcbc7d0b68b170fdfe9d9d96e0b3b21eb23576fbde8da9a288baef"
+        "fcc827d38abcbc7d0b68b170fdfe9d9d96e0b3b21eb23576fbde8da9a288baef",
+        "cb8e35ff4e90de6980722ea8d9083297aa18d794b1d28f638d0ae93f85bf6581"
     ],
     "Config/DefaultEditor.ini": [
         "f1305a85c3e178bfa6d617d4ec249329415d4f359473cff8eb71d5c255e8bffd",
-        "f1305a85c3e178bfa6d617d4ec249329415d4f359473cff8eb71d5c255e8bffd"
+        "b02f9a9a739f9e9349bac156492582bf10561ecafa8a258d2e083816ed667863"
     ]
 }
 

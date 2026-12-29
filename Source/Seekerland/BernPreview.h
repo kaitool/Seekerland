@@ -23,6 +23,7 @@
 
 namespace SLRegion
 {
+inline constexpr const TCHAR* StationAsphalt=TEXT("/Game/VehicleVarietyPack/Materials/Masters/M_Floor.M_Floor");
 inline const TCHAR* StreetAsphalt(){
 #if PLATFORM_MAC
     // The freeway pack builds three 8k virtual textures on the first visit.
@@ -1590,7 +1591,7 @@ struct FGrid
     }
     void PlatformLines(UProceduralMeshComponent* Mesh,const TArray<FVector>& P,const TArray<int32>& Tris,int32 X,int32 Y)
     {
-        struct FInk { TArray<FVector> Points; TArray<int32> Triangles; } Marks[12];
+        struct FInk { TArray<FVector> Points; TArray<int32> Triangles; } Marks[13];
         auto Segment=[&](FVector Start,FVector End,int Mode,double Entry=0.,double Exit=0.,const FDistrictRoad* Road=nullptr){
             const double Border=Mode==0?14000.:1450.;
             if(FMath::Min(Start.X,End.X)>X+12600.+Border || FMath::Max(Start.X,End.X)<X-Border ||
@@ -1629,7 +1630,7 @@ struct FGrid
                 Cut(0,MinX,1.); Cut(0,MaxX,-1.); Cut(1,MinY,1.); Cut(1,MaxY,-1.);
                 if(Polygon.Num()<3) return;
                 auto& Batch=Marks[Ink]; const int32 Base=Batch.Points.Num();
-                const double Levels[]={2.9,1.7,2.65,.78,1.05,1.55,1.10,1.70,.98,1.21,1.17,1.04};
+                const double Levels[]={2.9,1.7,2.65,.78,1.05,1.55,1.10,1.70,.98,1.21,1.17,1.04,.78};
                 static_assert(UE_ARRAY_COUNT(Levels)==UE_ARRAY_COUNT(Marks));
                 // Side streets pass underneath the continuous tram surface at a junction.
                 const double Bias=Mode==40?-.29:Mode==41?.22:Mode==39?-.46:Mode==606?-.38:Mode==605?.39:(Mode>=91 && Mode<=97)?-.07-.027*(Mode-91):Mode==37?.58:Mode==36?-.17:Mode==35?.38:(Mode==32 || Mode==604)?-.31:(Mode==28 && Start.Y<9000.)?.32:Mode==31?.45:Mode==15 || Mode==17 || Mode==25 || Mode==28 || Mode==33?.64:Mode==18?.27:Mode==20 || Mode==22?-.26:Mode==13?.34:0.;
@@ -1703,6 +1704,13 @@ struct FGrid
                     if(Mode==24 && Start.X>42000.){
                         // Leave the gravel beach open at the waterline without a paved kerb.
                         Paint(11,0,Len,-W,W);continue;
+                    }
+                    if(Mode==22 && Road->Route.GetData()==MarziliUfer && Start.Y>=66600. && Start.Y<=70020.){
+                        // Gravel and two slim stone edging courses, clipped to the terrain.
+                        Paint(11,0,Len,-W+9.,W-9.);
+                        Paint(6,0,Len,-W-7.,-W+9.);
+                        Paint(6,0,Len,W-9.,W+7.);
+                        continue;
                     }
                     Paint(Mode==27?3:9,0,Len,-W,W);
                     for(double Sign:{-1.,1.})Paint(6,0,Len,Sign*W-7.,Sign*W+7.);
@@ -1968,8 +1976,48 @@ struct FGrid
                 for(double U=720.;U<Len;U+=920.)Paint(5,U,U+12,-731,731);
                 continue;
             }
-            Paint(3,-120.,5920.,1410.,3010.);
-            if(Lo<3200 && Hi>1400) for(int K=0;K<15;++K) Paint(0,2200.,3700.,1460.+100.*K,1510.+100.*K);
+            // Bahnhofplatz. Keep all paint and ironwork on the original terrain triangles.
+            Paint(12,-120.,5920.,1410.,3010.);
+            if(Lo<3120. && Hi>1300. && R>-120. && L<5920.){
+                for(double S:{-1.,1.}){
+                    const double Kerb=2210.+S*800.;
+                    Paint(8,-120.,5920.,Kerb-12.,Kerb+12.);
+                    Paint(1,-120.,5920.,Kerb-1.,Kerb+1.);
+                    if(Hi>=Kerb-52. && Lo<=Kerb+52.){
+                        for(double X0:{872.,1980.,3934.,5176.}){
+                            const double D=Kerb-32.*S;
+                            Paint(1,X0,X0+56.,D-13.,D+13.);
+                            for(int J1=0;J1<8;++J1)Paint(2,X0+5.+J1*6.5,X0+7.+J1*6.5,D-12.,D+12.);
+                        }
+                    }
+                    // Keep the complete 15 m crossing, including its centre, flush and clear.
+                    const double U=S<0.?-120.:3710.,FarEdge=S<0.?2190.:5920.;
+                    Paint(8,U,FarEdge,2130.,2290.);
+                    for(double G:{2137.,2283.})Paint(2,U,FarEdge,G-2.,G+2.);
+                    for(double A0=U+55.;A0<FarEdge;A0+=137.)Paint(1,A0,A0+1.7,2141.,2279.);
+                    const double Stop=S<0.?1985.:3905.;
+                    Paint(5,Stop-15.,Stop+15.,S<0.?2291.:1422.,S<0.?2998.:2129.);
+                    for(double A0=U+42.;A0<FarEdge-95.;A0+=247.){
+                        const double D=2210.-S*559.;
+                        Paint(0,A0,A0+92.,D-5.,D+5.);
+                    }
+                }
+                if(L<3700. && R>2200.)for(int K=0;K<15;++K){
+                    const double Y0=1460.+100.*K;
+                    if(Hi<Y0 || Lo>Y0+50.)continue;
+                    // Short abrasions at different offsets, continuous across streamed tile boundaries.
+                    double A0=2200.;
+                    for(int Chip=0;Chip<5;++Chip){
+                        const int Seed=(K*101+Chip*47+K*Chip*31)%197;
+                        const double U=2260.+283.*Chip+Seed,W=4.+Seed%14;
+                        Paint(0,A0,U,Y0,Y0+50.);
+                        const double Wear=1.+Seed%6;
+                        Paint(0,U,U+W,Y0+((Seed&1)?Wear:0.),Y0+50.-((Seed&1)?0.:Wear));
+                        A0=U+W;
+                    }
+                    Paint(0,A0,3700.,Y0,Y0+50.);
+                }
+            }
             if(Hi>8750. && Lo<12750.){
                 for(double Rail:{-50.,50.,0.})PlatzTracks(Rail,L,R,[&](FVector P0,FVector P1,double Side){
                     const double S=(P0.Y-P1.Y)/(P1.X-P0.X), W=P0.Y+S*P0.X;
@@ -2051,13 +2099,13 @@ struct FGrid
             auto* TemplateMat=LoadObject<UMaterialInterface>(nullptr,TEXT("/Engine/TemplateResources/M_Template_Master.M_Template_Master"));
             if(!TemplateMat) continue;
             auto* Colour=UMaterialInstanceDynamic::Create(TemplateMat,Mesh);
-            const FLinearColor Tone=Id==10?FLinearColor(.345f,.047f,.039f):Id==3?FLinearColor(.099f,.094f,.089f):Id==4?FLinearColor(.34f,.267f,.174f):Id==5?FLinearColor(.64f,.603f,.506f):Id==0?FLinearColor(.88,.47,.033):Id==1?FLinearColor(.027,.03,.035):FLinearColor(.39,.41,.43);
+            const FLinearColor Tone=Id==10?FLinearColor(.345f,.047f,.039f):Id==12?FLinearColor(.111f,.117f,.129f):Id==3?FLinearColor(.099f,.094f,.089f):Id==4?FLinearColor(.34f,.267f,.174f):Id==5?FLinearColor(.64f,.603f,.506f):Id==0?FLinearColor(.77,.463,.081):Id==1?FLinearColor(.027,.03,.035):FLinearColor(.39,.41,.43);
             Colour->SetVectorParameterValue(TEXT("DiffuseColor"),Tone); Colour->SetVectorParameterValue(TEXT("Color"),Tone);
             Colour->SetScalarParameterValue(TEXT("Roughness"),Id==2?.26f:.7f); Colour->SetScalarParameterValue(TEXT("Metallic"),Id==2?.78f:0.f);
             TArray<FVector> N;N.Init(FVector::UpVector,Layer.Points.Num());
-            const int Section=Id==7?28:Id==8?29:Id==10?32:Id==11?33:Id==9?30:Id==6?21:Id<3?8+Id:14+Id;
+            const int Section=Id==7?28:Id==12?34:Id==8?29:Id==10?32:Id==11?33:Id==9?30:Id==6?21:Id<3?8+Id:14+Id;
             TArray<FVector2D> Mapping; Mapping.Reserve(Layer.Points.Num());
-            if(Id==3 || (Id>=6 && Id<10) || Id==11){
+            if(Id==3 || (Id>=6 && Id<10) || Id==11 || Id==12){
                 TArray<FProcMeshTangent> Frames;Frames.SetNum(N.Num());
                 for(int32 J=0;J<Layer.Triangles.Num();J+=3){
                     const int32* Tri=Layer.Triangles.GetData()+J;
@@ -2068,16 +2116,17 @@ struct FGrid
                     const FVector Dir=FVector::CrossProduct(FVector::RightVector,Normal).GetSafeNormal();
                     for(int K=0;K<3;++K){N[Tri[K]]=Normal;Frames[Tri[K]]=FProcMeshTangent(Dir,false);}
                 }
-                const double Unit=Id==3?1./625.:Id==8?1./260.:Id==11?1./200.:.01;
+                const double Unit=Id==12?1./380.:Id==3?1./625.:Id==8?1./260.:Id==11?1./200.:.01;
                 for(const auto& Q:Layer.Points)Mapping.Emplace((Q.X+X)*Unit,(Q.Y+Y)*Unit);
                 Mesh->CreateMeshSection(Section,Layer.Points,Layer.Triangles,N,Mapping,{},{},{},{},Frames,false);
-                const TCHAR* Finish=Id==3?StreetAsphalt():
+                const TCHAR* Finish=Id==12?StationAsphalt:Id==3?StreetAsphalt():
                     Id==8?TEXT("/Game/CitySampleBuildings/Material/MI/Concrete/MI_Bldg_Concrete_Dirty.MI_Bldg_Concrete_Dirty"):
                     Id==11?TEXT("/Game/A_Surface_Footstep/Environment_Assets/Materials/M_Ground_Gravel_Inst.M_Ground_Gravel_Inst"):
                     Id==9?TEXT("/Game/Seekerland/Materials/M_BernLime_V3.M_BernLime_V3"):
                     Id==7?TEXT("/Game/Seekerland/Materials/M_BernBronze_V3.M_BernBronze_V3"):
                     TEXT("/Game/Seekerland/Materials/M_BernSetts_V3.M_BernSetts_V3");
                 auto* Paving=LoadObject<UMaterialInterface>(nullptr,Finish,nullptr,LOAD_NoWarn | LOAD_Quiet);
+                if(!Usable(Paving) && Id==12)Paving=LoadObject<UMaterialInterface>(nullptr,StreetAsphalt(),nullptr,LOAD_NoWarn | LOAD_Quiet);
                 if(!Usable(Paving) && Id==11)Paving=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Seekerland/Materials/M_BernLime_V3.M_BernLime_V3"),nullptr,LOAD_NoWarn);
                 if(!Usable(Paving) && Id==8)Paving=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Seekerland/Materials/M_BernGrey_V3.M_BernGrey_V3"),nullptr,LOAD_NoWarn);
                 if(Usable(Paving))Mesh->SetMaterial(Section,Paving);
@@ -3068,6 +3117,12 @@ inline bool BuildBern(UWorld* World, UMaterialInterface* Terrain = nullptr,
         for(const TCHAR* Resource : {TEXT("/Game/dumpsters/Meshes/SM_papers.SM_papers"),
             TEXT("/Game/RestaurantScene/Materials/MI_DirtStrip.MI_DirtStrip"),
             TEXT("/Game/RestaurantScene/Materials/MI_Stains.MI_Stains")}) Warm.Emplace(Resource);
+        for(const TCHAR* Optional : {SLRegion::StationAsphalt,TEXT("/Game/A_Surface_Footstep/Environment_Assets/Materials/M_Ground_Gravel_Inst.M_Ground_Gravel_Inst")}){
+            const FSoftObjectPath Surface(Optional);
+            if(FPackageName::DoesPackageExist(Surface.GetLongPackageName())) Warm.Add(Surface);
+        }
+        const FSoftObjectPath BernGlassPath(TEXT("/Game/AdvancedGlassPack/Materials/01_Clean/M_Glass_CleanMaster.M_Glass_CleanMaster"));
+        if(FPackageName::DoesPackageExist(BernGlassPath.GetLongPackageName())) Warm.Add(BernGlassPath);
         Grid->StreetWarmup=UAssetManager::GetStreamableManager().RequestAsyncLoad(MoveTemp(Warm));
     }
 #endif

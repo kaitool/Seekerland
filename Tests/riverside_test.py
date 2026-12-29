@@ -278,7 +278,7 @@ def terrain():
     heights=list(map(float,re.search(r'SchwarzenZ\[\]=\{([^}]+)\}',(SRC/'BernPreview.h').read_text()).group(1).split(',')))
     if len(axis)!=len(heights) or len(axis)<23:
         raise ValueError('Incomplete Schwarzenburg profile')
-    needed={(0,-12600),(0,0),(12600,0),(12600,12600),(-25200,12600)}
+    needed={(-100800,-25200),(0,-12600),(0,0),(12600,0),(12600,12600),(-25200,12600)}
     for name,kind,width in district_roads():
         for x,y,_ in samples(points('BernPreview.h',name),400):
             for dx in (-250.,0.,250.):
@@ -348,6 +348,18 @@ class Survey(unittest.TestCase):
         self.assertIn('Grid->StreetWarmup=UAssetManager::GetStreamableManager().RequestAsyncLoad(',grid)
         self.assertIn('Before<NextDistantWorkAt',grid)
         self.assertIn('if(AllowTrim && Near>=FMath::Square(22600.)',grid)
+
+    def test_resident_timers_never_block_on_crowd_packages(self):
+        field = (SRC/'SLField.cpp').read_text()
+        callback = field.split('FTimerDelegate Move=FTimerDelegate::CreateWeakLambda(A,',1)[1].split('SetTimer(Timer,Move,',1)[0]
+        for forbidden in ('LoadObject<','TryLoad(', 'WaitUntilComplete(', 'LoadSynchronous('):
+            self.assertNotIn(forbidden,callback)
+        for clip in ('AS_Ta_Da','AS_Thumbs_Up'):
+            self.assertEqual(field.count('/Animations/'+clip+'.'),1)
+        self.assertIn('Handle->HasLoadCompleted()',field)
+        self.assertIn('Signalling?Gesture:CrowdClips->Idle.Get()',callback)
+        self.assertIn('Waiting?CrowdClips->Idle.Get():CrowdClips->Walk.Get()',callback)
+        self.assertIn('CrowdClips->QueueGestures();',field)
 
     def test_travel_apron_and_facade_prefetch(self):
         grid = (SRC/'BernPreview.h').read_text()
@@ -1181,6 +1193,53 @@ class Survey(unittest.TestCase):
                 post=-2180+594*i
                 self.assertGreater(math.hypot(u-post,d-(1742+.00747*post)),126)
 
+    def test_bahnhofplatz_crossing_and_masts(self):
+        street = (SRC/'SLBernStreet.h').read_text()
+        field = (SRC/'SLField.cpp').read_text()
+        travel = field.split('static void FinishBernTravel(',1)[1].split('void ASLRunner::ClientArrive',1)[0]
+        self.assertLess(travel.index('RotationInput=FRotator::ZeroRotator'),travel.index('PC->SetControlRotation(Facing)'))
+        self.assertIn('const double L=2580.+.08*GroupRail-Offset+Drift,D=690.+Dist;',field)
+        self.assertIn('I==7?3320.',field)
+        self.assertIn('for(double X:{2110.,3790.})',street)
+        self.assertNotIn('At(V(C,120,512))',street)
+        d = math.hypot(5659,1393)
+        def surface(u,v):
+            return self.floor(-92110+(5659*u+1393*v)/d,-21346+(5659*v-1393*u)/d)
+        for u,south in ((2110,51.7),(3790,49.7)):
+            for v,h in ((1300,18.5),(2210,34.),(3120,south)):
+                self.assertAlmostEqual(surface(u,v)[0],4090+h,delta=4.)
+        # The two extremes bound all per-session drift, both turn arcs and a 42 cm capsule.
+        for u in (2580-.08*455-62,2580+.08*280+62,2916):
+            self.assertGreater(min(u-2200,3700-u),42.)
+            prev=None
+            for v in range(690,4011,20):
+                z,nz=surface(u,v)
+                self.assertGreater(nz,.82)
+                if prev is not None:
+                    self.assertLess(abs(z-prev),12.)
+                prev=z
+
+    def test_dampfzentrale_bar_and_foliage(self):
+        street=(SRC/'SLBernStreet.h').read_text()
+        self.assertIn('BAR & TAKE AWAY',street)
+        beds=street.split('Border(DampfGround,',1)[1].split('int32 Shared=0,Batches=0,Singles=0;',1)[0]
+        places=re.findall(r'\{(-?[\d.]+),([\d.]+),([\d.]+)\}',beds)
+        self.assertEqual(len(places),41)
+        d=math.hypot(1709,275)
+        def world(u,v):
+            return -58290+(1709*u-275*v)/d,67334+(275*u+1709*v)/d
+        path=points('BernPreview.h','MarziliUfer')
+        for row in places:
+            u,v,h=map(float,row)
+            x,y=world(u,v)
+            self.assertAlmostEqual(self.floor(x,y)[0]-h,1.3,delta=.15)
+            for (a,b,_),(c,e,_) in segments(path):
+                t=min(1.,max(0.,((x-a)*(c-a)+(y-b)*(e-b))/((c-a)**2+(e-b)**2)))
+                self.assertGreater(math.hypot(x-a-t*(c-a),y-b-t*(e-b)),170.)
+        for u in (390,800,1210):
+            height=428-self.floor(*world(u,305))[0]
+            self.assertTrue(90<height<130)
+
     def test_dampfzentrale_river_side(self):
         src=(SRC/'SLBernStreet.h').read_text().split('void Dampfzentrale(){')[1].split('void Marzilibad(){')[0]
         self.assertIn('Panel(FactoryGlass',src)
@@ -2008,7 +2067,7 @@ class BernDetails(unittest.TestCase):
                  'MI_Bldg_PaintedStone_White','MI_MetallMat_Inst1','MI_Bldg_PaintedMetal_Grey',
                  'SM_Fence_ChainLink_A03_N1','SM_StandingSignAd_A04_N1','MI_Bldg_PaintedMetal_Red',
                  'ground_05_05',
-                 'M_Ground_Gravel_Inst','SM_AC_Pipes_3m','SM_AC_Exaust','SM_Cables_3m',
+                 'M_Floor','M_Ground_Gravel_Inst','SM_AC_Pipes_3m','SM_AC_Exaust','SM_Cables_3m',
                  'MI_Bldg_glass_opaque')
         paths={(p,n) for p,n in names if n.endswith(markers)}
         self.assertEqual(len(paths),len(markers))

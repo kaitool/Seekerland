@@ -10,6 +10,9 @@
 #include "Engine/StaticMesh.h"
 #include "TimerManager.h"
 #include "Animation/AnimSequence.h"
+#include "Engine/AssetManager.h"
+#include "Engine/StreamableManager.h"
+#include "UObject/StrongObjectPtr.h"
 #include "Animation/AnimSingleNodeInstance.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/LODSyncComponent.h"
@@ -339,6 +342,34 @@ namespace SLLanes
             }),1.f/90.f,FTimerManagerTimerParameters{true,true,.04f});
         }
     }
+    // One lifetime per crowd, shared by its weak timers. Never synchronously
+    // reload a gesture on a cue after the last actor stopped playing it.
+    struct FResidentMotion
+    {
+        TStrongObjectPtr<UAnimSequence> Walk, Idle;
+        TSharedPtr<FStreamableHandle> Open, Thumbs;
+        TWeakObjectPtr<UAnimSequence> OpenSequence, ThumbSequence;
+
+        void QueueGestures()
+        {
+            if(!UAssetManager::IsInitialized()) return;
+            auto& Stream=UAssetManager::GetStreamableManager();
+            Open=Stream.RequestAsyncLoad(FSoftObjectPath(TEXT("/MetaHumanCrowdContent/Animations/AS_Ta_Da.AS_Ta_Da")));
+            Thumbs=Stream.RequestAsyncLoad(FSoftObjectPath(TEXT("/MetaHumanCrowdContent/Animations/AS_Thumbs_Up.AS_Thumbs_Up")));
+        }
+
+        UAnimSequence* Gesture(bool OpenArms)
+        {
+            auto& Sequence=OpenArms?OpenSequence:ThumbSequence;
+            auto& Handle=OpenArms?Open:Thumbs;
+            if(!Sequence.IsValid() && Handle && Handle->HasLoadCompleted()){
+                Sequence=Cast<UAnimSequence>(Handle->GetLoadedAsset());
+                if(!Sequence.IsValid()) Handle.Reset();
+            }
+            return Sequence.Get();
+        }
+    };
+
     // Population on measured paths. Tree batches now belong to streamed survey cells.
     void Residents(ASLFieldState* Field)
     {
@@ -348,6 +379,9 @@ namespace SLLanes
         auto* Step=LoadObject<UAnimSequence>(nullptr,TEXT("/MetaHumanCrowdContent/Animations/AS_MH_Neutral_Walk_Loop_F.AS_MH_Neutral_Walk_Loop_F"));
         if (!Type || !Step) { UE_LOG(LogTemp,Warning,TEXT("SL_CITY missing crowd assets")); return; }
         const TCHAR* Looks[]={TEXT("MHI_g0_bbody_1_fface_7_v0"),TEXT("MHI_g10_bbody_5_fface_26_v10"),TEXT("MHI_g0_bbody_9_fface_45_v0"),TEXT("MHI_g3_bbody_4_fface_20_v3")};
+        const auto CrowdClips=MakeShared<FResidentMotion>();
+        CrowdClips->Walk.Reset(Step);
+        CrowdClips->Idle.Reset(LoadObject<UAnimSequence>(nullptr,TEXT("/MetaHumanCrowdContent/Animations/AS_MH_Neutral_Stand_Idle_Loop.AS_MH_Neutral_Stand_Idle_Loop")));
         static const FFootway Walk;
         FRandomStream Session(FMath::Rand());
         const double AlleeStart=Session.FRand()*2., BankStart=Session.FRand()*2.;
@@ -384,7 +418,7 @@ namespace SLLanes
             auto Road=[W,Speed,I,AtRail,Palace,Social,Bridge,WestEnd,Riverside,Avenue,StartOffset,Scatter,GroupRail,GroupSquare,Platform,Hall,AtCanopy](double Time, FVector& Pos,FRotator& Rotation)
             {
                 // Rounded ends keep the torso facing into each turn.
-                const double Run=AtCanopy?3600.:I>=47?7160.:I>=41?13600.:I>=39?2250.:Hall?(I>=37?3750.:1200.):Platform?5360.:Avenue?9600.:Riverside?Walk.D[FFootway::Count-1]:Bridge?7860.:WestEnd?4010.:AtRail?4790.:Palace?3460.:I>=4?5200.:6420.;
+                const double Run=AtCanopy?3600.:I>=47?7160.:I>=41?13600.:I>=39?2250.:Hall?(I>=37?3750.:1200.):Platform?5360.:Avenue?9600.:Riverside?Walk.D[FFootway::Count-1]:Bridge?7860.:WestEnd?4010.:I==7?3320.:AtRail?4790.:Palace?3460.:I>=4?5200.:6420.;
                 const double TrailPhase[]={.094,.394,.682,1.109,1.351,1.742};
                 const double Phase=2.+StartOffset+Scatter+(Avenue?.12+.5*(I-27):Riverside?TrailPhase[I-21]:.175+I*.327);
                 const double U=FMath::Fmod(Phase*Run+Time*Speed,2.*Run);
@@ -455,9 +489,14 @@ namespace SLLanes
                 }else if(WestEnd){
                     X=-14030.+Dist; Y=-9880.+(I==19?-136.:139.)+Offset+Drift;
                     Z=3740.-.044*Dist; Heading=0.;
+                }else if(I==7){
+                    // Cross the road between both signal masts, with both turns on the pavement.
+                    const double L=2580.+.08*GroupRail-Offset+Drift,D=690.+Dist;
+                    X=-92110.+L*.971014+D*.239022;Y=-21346.-L*.239022+D*.971014;
+                    Z=4125.;Heading=76.17;
                 }else if(AtRail){
                     const double L=Social?GroupRail+(I==9?3984.:4115.):380.+Dist;
-                    const double D=Social?(I==9?2955.:3016.):1150.+(I-6)*592.+Offset+Drift;
+                    const double D=Social?(I==9?3390.:3451.):1030.+Offset+Drift;
                     X=-92110.+L*.971014+D*.239022; Y=-21346.-L*.239022+D*.971014; Z=4125.; Heading=-13.83;
                 }else if(Palace){
                     X=-59260.+Dist; Y=-5310.-(X+57500.)*.123+(I==11?0.:700.)+Offset+Drift; Z=4250.; Heading=-7.;
@@ -522,7 +561,7 @@ namespace SLLanes
             A->ProcessEvent(Set,&Choice);
             const double Start=W->GetTimeSeconds();
             FTimerHandle Timer;
-            FTimerDelegate Move=FTimerDelegate::CreateWeakLambda(A,[A,Holder,Step,Road,Speed,Start,W,I,Centre,Social,StartOffset,Visual=TWeakObjectPtr<USkeletalMeshComponent>(),Ready=false,Reported=false,Gesturing=false,Height=90.,LastTime=-1.]() mutable
+            FTimerDelegate Move=FTimerDelegate::CreateWeakLambda(A,[A,Holder,CrowdClips,Road,Speed,Start,W,I,Centre,Social,StartOffset,Visual=TWeakObjectPtr<USkeletalMeshComponent>(),Ready=false,Reported=false,Gesturing=false,Height=90.,LastTime=-1.]() mutable
             {
                 const double Age=W->GetTimeSeconds()-Start;
                 if (!Ready)
@@ -548,11 +587,8 @@ namespace SLLanes
                     Body->VisibilityBasedAnimTickOption=EVisibilityBasedAnimTickOption::AlwaysTickPoseAndRefreshBones;
                     Body->bEnableUpdateRateOptimizations=false;
                     Body->SetComponentTickEnabled(true);
-                    UAnimSequence* Clip=Step;
-                    if(Social){
-                        Clip=LoadObject<UAnimSequence>(nullptr,TEXT("/MetaHumanCrowdContent/Animations/AS_MH_Neutral_Stand_Idle_Loop.AS_MH_Neutral_Stand_Idle_Loop"));
-                        if(!Clip) { Holder->Destroy(); return; }
-                    }
+                    UAnimSequence* Clip=Social?CrowdClips->Idle.Get():CrowdClips->Walk.Get();
+                    if(!Clip) { Holder->Destroy(); return; }
                     Body->PlayAnimation(Clip,true);
                     if (auto* Node=Body->GetSingleNodeInstance())
                     {
@@ -576,11 +612,12 @@ namespace SLLanes
                     const double Beat=FMath::Fmod(Age+(I<11?4.8:1.6),I<11?21.:22.7);
                     const double Cue=I%2?0.:10.;
                     const bool OpenArms=I==10 || I==13;
-                    const bool Signalling=Beat>=Cue && Beat<Cue+(OpenArms?8.:7.);
+                    const bool InCue=Beat>=Cue && Beat<Cue+(OpenArms?8.:7.);
+                    auto* Gesture=InCue?CrowdClips->Gesture(OpenArms):nullptr;
+                    const bool Signalling=Gesture!=nullptr;
                     if(Gesturing!=Signalling || A->IsHidden()){
-                        const TCHAR* Clip=OpenArms?TEXT("/MetaHumanCrowdContent/Animations/AS_Ta_Da.AS_Ta_Da"):TEXT("/MetaHumanCrowdContent/Animations/AS_Thumbs_Up.AS_Thumbs_Up");
                         auto* Talker=Visual.Get();
-                        auto* Act=LoadObject<UAnimSequence>(nullptr,Signalling?Clip:TEXT("/MetaHumanCrowdContent/Animations/AS_MH_Neutral_Stand_Idle_Loop.AS_MH_Neutral_Stand_Idle_Loop"));
+                        auto* Act=Signalling?Gesture:CrowdClips->Idle.Get();
                         if(Talker && Act){
                             Talker->PlayAnimation(Act,!Signalling);
                             if(auto* Node=Talker->GetSingleNodeInstance()){
@@ -608,7 +645,7 @@ namespace SLLanes
                     const bool Waiting=Rate<.16;
                     if(auto* M=Visual.Get()){
                         if(Waiting!=Gesturing || A->IsHidden()){
-                            auto* Action=Waiting?LoadObject<UAnimSequence>(nullptr,TEXT("/MetaHumanCrowdContent/Animations/AS_MH_Neutral_Stand_Idle_Loop.AS_MH_Neutral_Stand_Idle_Loop")):Step;
+                            auto* Action=Waiting?CrowdClips->Idle.Get():CrowdClips->Walk.Get();
                             if(Action){
                                 M->PlayAnimation(Action,true);
                                 Gesturing=Waiting;
@@ -647,6 +684,7 @@ namespace SLLanes
             });
             W->GetTimerManager().SetTimer(Timer,Move,1.f/120.f,FTimerManagerTimerParameters{true,true,.35f});
         }
+        CrowdClips->QueueGestures();
     }
 }
 
@@ -663,6 +701,8 @@ static void FinishBernTravel(ASLRunner* P,APlayerController* PC,const FRotator& 
         P->UpdateRiver(.95f);
     }
     if(PC){
+        // Only discard rotation accumulated before the camera cut.
+        if(PC->IsLocalController()) PC->RotationInput=FRotator::ZeroRotator;
         PC->SetControlRotation(Facing);
         if(PC->PlayerCameraManager)PC->PlayerCameraManager->SetGameCameraCutThisFrame();
     }
