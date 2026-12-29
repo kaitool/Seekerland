@@ -7,7 +7,7 @@ Du bist gleichzeitig auf der Suche und auf der Flucht. Willst du für eine Fahrt
 
 ## Eine Partie starten
 
-1. Öffnet auf beiden Macs denselben Build. Die lokale App liegt im Projekt unter **Builds/BernMobil/Mac/Seekerland.app**. Ihr startet in der freien Erkundung, bis ihr eine LAN-Partie eröffnet oder beitretet.
+1. Öffnet auf beiden Macs denselben Build. Der vollständige Mac-Build dieses Durchlaufs liegt unter **Saved/StagedBuilds/Mac/Seekerland.app**. Unter **Builds/BernMobil/Mac** liegt noch die Vorgängerversion. Ihr startet in der freien Erkundung, bis ihr eine LAN-Partie eröffnet oder beitretet.
 2. Eine Person drückt **K** und wartet, bis das Spiel auf den zweiten Teilnehmer wartet. Die lokale IPv4-Adresse des Hosts steht in macOS unter Systemeinstellungen → Netzwerk → aktive Verbindung → Details → TCP/IP.
 3. Die andere Person drückt **J**, tippt die lokale IPv4 mit Punkten ein und bestätigt mit **Eingabe**. J bricht die Eingabe ab. Verwendet die Zahlenreihe. Das Spiel nutzt den Unreal-Standardport 7777. Es gibt keine öffentliche Spielersuche. Nutzt ein vertrauenswürdiges lokales Netz.
 4. Sobald beide Figuren bereit sind, beginnt die Runde mit 20 Sekunden Schutzzeit. Danach kannst du die andere Person im Sichtfeld aus höchstens 5,5 Metern mit **F** fangen. Wände blockieren den Zugriff. Ein Fang beendet das Duell. **O** verlässt die Partie.
@@ -55,6 +55,28 @@ Drücke im Sprint kurz G, um zu rutschen. Bergab gleitest du weiter. Mit A und D
 | F8 | Tramhaltestelle am Bahnhof, freie Erkundung |
 | B | Bahnhofhalle mit Läden und Abfahrtstafeln, freie Erkundung |
 | V | Perron 1/2 auf der Seite der Welle, freie Erkundung |
+
+## Quartiere erkunden
+
+Öffne mit **M** die Karte und halte **Shift** für die zweite Seite. Während einer Partie stehen dort nur die vereinbarten neun Fahrtziele zur Verfügung.
+
+| Mit gedrückter Umschalttaste | Freie Erkundung |
+| --- | --- |
+| 1 · 2 · 3 | Zytglogge · Kramgasse · Bärenplatz |
+| 4 · 5 · 6 | Untertorbrücke · Grosse Schanze · Helvetiaplatz |
+| 7 · 8 · 9 · 0 | Marzili · Mattenenge · Nydeggasse · Bärenpark |
+| N · I · T · Y | Eigerplatz · Rosengarten · Dählhölzli · Eichholz |
+| B · V | Monbijoubrücke · Dalmazibrücke |
+
+Der Mac-Build [676241e](https://github.com/kaitool/Seekerland/tree/676241e72d719b45271471a61fda88db6651e028) enthält 40 Ziele. Auf der Kramgasse läuft man unter den Lauben. Am Bundesplatz stehen die 26 Wasserdüsen im Plattenraster. In der Matte führen Treppen zur Aare. Beim Wechsel in den Abend mit **L** lassen sich die Wandleuchten und die Fensterwirkung vergleichen.
+
+### Weitere Arbeiten im Quellcode
+
+Die nächsten drei Ziele erfordern einen neuen Build. **Shift + F1** zeigt die Freitreppe des Rathauses mit dem Vennerbrunnen. **Shift + F2** führt zum Casinoplatz mit den drei Durchgängen und dem zurückgesetzten Obergeschoss. **Shift + F3** führt zur Haltestelle Hasler. Die Linie 3 pendelt im Modell zwischen Kocherpark und Eigerplatz auf einem Gleis mit Zwischenhalt. Die zweite Schiene dient der Darstellung. Der Verlauf und die Zeiten sind angenähert.
+
+Für die Ausarbeitung dienten die [Südfassade des Rathauses](https://www.sta.be.ch/de/start/themen/rathaus.html), die [Aussenansicht des Casinos](https://www.casinobern.ch/assets/lbwp-cdn/casinobern/files/1573555698/190920_casino_doku_354-haus-aussen.jpg) und die Strassenansichten von [Rathausplatz](https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=46.9483611,7.4522987&heading=20.2&pitch=11&fov=96) und [Hasler](https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=46.9439906,7.4322263&heading=144&pitch=1&fov=90) als Sichtreferenzen. Die Gebäudedaten bestimmen die Lage. Details wie Uhr, Brunnen und Geländer sind nach Sicht modelliert.
+
+Mit `python3 -B Tests/riverside_test.py` werden bei vorhandener lokaler `region.bin` unter anderem 12’960 Höhenproben über 28 Streckenzüge, die Antritte beider Rathaustreppen und das Höhenprofil des Trams geprüft. Die Entwicklungsversion misst 240 aufeinanderfolgende Bilder bei aktivem Fenster. Nach grösseren Ortswechseln beginnt eine neue Messung. Im Log stehen dafür `SL_BERN_TIMING` und bei mehr als vier Millisekunden pro nachgeladener Zelle `SL_CELL`.
 
 ## Vom Bubenbergdenkmal zum Widmannbrunnen
 
@@ -146,7 +168,7 @@ Mit `python3 -B Tests/riverside_test.py` prüfst du den Ausschnitt im Hallendach
 
 ## Daten und Grenzen
 
-Gelände, Gebäude und Oberflächen © swisstopo. Die Region erstreckt sich über 3 × 3 km in LV95 von E 2 599 000 bis 2 602 000 und N 1 197 000 bis 1 200 000. Die Quellen sind swissALTI3D 2025, swissBUILDINGS3D 3.0 von 2021 und swissSURFACE3D Raster 2023. Die 24 979 möglichen Kronen beruhen auf Oberflächenhöhen und einem Dachfilter. Stammpositionen, Baumarten und Formen sind angenähert. Der Bahnhof, die Schanzenbrücke, die drei Aarebrücken, das Bundeshaus, die Münsterfenster, die Details der Westportale, die Ladenfronten sowie der Aareweg mit seinen Sitzplätzen sind gestalterische Rekonstruktionen. Es fehlen unter anderem vollständige Strassenbeläge, begehbare Geschäfte, ein zusammenhängendes Verkehrsnetz, synchronisierte Passanten und weitere Quartiere. Die Ausbaurichtung ist der Kanton Bern, zuerst Stadt und Agglomeration.
+Gelände, Gebäude und Oberflächen © swisstopo. Die Region erstreckt sich über 3 × 3 km in LV95 von E 2 599 000 bis 2 602 000 und N 1 197 000 bis 1 200 000. Die Quellen sind swissALTI3D 2025, swissBUILDINGS3D 3.0 von 2021 und swissSURFACE3D Raster 2023. Die 24 979 möglichen Kronen beruhen auf Oberflächenhöhen und einem Dachfilter. Stammpositionen, Baumarten und Formen sind angenähert. Der Bahnhof, die Schanzenbrücke, die fünf Aarebrücken, das Bundeshaus, die Münsterfenster, die Details der Westportale, die Ladenfronten sowie der Aareweg mit seinen Sitzplätzen sind gestalterische Rekonstruktionen. Es fehlen unter anderem vollständige Strassenbeläge, begehbare Geschäfte, ein zusammenhängendes Verkehrsnetz, synchronisierte Passanten und weitere Quartiere. Die Ausbaurichtung ist der Kanton Bern, zuerst Stadt und Agglomeration.
 
 Das lokale Quellarchiv enthält Kartendaten, die Generatoren für die Materialien und den Projektcode. Im öffentlichen Repository werden die grossen regionalen Datendateien und die binären Inhalte nicht mitgeliefert. Die separat lizenzierten Epic- und Fab-Originaldateien bleiben im installierten Projekt. Für einen neuen Rechner braucht es zusätzlich das Game Animation Sample mit Kellan, das MetaHuman Crowd Sample sowie die Pakete Norway Maple und Common Hazel in den Pfaden aus Config/DefaultEditor.ini. Die Mac-App ist ein separates lokales Build. Ausserhalb dieser Umgebung ist ein neuer Build erforderlich.
 
