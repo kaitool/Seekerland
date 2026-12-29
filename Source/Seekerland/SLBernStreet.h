@@ -237,13 +237,13 @@ struct FBuilder
         for(double U:{11.,66.}) Rod(Lead,P(U,-8,-12),P(U,82,-12),2.85);
         Rod(Lead,P(11,82,-12),P(66,82,-12),2.85);
     }
-    void Block(double X,double Y,double Z,double DX,double DY,double DZ)
+    void Block(double X,double Y,double Z,double DX,double DY,double DZ,V Direction=V::ZeroVector)
     {
         auto* S=NewObject<UBoxComponent>(Host);
         Host->AddInstanceComponent(S);
         S->SetupAttachment(Host->GetRootComponent());
         S->SetRelativeLocation(At(V(X,Y,Z))-Host->GetActorLocation());
-        S->SetRelativeRotation(Along.Rotation());
+        S->SetRelativeRotation(Direction.IsNearlyZero()?Along.Rotation():Axis(Direction).Rotation());
         S->SetBoxExtent(V(DX,DY,DZ));
         S->SetGenerateOverlapEvents(false);
         S->SetCollisionProfileName(TEXT("BlockAll"));
@@ -1096,8 +1096,11 @@ struct FBuilder
                 if(Rest)Rod(Zinc,B,V(X,Y-Run,Z+102.),2.8);
                 if(I%3==1 || Rest || I==54)Rod(Forged,V(X,Y-17,Z),V(X,Y-17,Z+94),2.3);
                 if(I%9==0){
-                    const double Back=Run+8.*34.;
-                    Block(X,Y-Run+Back*.5,Z-23,5.,Back*.5,125.);
+                    // One inclined box follows the nine treads. Local X points uphill.
+                    const V Flight(0,-9.*34.,9.*17.);
+                    const double HalfRise=9.*17.*.5;
+                    Block(X,Y+119.,Z+102.-HalfRise-51.,Flight.Size()*.5+24.,5.,45.6,Flight);
+                    if(Rest)Block(X,Y-93.,Z+51.,5.,59.,51.);
                 }
             }
             Y-=Run;
@@ -3543,9 +3546,10 @@ struct FBuilder
     // Hirschengraben. Landmark positions are in the terrain frame, centimetres.
     void StationAssets()
     {
-        if(!FApp::CanEverRender() || Host->GetNetMode()==NM_DedicatedServer)return;
-        auto* LampMesh=LoadObject<UStaticMesh>(nullptr,TEXT("/Game/CitySampleBuildings/Building/SF/B/Kit_Prop_SFB/Mesh/SM_BLDG_Prop_Lamp_SFB_A01.SM_BLDG_Prop_Lamp_SFB_A01"),nullptr,LOAD_NoWarn);
-        auto* ClockMesh=LoadObject<UStaticMesh>(nullptr,TEXT("/Game/CitySampleBuildings/Building/CH/C/Kit_Prop_CHC/Mesh/SM_BLDG_Prop_Clock_Walll_A03_N1.SM_BLDG_Prop_Clock_Walll_A03_N1"),nullptr,LOAD_NoWarn);
+        // Build collision in both worlds. Headless servers do not need to load the art.
+        const bool Visual=FApp::CanEverRender() && Host->GetNetMode()!=NM_DedicatedServer;
+        auto* LampMesh=Visual?LoadObject<UStaticMesh>(nullptr,TEXT("/Game/CitySampleBuildings/Building/SF/B/Kit_Prop_SFB/Mesh/SM_BLDG_Prop_Lamp_SFB_A01.SM_BLDG_Prop_Lamp_SFB_A01"),nullptr,LOAD_NoWarn):nullptr;
+        auto* ClockMesh=Visual?LoadObject<UStaticMesh>(nullptr,TEXT("/Game/CitySampleBuildings/Building/CH/C/Kit_Prop_CHC/Mesh/SM_BLDG_Prop_Clock_Walll_A03_N1.SM_BLDG_Prop_Clock_Walll_A03_N1"),nullptr,LOAD_NoWarn):nullptr;
         auto Install=[&](UStaticMesh* Model,V Position,double Yaw,double Scale){
             if(!Model)return;
             auto* Item=NewObject<UStaticMeshComponent>(Host);
@@ -3576,7 +3580,7 @@ struct FBuilder
             for(int J=0;J<4;++J){
                 const double A=510.+J*3000.,Z=Levels[K][J]-9.;
                 Install(LampMesh,At(V(A,S*767,Z)),S>0?14.596:-165.404,.92);
-                if(LampMesh)Block(A,S*767,Z+157,12,12,170);
+                if(!Visual || LampMesh)Block(A,S*767,Z+157,12,12,170);
             }
         }
         Frame(V(-92110,-21346,4090),V(-86451,-22739,4090));
@@ -3592,7 +3596,7 @@ struct FBuilder
             Install(ClockMesh,At(V(360,1560,318)),Out.Rotation().Yaw,.70);
             Install(ClockMesh,At(V(360,1542,318)),(-Out).Rotation().Yaw,.70);
         }
-        auto Prop=[](const TCHAR* Asset){return LoadObject<UStaticMesh>(nullptr,Asset,nullptr,LOAD_NoWarn);};
+        auto Prop=[Visual](const TCHAR* Asset)->UStaticMesh*{return Visual?LoadObject<UStaticMesh>(nullptr,Asset,nullptr,LOAD_NoWarn):nullptr;};
         auto* TableMesh=Prop(TEXT("/Game/RestaurantScene/Meshes/SM_Table.SM_Table"));
         auto* ChairMesh=Prop(TEXT("/Game/RestaurantScene/Meshes/SM_Chair.SM_Chair"));
         auto* MugMesh=Prop(TEXT("/Game/RestaurantScene/Meshes/SM_CoffeMug.SM_CoffeMug"));
@@ -3668,10 +3672,10 @@ struct FBuilder
             const double Y=Bank==0?-8000.:Bank==1?-12790.:-18300.;
             for(int J=0;J<2;++J){
                 Furnish(0,V(2708,Y-139.*J,7),-90.,.94);
-                if(More[0])Block(2708,Y-139.*J,108,37,55,101);
+                if(!Visual || More[0])Block(2708,Y-139.*J,108,37,55,101);
             }
             Furnish(1,V(2708,Y-358,7),-90.,.67);
-            if(More[1])Block(2708,Y-358,98,24,63,94);
+            if(!Visual || More[1])Block(2708,Y-358,98,24,63,94);
             Box(SbbBlue,2672,2745,Y-425,Y+96,224,251);
             Box(Honey,2740,2744,Y-425,Y+96,219,224);
             for(double D:{-428.,95.})Box(Lead,2671,2744,Y+D-3,Y+D+3,7,252);
@@ -3686,7 +3690,7 @@ struct FBuilder
         }
         for(double X:{1620.,4550.}){
             Furnish(0,V(X,-1145,450),180.);
-            if(More[0])Block(X,-1145,540,45,30,92);
+            if(!Visual || More[0])Block(X,-1145,540,45,30,92);
             Furnish(2,V(X,-1124,681),180.);
         }
         for(double X:{2441.,3386.}){
@@ -3696,7 +3700,7 @@ struct FBuilder
         for(double X:{1580.,4640.}){
             Furnish(9,V(X,-5972,952),0.,.77);
             Furnish(5,V(X,-5820,881));
-            if(More[5])Block(X,-5820,911,30,30,31);
+            if(!Visual || More[5])Block(X,-5820,911,30,30,31);
             Place(Decor[12],V(X+126,-5820,881),Along.Rotation().Yaw+37.,1.);
             Block(X+126,-5820,922,37,37,41);
         }
@@ -3709,13 +3713,13 @@ struct FBuilder
         }
         for(double X:{1040.,1910.}){
             Furnish(1,V(X,422,452.2),0.,.69);
-            if(More[1])Block(X,422,534,50,50,82);
+            if(!Visual || More[1])Block(X,422,534,50,50,82);
         }
         for(int I=0;I<3;++I)Furnish(24,V(239.+I*67.,759,455.6),17.*I,.91);
         for(int I=0;I<4;++I){
             const double X=1636.+I*152.;
             Furnish(25,V(X,783,455.8),0.,.73);
-            if(More[25])Block(X,783,492,9,9,36);
+            if(!Visual || More[25])Block(X,783,492,9,9,36);
         }
         for(int I=0;I<3;++I)Place(MugMesh,V(2739+I*36,-2289,118),Along.Rotation().Yaw,.98);
         Furnish(13,V(2973,-2289,118));
@@ -3786,14 +3790,14 @@ struct FBuilder
         for(double X:{3882.,4420.,4952.,5484.}){
             const double H=11.9;
             Place(PlantMesh,V(X,690,H),Along.Rotation().Yaw,.72);
-            if(PlantMesh)Block(X,690,H+42,26,26,43);
+            if(!Visual || PlantMesh)Block(X,690,H+42,26,26,43);
         }
         auto* Vendor=Prop(TEXT("/Game/MC_Sample/Demo/Objects/VendingMachine/SM_Vend.SM_Vend"));
         auto* Blind=Prop(TEXT("/Game/RestaurantScene/Meshes/SM_VenetianBlind01.SM_VenetianBlind01"));
         if(ClockMesh)Install(ClockMesh,At(V(2471,-7342,242)),(-Out).Rotation().Yaw,.88);
         for(double X:{3880.,4110.}){
             Place(Vendor,V(X,-5940,-436),Along.Rotation().Yaw,1.);
-            if(Vendor)Block(X,-5940,-336,57,38,99);
+            if(!Visual || Vendor)Block(X,-5940,-336,57,38,99);
         }
         for(double X:{988.,4750.})Install(Blind,At(V(X,32,298)),Along.Rotation().Yaw,.91);
         UE_LOG(LogTemp,Display,TEXT("SL_RETAIL vend=%d press=%d blinds=%d"),int(Vendor!=nullptr),int(Press!=nullptr),int(Blind!=nullptr));
@@ -3803,7 +3807,7 @@ struct FBuilder
         for(int J=0;J<4;++J){
             const double A=425.+J*300.,Z=LevelsCafe[J];
             const V P(A,272,Z);
-            if(TableMesh){
+            if(!Visual || TableMesh){
                 Install(TableMesh,At(P),Along.Rotation().Yaw,1.);
                 if(J%2)Install(Press,At(P+V(-31,-2,79.6)),Along.Rotation().Yaw+13.,.93);
                 Block(A,272,Z+40,58,36,40);
@@ -3874,18 +3878,20 @@ struct FBuilder
                 Block(69,0,32,21,19,34);
             }
         }
-        auto Park=[&](UStaticMesh* Model,V P,double Pitch,double Yaw,double Lift){
-            if(!Model)return;
+        auto Park=[&](UStaticMesh* Model,V P,double Pitch,double Yaw,double Lift,V Half){
+            if(Visual && !Model)return;
             Frame(P,P+FRotator(0,Yaw,0).Vector()*100.);
+            // Measured mesh extents, independent of the renderer or the current vehicle LOD.
+            Block(0,0,Half.Z*.85,Half.X*.95,Half.Y*.94,Half.Z*.89);
+            if(!Visual)return;
             auto* Car=NewObject<UStaticMeshComponent>(Host);Host->AddInstanceComponent(Car);
             Car->SetupAttachment(Host->GetRootComponent()); Car->SetStaticMesh(Model);
             Car->SetRelativeRotation(FRotator(Pitch,Yaw,0)); Car->SetRelativeLocation(P+V(0,0,Lift)-Host->GetActorLocation());
             Car->SetCollisionEnabled(ECollisionEnabled::NoCollision);Car->SetGenerateOverlapEvents(false);
             Car->SetCullDistance(18500.f);Car->RegisterComponent();
-            const V Half=Model->GetBoundingBox().GetExtent();Block(0,0,Half.Z*.85,Half.X*.95,Half.Y*.94,Half.Z*.89);
         };
-        Park(EstateCar,V(-112052,-15550,4601),-3.53,74.624,-2.5);
-        Park(SmallCar,V(-110225,-14186,4492),2.86,-105.376,0.);
+        Park(EstateCar,V(-112052,-15550,4601),-3.53,74.624,-2.5,V(210.615,98.247,83.368));
+        Park(SmallCar,V(-110225,-14186,4492),2.86,-105.376,0.,V(197.113,90.050,61.801));
         UE_LOG(LogTemp,Display,TEXT("SL_BERN_CAFE tables=%d chairs=%d mugs=%d pots=%d cars=%d"),TableMesh?4:0,ChairMesh&&TableMesh?8:0,MugMesh&&TableMesh?6:0,PlantMesh?2:0,int(SmallCar!=nullptr)+int(EstateCar!=nullptr));
         UE_LOG(LogTemp,Display,TEXT("SL_STATION_PACK lanterns=%d clocks=%d"),LampMesh?8:0,ClockMesh?3:0);
     }
@@ -4195,6 +4201,9 @@ struct FBuilder
                     auto& Tex=Parts[Id].UV.Last(K);
                     if(I%2)Tex.X=.02*X-Tex.X;
                     if(J%2)Tex.Y=.02*D-Tex.Y;
+                    auto& Tangent=Parts[Id].T.Last(K);
+                    if(I%2)Tangent.TangentX*=-1.;
+                    if((I+J)%2)Tangent.bFlipTangentY=!Tangent.bFlipTangentY;
                 }
             }
         }
@@ -4637,8 +4646,9 @@ struct FBuilder
             }
             Dial(238*FMath::Sin(A+PI/12.),H+238*FMath::Cos(A+PI/12.),15,4,Brass);
         }
-        Gold(Rad(1.12,-60,18),Rad(1.12,185,18),4); Gold(Rad(4.87,-36,19),Rad(4.87,236,19),2.7);
-        V Sun=Rad(1.12,156,20);
+        constexpr double Minute=4.87,Hour=(2.*UE_PI+Minute)/12.;
+        Gold(Rad(Hour,-60,18),Rad(Hour,185,18),4); Gold(Rad(Minute,-36,19),Rad(Minute,236,19),2.7);
+        V Sun=Rad(Hour,156,20);
         for(int I=0;I<12;++I){
             double A=I*PI/6.; V Ray(FMath::Sin(A),0,FMath::Cos(A));
             Gold(Sun,Sun+Ray*(I%2?24.:32.),2.6); Gold(V(0,21,H),Rad(A,I%2?22.:37.,21),3.8);
@@ -5655,7 +5665,8 @@ struct FBuilder
         int32 Triangles=0;
         for(int32 Id=0;Id<Count;++Id)
         {
-            const auto& B=Parts[Id]; if(B.P.IsEmpty()) continue;
+            // Release scratch arrays immediately after the component has copied this section.
+            FBatch B=MoveTemp(Parts[Id]); if(B.P.IsEmpty()) continue;
             const bool Solid=Id==Stone || Id==Slate;
             if(!Solid && !FApp::CanEverRender()) continue;
             Mesh->CreateMeshSection(Id,B.P,B.I,B.N,B.UV,{},{},{},{},B.T,Solid);
@@ -5877,11 +5888,11 @@ inline void Build(AGameStateBase* Clock, UMaterialInterface* Paving)
     FBuilder Square; Square.Host=B.Host;
     Square.PlatzWalls(); Square.Plaefe(); Square.PublicSeats(); Square.Mosesbrunnen(); Square.FabSquare();
     Square.Commit(StoneMat,Master);
-    FBuilder Towpath; Towpath.Host=B.Host; Towpath.AareWalk(); Towpath.Commit(StoneMat,Master);
-    FBuilder RailHall; RailHall.Host=B.Host; RailHall.Station(); RailHall.Concourse(); RailHall.BahnhofFlanks(); RailHall.Commit(StoneMat,Master);
+    FBuilder Towpath; Towpath.Host=B.Host; Towpath.AareWalk(); Towpath.Commit(StoneMat,Master,41400.f);
+    FBuilder RailHall; RailHall.Host=B.Host; RailHall.Station(); RailHall.Concourse(); RailHall.BahnhofFlanks(); RailHall.Commit(StoneMat,Master,36500.f);
     CityTram(Clock,StoneMat,Master);
-    FBuilder Tracks; Tracks.Host=B.Host; Tracks.Platforms(); Tracks.EastPerrons(); Tracks.Commit(StoneMat,Master);
-    FBuilder Passage; Passage.Host=B.Host; Passage.Welle(); Passage.Hirschengraben(); Passage.StationAssets(); Passage.Commit(StoneMat,Master);
+    FBuilder Tracks; Tracks.Host=B.Host; Tracks.Platforms(); Tracks.EastPerrons(); Tracks.Commit(StoneMat,Master,36500.f);
+    FBuilder Passage; Passage.Host=B.Host; Passage.Welle(); Passage.Hirschengraben(); Passage.StationAssets(); Passage.Commit(StoneMat,Master,36500.f);
     {
         FBuilder Campus; Campus.Host=B.Host; Campus.GrosseSchanze(); Campus.Commit(StoneMat,Master,45500.f);
         FBuilder Platform; Platform.Host=B.Host; Platform.HelvetiaStop(); Platform.Commit(StoneMat,Master,28500.f);
@@ -5889,20 +5900,20 @@ inline void Build(AGameStateBase* Clock, UMaterialInterface* Paving)
         FBuilder Church; Church.Host=B.Host; Church.Wabern(); Church.Commit(StoneMat,Master,44500.f);
         FBuilder Museum; Museum.Host=B.Host; Museum.HistorischesMuseum(); Museum.Commit(StoneMat,Master,47000.f);
     }
-    FBuilder Palace; Palace.Host=B.Host; Palace.Parliament(); Palace.Bundesplatz(); Palace.Baerenplatz(); Palace.Commit(StoneMat,Master);
+    FBuilder Palace; Palace.Host=B.Host; Palace.Parliament(); Palace.Bundesplatz(); Palace.Baerenplatz(); Palace.Commit(StoneMat,Master,41400.f);
     {
         FBuilder West; West.Host=B.Host; West.Kocherpark(); West.Commit(StoneMat,Master,33000.f);
         FBuilder Grove; Grove.Host=B.Host; Grove.Eichholz(); Grove.Commit(StoneMat,Master,21000.f);
         FBuilder Park; Park.Host=B.Host; Park.Baerenpark(); Park.Commit(StoneMat,Master,42500.f);
-        FBuilder Steel; Steel.Host=B.Host; Steel.Kirchenfeld(); Steel.Commit(StoneMat,Master);
+        FBuilder Steel; Steel.Host=B.Host; Steel.Kirchenfeld(); Steel.Commit(StoneMat,Master,41400.f);
     }
     {
         FBuilder N,R; N.Host=B.Host; R.Host=B.Host; N.Nydegg(R);
-        N.Commit(StoneMat,Master); R.Commit(Wet?static_cast<UMaterialInterface*>(Wet):StoneMat,Master);
+        N.Commit(StoneMat,Master,41400.f); R.Commit(Wet?static_cast<UMaterialInterface*>(Wet):StoneMat,Master,41400.f);
     }
     {
         FBuilder T,R; T.Host=B.Host; R.Host=B.Host; T.Untertor(R);
-        T.Commit(StoneMat,Master); R.Commit(Wet?static_cast<UMaterialInterface*>(Wet):StoneMat,Master);
+        T.Commit(StoneMat,Master,41400.f); R.Commit(Wet?static_cast<UMaterialInterface*>(Wet):StoneMat,Master,41400.f);
     }
     if(FApp::CanEverRender())
     {
