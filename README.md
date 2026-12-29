@@ -78,7 +78,7 @@ Für die Ausarbeitung dienten die [Südfassade des Rathauses](https://www.sta.be
 
 **Weitere Ziele in der freien Erkundung**
 
-Öffne die Karte mit **M**. Halte **Shift** für die zweite oder **Alt** (am Mac **⌥**) für die dritte Seite. Im Mehrspielermodus gelten weiterhin die neun ursprünglichen Fahrziele.
+Öffne die Karte mit **M**. Halte **Shift** für die zweite oder **Alt** (am Mac **⌥**) für die dritte Seite. **Shift + Alt** zusammen zeigt die vierte Seite. Im Mehrspielermodus gelten weiterhin die neun ursprünglichen Fahrziele.
 
 | Taste bei offener Karte | Ort | Worauf du beim Rundgang achten kannst |
 | --- | --- | --- |
@@ -111,6 +111,35 @@ Für die Ausarbeitung dienten die [Südfassade des Rathauses](https://www.sta.be
 | Alt + F6 | Altes Tramdepot | Vom Vorplatz über die Freitreppe zum Eingang und rechts zur Aareterrasse |
 | Alt + F7 | Hotel City | Schräge Ecke, Lochsteinfelder, Dachfenster und Zebrastreifen |
 | Alt + F8 | Marzilibahn | Von der Hangseite zur Ausweiche mit beiden Wagen |
+
+**Stadtspaziergänge auf Seite 4**
+
+Halte in der offenen Karte **Shift + Alt** und drücke die angegebene Taste. Im Spiel steht dafür **S+A**. Die Ankunft berücksichtigt jetzt die Höhe und die Neigung des Bodens sowie die tatsächliche Grösse der Spielfigur. Der Blickwinkel ist für jedes Ziel separat gesetzt.
+
+| Taste | Ziel | Worauf du achten kannst |
+| --- | --- | --- |
+| 1 | Stadttheater | Drei Portalnischen, Balkone, sechs Kugelleuchten und die Stufen zum Kornhausplatz |
+| 2 | Kornhausbrücke | Übergang von 3,40 auf 2,80 m Achsabstand, Fachwerk, Querdrähte, Hängelampen und Obelisken |
+| 3 | Museum für Kommunikation | Vom Hof am Lautsprecherturm vorbei zum blauen Vordach mit Auslage |
+| 4 | Naturhistorisches Museum | Zebrastreifen und geteilte Freitreppe unter dem vorspringenden Vortragssaal |
+| 5 | Wöschhüsi | Auskragendes Dach mit sichtbarer Untersicht, Rautenschmuck und kleiner Kanal |
+| 6 | Felsenburg | Vom Klösterlistutz zur Turmseite mit sechs ovalen Blenden |
+| 7 | Nationalbank | Gittertor, zwei Laternen, vier Säulen, Rundgiebel und Dachauge |
+| 8 | Kantonalbank | Fünf hohe Rundbogenfenster, zurückgesetzte Flügel und drei Fahnenmasten |
+| 9 | WKS | Storen und Glasbänder an der Schwarztorstrasse |
+| 0 | Hochschule 6 | Blick vom Vorplatz auf die gegliederte Front |
+| N | Blumenmarkt | Bepflanzte Tische am Bärenplatz |
+| I | Talstation | Uhr und Plakate an der Marzilibahn |
+
+**Grenzen des Modells**
+
+Der [städtische Sanierungsplan](https://stadtrat.bern.ch/de/dokumente/d0405465b5b84861ad463ae4f61534e3-332) und der [Gleisplan](https://stadtrat.bern.ch/de/dokumente/cddfb12e2d6645eface287f65523a977-332) liefern die Abstände der Pfeiler und die Breite der Kornhausbrücke. Der erste Abschnitt ab dem [Stadttheater](https://www.bgbern.ch/medienmitteilungen/detail/burgergemeinde-unterstuetzt-sanierung-des-stadttheaters) misst im Spiel 194 m. Die begehbare Strecke endet nach 192 m an einer markierten Spielgrenze. Für die Nordseite fehlen Geländedaten. Die Gleise auf der Brücke sind statisch. Das Fachwerk und die [Leuchten](https://www.bahnbilder.de/bild/schweiz~strassenbahn~strassenbahn-bern-bernmobil/915217/auf-ihrem-weg-nach-wankdorf-ueberquert.html) folgen den Fotos in vereinfachter Form.
+
+Am Bundesplatz stammen die Fensterfolgen aus den Panoramen zur [Nationalbank](https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=46.9469913,7.444446&heading=74&pitch=17&fov=57) und zur [Kantonalbank](https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=46.9469913,7.444446&heading=282&pitch=8&fov=31). An den Positionen der acht Skulpturen sitzen vorerst Steinreliefs. Bei den beiden Banken, am Theater und bei den Museen sind die Aussentreppen und Vorplätze begehbar. Die Türen bleiben geschlossen.
+
+Die Bebauung entlang der Bernastrasse und beim Museumshof folgt den lokalen Gebäudekanten. Die Bilder vom [Naturhistorischen Museum](https://www.nmbe.ch/de/museum/ueber-uns), vom [Museum für Kommunikation](https://www.mfk.ch/medien/medienbilder-27112024), vom [Wöschhüsi](https://www.mattegucker.ch/images/stories/woesch01.jpg) und von der [Felsenburg](https://www.bgbern.ch/news/detail/felsenburg-mit-neuer-alter-farbe) zeigen die Vorlagen für die Details. Weitere Ansichten zeigen die [Talstation](https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=46.94512988,7.44316367&heading=319&pitch=7&fov=90) und das [Haus 59](https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=46.94459383,7.43030642&heading=191&pitch=14&fov=90).
+
+Die Geometrietests vergleichen die Wasseroberfläche bei Kirchenfeld, Nydegg und Dalmazi mit dem Flussbett. Die Brücke hat einen eigenen Test für den Übergang beim Stadttheater, die Durchfahrtshöhe über der Schüttestrasse und die Fundamente. Die Materialgruppen von Bahnhof und Ufer werden für die Sichtweitenberechnung teilweise getrennt. Die Konsolenzeile `SL_BANDS` protokolliert die Aufteilung. Die Wirkung auf die Bildrate erfordert eine Messung im Spiel.
 
 **Vom Eigerplatz zum Kocherpark**
 
@@ -148,7 +177,7 @@ Am Helvetiaplatz führen Treppen zum gerundeten Vorbau der Kunsthalle. Gegenübe
 
 Als Vorlagen dienten die [Pläne zum Inselplatz](https://www.bern.ch/politik-und-verwaltung/stadtverwaltung/tvs/tiefbau/projekte/abgeschlossene-projekte/optimierung-inselplatz-fuer-oev-und-veloverkehr), die [Fassaden von sitem-insel](https://buero-b.ch/projekt/sitem-insel/), die [Kunsthalle](https://www.mqb.ch/de/institutionen/kunsthalle-bern), das [Hochhaus am Eigerplatz](https://www.emchberger.ch/de/referenz/hochhaus-eigerplatz), die [Kleine Schanze](https://www.openhouse-bern.org/programm/kleine-schanze), der [Situationsplan Marzili](https://www.bern.ch/politik-und-verwaltung/stadtverwaltung/prd/hochbau-stadt-bern/bauprojekte/gesamtsanierung-und-erneuerung-freibad-marzili/projektbeschrieb/beilagen/Situationsplan.jpg/download), die [Beschreibung der Matte](https://www.bern.ch/politik-und-verwaltung/stadtverwaltung/tvs/tiefbau/gestaltung_nutzung/platzgeschichten/matte) und die [Mattentreppe](https://commons.wikimedia.org/wiki/File:Mattetreppe.jpg). Die Höhenprüfungen verwenden die lokalen Dreiecke des Geländes. Die Fab-Pakete bleiben im lokalen Unreal-Projekt.
 
-Mit `python3 -B Tests/riverside_test.py` werden bei vorhandener lokaler `region.bin` unter anderem 22’478 Höhenproben über 40 Streckenzüge mit insgesamt knapp 10 km Länge, die Antritte beider Rathaustreppen und das Höhenprofil des Trams geprüft. Die Entwicklungsversion misst 240 aufeinanderfolgende Bilder bei aktivem Fenster. Nach grösseren Ortswechseln beginnt eine neue Messung. Die Felder `peak_x`, `peak_y` und `peak_z` geben die Position der Spielfigur beim langsamsten Einzelbild an. Im Log stehen dafür `SL_BERN_TIMING` und bei mehr als vier Millisekunden pro nachgeladener Zelle `SL_CELL`.
+Mit `python3 -B Tests/riverside_test.py` werden bei vorhandener lokaler `region.bin` unter anderem 23’246 Höhenproben über 42 Streckenzüge mit insgesamt 10,33 km Länge, die Antritte beider Rathaustreppen und das Höhenprofil des Trams geprüft. Die Entwicklungsversion misst 240 aufeinanderfolgende Bilder bei aktivem Fenster. Nach grösseren Ortswechseln beginnt eine neue Messung. Die Felder `peak_x`, `peak_y` und `peak_z` geben die Position der Spielfigur beim langsamsten Einzelbild an. Im Log stehen dafür `SL_BERN_TIMING` und bei mehr als vier Millisekunden pro nachgeladener Zelle `SL_CELL`.
 
 ## Vom Bubenbergdenkmal zum Widmannbrunnen
 
