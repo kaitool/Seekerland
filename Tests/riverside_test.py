@@ -334,6 +334,36 @@ def terrain():
 
 @unittest.skipUnless(REGION.exists(), 'local Bern region not installed')
 class Survey(unittest.TestCase):
+    def test_station_spawn_and_neighbouring_tile(self):
+        # The wrong cached collision made the player sink roughly a metre.
+        z, nz = self.floor(-88013, -17978)
+        self.assertAlmostEqual(z, 4153.7, delta=1.)
+        self.assertGreater(nz, .80)
+        other, _ = self.floor(-88013 + 50400, -17978)
+        self.assertGreater(abs(other-z), 24.)
+        code = (SRC/'SLField.cpp').read_text()
+        for place in ('Bahnhofplatz','Bahnhofhalle'):
+            self.assertRegex(code, r'TEXT\("' + place + r'"\),[0-9.]+,true\}')
+        visit = code.split('if(Stop.bStationFloor)',1)[1].split('P->TeleportTo',1)[0]
+        for check in ('IsWalkable(H)', 'Target.Z)<=24.', 'OverlapBlockingTestByChannel'):
+            self.assertIn(check,visit)
+
+    def test_bern_collision_sections_committed_before_registration(self):
+        header = (SRC/'SLBernMesh.h').read_text()
+        for key in ('GetMeshId','Vertex.Position','Vertex.UV0','ProcIndexBuffer.GetData()'):
+            self.assertIn(key, header)
+        for name, sections in [('BernPreview.h','0,1,2,6,7,24,31'),('SLBernStreet.h','Stone,Slate')]:
+            part = (SRC/name).read_text().split('NewObject<USLBernMesh>',1)[1].split('Mesh->RegisterComponent()',1)[0]
+            self.assertIn('FinishBernCollision({'+sections+'});',part)
+            self.assertNotIn('bUseAsyncCooking=true',part.replace(' ',''))
+
+    def test_fab_coating_and_hero_startup(self):
+        street = (SRC/'SLBernStreet.h').read_text()
+        self.assertIn('Tex->IsCompiling()',street)
+        self.assertIn('CoatingReady(Source)',street)
+        self.assertIn('SL_AVATAR_COLOURS',(SRC/'SLRunner.cpp').read_text())
+        self.assertIn('OnWorldBeginPlay.AddWeakLambda',(SRC/'SLField.cpp').read_text())
+
     @classmethod
     def setUpClass(cls):
         cls.grid = terrain()
@@ -1054,7 +1084,8 @@ class Survey(unittest.TestCase):
         self.assertIn('Slot[4]-Slot[3]',part)
         self.assertIn('D.Paint.Append(Src.Paint.GetData()+J,4)',src)
         self.assertIn('K.Paint[J].R=',src)
-        self.assertIn('B.Paint,B.T,Solid',src)
+        self.assertIn('B.Paint,B.T,false',src)
+        self.assertRegex(src,r'FinishBernCollision\(\{\s*Stone,\s*Slate\s*\}\);\s*Mesh->RegisterComponent\(\);')
 
     def test_museum_landings(self):
         src=(SRC/'SLBernStreet.h').read_text()

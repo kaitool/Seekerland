@@ -8,6 +8,8 @@
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "ProceduralMeshComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "SLBernMesh.h"
 #include "Serialization/MemoryReader.h"
 
 #include "GameFramework/PlayerController.h"
@@ -19,9 +21,19 @@
 
 namespace SLRegion
 {
+inline const TCHAR* StreetAsphalt(){
+#if PLATFORM_MAC
+    // The freeway pack builds three 8k virtual textures on the first visit.
+    return TEXT("/Game/A_Surface_Footstep/Environment_Assets/Materials/M_Asphalt.M_Asphalt");
+#else
+    return TEXT("/Game/UnrealDrive_CitySample/Materials/MI_Asphalt/MI_Asphalt_Raw.MI_Asphalt_Raw");
+#endif
+}
 inline bool Usable(UMaterialInterface* M){
     if(!M)return false;
-    if(!FPlatformProperties::RequiresCookedData())return true;
+    // -game on macOS uses the editor renderer. Do not cache a failed or
+    // unfinished shader in a facade palette for the rest of the session.
+    if(!PLATFORM_MAC && !FPlatformProperties::RequiresCookedData())return true;
     auto* Resource=M->GetMaterialResource(GMaxRHIShaderPlatform);
     return Resource && Resource->IsGameThreadShaderMapComplete();
 }
@@ -1532,13 +1544,13 @@ struct FGrid
             auto* Paper=LoadObject<UStaticMesh>(nullptr,TEXT("/Game/dumpsters/Meshes/SM_papers.SM_papers"),nullptr,LOAD_NoWarn|LOAD_Quiet);
             if(!Paper || !Usable(Paper->GetMaterial(0)))continue;
             const FQuat R=FRotationMatrix::MakeFromZY(FVector(M.Nx,M.Ny,1.),FRotator(0,M.Yaw,0).Vector()).ToQuat();
-            auto* I=NewObject<UInstancedStaticMeshComponent>(Host);
+            auto* I=NewObject<UStaticMeshComponent>(Host);
             Host->AddInstanceComponent(I);I->SetupAttachment(Mesh);
             I->SetMobility(EComponentMobility::Static);I->SetStaticMesh(Paper);
             I->SetCollisionEnabled(ECollisionEnabled::NoCollision);I->SetCanEverAffectNavigation(false);
             I->SetGenerateOverlapEvents(false);I->SetCastShadow(false);
-            I->SetCullDistances(1800,2900);
-            I->AddInstance(FTransform(R,FVector(M.E-X,M.S-Y,M.H)-R.RotateVector(Paper->GetBounds().Origin*M.K),FVector(M.K)));
+            I->SetCullDistance(2900.f);
+            I->SetRelativeTransform(FTransform(R,FVector(M.E-X,M.S-Y,M.H)-R.RotateVector(Paper->GetBounds().Origin*M.K),FVector(M.K)));
             I->RegisterComponent();
         }
         auto* Base=Mesh->GetProcMeshSection(0); if(!Base)return;
@@ -2055,7 +2067,7 @@ struct FGrid
                 const double Unit=Id==3?1./625.:Id==8?1./260.:Id==11?1./200.:.01;
                 for(const auto& Q:Layer.Points)Mapping.Emplace((Q.X+X)*Unit,(Q.Y+Y)*Unit);
                 Mesh->CreateMeshSection(Section,Layer.Points,Layer.Triangles,N,Mapping,{},{},{},{},Frames,false);
-                const TCHAR* Finish=Id==3?TEXT("/Game/UnrealDrive_CitySample/Materials/MI_Asphalt/MI_Asphalt_Raw.MI_Asphalt_Raw"):
+                const TCHAR* Finish=Id==3?StreetAsphalt():
                     Id==8?TEXT("/Game/CitySampleBuildings/Material/MI/Concrete/MI_Bldg_Concrete_Dirty.MI_Bldg_Concrete_Dirty"):
                     Id==11?TEXT("/Game/A_Surface_Footstep/Environment_Assets/Materials/M_Ground_Gravel_Inst.M_Ground_Gravel_Inst"):
                     Id==9?TEXT("/Game/Seekerland/Materials/M_BernLime_V3.M_BernLime_V3"):
@@ -2086,7 +2098,7 @@ struct FGrid
         AActor* Actor = World->SpawnActor<AActor>();
         if (!Actor) return Abort();
         C.Owner=Actor;
-        auto* Mesh = NewObject<UProceduralMeshComponent>(Actor);
+        auto* Mesh = NewObject<USLBernMesh>(Actor);
         Actor->SetRootComponent(Mesh);
         Actor->AddInstanceComponent(Mesh);
         Mesh->SetRelativeLocation(FVector(X,Y,0));
@@ -2671,7 +2683,7 @@ struct FGrid
                     ((Rail||Federal)?Square:Other).Append(Indices.GetData()+J,3);
                 }
                 if(!Square.IsEmpty()) if(auto* Finish=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Seekerland/Materials/M_BernSetts_V3.M_BernSetts_V3"))){
-                    Mesh->CreateMeshSection(7,P,Square,Normals,UV,Canopy,{},{},{},Tangents,true);
+                    Mesh->CreateMeshSection(7,P,Square,Normals,UV,Canopy,{},{},{},Tangents,false);
                     Mesh->SetMaterial(7,Finish);
                     Indices=MoveTemp(Other);
                 }
@@ -2767,7 +2779,7 @@ struct FGrid
                             }
                             GI.Add(Remap[Index]);
                         }
-                        Mesh->CreateMeshSection(6,GP,GI,GN,GU,{},GT,true);
+                        Mesh->CreateMeshSection(6,GP,GI,GN,GU,{},GT,false);
                         if(FApp::CanEverRender()){
                             UMaterialInstanceDynamic* Sheet=nullptr;
                             if(auto* RoofGlass=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/AdvancedGlassPack/Materials/01_Clean/M_Glass_CleanMaster.M_Glass_CleanMaster"),nullptr,LOAD_NoWarn);Usable(RoofGlass)){
@@ -2869,7 +2881,7 @@ struct FGrid
                     Finish->SetVectorParameterValue(TEXT("Color"),FLinearColor(.46f,.51f,.55f));
                     Finish->SetScalarParameterValue(TEXT("Metallic"),.52f);
                     Finish->SetScalarParameterValue(TEXT("Roughness"),.46f);
-                    Mesh->CreateMeshSection(24,P,Skin,Normals,UV,Canopy,{},{},{},Tangents,true);
+                    Mesh->CreateMeshSection(24,P,Skin,Normals,UV,Canopy,{},{},{},Tangents,false);
                     Mesh->SetMaterial(24,Finish);Indices=MoveTemp(Remaining);
                 }
             }
@@ -2925,14 +2937,17 @@ struct FGrid
                     }
                 }
                 if(!Deck.IsEmpty()){
-                    Mesh->CreateMeshSection(31,FlatPoints,Deck,FlatNormals,FlatUV,{},{},{},{},FlatFrames,true);
+                    Mesh->CreateMeshSection(31,FlatPoints,Deck,FlatNormals,FlatUV,{},{},{},{},FlatFrames,false);
                     Mesh->SetMaterial(31,Flat);Indices=MoveTemp(Tile);
                     if(Indices.IsEmpty())continue;
                 }
             }
-            Mesh->CreateMeshSection(S,P,Indices,Normals,UV,Canopy,{},{},{},Tangents,true);
+            Mesh->CreateMeshSection(S,P,Indices,Normals,UV,Canopy,{},{},{},Tangents,false);
             if (Materials[S].IsValid()) Mesh->SetMaterial(S,Materials[S].Get());
         }
+        // Finish one synchronous collision surface before terrain sampling,
+        // player movement or a station teleport can query this cell.
+        Mesh->FinishBernCollision({0,1,2,6,7,24,31});
         Mesh->SetCanEverAffectNavigation(false);
         Mesh->RegisterComponent();
         if(FApp::CanEverRender() && World->GetNetMode()!=NM_DedicatedServer && PaintCell(X,Y))RoadWear(Mesh,X,Y);

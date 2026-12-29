@@ -22,7 +22,13 @@
 #include "Components/SceneCaptureComponent2D.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Engine/SkeletalMesh.h"
+#include "Engine/Texture.h"
 #include "Engine/Texture2D.h"
+#include "UObject/UObjectGlobals.h"
+#if WITH_EDITOR
+#include "Misc/QueuedThreadPool.h"
+#include "TextureCompiler.h"
+#endif
 #include "Engine/TextureRenderTarget2D.h"
 #include "Engine/World.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -279,6 +285,43 @@ ASLRunner::ASLRunner(const FObjectInitializer& Initializer)
     CreateDefaultSubobject<USLFootstepComponent>(TEXT("Footsteps"));
 }
 
+namespace
+{
+// Kellan's material instances already reference these five colour maps.
+// Keep the process local to this avatar. Don't flush the world or stall other players.
+void WarmKellanColours(UWorld* World)
+{
+    if (!World || !FApp::CanEverRender() || World->GetNetMode() == NM_DedicatedServer) return;
+    const TCHAR* const Paths[] = {
+        TEXT("/Game/MetaHumans/Kellan/Body/Textures/T_Torso_BaseColor.T_Torso_BaseColor"),
+        TEXT("/Game/MetaHumans/Kellan/Body/Textures/T_Legs_BaseColor.T_Legs_BaseColor"),
+        TEXT("/Game/MetaHumans/Kellan/Body/Textures/T_Body_BaseColor.T_Body_BaseColor"),
+        TEXT("/Game/MetaHumans/Kellan/Face/Textures/T_HeadLOD1_BaseColor.T_HeadLOD1_BaseColor"),
+        TEXT("/Game/MetaHumans/Kellan/Body/Textures/T_Feet_BaseColor.T_Feet_BaseColor")
+    };
+    TArray<UTexture*> Colours;
+    Colours.Reserve(UE_ARRAY_COUNT(Paths));
+    for (const TCHAR* Path : Paths)
+        if (UTexture2D* Map = FindObject<UTexture2D>(nullptr, FStringView(Path)))
+            Colours.Add(Map);
+
+#if WITH_EDITOR
+    // PrestreamTextures would finish every map on each mesh, including masks and normals.
+    // Only the standalone -game startup may wait for this small subset before the first tick.
+    const bool bStartup = World->WorldType == EWorldType::Game &&
+        World->GetNetMode() == NM_Standalone && !World->HasBegunPlay();
+    const double Start = FPlatformTime::Seconds();
+    FTextureCompilingManager& Compiler = FTextureCompilingManager::Get();
+    for (UTexture* Map : Colours)
+        Compiler.RequestPriorityChange(Map, EQueuedWorkPriority::Highest);
+    if (bStartup) Compiler.FinishCompilation(Colours);
+    UE_LOG(LogTemp, Display, TEXT("SL_AVATAR_COLOURS found=%d expected=%d startup=%d ms=%.2f"),
+        Colours.Num(), int32(UE_ARRAY_COUNT(Paths)), int32(bStartup), (FPlatformTime::Seconds()-Start)*1000.);
+#endif
+    for (UTexture* Map : Colours) Map->SetForceMipLevelsToBeResident(12.f);
+}
+}
+
 void ASLRunner::BeginPlay()
 {
     Super::BeginPlay();
@@ -343,6 +386,7 @@ void ASLRunner::BeginPlay()
     }
     if (bHasAvatar && StreetLook)
     {
+        if (GetNetMode() == NM_Standalone || IsLocallyControlled()) WarmKellanColours(GetWorld());
         Rig.length = Rig.preferred = SavedDistance = 358.;
         Arm->TargetArmLength = 358.f;
         bCloseView = false;
@@ -625,8 +669,13 @@ void ASLRunner::Tick(float Dt)
                 }
             }
         }
-#if !WITH_EDITOR && !UE_BUILD_SHIPPING
-        // Avoid mixed samples across fast travel, changing levels or focus loss.
+    }
+#if !UE_BUILD_SHIPPING
+    // Standalone editor -game and packaged development builds share this sampler.
+    // Exclude PIE worlds, which can share static state between concurrent clients.
+    if (GetWorld()->WorldType == EWorldType::Game)
+    {
+        // Avoid mixed samples across fast travel, changing levels, the map or focus loss.
         static int32 Frames = 0;
         static double StartTime = 0.;
         static double Previous = 0.;
@@ -646,8 +695,9 @@ void ASLRunner::Tick(float Dt)
         if(Frames>240 && GetWorld()->GetTimeSeconds()>=NextSample){
             Frames=0; SampleOrigin=Here;
         }
-        if (Frames <= 240 && !FApp::HasFocus()) { Frames=0; Durations.Reset(); }
-        if (Frames <= 240 && FApp::HasFocus() && GetWorld()->GetTimeSeconds() > 8.)
+        const bool bSampleActive = Field && Field->bSurveyLoaded && !bPhone && !bJoinAddress && FApp::HasFocus();
+        if (Frames <= 240 && !bSampleActive) { Frames=0; Durations.Reset(); }
+        if (Frames <= 240 && bSampleActive && GetWorld()->GetTimeSeconds() > 8.)
         {
             const double Now = FPlatformTime::Seconds();
             if (Frames == 0) {
@@ -672,8 +722,8 @@ void ASLRunner::Tick(float Dt)
             }
             ++Frames;
         }
-#endif
     }
+#endif
     if(bMap && Field && Field->Phase==ESLRound::Hunting)
     {
         const FKey Places[]={EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,EKeys::Five,EKeys::Six,EKeys::Seven,EKeys::Eight,EKeys::Nine};

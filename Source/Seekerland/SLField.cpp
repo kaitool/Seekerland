@@ -20,6 +20,7 @@
 #include "Misc/Paths.h"
 #include "Misc/PackageName.h"
 #include "Components/CapsuleComponent.h"
+#include "CollisionShape.h"
 #include "Engine/Canvas.h"
 #include "Engine/Texture2D.h"
 #include "Engine/World.h"
@@ -355,13 +356,17 @@ namespace SLLanes
         // Shuffle a complete set of nearby residents before reusing a look.
         int32 Order[]={0,1,2,3};
         static_assert(UE_ARRAY_COUNT(Order)==UE_ARRAY_COUNT(Looks));
+        UObject* CachedLooks[UE_ARRAY_COUNT(Looks)]={};
+        for(int32 Style=0;Style<int32(UE_ARRAY_COUNT(Looks));++Style){
+            const FString Path=FString::Printf(TEXT("/MetaHumanCrowdContent/Instances/%s.%s"),Looks[Style],Looks[Style]);
+            CachedLooks[Style]=LoadObject<UObject>(nullptr,*Path);
+        }
         for (int32 I=0;I<49;++I)
         {
             const int32 Slot=I%4;
             Swap(Order[Slot],Order[Session.RandRange(Slot,3)]);
             const int Style=Order[Slot];
-            const FString Path=FString::Printf(TEXT("/MetaHumanCrowdContent/Instances/%s.%s"),Looks[Style],Looks[Style]);
-            UObject* Outfit=LoadObject<UObject>(nullptr,*Path);
+            UObject* Outfit=CachedLooks[Style];
             if (!Outfit) continue;
             const bool AtRail=I>=6 && I<=10;
             const bool Palace=I==11 || I==12;
@@ -691,8 +696,13 @@ void ASLFieldState::PostInitializeComponents()
         if (GetNetMode()!=NM_DedicatedServer)
         {
             SetActorHiddenInGame(false);
-            FTimerHandle Delay;
-            GetWorld()->GetTimerManager().SetTimer(Delay,FTimerDelegate::CreateWeakLambda(this,[this]() {SLLanes::Residents(this);}),.1f,false);
+            // Standalone: initialise after the runner, before the first playable frame.
+            if(GetNetMode()==NM_Standalone && !GetWorld()->HasBegunPlay()){
+                GetWorld()->OnWorldBeginPlay.AddWeakLambda(this,[this](){ SLLanes::Residents(this); });
+            }else{
+                FTimerHandle Delay;
+                GetWorld()->GetTimerManager().SetTimer(Delay,FTimerDelegate::CreateWeakLambda(this,[this]() {SLLanes::Residents(this);}),.1f,false);
+            }
         }
     }
     else UE_LOG(LogTemp, Error, TEXT("SL: missing or invalid Geo/Bern/preview.bin"));
@@ -778,7 +788,7 @@ void ASLGameMode::Logout(AController* Exiting)
 // Free survey travel in exploration, paid and authority-checked travel during a hunt.
 namespace SLPlaces
 {
-    struct FStop { FVector Ground; double Yaw; const TCHAR* Name; double Pitch=0.; };
+    struct FStop { FVector Ground; double Yaw; const TCHAR* Name; double Pitch=0.; bool bStationFloor=false; };
     inline constexpr int PageSize=24;
     // The held modifiers still work. Cursor keys can also latch one page until M closes.
     inline TWeakObjectPtr<APlayerController> PagingOwner;
@@ -796,7 +806,7 @@ namespace SLPlaces
         {{574,-2594,3383},-82.,TEXT("Münsterplattform"),5},
         {{-14200,-9880,3740},1.,TEXT("Altstadt West"),-6},
         {{-57100,-8200,4237},97.4,TEXT("Bundesplatz"),13.3},
-        {{-88013,-17978,4158.2},-103.83,TEXT("Bahnhofplatz"),6.3},
+        {{-88013,-17978,4158.2},-103.83,TEXT("Bahnhofplatz"),6.3,true},
         {{39800,-22200,2050},5.7,TEXT("Nydegg"),2},
         {{-25400,11300,165.5},-37.23,TEXT("Aare · Münsterblick"),1.8},
         {{3000,155400,546},-63.,TEXT("Aare · Wabern"),-8},
@@ -814,7 +824,7 @@ namespace SLPlaces
         {{-89585,-12133,4223},14.5,TEXT("Tramperron"),4},
         {{-105417,-4863,4168},102.95,TEXT("Bubenbergdenkmal"),9},
         {{-108081,5345,3886},104.60,TEXT("Widmannbrunnen"),3},
-        {{-89941,-24733,3654},-103.83,TEXT("Bahnhofhalle"),10},
+        {{-89941,-24733,3654},-103.83,TEXT("Bahnhofhalle"),10,true},
         {{-118251,-16510,4090},-16.4,TEXT("Perron 1 / 2"),2},
         {{-26100,-15340,3946.1},179.8,TEXT("Zytglogge"),2},
         {{-18200,-15545,3759.45},178.,TEXT("Kramgasse"),2},
@@ -925,21 +935,49 @@ namespace SLPlaces
     }
     bool Visit(UWorld* W,APlayerController* PC,ASLRunner* P,int I)
     {
-        if(P->bSeated) P->ServerBench(true);
+        if(!W || !PC || !P || I<0 || I>=int32(UE_ARRAY_COUNT(Stops))) return false;
         const auto& Stop=Stops[I];
         const FVector D=Stop.Ground;
         if(!SLRegion::Focus(W,D)) return false;
         FHitResult Hit;
         FCollisionQueryParams Params(NAME_None,false,P);
-        if(!W->LineTraceSingleByChannel(Hit,D+FVector(0,0,155),D-FVector(0,0,185),ECC_Visibility,Params) || Hit.ImpactNormal.Z<.69) return false;
+        if(Stop.bStationFloor){
+            const auto* Capsule=P->GetCapsuleComponent();
+            const FCollisionResponseParams Responses(Capsule->GetCollisionResponseToChannels());
+            auto Probe=[&](const FStop& S,FHitResult& H){
+                const FVector Target=S.Ground;
+                const bool Found=W->LineTraceSingleByChannel(H,Target+FVector(0,0,155),Target-FVector(0,0,185),
+                    Capsule->GetCollisionObjectType(),Params,Responses);
+                const bool Valid=Found && P->GetCharacterMovement()->IsWalkable(H) && FMath::Abs(H.ImpactPoint.Z-Target.Z)<=24.;
+                UE_LOG(LogTemp,Display,TEXT("SL_STATION_FLOOR name=%s expected=%.1f actual=%.1f found=%d ok=%d"),
+                    S.Name,Target.Z,Found ? H.ImpactPoint.Z : 0.,int32(Found),int32(Valid));
+                return Valid;
+            };
+#if !UE_BUILD_SHIPPING
+            // The station and plaza share one streaming radius. Inspect the second
+            // destination without moving the player or charging another trip.
+            for(const auto& Other : Stops) if(Other.bStationFloor && &Other != &Stop){
+                FHitResult OtherHit;
+                Probe(Other,OtherHit);
+            }
+#endif
+            if(!Probe(Stop,Hit)) return false;
+        }else if(!W->LineTraceSingleByChannel(Hit,D+FVector(0,0,155),D-FVector(0,0,185),ECC_Visibility,Params) || Hit.ImpactNormal.Z<.69) return false;
         const FRotator R(0,Stop.Yaw,0);
         // Align the lower hemisphere with the tangent plane, including the crouched capsule.
         const auto* Cap=P->GetCapsuleComponent();
         const double Gap=.5*(UCharacterMovementComponent::MIN_FLOOR_DIST+UCharacterMovementComponent::MAX_FLOOR_DIST);
         const double Slope=Cap->GetScaledCapsuleRadius()*(1./FMath::Min(1.,Hit.ImpactNormal.Z)-1.);
         const double Lift=Cap->GetScaledCapsuleHalfHeight()+Gap+Slope;
-        if(!P->TeleportTo(Hit.ImpactPoint+FVector(0,0,Lift),R) &&
-           !P->TeleportTo(Hit.ImpactPoint+FVector(0,0,Lift+10.),R))return false;
+        const FVector Landing=Hit.ImpactPoint+FVector(0,0,Lift);
+        if(Stop.bStationFloor){
+            const FCollisionResponseParams Responses(Cap->GetCollisionResponseToChannels());
+            if(W->OverlapBlockingTestByChannel(Landing,FQuat::Identity,Cap->GetCollisionObjectType(),
+                Cap->GetCollisionShape(),Params,Responses)) return false;
+        }
+        if(!P->TeleportTo(Landing,R) &&
+           (Stop.bStationFloor || !P->TeleportTo(Landing+FVector(0,0,10),R)))return false;
+        if(P->bSeated) P->ServerBench(true);
         const FRotator Look(Stop.Pitch,Stop.Yaw,0);
         FinishBernTravel(P,PC,Look);
         if(P->HasAuthority() && !PC->IsLocalController())
