@@ -71,8 +71,14 @@ inline const FVector Seats[]={
     {-37600,17840,213},{-35200,16310,206},{-31400,14080,196},{-25000,11600,159},
     {-23300,11620,145},{-20900,11560,124},{-18600,11670,113},
     {-106524,-2031,4099},{-107028,-95,4037},{-107532,1840,3969},{-108036,3776,3907},
-    {-105894,-1660,4074},{-106398,276,4021},{-106902,2211,3959},{-107406,4147,3911}
+    {-105894,-1660,4074},{-106398,276,4021},{-106902,2211,3959},{-107406,4147,3911},
+    {32850,141300,497.5},{42100,136000,500.5}
 };
+inline double SeatFacing(int Seat){
+    if(Seat==23)return -135.;
+    if(Seat==24)return -80.;
+    return Seat>=15?(Seat<19?14.596:-165.404):(Seat<4?84.857:-95.143);
+}
 inline int NearestSeat(const FVector& P)
 {
     int Index=INDEX_NONE;
@@ -748,6 +754,23 @@ struct FGrid
     inline static const FVector HochschulLine[]={
         {-115600,-37400,0},{-112000,-37750,0},{-107000,-38500,0},{-104000,-39150,0},{-102450,-39700,0},
         {-100500,-41300,0},{-98600,-43000,0}};
+    inline static const FVector Effinger[]={
+        {-110200,8000,0},{-110232,8116,0},{-110304,8312,0},{-110408,8493,0},{-110542,8654,0},
+        {-110701,8791,0},{-110880,8898,0},{-111075,8974,0},{-111280,9016,0},{-111489,9023,0},
+        {-113000,8966,0},{-119600,8666,0},{-127800,8230,0},{-133000,7904,0},{-138900,7598,0},
+        {-145800,7239,0},{-150000,7020,0}};
+    inline static const FVector Bundesgasse[]={
+        {-110880,8898,0},{-109300,8720,0},{-108000,8340,0},{-105000,7445,0},{-102000,6580,0},
+        {-99500,5830,0},{-97500,5325,0},{-95000,4840,0},{-91800,4090,0},{-88200,3210,0},
+        {-85500,2420,0},{-84300,1960,0},{-82800,1595,0},{-81000,1340,0},{-78000,665,0},
+        {-73700,-381,0},{-69100,-1518,0},{-65500,-2390,0},{-62700,-3070,0},{-61240,-3430,0}};
+    inline static const FVector EichUfer[]={
+        {3000,155400,0},{4100,155030,0},{6200,154500,0},{9000,153700,0},{11700,152650,0},
+        {15300,151200,0},{18300,148670,0},{21100,146610,0},{23600,145480,0},{25200,144540,0},
+        {26900,143760,0},{30000,142850,0},{33400,140450,0},{36000,138900,0},{39500,136800,0},
+        {42100,135650,0},{45000,134840,0},{47800,134510,0}};
+    inline static const FVector EichZugang[]={
+        {26900,143760,0},{27200,145370,0},{28200,147550,0},{28100,149970,0},{28000,150400,0}};
     struct FDistrictRoad {
         TConstArrayView<FVector> Route;
         int Mode;
@@ -770,6 +793,8 @@ struct FGrid
             case 17:return 470.;
             case 18:case 19:return 300.;
             case 21:return 275.;
+            case 25:return 440.;
+            case 26:return 370.;
             default:return Outer;
             }
         }
@@ -788,7 +813,11 @@ struct FGrid
             {WabWald,21,395},
             {MarziliUfer,22,108},
             {SchanzenLine,23,544},
-            {HochschulLine,24,275}
+            {HochschulLine,24,275},
+            {Effinger,25,800},
+            {Bundesgasse,26,770},
+            {EichUfer,22,108},
+            {EichZugang,24,95}
         };
         return MakeArrayView(Roads);
     }
@@ -850,14 +879,14 @@ struct FGrid
                 auto& Batch=Marks[Ink]; const int32 Base=Batch.Points.Num();
                 const double Levels[]={2.9,1.7,2.65,.78,1.05,1.55,1.10,1.70,.98,1.21};
                 // Side streets pass underneath the continuous tram surface at a junction.
-                const double Bias=Mode==15 || Mode==17?.64:Mode==18?.27:Mode==20 || Mode==22?-.26:Mode==13?.34:0.;
+                const double Bias=Mode==15 || Mode==17 || Mode==25?.64:Mode==18?.27:Mode==20 || Mode==22?-.26:Mode==13?.34:0.;
                 for(const auto& Q:Polygon) Batch.Points.Add(BasePoint+Dir*Q.X+Across*Q.Y+FVector(0,0,Q.Z+Levels[Ink]+Bias));
                 for(int32 K=2;K<Polygon.Num();++K) Batch.Triangles.Append({Base,Base+K-1,Base+K});
             };
             if(Road){
                 const double W=Road->Carriage(Start.X);
                 const bool Stop=Mode==15 && Start.X==-18537.;
-                const bool Rails=Mode==15 || Mode==17;
+                const bool Rails=Mode==15 || Mode==17 || Mode==25;
                 const bool Foot=Mode==20 || Mode==22 || Mode==24;
                 if(Foot){
                     Paint(9,0,Len,-W,W);
@@ -866,7 +895,7 @@ struct FGrid
                 }
                 Paint(Mode<=13?6:3,0,Len,-W,W);
                 if(Rails){
-                    const double Offset=Mode==15?170.:195.;
+                    const double Offset=Mode==25?200.:Mode==15?170.:195.;
                     for(double D:{-Offset,Offset})for(double S:{-50.,50.}){
                         const double T=D+S;
                         Paint(7,0,Len,T-8,T+8);
@@ -881,6 +910,8 @@ struct FGrid
                     const double Outward=Mode==15?(Stop?(Sign>0.?810.:590.):Start.X< -18537.?660.:790.):Mode==13?W:Road->Outer;
                     // Leave the pavement open at the three side streets.
                     double Begin=0.,EndU=Len;
+                    if(Mode==25 && Sign<0. && Start.X<=-110232. && Start.X> -110880.)continue;
+                    if(Mode==26 && Start.X==-110880.)Begin=Sign<0.?1470.:275.;
                     if((Mode==17 && Start.X==-28150. && Sign>0.) || (Mode==19 && Start.X==-32250. && Sign<0.))Begin=435.;
                     if((Mode==17 && End.X==-28150. && Sign>0.) || (Mode==19 && End.X==-32250. && Sign<0.))EndU-=435.;
                     if(Mode==17 && Sign>0. && Start.X==-9570.)Begin=385.;
