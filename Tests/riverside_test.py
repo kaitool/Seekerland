@@ -222,6 +222,52 @@ def survey_section(cell,layer):
     raise ValueError((cell,layer))
 
 
+def eichholz_mesh(triangles):
+    """Reconstruct the break lines at low water and on both sides of the bank path."""
+    line=points('BernPreview.h','EichUfer')
+    def offset(p):
+        x,y,z=p
+        for a,b in segments(line):
+            if x<=b[0]:break
+        return x,y,z,y-a[1]-(x-a[0])*(b[1]-a[1])/(b[0]-a[0])
+    def split(a,b):
+        if a[k]>b[k]:a,b=b,a
+        if not a[k]<h<b[k]:return None
+        f=(h-a[k])/(b[k]-a[k])
+        q=[u+(v-u)*f for u,v in zip(a,b)]
+        q[k]=h
+        x=q[0]
+        if k==2:
+            if not (-37800<x<-800 and abs(q[3])<1840):return None
+        elif not (-36900<x<-1650 and not -28600<=x<=-26700):return None
+        return tuple(q)
+    def blend(lo,hi,v):
+        t=max(0.,min(1.,(v-lo)/(hi-lo)))
+        return t*t*(3.-2.*t)
+    def shape(p):
+        x,y,z,d=p
+        w=blend(255,378,z)*(1-blend(178,685,abs(d)))*min(blend(-36900,-35400,x),
+            1-blend(-4250,-1650,x),1-blend(-29700,-28600,x)+blend(-26700,-25600,x))
+        return x,y,z+w*(502+.0007*(x+44700)+.015*d-z)
+    corners={p:offset(p) for tri in triangles for p in tri}
+    work=[tuple(corners[q] for q in t) for t in triangles]
+    for k,h in ((2,248.),(3,-178.),(3,178.)):
+        out=[]
+        for t in work:
+            cuts=[split(t[j],t[(j+1)%3]) for j in range(3)]
+            if not any(cuts):
+                out.append(t)
+                continue
+            i=next(i for i,q in enumerate(cuts) if q)
+            a,b,c=t[i:]+t[:i]
+            l,m,n=cuts[i:]+cuts[:i]
+            if m:out.extend(((a,l,c),(l,b,m),(l,m,c)))
+            elif n:out.extend(((a,l,n),(l,b,c),(l,c,n)))
+            else:out.extend(((a,l,c),(l,b,c)))
+        work=out
+    return [tuple(shape(q) for q in t) for t in work]
+
+
 def terrain():
     """Index the surveyed terrain at both resolutions, preserving each triangle diagonal."""
     axis=points('BernPreview.h','Schwarzenburg')
@@ -247,6 +293,8 @@ def terrain():
     needed.update({(-63000,163800),(-113400,-37800),(-126000,-37800),(37800,-50400),(50400,-37800)})
     needed.update({(-100800,-37800),(-88200,-37800),(-88200,-25200)})
     needed.update({(-88200,-50400),(-50400,126000),(-50400,138600),(-37800,126000)})
+    needed.update({(-126000,-50400),(-138600,-50400),(-37800,25200),(-25200,25200),(37800,126000)})
+    needed.update({(-176400,113400),(-163800,113400),(-25200,25200),(-25200,12600)})
     cells = defaultdict(list)
     with REGION.open('rb') as stream:
         magic, count = struct.unpack('<4sI', stream.read(8))
@@ -268,8 +316,9 @@ def terrain():
                     continue
                 pts = [(ox + x, oy + y, road_surface(ox+x,oy+y,z,axis,heights)) for x, y, z, *_ in
                        struct.iter_unpack('<8f', stream.read(nv * 32))]
-                for idx in struct.iter_unpack('<3I', stream.read(ni * 4)):
-                    tri = [pts[j] for j in idx]
+                faces=(tuple(pts[j] for j in idx) for idx in struct.iter_unpack('<3I', stream.read(ni * 4)))
+                if -50400<=ox<=-12600 and 138600<=oy<=151200:faces=eichholz_mesh(list(faces))
+                for tri in faces:
                     xx, yy, _ = zip(*tri)
                     # Cover each two-metre lookup bin touched by a coarse triangle.
                     # Outer cells use 6 m spacing and include transition strips.
@@ -464,7 +513,7 @@ class Survey(unittest.TestCase):
                'Bärenplatz Ost','Thunplatz','Depot Eigerplatz','Obergericht','Le Pavillon','Schauplatzgasse',
                'Altes Tramdepot','Hotel City','Marzilibahn',
                'Stadttheater','Kommunikation','Naturmuseum','Wöschhüsi','Felsenburg','Nationalbank',
-               'Kantonalbank','WKS','Hochschule 6','Blumenmarkt','Talstation','Bollwerk','Bauschacht','Neuengasse','Schönausteg','Aarbergergasse','Schönauufer','Passerelle','Pumpwerk'}
+               'Kantonalbank','WKS','Hochschule 6','Blumenmarkt','Talstation','Bollwerk','Bauschacht','Neuengasse','Schönausteg','Aarbergergasse','Schönauufer','Passerelle','Pumpwerk','UniS','Alpines Museum'}
         for x,y,z,name in rows:
             if name not in names:continue
             h,n=self.floor(float(x),float(y))
@@ -894,6 +943,130 @@ class Survey(unittest.TestCase):
             self.assertLess(math.hypot(side*(128-8-72)-side*66,-24-3-64+60),54.)
             self.assertEqual(656+9-90,575)
 
+    def test_eichholz_bank(self):
+        region=(SRC/'BernPreview.h').read_text()
+        self.assertIn('for(double H:{248.,-178.,178.})',region)
+        self.assertIn('502.+.0007*(E+44700.)+.015*Distances[J]',region)
+        for x,y in ((-16100,153426),(-33600,148329)):
+            left,centre,right=[self.floor(x,y+d)[0] for d in (-110,0,110)]
+            self.assertAlmostEqual(right-left,3.3,delta=.11)
+            self.assertAlmostEqual(centre,(left+right)*.5,delta=.1)
+        edges=defaultdict(int)
+        extra=0
+        for ox in range(-50400,0,12600):
+            for oy in (138600,151200):
+                before=survey_section((ox,oy),0)
+                after=eichholz_mesh(before)
+                extra+=len(after)-len(before)
+                def area(t):
+                    a,b,c=t
+                    return (b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0])
+                self.assertAlmostEqual(sum(abs(area(t)) for t in after),2*12600**2,delta=.001)
+                self.assertGreater(min(area(t)*area(before[0]) for t in after),0)
+                for t in after:
+                    for i,p in enumerate(t):
+                        q=t[(i+1)%3]
+                        if p[0]==q[0] and p[0] in (-50400,0):continue
+                        if p[1]==q[1] and p[1] in (138600,163800):continue
+                        edges[tuple(sorted(tuple(round(v,5) for v in u) for u in (p,q)))]+=1
+                low={p for t in before for p in t if p[2]<=248}
+                self.assertTrue(low.issubset({p for t in after for p in t}))
+        self.assertEqual(extra,992)
+        self.assertTrue(all(count==2 for count in edges.values()))
+        for d in range(-125,126,25):
+            x=43000+d
+            z=self.floor(x,133210)[0]
+            blend=((x-42000)*8000-(133210-131200)*600)/(8000**2+600**2)
+            water=315+4*blend+10
+            self.assertTrue(3<water-z<20,(d,z))
+            self.assertGreater(self.floor(x,133410)[0],water+6.)
+
+    def test_weissenbuehl_track_cut(self):
+        src=(SRC/'SLBernStreet.h').read_text()
+        rail=src.split('void WeissenGleis(){')[1].split('void UniS(){')[0]
+        self.assertIn('First=-4300.,Last=3100.,Top=5055.,Bed=4973.,Head=5000.',rail)
+        self.assertIn('const double Y=D+S*75.25;',rail)
+        self.assertIn('Y-3.5,Y+3.5,4996,Head',rail)
+        self.assertIn('Face(Platform?Slate:Stone',rail)
+        self.assertIn('C0.Y:1935.-C0.Y',(SRC/'BernPreview.h').read_text())
+        self.assertAlmostEqual((75.25-3.5)*2,143.5)
+        c,s=1419/math.hypot(1419,1869),1869/math.hypot(1419,1869)
+        def local(q):
+            x,y,z=q
+            return (x+166328)*c+(y-119057)*s,(y-119057)*c-(x+166328)*s,z
+        def floor(u,d):
+            return self.floor(-166328+c*u-s*d,119057+s*u+c*d)[0]
+        def keep(t,k,limit,sign):
+            row=[]
+            for a,b in zip(t,t[1:]+t[:1]):
+                da,db=(a[k]-limit)*sign,(b[k]-limit)*sign
+                if da>=0:row.append(a)
+                if da*db<0:row.append(tuple(i+(j-i)*da/(da-db) for i,j in zip(a,b)))
+            return row
+        def area(poly):
+            return .5*abs(sum(a[0]*b[1]-a[1]*b[0] for a,b in zip(poly,poly[1:]+poly[:1])))
+        removed=0.
+        for layer in range(3):
+            for t in survey_section((-176400,113400),layer):
+                poly=list(map(local,t))
+                for k,m,n in ((0,-4700,3500),(1,0 if layer==0 else 285,1935)):
+                    poly=keep(keep(poly,k,m,1),k,n,-1)
+                    if not poly:break
+                if layer==0:removed+=area(poly)
+                elif poly:self.assertGreater(min(z for _,_,z in poly),5270)
+        self.assertAlmostEqual(removed,8200.*1935.,delta=.0001)
+        # Compare both taper ends at 1 cm intervals, including each edge of the track bed.
+        for end,tag in ((-4700,'NW'),(3500,'SE')):
+            raw=rail.split(tag+'[][2]=')[1].split(';')[0]
+            pts=[tuple(map(float,p)) for p in re.findall(r'\{([\d.]+),([\d.]+)\}',raw)]
+            self.assertEqual([p[0] for p in pts if p[0] in (0,555,1355,1935)],[0,555,1355,1935])
+            for (x,a),(y,b) in segments(pts):
+                self.assertGreater(y,x)
+                for j in range(math.ceil(x),math.floor(y)+1):
+                    h=a+(b-a)*(j-x)/(y-x)
+                    self.assertAlmostEqual(h,floor(end,j),delta=.012)
+                    if y<=555 or x>=1355:self.assertLess(abs(h-5055)/400,.13)
+                    else:self.assertLess(abs(h-5012)/150,.16)
+        for side in (-285,2610):
+            vals=[floor(side,-d) for d in range(0,1381,20)]
+            self.assertLess(abs(vals[0]-5055),25)
+            self.assertLess(max(abs(b-a)/20 for a,b in segments(vals)),.09)
+        self.assertAlmostEqual(max(floor(-3000,d) for d in (659.75,810.25,1099.75,1250.25)),5062.8,delta=2.)
+
+    def test_schanzeneck_cycles(self):
+        src=(SRC/'SLBernStreet.h').read_text()
+        part=src.split('void UniVelos(){')[1].split('void Hochschule6(){')[0]
+        row=part.split('Row[][5]={')[1].split('};')[0]
+        bikes=[tuple(map(float,b.split(','))) for b in re.findall(r'\{([^{}]+)\}',row)]
+        self.assertEqual(len(bikes),12)
+        c,s=-2260/math.hypot(2260,434),434/math.hypot(2260,434)
+        for x,d,r,z,w in bikes:
+            a=math.radians(r)
+            for u,v,h in ((x,d,z),(x+108*math.sin(a),d+108*math.cos(a),w)):
+                ground=self.floor(-122309+u*c-v*s,-41409+u*s+v*c)[0]
+                self.assertAlmostEqual(ground,h,delta=.025)
+                self.assertTrue(55<v<240)
+        self.assertIn('Slot[4]-Slot[3]',part)
+        self.assertIn('D.Paint.Append(Src.Paint.GetData()+J,4)',src)
+        self.assertIn('K.Paint[J].R=',src)
+        self.assertIn('B.Paint,B.T,Solid',src)
+
+    def test_museum_landings(self):
+        src=(SRC/'SLBernStreet.h').read_text()
+        self.assertIn('Box(Stone,357,861,0,181,3108,3241)',src)
+        self.assertIn('Box(Stone,3354,3764,0,201,2900,3010)',src)
+        for x,y,dx,dy,left,right,z,run,depth in (
+                (-23212,27169,-222,-1197,357,861,3241,181,349),
+                (-29243,28967,3994,-745,3354,3764,3010,201,241),
+                (-121210,-40734,-907,240,0,881,6277,894,1079)):
+            c,s=dx/math.hypot(dx,dy),dy/math.hypot(dx,dy)
+            for u in range(left,right,9):
+                for d in range(0,run+1,9):
+                    h=self.floor(x+c*u-s*d,y+s*u+c*d)[0]
+                    self.assertGreater(z,h,(x,u,d,h))
+                h=self.floor(x+c*u-s*depth,y+s*u+c*depth)[0]
+                self.assertLess(abs((3177 if x==-23212 else 2999 if x==-29243 else 6187)-h),27,(x,u,h))
+
     def test_matte_exits(self):
         flights,_,world=matte()
         for x,y,z in (flights[0][0],flights[-1][1]):
@@ -1253,7 +1426,7 @@ class Survey(unittest.TestCase):
                 self.assertGreater(nz,.75,(name,x,y))
                 previous=x,y,h
                 probes+=1
-        self.assertEqual(probes,24533)
+        self.assertEqual(probes,25811)
 
     def test_belp_car_clearance(self):
         rail=points('SLBernStreet.h','Stops')
@@ -1628,7 +1801,7 @@ class BernDetails(unittest.TestCase):
     def test_district_geometry(self):
         table=self.region.split('static const FDistrictRoad Roads[]={',1)[1].split('};',1)[0]
         roads=re.findall(r'\{(\w+),(\d+),(\d+)\}',table)
-        self.assertEqual(len(roads),44)
+        self.assertEqual(len(roads),45)
         length=0
         for name,mode,outer in roads:
             line=points('BernPreview.h',name)
@@ -1641,7 +1814,7 @@ class BernDetails(unittest.TestCase):
             for i,(a,b) in enumerate(segments(line)):
                 self.assertLess(abs(mitres[i])*int(outer),120.,name)
                 self.assertGreater(math.dist(a,b)-abs(mitres[i]+mitres[i+1])*int(outer),0.,name)
-        self.assertAlmostEqual(length/100,10907.77,delta=.05)
+        self.assertAlmostEqual(length/100,11476.55,delta=.05)
         self.assertEqual(points('BernPreview.h','KramLine')[-1][:2],points('BernPreview.h','NydeggGasse')[0][:2])
         self.assertEqual(points('BernPreview.h','TramRoute')[-1][:2],points('BernPreview.h','Effinger')[0][:2])
         self.assertIn(points('BernPreview.h','EichZugang')[0],points('BernPreview.h','EichUfer'))
@@ -1655,9 +1828,9 @@ class BernDetails(unittest.TestCase):
         stops=code.split('static const FStop Stops[]={',1)[1].split('};',1)[0]
         labels=code.split('static const TCHAR* const Codes[]={',1)[1].split('};',1)[0]
         keys=code.split('static const FKey Keys[]={',1)[1].split('};',1)[0]
-        self.assertEqual(stops.count('TEXT('),94)
-        self.assertEqual(labels.count('TEXT('),94)
-        self.assertEqual(keys.count('EKeys::'),94)
+        self.assertEqual(stops.count('TEXT('),96)
+        self.assertEqual(labels.count('TEXT('),96)
+        self.assertEqual(keys.count('EKeys::'),96)
         self.assertEqual(re.findall(r'Shift\+(\d)',labels),list('1234567890'))
         self.assertIn('PageSize=24',code)
         self.assertEqual(re.findall(r'Shift\+([A-Z])"',labels),list('NITYBV'))
@@ -1692,7 +1865,9 @@ class BernDetails(unittest.TestCase):
                  'flower_08_03','flower_10_03',
                  'MI_WallPaint','MI_PlasterWall','MI_EdgeNormalDecal',
                  'MI_Bldg_PaintedStone_White','MI_MetallMat_Inst1','MI_Bldg_PaintedMetal_Grey',
-                 'SM_Fence_ChainLink_A03_N1','SM_StandingSignAd_A04_N1','MI_Bldg_PaintedMetal_Red')
+                 'SM_Fence_ChainLink_A03_N1','SM_StandingSignAd_A04_N1','MI_Bldg_PaintedMetal_Red',
+                 'ground_05_05',
+                 'M_Ground_Gravel_Inst','SM_AC_Pipes_3m','SM_AC_Exaust','SM_Cables_3m')
         paths={(p,n) for p,n in names if n.endswith(markers)}
         self.assertEqual(len(paths),len(markers))
         for path,name in paths:
