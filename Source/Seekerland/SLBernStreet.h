@@ -898,9 +898,9 @@ struct FBuilder
             ++Index;
         }
     }
-    void Bench(V P,double D)
+    void Bench(V P,double D,V AxisDir=V(100,-9,0))
     {
-        Frame(P,P+V(100*D,-9*D,0));
+        Frame(P,P+AxisDir*D);
         for(double X:{-71.,71.})
         {
             for(double Y:{-18.,18.}) Rod(Bronze,V(X,Y,-10),V(X,Y*.78,43),3.5);
@@ -1000,6 +1000,201 @@ struct FBuilder
         for(int I=0;I<8;++I) Bench(SLRegion::Seats[I],I<4?1.:-1.);
     }
     // Terrain-fitted river access points. Positions are gameplay approximations.
+    inline static const V BearBank[]={
+        {53780,-16600,-8},{53780,-16450,-8},{53950,-15400,-8},{54200,-14000,-8},{54385,-12900,-8},
+        {54480,-11800,-8},{54485,-10900,-8},{54380,-9850,-8},{54120,-8800,-8},{53780,-7600,-8},
+        {53400,-6380,-8},{53400,-5650,-14}};
+    inline static const V BearArch[]={
+        {55750,-19626,910},{55750,-19800,910},{55710,-20160,910},{55600,-21150,910},
+        {55450,-21880,910},{55200,-22930,910}};
+    void Baerenpark(){
+        Frame(V::ZeroVector,V::ForwardVector);
+        auto Guard=[&](V A,V B,bool Pane){
+            const V D=B-A;
+            const double Length=D.Size2D();
+            Frame(A,B);
+            Block(Length*.5,0,52+D.Z*.5,Length*.5,4.,54.+FMath::Abs(D.Z)*.5);
+            Frame(V::ZeroVector,V::ForwardVector);
+            if(!FApp::CanEverRender())return;
+            const V N(-D.Y/Length,D.X/Length,0);
+            auto Rise=[](double Z){return V(0,0,Z);};
+            Rod(Zinc,A+Rise(103),B+Rise(103),3.4);
+            const int Bays=FMath::Max(1,FMath::CeilToInt32(Length/154.));
+            for(int J=0;J<Bays;++J){
+                const V L=A+D*(double(J)/Bays),R=A+D*(double(J+1)/Bays);
+                Rod(Forged,L-Rise(4),L+Rise(103),2.8);
+                Rod(Alloy,L,L+Rise(8),4.5,8);
+                if(Pane){
+                    Face(ClearPane,L+Rise(13),R+Rise(13),R+Rise(99),L+Rise(99),N);
+                    Rod(Alloy,L+Rise(12),R+Rise(12),2.5,6);
+                    for(double F:{.25,.75}){
+                        const V C=FMath::Lerp(L,R,F)+Rise(70);
+                        Rod(Chalk,C-N,C+N,2.4,14);
+                    }
+                }else for(int M=1;M<=3;++M)Rod(Alloy,L+Rise(22*M),R+Rise(22*M),1.,5);
+            }
+            Rod(Forged,B-Rise(4),B+Rise(103),2.8);
+        };
+        auto Trail=[&](TConstArrayView<V> Path,bool Bank){
+            const double Width=Bank?150.:145.;
+            auto Edge=[&](int J){
+                const V U=(Path[J]-Path[FMath::Max(0,J-1)]).GetSafeNormal2D();
+                const V D=(Path[FMath::Min(J+1,Path.Num()-1)]-Path[J]).GetSafeNormal2D();
+                const V Q=(U+D)/(1.+(U|D));
+                return V(-Q.Y,Q.X,0);
+            };
+            for(int J=1;J<Path.Num();++J){
+                const V A=Path[J-1],B=Path[J],D=Edge(J-1),E=Edge(J);
+                auto Surface=[&](int Mat,double Lo,double Hi,double Up){
+                    const V H(0,0,Up);
+                    Face(Mat,A+D*Lo+H,B+E*Lo+H,B+E*Hi+H,A+D*Hi+H,V::UpVector);
+                };
+                Surface(Stone,-Width,Width,0);
+                Surface(Concrete,-Width+8,Width-8,.31);
+                for(double S:{-1.,1.}){
+                    Surface(Grey,S*Width,S*(Width-8),.37);
+                    const V P=A+D*Width*S,Q=B+E*Width*S;
+                    const V Down(0,0,Bank?395:115);
+                    Face(Stone,P,Q,Q-Down,P-Down,D*S);
+                    Guard(A+D*(Width-7)*S,B+E*(Width-7)*S,Bank && S<0.);
+                    if(Bank && S>0.){
+                        for(double Z:{54.,159.,278.})Rod(Z==278.?Myrtle:Grey,P-V(0,0,Z),Q-V(0,0,Z),3.,5);
+                    }
+                }
+                const int Cuts=FMath::FloorToInt32(V::Dist2D(A,B)/192.);
+                for(int K=1;K<=Cuts;++K){
+                    const double U=double(K)/(Cuts+1);
+                    const V Centre=FMath::Lerp(A,B,U)+V(0,0,.5),Across=FMath::Lerp(D,E,U)*(Width-8.);
+                    Rod(Lead,Centre-Across,Centre+Across,.53,4);
+                }
+            }
+        };
+        Trail(BearBank,true); Trail(BearArch,false);
+        auto Landing=[&](double L,double R,double Y,double EndY,double H){
+            Box(Stone,L,R,Y,EndY,-396,H);Box(Concrete,L,R,Y,EndY,H+.04,H+.35);
+        };
+        Landing(53630,54715,-16900,-16600,-8);
+        Landing(54445,55900,-19626,-19326,910);
+        Guard(V(53637,-16600,-8),V(53637,-16893,-8),false);
+        Guard(V(53637,-16893,-8),V(54452,-16893,-8),false);
+        Guard(V(53923,-16607,-8),V(54708,-16607,-8),true);
+        Guard(V(54708,-16607,-8),V(54708,-16900,-8),false);
+        Guard(V(54453,-19326,910),V(54453,-19618,910),false);
+        Guard(V(54453,-19618,910),V(55605,-19618,910),false);
+        Guard(V(54708,-19333,910),V(55893,-19333,910),true);
+        Guard(V(55893,-19333,910),V(55893,-19626,910),false);
+        double Y=-16900.;
+        for(int I=1;I<=54;++I){
+            const bool Rest=I%9==0 && I<54;
+            const double Z=-8.+I*17.,Run=Rest?152.:34.;
+            Box(Stone,54445,54715,Y-Run,Y,-396,Z);
+            Box(Concrete,54445,54715,Y-Run,Y,Z+.04,Z+.32);
+            Box(Cap,54445,54715,Y-5,Y,Z+.38,Z+.7);
+            for(double X:{54453.,54707.}){
+                const V A(X,Y,Z+85.),B(X,Y-34.,Z+102.);
+                Rod(Zinc,A,B,2.8);
+                if(Rest)Rod(Zinc,B,V(X,Y-Run,Z+102.),2.8);
+                if(I%3==1 || Rest || I==54)Rod(Forged,V(X,Y-17,Z),V(X,Y-17,Z+94),2.3);
+                if(I%9==0){
+                    const double Back=Run+8.*34.;
+                    Block(X,Y-Run+Back*.5,Z-23,5.,Back*.5,125.);
+                }
+            }
+            Y-=Run;
+        }
+    }
+    void Kocherpark(){
+        Frame(V(-127800,8230,0),V(-138900,7598,0));
+        const V North[]={{1600,740,3242},{3300,740,3197},{7340,740,3084},{8750,740,3060}};
+        const V South[]={{1600,-740,3214},{3300,-740,3184},{7340,-740,3061},{8750,-740,3020}};
+        for(int J=0;J<4;++J){
+            const bool Crossing=J==0 || J==3;
+            const double X=North[J].X,WireZ=J==1?3895.:3770.;
+            for(const V& Foot:{North[J],South[J]}){
+                const double H=Crossing?Foot.Z+315.:WireZ+26.;
+                Rod(Zinc,Foot-V(0,0,16),V(X,Foot.Y,H),Crossing?5.1:8.5,12);
+                Rod(Forged,Foot-V(0,0,8),Foot+V(0,0,36),Crossing?8.:13.,12);
+                Block(X,Foot.Y,Foot.Z+138.,8.,8.,147.);
+                if(Crossing){
+                    const double S=Foot.Y>0.?-1.:1.;
+                    Box(Lead,X-14,X+14,Foot.Y-10,Foot.Y+10,H-69,H+1);
+                    for(int K=0;K<2;++K){
+                        const V P=V(X,Foot.Y,H-19.-K*30.);
+                        Rod(K?Myrtle:Oxblood,P+V(0,S*10.,0),P+V(0,S*12.,0),9.,16);
+                        const double C=Foot.Y+S*18.;
+                        Box(Forged,X-12,X+12,C-8,C+8,P.Z+11,P.Z+13);
+                    }
+                    Box(Amber,X-6,X+6,Foot.Y-7,Foot.Y+7,Foot.Z+97,Foot.Z+122);
+                    Rod(Alloy,Foot+V(0,S*7.,109),Foot+V(0,S*9.,109),3.,14);
+                    continue;
+                }
+                const V Anchor(X,Foot.Y,WireZ),Drop(X,0,WireZ-34.);
+                Rod(Lead,Anchor,Drop,1.35,5);
+                const double Track=Foot.Y>0.?200.:-200.;
+                Rod(Lead,V(X,Track,WireZ-25.),V(X,Track,WireZ-114.),1.05,5);
+                Rod(Zinc,V(X,Track-17,WireZ-114.),V(X,Track+17,WireZ-114.),2.6);
+            }
+            if(Crossing)continue;
+            Rod(Lead,V(X,0,WireZ-34.),V(X,0,WireZ-73.),2.2);
+            Rod(Grey,V(X,0,WireZ-88.),V(X,0,WireZ-73.),31,16);
+            Rod(Lead,V(X,0,WireZ-86.),V(X,0,WireZ-91.),29,16);
+            Rod(Linen,V(X,0,WireZ-91.),V(X,0,WireZ-93.),23,16);
+            Glow(V(X,0,WireZ-101.),1140.f,855.f,3320.f,3850.f);
+            if(J==1){
+                Box(Canvas,X-23,X+23,332,335,WireZ-65,WireZ-18);
+                Letter(TEXT("25"),V(X,336,WireZ-41),28,FColor(33,40,44));
+            }
+        }
+        for(double T:{-200.,200.})Rod(Lead,V(3300,T,3781),V(7340,T,3656),1.25,6);
+        for(int J:{0,2}){
+            const V A=North[J],B=North[J+1];
+            for(double H:{56.,96.})Rod(Zinc,A+V(0,0,H),B+V(0,0,H),2.6);
+            for(int I=1;I<9;++I){
+                const V P=FMath::Lerp(A,B,I/9.);
+                Rod(Zinc,P-V(0,0,15),P+V(0,0,96),2.4);
+            }
+            Block((A.X+B.X)*.5,740,(A.Z+B.Z)*.5+44.,(B.X-A.X)*.5,4.,60.);
+        }
+    }
+    void Eichholz(){
+        for(int Seat:{23,24}){
+            const V AxisDir=FRotator(0,SLRegion::SeatFacing(Seat)-90.,0).Vector();
+            Bench(SLRegion::Seats[Seat],1.,AxisDir);
+        }
+        // Rough stone ring, cold ash and the separate wood rounds visible at the riverbank.
+        Frame(V(34650,142000,549.7),V(34750,142000,549.7));
+        Block(0,0,14,68,68,22);
+        FRandomStream Wear(7106);
+        for(int J=0;J<19;++J){
+            auto Ring=[](double A,double R,double H){return V(R*FMath::Cos(A),R*FMath::Sin(A),H);};
+            const double A=J*2.*PI/19.,B=A+2.*PI/19.-.012;
+            const double R=Wear.FRandRange(72.f,79.f),Z=Wear.FRandRange(27.f,35.f);
+            const V L=Ring(A,R,Z),U=Ring(B,R,Z-1.3),I=Ring(A,52.,Z-1.),O=Ring(B,52.,Z-2.);
+            Face(J%4?Grey:Cap,L,U,O,I,V::UpVector);
+            Face(J%5?Concrete:Grey,L,U,Ring(B,R+4.,-12),Ring(A,R+4.,-12),L);
+            Face(Lead,I,O,Ring(B,51.,1.),Ring(A,51.,1.),-I);
+            Face(Grey,L,I,Ring(A,51.,1.),Ring(A,R+4.,-12),V(-L.Y,L.X,0));
+        }
+        Rod(Lead,V(0,0,-2),V(0,0,8),54,24);
+        for(int J=0;J<11;++J){
+            const double A=J*2.4;
+            const V D(FMath::Cos(A),FMath::Sin(A),0),N(-D.Y,D.X,0);
+            const V P=D*Wear.FRandRange(9.f,30.f)+V(0,0,11+J%4*2);
+            Rod(J%3?Recess:Bronze,P-N*16.,P+N*15.,4.1,7);
+        }
+        for(int J=0;J<7;++J){
+            const double A=J*.764+.2,R=Wear.FRandRange(154.f,184.f),H=Wear.FRandRange(34.f,41.f);
+            const V Base(R*FMath::Cos(A),R*FMath::Sin(A),0),Top=Base+V(0,0,H);
+            Rod(Oak,Base-V(0,0,21),Top,21.,15);Rod(Cap,Top,Top+V(0,0,1),19.,15);
+            Block(Base.X,Base.Y,H*.5,16.,16.,H*.5);
+        }
+        Frame(V(42650,135200,488.8),V(42552,135183,488.8));
+        Rod(Zinc,V(0,0,-13),V(0,0,218),3.6,10);Block(0,0,107,5,5,108);
+        Box(SbbBlue,-55,55,-3,5,155,212);
+        Box(Chalk,-52,52,5,6,158,161);
+        Letter(TEXT("Eichholz"),V(0,6,189),18,FColor::White);
+        for(int J=0;J<10;++J)Rod(Chalk,V(J*7-35,7,170+J%2*3),V(J*7-28,7,173-J%2*3),.9,5);
+    }
     void Marzili(){
         auto Access=[&](V P,int N){
             Frame(P,P+V(100,0,0));
@@ -5696,6 +5891,9 @@ inline void Build(AGameStateBase* Clock, UMaterialInterface* Paving)
     }
     FBuilder Palace; Palace.Host=B.Host; Palace.Parliament(); Palace.Bundesplatz(); Palace.Baerenplatz(); Palace.Commit(StoneMat,Master);
     {
+        FBuilder West; West.Host=B.Host; West.Kocherpark(); West.Commit(StoneMat,Master,33000.f);
+        FBuilder Grove; Grove.Host=B.Host; Grove.Eichholz(); Grove.Commit(StoneMat,Master,21000.f);
+        FBuilder Park; Park.Host=B.Host; Park.Baerenpark(); Park.Commit(StoneMat,Master,42500.f);
         FBuilder Steel; Steel.Host=B.Host; Steel.Kirchenfeld(); Steel.Commit(StoneMat,Master);
     }
     {
