@@ -346,21 +346,119 @@ class Station(unittest.TestCase):
 
     def test_atrium_access(self):
         hall = self.station.split('void Atrium()', 1)[1].split('void Concourse()', 1)[0]
+        stairs = self.station.split('void CityStairs()', 1)[1].split('void ServiceHall()', 1)[0]
         field = (SRC / 'SLField.cpp').read_text()
-        x1, x2 = map(float, re.search(r'for\(double X:\{([\d.]+),([\d.]+)\}\)\{\s+for\(double Side:', hall).groups())
-        treads, start, run, base, rise, divisor = map(float, re.search(
+        count, go, floor, rise, divisor = map(float, re.search(
+            r'K<(\d+);\+\+K\)\{\s*const double Y=Start\+Dir\*([\d.]+)\*K,Z=([\d.]+)\+([\d.]+)\*\(K\+1\)/([\d.]+)', stairs).groups())
+        self.assertEqual(count, divisor)
+        self.assertLess(rise/count, 18.)
+        self.assertGreater(go, 29.)
+        self.assertAlmostEqual(floor+rise, float(re.search(r'Deck=([\d.]+)', hall)[1]))
+        fixed = [tuple(map(float, r)) for r in re.findall(r'Flight\(([\d.]+),([\d.]+),(-[\d.]+),(-?[\d.]+),false\)', stairs)]
+        self.assertEqual(len(fixed), 3)
+        starts, width, foot = re.search(r'for\(double X:\{([\d.,]+)\}\)Flight\(X,X\+([\d.]+),(-[\d.]+),1.,true', stairs).groups()
+        front = [(float(x), float(x)+float(width)) for x in starts.split(',')]
+        self.assertEqual(len(front), 4)
+        for left, right, start, direction in fixed:
+            self.assertGreater(right-left, 160.)
+            self.assertAlmostEqual(start+direction*go*count, -1550. if direction>0 else -4800.)
+            if direction>0:
+                self.assertEqual(start, float(foot))
+                front.append((left, right))
+        front.sort()
+        for (_, end), (start, _) in segments(front):
+            self.assertGreater(start, end)
+        self.assertGreater(front[0][0], 2158.)
+        self.assertLess(front[-1][1], 3674.)
+        # North pair, above the underpass. The former left pair is now the information desk.
+        treads, start, run, base, dz, n = map(float, re.search(
             r'for\(int K=0;K<(\d+);\+\+K\)\{\s+double Y=(-?[\d.]+)-([\d.]+)\*K,Z=([\d.]+)\+([\d.]+)\*\(K\+1\)/([\d.]+)', hall).groups())
-        self.assertEqual(treads, divisor)
-        self.assertAlmostEqual(start - treads*run, -4800.)
-        self.assertAlmostEqual(base + rise, float(re.search(r'Deck=([\d.]+)', hall)[1]))
-        self.assertLess(rise / treads, 18.)
+        self.assertEqual(treads,n)
+        self.assertAlmostEqual(start-treads*run, -4800.)
+        self.assertEqual((base,dz),(floor,rise))
+        self.assertLess(dz/treads, 18.)
         self.assertGreater(run, 29.)
-        centre, spacing = map(float, re.search(r'397\.,([\d.]+)\+\(I-35\)\*([\d.]+),Merge',field).groups())
-        for walker in range(4):
-            for offset in (-62., 62.):
-                x = centre + spacing * walker + offset
-                self.assertTrue(x1 + 146 + 35 < x < x2 - 146 - 35)
-        self.assertGreater(x2 - x1 - 292., 700.)
+        self.assertIn('if(Z==Deck)', hall)
+        self.assertIn('Rear?-6066.:Y', hall)
+        self.assertIn('Rear?Y:-1061.', hall)
+        self.assertIn('Box(Slate,2099,3733,-1096,32,-58,7)', self.station)
+        self.assertIn('Origin.Z-=443.', self.station.split('void Concourse()',1)[1].split('Atrium();',1)[0])
+        # Project the approach heading to the door plane. The central pier, returns and handrails need capsule clearance.
+        for name, z in [('Bahnhofplatz',4158.2), ('Bahnhofhalle',4090.+floor-rise)]:
+            x,y,h,yaw=map(float,re.search(r'\{\{(-[\d.]+),(-[\d.]+),([\d.]+)\},(-[\d.]+),TEXT\("'+name+r'"\)',field).groups())
+            self.assertEqual(h,z)
+            u=.971014*(x+92110)-.239022*(y+21346)
+            v=.239022*(x+92110)+.971014*(y+21346)
+            if name=='Bahnhofplatz':
+                self.assertGreater(v,3000.)
+                landing=u+(v+1550.)*math.tan(math.radians(yaw+103.83))
+                self.assertGreater(landing,front[3][0]+48.)
+                self.assertLess(landing,front[3][1]-48.)
+                assets=self.station.split('void StationAssets()',1)[1]
+                signs=map(float,re.search(r'const double U=J\?([\d.]+):([\d.]+);',assets).groups())
+                fixture=assets.split('Place(Decor[2],V(U,',1)[1].split('const V Datum=',1)[0]
+                depth,half=map(float,re.search(r'Block\(U,(-\d+),\d+,(\d+),\d+,\d+\)',fixture).groups())
+                lane=u+(v-depth)*math.tan(math.radians(yaw+103.83))
+                for board in signs:
+                    self.assertGreater(abs(lane-board),half+35+10)
+            else:
+                self.assertTrue(fixed[2][0]+48 < u < fixed[2][1]-48)
+                self.assertTrue(-3750. < v < -2620.)
+
+    @unittest.skipUnless(REGION.exists(), 'local Bern region not installed')
+    def test_hall_terrain_clearance(self):
+        # Include triangles crossing slab edges even when their centres are outside.
+        preview = (SRC/'BernPreview.h').read_text().split('This recess is entirely',1)[1]
+        u0,u1,v0,v1,recess = map(float, re.search(
+            r'U>=([\d.]+) && U<=([\d.]+) && L>=(-[\d.]+) && L<=(-[\d.]+)\)\{\s*P.Last\(\).Z=([\d.]+)', preview).groups())
+        hall = self.station.split('void Concourse()',1)[1]
+        top,drop,left,right,back,front,bottom = map(float, re.search(
+            r'Frame\(V\(-92110,-21346,(\d+)\).*?Origin.Z-=([\d.]+);\s*Box\(Slate,(\d+),(\d+),(-\d+),(-\d+),(-\d+),', hall, re.S).groups())
+        self.assertLess(recess, top-drop+bottom)
+        hits = 0
+        with REGION.open('rb') as stream:
+            _, count = struct.unpack('<4sI',stream.read(8))
+            for _ in range(count):
+                ox,oy = struct.unpack('<ii',stream.read(8))
+                for section in range(3):
+                    nv,ni = struct.unpack('<II',stream.read(8))
+                    if section or not (-113400 <= ox <= -75600 and -50400 <= oy <= -12600):
+                        stream.seek(32*nv+4*ni,1)
+                        continue
+                    verts=[]
+                    for x,y,*_ in struct.iter_unpack('<8f',stream.read(32*nv)):
+                        a,b=x+ox+92110,y+oy+21346
+                        verts.append((.971014*a-.239022*b,.239022*a+.971014*b))
+                    for i,j,k in struct.iter_unpack('<3I',stream.read(4*ni)):
+                        tri=verts[i],verts[j],verts[k]
+                        us,vs=zip(*tri)
+                        if max(us)<left or min(us)>right or max(vs)<back or min(vs)>front:
+                            continue
+                        hits+=1
+                        for u,v in tri:
+                            self.assertTrue(u0<=u<=u1 and v0<=v<=v1, (u,v))
+        self.assertGreater(hits, 800)
+
+    def test_fab_station_models(self):
+        block=self.station.split('UStaticMesh* More[]={',1)[1].split('};',1)[0]
+        names=re.findall(r'Prop\(TEXT\("(/Game/[^."]+)\.([^"]+)"',block)
+        self.assertEqual(len(set(names)),26)
+        config=(ROOT/'Config'/'DefaultEditor.ini').read_text().splitlines()
+        for package,asset in names:
+            self.assertEqual(package.rsplit('/',1)[1],asset)
+            self.assertEqual(config.count('+Map='+package),1)
+            if (ROOT/'Content/RestaurantScene').exists():
+                self.assertTrue((ROOT/'Content'/(package[6:]+'.uasset')).is_file(),package)
+        for index in re.findall(r'Furnish\((\d+),',self.station):
+            self.assertLess(int(index),len(names))
+
+    def test_platform_labels(self):
+        self.assertIn('(S>0?11:12)-2*I+(I==0?1:0)',self.station)
+        self.assertIn('11-2*I+(I==0?1:0),12-2*I+(I==0?1:0)',self.station)
+        self.assertIn('TrackNo+(TrackNo>10)', self.station)
+        self.assertNotIn('1 - 12',self.station)
+        tracks=[start-2*i+(i==0) for i in range(5,-1,-1) for start in (11,12)]
+        self.assertEqual(tracks,list(range(1,11))+[12,13])
 
     @unittest.skipUnless(REGION.exists(), 'local Bern region not installed')
     def test_station_roof_cut(self):
