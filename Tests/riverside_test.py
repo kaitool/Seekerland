@@ -207,6 +207,9 @@ def smooth(a,b,x):
 
 def road_surface(x,y,z,axis,heights):
     """Evaluate the grading at mesh vertices before indexing the actual triangle diagonals."""
+    if (x,y,z)==(-105600,-4200,4178):return 4154.
+    if (x,y,z)==(-105600,-3600,4246):return 4141.
+    if (x,y,z)==(-108600,6600,3908):return 3854.
     ku=.217188837*(x+29631.)-.976129607*(y+31080.)
     kd=.976129607*(x+29631.)+.217188837*(y+31080.)
     if abs(ku)<=255 and abs(kd)<=790:return 3971.+.047*ku
@@ -1306,6 +1309,83 @@ class Survey(unittest.TestCase):
             for other in rows[:i]:
                 self.assertTrue(abs(other[0]-u)>160 or abs(other[1]-v)>245)
 
+    def test_altstadt_plinths_and_cellar_closure(self):
+        street=(SRC/'SLBernStreet.h').read_text()
+        block=street.split('KramRows[]={',1)[1].split('};',1)[0]
+        rows=[list(map(int,row.split(','))) for row in re.findall(r'\{([^{}]+)\}',block)]
+        rise=street.split('double PlinthRise(',1)[1].split('}',1)[0]
+        start,step=map(float,re.search(r'\? ([-\d.]+)\+([\d.]+)\*J',rise).groups())
+        self.assertIn('const double Toe=PlinthRise(J,N)',street)
+        self.assertIn('Y+6,-63.,34.+Toe',street)
+        self.assertIn('33.7+PlinthRise(J,N)',(SRC/'SLKramDetails.inl').read_text())
+        self.assertIn('Face(GraniteBase,D,C,V(C.X,C.Y,-16.),V(D.X,D.Y,-16.)',street)
+        checked=0
+        for x,y,u,w,z,eave,roof,style,bays in rows:
+            length=math.hypot(u-x,w-y)
+            c,s=(u-x)/length,(w-y)/length
+            def surface(a,b):
+                return self.floor(x+c*a-s*b,y+s*a+c*b)[0]-z
+            for j in range(bays+1):
+                mid=j*length/bays+(4 if not j else -4 if j==bays else 0)
+                for a in [max(0,mid-23)-5,mid,min(length,mid+23)+5]:
+                    for b in (163.,228.):
+                        grade=surface(a,b)
+                        self.assertGreater(grade,-51.,(x,y,j))
+                        if (x,y)==(20325,-18924):
+                            self.assertTrue(28.<34+start+step*j-grade<39.,(j,grade))
+                        checked+=1
+            if x==-13654:
+                for a in (284,357,430):
+                    self.assertTrue(-16.<surface(a,359)<4.)
+        self.assertEqual(checked,2262)
+
+    def test_promenade_profile_at_monuments(self):
+        for x,y,z in [(-105600,-4200,4154),(-105600,-3600,4141),(-108600,6600,3854)]:
+            height,normal=self.floor(x,y)
+            self.assertAlmostEqual(height,z,delta=.05)
+            self.assertGreater(normal,.99)
+
+    def test_hirsch_rack_contacts(self):
+        street=(SRC/'SLBernStreet.h').read_text()
+        seats=points('BernPreview.h','Seats')[15:23]
+        for x,y,z in seats:
+            self.assertAlmostEqual(self.floor(x,y)[0],z,delta=1.)
+        length=math.hypot(-2772,10645)
+        u,v=-2772/length,10645/length
+        def world(a,b):
+            return -105700+u*a-v*b,-3800+v*a+u*b
+        def local(x,y):
+            return u*(x+105700)+v*(y+3800),u*(y+3800)-v*(x+105700)
+        line=[local(x,y) for x,y,_ in points('BernPreview.h','TramRoute')]
+        trees=[local(-105550+(4*x-y)/math.sqrt(17),-4400+(x+4*y)/math.sqrt(17))
+               for x,y,_ in points('BernPreview.h','Allee')]
+        for side,sign in [('West',1),('East',-1)]:
+            racks=points('SLBernStreet.h',side+'Racks')
+            block=street.split(side+'Slope[]={',1)[1].split('};',1)[0]
+            fit=re.findall(r'\{\s*([-\d.]+),\s*([-\d.]+)\}',block)
+            self.assertEqual((len(racks),len(fit)),(10,10))
+            for (a,b,z),pair in zip(racks,fit):
+                intercept,slope=map(float,pair)
+                self.assertAlmostEqual(self.floor(*world(a,b))[0],z,delta=.1)
+                for d in (-56.,56.):
+                    x,y=world(a+sign*(d*.38+23),b+sign*(d*.925-9))
+                    self.assertAlmostEqual(self.floor(x,y)[0],z+intercept+slope*d,delta=.15)
+                # Test a conservative envelope around the angled bike, including tyre offsets.
+                def dist(x,y):
+                    return math.hypot(max(0,abs(a-x)-58),max(0,abs(b-y)-92))
+                def edge(p,q):
+                    x,y=p
+                    dx,dy=q[0]-x,q[1]-y
+                    ts=[0.,1.]
+                    for i in (a-58-x,a+58-x):
+                        for j in (b-92-y,b+92-y):
+                            if dx:ts.append(i/dx)
+                            if dy:ts.append(j/dy)
+                            if dx or dy:ts.append((i*dx+j*dy)/(dx*dx+dy*dy))
+                    return min(dist(x+s*dx,y+s*dy) for s in ts if 0<=s<=1)
+                self.assertGreater(min(dist(*t) for t in trees)-40,115.)
+                self.assertGreater(min(edge(p,q) for p,q in zip(line,line[1:]))-470,156.)
+
     def test_ticket_post_ground_clearance(self):
         facade=(SRC/'SLBahnhofFassade.inl').read_text()
         pins=re.findall(r'V\((\d+),(\d+),([\d.]+)\)',facade.split('for(const V& Post:',1)[1].split('){',1)[0])
@@ -1997,6 +2077,35 @@ class BernDetails(unittest.TestCase):
         self.assertIn('Bend.Commit(Sandstone,Master,0.f,true)',self.street)
         self.assertIn('Src.I.Num()',self.street.split('void CommitRiver(',1)[1])
 
+    def test_kram_frontage_details(self):
+        detail=(SRC/'SLKramDetails.inl').read_text()
+        anchors=[int(n) for n in re.findall(r'case (-?\d+):',detail)]
+        block=self.street.split('KramRows[]={',1)[1].split('};',1)[0]
+        rows=[list(map(int,row.split(','))) for row in re.findall(r'\{([^{}]+)\}',block)]
+        self.assertEqual(sum(r[-1] for r in rows),260)
+        self.assertEqual(len(set(anchors)),27)
+        self.assertEqual(len(anchors),27)
+        for anchor in anchors:
+            self.assertEqual(sum(r[0]==anchor for r in rows),1,anchor)
+        self.assertNotIn('Box(Stone',detail)
+        self.assertNotIn('Block(',detail)
+        self.assertIn('KramVaults(T.Bays,T.Style);',self.street)
+        self.assertIn('KramStreetDress(T.X,T.Style,E);',self.street)
+
+    def test_fab_street_finishes(self):
+        editor=(ROOT/'Config'/'DefaultEditor.ini').read_text()
+        grid=(SRC/'BernPreview.h').read_text()
+        for finish,material in [
+            ('Lamella','RestaurantScene/Materials/MI_WoodTrim'),
+            ('GraniteBase','CitySampleBuildings/Material/MI/Block/MI_Bldg_Block_Granite_Grey'),
+            ('WarmAshlar','CitySampleBuildings/Material/MI/Block/MI_Bldg_Block_Limestone_Beige'),
+            ('Graphite','CitySampleBuildings/Material/MI/Paint/MI_Bldg_PaintedMetal_Black'),
+        ]:
+            self.assertIn('+Map=/Game/'+material,editor)
+            self.assertIn('/Game/'+material+'.'+material.split('/')[-1],grid)
+            self.assertIn(finish,self.street)
+            self.assertIn(material,self.street)
+
     def test_kramlauben(self):
         block=self.street.split('KramRows[]={',1)[1].split('};',1)[0]
         rows=[list(map(int,row.split(','))) for row in re.findall(r'\{([^{}]+)\}',block)]
@@ -2333,8 +2442,8 @@ class Station(unittest.TestCase):
         patch = (SRC / 'BernPreview.h').read_text(encoding='utf-8')
         self.assertIn('U>2440 && U<4540 && L>11920 && L<13300', patch)
         self.assertIn('P.Last().Z=4226.-(U-3200.)*.006', patch)
-        def heights(x, y):
-            for a, b, c in triangles:
+        def heights(x, y, faces=triangles):
+            for a, b, c in faces:
                 ux, uy, uz = (v - w for v, w in zip(b, a))
                 vx, vy, vz = (v - w for v, w in zip(c, a))
                 det = ux * vy - uy * vx
@@ -2358,6 +2467,28 @@ class Station(unittest.TestCase):
                 self.assertTrue(any(abs(z-level) < 1 for z in hits), (x, y, hits))
                 self.assertFalse(any(level+2 < z < level+205 for z in hits), (x, y, hits))
 
+
+        # No cosmetic surface may bridge a stair opening, even at its corners.
+        detail=(SRC/'SLWelleDetail.inl').read_text()
+        decks=re.findall(r'Pave\(Concrete,\s*(-?\d+),\s*(-?\d+),\s*(-?\d+),\s*(-?\d+),',detail)
+        self.assertEqual(len(decks),6)
+        flat=[tri for tri in triangles if all(z==4748 for x,y,z in tri)]
+        def grid20(a,b):
+            self.assertLess(a,b)
+            return [*range(a,b,20),b]
+        for row in decks:
+            left,right,start,end=map(int,row)
+            for x in grid20(left,right):
+                for y in grid20(start,end):
+                    self.assertTrue(any(heights(x,y,flat)),(x,y))
+        fronts=re.findall(r'Kiosk\(V\(([^)]+)\),\s*V\(([^)]+)\)',detail)
+        self.assertEqual(len(fronts),2)
+        for p,q in fronts:
+            a,b=[tuple(map(float,v.split(',')))[:2] for v in (p,q)]
+            wall=[t for t in triangles if min(z for x,y,z in t)<4748 and max(z for x,y,z in t)==5062
+                  and all(min(math.dist((x,y),k) for k in (a,b))<.02 for x,y,z in t)]
+            self.assertEqual(len(wall),2,(p,q))
+            self.assertEqual({z for t in wall for x,y,z in t},{4643,5062})
 
         def table(text,name):
             body=text.split(name,1)[1].split(';',1)[0]

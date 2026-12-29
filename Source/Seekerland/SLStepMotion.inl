@@ -83,7 +83,10 @@ void ASLRunner::PlayContact(int32 Shoe,float Amount,bool bLanding)
         return false;
     };
     const bool Marzili=Foot.Y>66000. && Foot.Y<74200. && Foot.X> -60700. && Foot.X< -54300. && Foot.Z<560.;
-    const bool Gravel=(Marzili && Foot.Y>=66600. && Foot.Y<=72300. && NearPath(Grid::MarziliUfer,127.)) ||
+    const FVector2D HG=Grid::HirschUV(Foot);
+    const bool InPromenade=HG.X>205. && HG.X<FMath::Sqrt(118090000.)-265. &&
+        HG.Y>=-735. && HG.Y<=643. && FMath::Abs(Foot.Z-(4146.-.028*HG.X))<65.;
+    const bool Gravel=InPromenade || (Marzili && Foot.Y>=66600. && Foot.Y<=72300. && NearPath(Grid::MarziliUfer,127.)) ||
                       (Foot.X>42000. && NearPath(Grid::EichKies,122.));
     const FVector Delta=Foot-FVector(-58290.,67334.,0.);
     const double U=.9873*Delta.X+.1589*Delta.Y, V=-.1589*Delta.X+.9873*Delta.Y;
@@ -97,7 +100,7 @@ void ASLRunner::PlayContact(int32 Shoe,float Amount,bool bLanding)
     if(bIsCrouched || (!bLanding && (Speed<125. || Now-LastScuffTime<.20)))return;
     int Fx=Gravel?1:Meadow?0:-1;
     const double Speckle=FMath::PerlinNoise2D(FVector2D(Foot.X,Foot.Y)*.004);
-    if(Meadow && Speckle>.23 && Speed>255.)Fx=2;
+    if((Meadow || (InPromenade && FMath::Abs(HG.Y)>370.)) && Speckle>.23 && Speed>255.)Fx=2;
     // Only wet outdoor patches can splash. Never scatter grit in the station hall.
     const bool Plaza=Foot.X> -91800. && Foot.X< -84500. && Foot.Y> -20700. &&
                      Foot.Y< -16100. && Foot.Z>4000. && Foot.Z<4500.;

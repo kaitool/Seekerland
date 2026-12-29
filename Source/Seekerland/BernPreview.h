@@ -233,6 +233,15 @@ struct FGrid
     TArray<uint8> Cover;
     TMap<FIntPoint,TArray<FVector>> Crowns;
     // Survey coordinates across and along Hirschengraben, in centimetres.
+    inline static const FVector Allee[]={
+            {-500,160,686},{-510,1020,753},{-520,1930,839},{-510,2800,874},{-530,3720,832},{-555,4650,874},
+            {-585,5510,864},{-510,6400,1214},{-595,7860,809},{-610,9170,890},{-625,10100,717},{-580,11130,846},
+            {655,175,824},{590,1110,804},{495,2020,802},{550,2860,809},{535,3760,857},{490,4650,861},
+            {450,5580,871},{455,6460,900},{540,7310,1315},{455,8340,856},{440,9200,871},{395,10110,854},{355,11080,870}};
+    static FVector2D HirschUV(const FVector& P){
+        const double X=P.X+105700.,Y=P.Y+3800.,Scale=1./FMath::Sqrt(118090000.);
+        return FVector2D((-2800.*X+10500.*Y)*Scale,(-10500.*X-2800.*Y)*Scale);
+    }
     static bool InAllee(double X,double Y){
         const double A=X+105550.,B=Y+4400.;
         const double Cross=(4*A+B)/FMath::Sqrt(17.),Length=(4*B-A)/FMath::Sqrt(17.);
@@ -321,11 +330,6 @@ struct FGrid
             Crowns.FindOrAdd(FIntPoint(FMath::FloorToInt(X/12600.),FMath::FloorToInt(PlotY/12600.))).Emplace(X,PlotY,D[4]*20.);
         }
         // Crown local maxima from swissSURFACE3D less the terrain surface. Exclude the pavilion.
-        const FVector Allee[]={
-            {-500,160,686},{-510,1020,753},{-520,1930,839},{-510,2800,874},{-530,3720,832},{-555,4650,874},
-            {-585,5510,864},{-510,6400,1214},{-595,7860,809},{-610,9170,890},{-625,10100,717},{-580,11130,846},
-            {655,175,824},{590,1110,804},{495,2020,802},{550,2860,809},{535,3760,857},{490,4650,861},
-            {450,5580,871},{455,6460,900},{540,7310,1315},{455,8340,856},{440,9200,871},{395,10110,854},{355,11080,870}};
         for(FVector Q:Allee){
             const double East=-105550.+(4.*Q.X-Q.Y)/FMath::Sqrt(17.);
             const double South=-4400.+(Q.X+4.*Q.Y)/FMath::Sqrt(17.);
@@ -435,6 +439,37 @@ struct FGrid
             FRandomStream RNG(FMath::RoundToInt32(Q.X*71.+Q.Y*223.));
             const double Width=Scale*(Promenade?FMath::Min(.89,780./Q.Z):RNG.FRandRange(.76f,1.05f)*(BySeat?.68:OverSeat?.62:1.));
             Beds[K].Emplace(FRotator(0.,RNG.FRand()*360.,0.),H.ImpactPoint-O-FVector(0,0,Box.Min.Z*Scale+11.),FVector(Width,Width,Scale));
+            // Keep short tufts tight to trunks, on the survey mesh, never in the aisle.
+            if(Promenade && H.FaceIndex>=0 && Mix!=0 && Mix!=4){
+                if(!Trees[9] && !Missing[9]){
+                    Trees[9]=FindObject<UStaticMesh>(nullptr,Paths[9]);
+                    Missing[9]=!Trees[9];
+                }
+                if(Trees[9]){
+                    const auto Turf=Trees[9]->GetBoundingBox();
+                    const FVector Span=Turf.GetSize();
+                    const int Tufts=1+Mix%3;
+                    for(int N=0;N<Tufts;++N){
+                        const double Angle=RNG.FRand()*2.*PI;
+                        const FVector Probe=Top+FVector(FMath::Cos(Angle),FMath::Sin(Angle),0.)*RNG.FRandRange(29.f,51.f);
+                        const FVector2D HG=HirschUV(Probe);
+                        if(HG.Y< -704. || HG.Y>612. || FMath::Abs(HG.Y)<383. || HG.X< -463. ||
+                           HG.X>11090. || InRoad(Probe,65.))continue;
+                        bool AtSeat=false;
+                        for(int I=15;I<23;++I)if(FVector::DistSquared2D(Probe,Seats[I])<125.*125.){AtSeat=true;break;}
+                        if(AtSeat)continue;
+                        FHitResult RootHit;
+                        if(!Mesh->LineTraceComponent(RootHit,Probe,Probe-FVector(0,0,24600),Ray) || RootHit.FaceIndex<0 ||
+                            RootHit.FaceIndex>=Mesh->GetProcMeshSection(0)->ProcIndexBuffer.Num()/3 ||
+                            RootHit.ImpactNormal.Z<.94 || FMath::Abs(RootHit.ImpactPoint.Z-Z)>13.)continue;
+                        const double Size=FMath::Min(RNG.FRandRange(6.f,13.f)/FMath::Max(Span.Z,1.),
+                            31./FMath::Max3(1.,Span.X,Span.Y));
+                        const FQuat Tilt=FQuat::FindBetweenNormals(FVector::UpVector,RootHit.ImpactNormal);
+                        const FQuat Spin(FVector::UpVector,Angle);
+                        Beds[9].Emplace(Tilt*Spin,RootHit.ImpactPoint-O-RootHit.ImpactNormal*(Turf.Min.Z*Size+.65),FVector(Size));
+                    }
+                }
+            }
             // Seed small clearings around a subset of tall crowns, using the same 2 m cover raster.
             if(Promenade || Q.Y<=0. || Q.Z<=870. || Mix%3 || LowCount>=60 || Cover.Num()<2250008)continue;
             const auto Distance=[](const auto& Line,const FVector& Test,double& Level){
@@ -811,7 +846,11 @@ struct FGrid
             if((U0> -45 && U0<5860 && V0> -6080 && V0<51) || (U0>5150 && U0<5400 && V0>4800 && V0<9000))continue;
             const bool RailFace=U0> -500. && U0<6300. && V0> -21200. && V0< -7790.;
             if(!RailFace && Len>5900.)continue;
-            bool Front=RailFace;
+            const FVector2D PromenadeUV=HirschUV(Site);
+            const bool AlleeSide=PromenadeUV.X>-450. && PromenadeUV.X<11150. &&
+                FMath::Abs(PromenadeUV.Y)>1300. && FMath::Abs(PromenadeUV.Y)<3200. &&
+                (N.X*10500.+N.Y*2800.)*FMath::Sign(PromenadeUV.Y)>8640.;
+            bool Markt=false,Front=RailFace || AlleeSide;
             if(Site.X> -84000. && Site.X<31000. && Site.Y> -30000. && Site.Y< -6800.){
                 auto Faces=[&](const auto& Path,double Range){
                     for(int I=1;I<int(UE_ARRAY_COUNT(Path));++I){
@@ -824,6 +863,7 @@ struct FGrid
                     }
                     return false;
                 };
+                Markt=Site.X>=-56500. && Site.X<=-35500. && FMath::Abs(N.Y)>.94 && Faces(MarktLine,1020.);
                 Front=Faces(SpitalLine,1380.) || Faces(MarktLine,1380.) || Faces(KramLine,1380.) ||
                     Faces(Alley1,1000.) || Faces(Alley2,1000.) || Faces(Alley3,1000.) || Faces(Alley4,1000.) ||
                     Faces(Alley5,1000.) || Faces(Alley6,1000.) || Faces(Alley7,1000.);
@@ -867,7 +907,9 @@ struct FGrid
             const double BaySize=RailFace?275.:250.+13.*(Style%5);
             const int Bays=FMath::Clamp(FMath::RoundToInt32(Len/BaySize),1,20);
             const double Rise=(Height-15.)/Levels,Pitch=Len/Bays;
-            const bool Rich=Front && Total<6350;
+            const bool MarktHaus=Markt && Height>=880. && Base>Foot+30. && Len>=410.;
+            const bool StreetTrim=MarktHaus || AlleeSide;
+            const bool Rich=Front && (Total<6350 || StreetTrim);
             auto P=[&](double X,double Y,double Z){return A+T*X+N*Y+FVector(0.,0.,Z-A.Z);};
             auto Strip=[&](int Id,double Y,double L,double R,double Z,double H){
                 Quad(Id,P(L,Y,Z),P(R,Y,Z),P(R,Y,H),P(L,Y,H));
@@ -992,6 +1034,32 @@ struct FGrid
                     const double L=C-H,R=C+H,Lo=Door?GroundZ-8:Z+(Shop?31.:Rise*.22);
                     const double Hi=Z+Rise*(Shop||Door?.84:.755);
                     if(Hi<GroundZ+130.)continue;
+                    if(StreetTrim && !F && Total+47<Budget && Rise>234. && Pitch>190. && FMath::Abs(GroundZ-Base)<114.){
+                        // Stepped shop piers and returned stone heads. Stay shallow at the tram pinch.
+                        const double Edge=I*Pitch,FaceEnd=Edge+Pitch;
+                        const double Crown=Z+Rise-11.,StartZ=Grade(P(Edge+13.,65.,Base));
+                        const double W=FMath::Min(18.,.5*Pitch-H-14.);
+                        if(W>5. && StartZ<Crown-142.){
+                            Strip(11,18,Edge,Edge+W,StartZ-18,StartZ+34);
+                            Strip(1,15,Edge,Edge+W,StartZ+34,Crown-13.);
+                            Quad(3,P(Edge+W,15,StartZ+34),P(Edge+W+3.,2,StartZ+34),P(Edge+W+3.,2,Crown-13.),P(Edge+W,15,Crown-13.));
+                            for(int Band=1;Band<7;++Band){
+                                const double JointZ=StartZ+34.+Band*36.;
+                                if(JointZ>Crown-21.)break;
+                                Strip(3,16,Edge,Edge+W,JointZ,JointZ+1.2);
+                                Strip(1,17,Edge,Edge+W,JointZ+1.2,JointZ+2.1);
+                            }
+                            Strip(1,21,Edge,Edge+W+5.,Crown-13.,Crown-5.);
+                        }
+                        Strip(3,18,Edge,FaceEnd,Crown-5.,Crown);
+                        Strip(1,23,Edge,FaceEnd,Crown,Crown+9.);
+                        Quad(11,P(Edge,3,Crown-5.),P(FaceEnd,3,Crown-5.),P(FaceEnd,23,Crown),P(Edge,23,Crown));
+                    }
+                    if(AlleeSide && F>0 && F<4 && Style%3!=2 && Total+23<Budget){
+                        const double BlindFoot=Hi-21.-9.*((Style+I*5+F)%7);
+                        Strip(3,12,L,R,BlindFoot,Hi);
+                        for(double FoldZ=BlindFoot;FoldZ<Hi-2;FoldZ+=14.)Strip(1,13.,L,R,FoldZ,FoldZ+1.8);
+                    }
                     const bool HasLeaves=Leaves && !Door && !Shop && Pitch>242.;
                     auto Leaf=[&](int M,double S,double X0,double X1,double D,double Z0,double Z1){
                         // Positive side swings about its left edge. Reverse x on the opposite
@@ -1020,9 +1088,15 @@ struct FGrid
                     if(Door)Strip(0,9,L+5,R-5,Hi-44,Hi-5);
                     else if(Shop && Hi-GroundZ>245.){
                         const int Cloth=Style%2?2:1;
-                        Quad(Cloth,P(L-9,101,Hi-18),P(R+9,101,Hi-18),P(R+9,17,Hi+16),P(L-9,17,Hi+16));
+                        const int Bands=StreetTrim && Total+52<Budget?9:1;
+                        for(int Band=0;Band<Bands;++Band){
+                            const double X0=L-9.+(R-L+18.)*Band/Bands;
+                            const double X1=L-9.+(R-L+18.)*(Band+1)/Bands;
+                            const int Dye=Bands==1?Cloth:Band%2==0?1:Style%2?2:3;
+                            Quad(Dye,P(X0,101,Hi-18),P(X1,101,Hi-18),P(X1,17,Hi+16),P(X0,17,Hi+16));
+                            Strip(Bands==1?2:Dye,101,X0,X1,Hi-31,Hi-18);
+                        }
                         Quad(Cloth,P(L-9,17,Hi+14),P(R+9,17,Hi+14),P(R+9,101,Hi-20),P(L-9,101,Hi-20));
-                        Strip(2,101,L-9,R+9,Hi-31,Hi-18);
                     }else if(HasLeaves){
                         for(double S:{-1.,1.}){
                             Leaf(Shutter,S,0,42,0,Lo,Hi);
@@ -1695,10 +1769,10 @@ struct FGrid
                 Cut(0,MinX,1.); Cut(0,MaxX,-1.); Cut(1,MinY,1.); Cut(1,MaxY,-1.);
                 if(Polygon.Num()<3) return;
                 auto& Batch=Marks[Ink]; const int32 Base=Batch.Points.Num();
-                const double Levels[]={2.9,1.7,2.65,.78,1.05,1.55,1.10,1.70,.98,1.21,1.17,1.04,.78};
+                const double Levels[]={2.9,1.7,2.65,.78,1.63,1.55,1.10,1.70,.98,1.21,1.17,1.04,.78};
                 static_assert(UE_ARRAY_COUNT(Levels)==UE_ARRAY_COUNT(Marks));
                 // Side streets pass underneath the continuous tram surface at a junction.
-                const double Bias=Mode==607?-.36:Mode==40?-.29:Mode==41?.22:Mode==39?-.46:Mode==606?-.38:Mode==605?.39:(Mode>=91 && Mode<=97)?-.07-.027*(Mode-91):Mode==37?.58:Mode==36?-.17:Mode==35?.38:(Mode==32 || Mode==604)?-.31:(Mode==28 && Start.Y<9000.)?.32:Mode==31?.45:Mode==15 || Mode==17 || Mode==25 || Mode==28 || Mode==33?.64:Mode==18?.27:Mode==20 || Mode==22?-.26:Mode==13?.34:0.;
+                const double Bias=Mode==3 && Ink==3?-.19:Mode==607?-.36:Mode==40?-.29:Mode==41?.22:Mode==39?-.46:Mode==606?-.38:Mode==605?.39:(Mode>=91 && Mode<=97)?-.07-.027*(Mode-91):Mode==37?.58:Mode==36?-.17:Mode==35?.38:(Mode==32 || Mode==604)?-.31:(Mode==28 && Start.Y<9000.)?.32:Mode==31?.45:Mode==15 || Mode==17 || Mode==25 || Mode==28 || Mode==33?.64:Mode==18?.27:Mode==20 || Mode==22?-.26:Mode==13?.34:0.;
                 for(const auto& Q:Polygon) Batch.Points.Add(BasePoint+Dir*Q.X+Across*Q.Y+FVector(0,0,Q.Z+Levels[Ink]+Bias));
                 for(int32 K=2;K<Polygon.Num();++K) Batch.Triangles.Append({Base,Base+K-1,Base+K});
             };
@@ -2001,12 +2075,37 @@ struct FGrid
                         Paint(2,0,Len,T-3,T+3);
                     }
                 }else if(Mode==6){
-                    // Narrow Stadtbach channel with two kerbs and transverse grate bars.
-                    Paint(1,0,Len,-23.,23.);
-                    for(double D:{-27.,27.})Paint(5,0,Len,D-4,D+4);
-                    if(Lo<24. && Hi> -24.){
-                        const double StartBar=FMath::Max(0.,FMath::FloorToDouble((L-20.)/24.)*24.);
-                        for(double K=StartBar;K<R+20. && K<Len-3.;K+=24.)Paint(2,K,K+3.,-23.,23.);
+                    // Stadtbach. Twin grate panels on a continuous spine and jointed
+                    // stone curbs. Restrict the loop to this triangle, including bend skew.
+                    if(Lo<43. && Hi> -43.){
+                        Paint(1,0,Len,-23.,23.);
+                        Paint(2,0,Len,-1.3,1.3);
+                        for(double D:{-32.,32.})Paint(5,0,Len,D-9.,D+9.);
+                        const double Step=Start.X>=-20000. && Start.X<8000.?9.:15.;
+                        const int FirstBar=FMath::Max(0,FMath::FloorToInt32((L-49.)/Step));
+                        for(int Bar=FirstBar;Bar*Step<R+49. && Bar*Step<Len;++Bar){
+                            const double K=Bar*Step,Stop=FMath::Min(Len,K+(Bar%20==0?6.2:2.8));
+                            Paint(2,K,Stop,-23.,-1.3);
+                            Paint(2,K,Stop,1.3,23.);
+                            if(Bar%10==0)for(double D:{-32.,32.})
+                                Paint(1,K,FMath::Min(Len,K+1.1),D-8.9,D+8.9);
+                        }
+                    }
+                    // Broken edge paint at the cafe. Split at the existing lateral drain.
+                    // Short staggered bands of dressed setts break the paving at the apron.
+                    if(Start.X==-20000. && R>14700. && Hi> -555. && Lo< -298.){
+                        for(int Dash=0;Dash<6;++Dash){
+                            const double ApronX=15270.+Dash*124.;
+                            Paint(0,ApronX,ApronX+68.,-475.,-465.);
+                        }
+                        for(double U:{15210.,15978.})for(int Row=0;Row<3;++Row){
+                            const double ApronX=U+Row*15.;
+                            Paint(5,ApronX,ApronX+14.,-454.,-307.);
+                            for(int K=0;K<6;++K){
+                                const double G=-453.+12.*(Row%2)+24.*K;
+                                Paint(1,ApronX,ApronX+14.,G,G+1.1);
+                            }
+                        }
                     }
                 }
                 continue;
@@ -2031,14 +2130,49 @@ struct FGrid
                 continue;
             }
             if(Mode==3){
-                Paint(4,-494,Len+262,-737,737);
-                for(double D:{-745.,745.}){
-                    Paint(5,-494,Len+262,D-9,D+9);
-                    Paint(3,-494,Len+262,D<0?-1240:757,D<0?-757:1240);
+                    // Gravel promenade, stone margins and two staggered drainage runs.
+                    constexpr double North=-500.;
+                    const double South=Len+272.;
+                    Paint(11,North,South,-735.,643.);
+                    for(double S:{-1.,1.}){
+                        const double Edge=S<0.?-735.:643.;
+                        const auto Band=[&](int Id,double A0,double A1,double D0,double D1){
+                            const double D=Edge+S*D0,E=Edge+S*D1;
+                            Paint(Id,A0,A1,FMath::Min(D,E),FMath::Max(D,E));
+                        };
+                        Band(8,North,South,0.,21.);
+                        Band(6,North,South,21.,61.);
+                        Band(3,North,South,61.,S<0.?505.:214.);
+                        if(Lo>Edge+65.||Hi<Edge-65.)continue;
+                        for(double U=North+(S<0.?46.:103.);U<South-2.;U+=138.)
+                            if(U<=R && U+1.15>=L)Band(1,U,U+1.15,0.,21.);
+                        for(double U:{747.,2880.,5186.,7582.,9982.}){
+                            U+=S*178.;
+                            if(R<U||L>U+54.)continue;
+                            Band(1,U,U+54.,23.,58.);
+                            for(int N=0;N<8;++N)Band(2,U+3.+N*6.3,U+5.9+N*6.3,25.,56.);
+                        }
+                    }
+                    // The same stem seeds on either side of Y=0 align the cut leaves.
+                    if(Lo<635. && Hi>-728.)for(const FVector& Stem:Allee){
+                        const FVector Root=Site(FVector(-105550.-X+(4.*Stem.X-Stem.Y)/FMath::Sqrt(17.),
+                            -4400.-Y+(Stem.X+4.*Stem.Y)/FMath::Sqrt(17.),0.));
+                        if(L>Root.X+243.||R<Root.X-128.||Lo>Root.Y+151.||Hi<Root.Y-151.)continue;
+                        FRandomStream Fall(FMath::RoundToInt32(Stem.Y*19.+Stem.X*37.));
+                        const int Fragments=Fall.RandRange(5,15);
+                        for(int N=0;N<Fragments;++N){
+                            const double U=Root.X+Fall.FRandRange(-112.f,225.f);
+                            const double D=Root.Y+Fall.FRandRange(-136.f,136.f);
+                            const double H0=Fall.FRandRange(3.8f,7.1f),W0=H0*.53;
+                            const double Skew=Fall.FRandRange(-.82f,.82f);
+                            if(U<North+9.||U>South-9.||D< -720.||D>628.)continue;
+                            const double T=D+Skew*U;
+                            Paint(4,U-H0,U,T-W0+.53*U,T+W0-.53*U,Skew+.53,-1.06);
+                            Paint(4,U,U+H0,T-W0-.53*U,T+W0+.53*U,Skew-.53,1.06);
+                        }
+                    }
+                    continue;
                 }
-                for(double U=720.;U<Len;U+=920.)Paint(5,U,U+12,-731,731);
-                continue;
-            }
             // Bahnhofplatz. Keep all paint and ironwork on the original terrain triangles.
             Paint(12,-120.,5920.,1410.,3010.);
                 if(Hi>3040. && Lo<8975. && R>2589. && L<2612.)
@@ -2187,7 +2321,7 @@ struct FGrid
             auto* TemplateMat=LoadObject<UMaterialInterface>(nullptr,TEXT("/Engine/TemplateResources/M_Template_Master.M_Template_Master"));
             if(!TemplateMat) continue;
             auto* Colour=UMaterialInstanceDynamic::Create(TemplateMat,Mesh);
-            const FLinearColor Tone=Id==10?FLinearColor(.345f,.047f,.039f):Id==12?FLinearColor(.111f,.117f,.129f):Id==3?FLinearColor(.099f,.094f,.089f):Id==4?FLinearColor(.34f,.267f,.174f):Id==5?FLinearColor(.64f,.603f,.506f):Id==0?FLinearColor(.77,.463,.081):Id==1?FLinearColor(.027,.03,.035):FLinearColor(.39,.41,.43);
+            const FLinearColor Tone=Id==10?FLinearColor(.345f,.047f,.039f):Id==12?FLinearColor(.111f,.117f,.129f):Id==3?FLinearColor(.099f,.094f,.089f):Id==4?FLinearColor(.229f,.092f,.027f):Id==5?FLinearColor(.64f,.603f,.506f):Id==0?FLinearColor(.77,.463,.081):Id==1?FLinearColor(.027,.03,.035):FLinearColor(.39,.41,.43);
             Colour->SetVectorParameterValue(TEXT("DiffuseColor"),Tone); Colour->SetVectorParameterValue(TEXT("Color"),Tone);
             Colour->SetScalarParameterValue(TEXT("Roughness"),Id==2?.26f:.7f); Colour->SetScalarParameterValue(TEXT("Metallic"),Id==2?.78f:0.f);
             TArray<FVector> N;N.Init(FVector::UpVector,Layer.Points.Num());
@@ -2525,9 +2659,15 @@ struct FGrid
                         }
                     }
                     if(East==-116400. && South==-30000. && P.Last().Z>5500.) {P.Last().Z=5418.;Normals.Last()=FVector::UpVector;}
-                    if(East==-105600. && South==-3600.) {P.Last().Z=4140.;Normals.Last()=FVector::UpVector;}
-                    if(East==-105600. && South==-4200.) {P.Last().Z=4156.;Normals.Last()=FVector::UpVector;}
-                    if(East==-108600. && South==6600.) {P.Last().Z=3852.;Normals.Last()=FVector::UpVector;}
+                    // Restore the local grade below two monument bases. A newer survey
+                    // without these high returns should not be flattened.
+                    if(East==-105600. && South==-4200. && FMath::Abs(P.Last().Z-4178.)<.5){
+                        P.Last().Z=4154.; Normals.Last()=FVector(10.,24.,1200.).GetSafeNormal();
+                    }else if(East==-105600. && South==-3600. && FMath::Abs(P.Last().Z-4246.)<.5){
+                        P.Last().Z=4141.; Normals.Last()=FVector(20.,36.,1200.).GetSafeNormal();
+                    }else if(East==-108600. && South==6600. && FMath::Abs(P.Last().Z-3908.)<.5){
+                        P.Last().Z=3854.; Normals.Last()=FVector(-8.,38.,1200.).GetSafeNormal();
+                    }
                     // Residual low ridge beneath Kirchenfeldbrücke, inside the measured channel only.
                     if(East>=-21001. && East<=-19599. && South>=6799. && South<=10601. && P.Last().Z>21.01 && P.Last().Z<52.){
                         P.Last().Z=21.; Normals.Last()=FVector::UpVector;
@@ -3287,6 +3427,10 @@ inline bool BuildBern(UWorld* World, UMaterialInterface* Terrain = nullptr,
             TEXT("/Game/RestaurantScene/Materials/MI_DirtStrip.MI_DirtStrip"),
             TEXT("/Game/RestaurantScene/Materials/MI_Stains.MI_Stains")}) Warm.Emplace(Resource);
         for(const TCHAR* Optional : {SLRegion::StationAsphalt,
+            TEXT("/Game/RestaurantScene/Materials/MI_WoodTrim.MI_WoodTrim"),
+            TEXT("/Game/CitySampleBuildings/Material/MI/Block/MI_Bldg_Block_Granite_Grey.MI_Bldg_Block_Granite_Grey"),
+            TEXT("/Game/CitySampleBuildings/Material/MI/Block/MI_Bldg_Block_Limestone_Beige.MI_Bldg_Block_Limestone_Beige"),
+            TEXT("/Game/CitySampleBuildings/Material/MI/Paint/MI_Bldg_PaintedMetal_Black.MI_Bldg_PaintedMetal_Black"),
             TEXT("/Game/PN_FoliageCollection/Meshes/groundPlantMesh/ground_05_05.ground_05_05"),
             TEXT("/Game/PN_FoliageCollection/Meshes/grassMesh/lowGrass_04_03_SM.lowGrass_04_03_SM"),
             TEXT("/Game/AdvancedGlassPack/Materials/02_Dirty/_Examples/M_Glass_Dirty_01.M_Glass_Dirty_01"),
