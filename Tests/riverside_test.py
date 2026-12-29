@@ -481,31 +481,7 @@ class Station(unittest.TestCase):
         probes = {(1820-d, upper+(upper-lower)*d/730+s, z): []
                   for lower,upper,z in points('BernPreview.h','PerronCuts')
                   for s in (-140,0,140) for d in (0,100,200)}
-        with REGION.open('rb') as stream:
-            _, count = struct.unpack('<4sI', stream.read(8))
-            for _ in range(count):
-                ox,oy = struct.unpack('<ii',stream.read(8))
-                for section in range(3):
-                    nv,ni = struct.unpack('<II',stream.read(8))
-                    if section or not (-100800 <= ox <= -88200 and -50400 <= oy <= -25200):
-                        stream.seek(32*nv+4*ni,1)
-                        continue
-                    pts=[]
-                    for x,y,z,*_ in struct.iter_unpack('<8f',stream.read(32*nv)):
-                        a,b=x+ox+92110,y+oy+21346
-                        pts.append((.971014*a-.239022*b,.239022*a+.971014*b,z))
-                    for i,j,k in struct.iter_unpack('<3I',stream.read(4*ni)):
-                        (a,b,h),(c,d,m),(e,f,n) = pts[i],pts[j],pts[k]
-                        if max(a,c,e)<1620 or min(a,c,e)>1820:
-                            continue
-                        den=(d-f)*(a-e)+(e-c)*(b-f)
-                        if abs(den)<1e-6:
-                            continue
-                        for (u,v,z),hits in probes.items():
-                            s=((d-f)*(u-e)+(e-c)*(v-f))/den
-                            t=((f-b)*(u-e)+(a-e)*(v-f))/den
-                            if min(s,t,1-s-t)>=-1e-6:
-                                hits.append(s*h+t*m+(1-s-t)*n)
+        self.probe_station(probes)
         # The final tread is level. Beyond it the measured platform falls towards the track.
         # Bound the local slope for each 1 m station-axis interval, not the accumulated fall.
         for lower,upper,z in points('BernPreview.h','PerronCuts'):
@@ -522,6 +498,90 @@ class Station(unittest.TestCase):
                         distance=math.dist(probe[:2],previous[:2])
                         self.assertLess(abs(hits[0]-previous[2])/distance,.05,probe)
                     previous=(*probe[:2],hits[0])
+
+    @staticmethod
+    def probe_station(probes):
+        us, vs, _ = zip(*probes)
+        u0, u1, v0, v1 = min(us), max(us), min(vs), max(vs)
+        with REGION.open('rb') as stream:
+            _, count = struct.unpack('<4sI', stream.read(8))
+            for _ in range(count):
+                ox,oy = struct.unpack('<ii',stream.read(8))
+                for section in range(3):
+                    nv,ni = struct.unpack('<II',stream.read(8))
+                    if section or not (-100800 <= ox <= -88200 and -50400 <= oy <= -25200):
+                        stream.seek(32*nv+4*ni,1)
+                        continue
+                    pts=[]
+                    for x,y,z,*_ in struct.iter_unpack('<8f',stream.read(32*nv)):
+                        a,b=x+ox+92110,y+oy+21346
+                        pts.append((.971014*a-.239022*b,.239022*a+.971014*b,z))
+                    for i,j,k in struct.iter_unpack('<3I',stream.read(4*ni)):
+                        (a,b,h),(c,d,m),(e,f,n) = pts[i],pts[j],pts[k]
+                        if max(a,c,e)<u0 or min(a,c,e)>u1 or max(b,d,f)<v0 or min(b,d,f)>v1:
+                            continue
+                        den=(d-f)*(a-e)+(e-c)*(b-f)
+                        if abs(den)<1e-6:
+                            continue
+                        for (u,v,z),hits in probes.items():
+                            s=((d-f)*(u-e)+(e-c)*(v-f))/den
+                            t=((f-b)*(u-e)+(a-e)*(v-f))/den
+                            if min(s,t,1-s-t)>=-1e-6:
+                                hits.append(s*h+t*m+(1-s-t)*n)
+
+    def east_geometry(self):
+        cuts = points('BernPreview.h', 'PerronCuts')
+        block = self.station.split('void EastPerrons()', 1)[1].split('void PassengerTunnel()', 1)[0]
+        self.assertIn('Tracks.EastPerrons();', (SRC / 'SLBernStreet.h').read_text(encoding='utf-8'))
+        def numbers(text):
+            return list(map(float, re.findall(r'-?\d+(?:\.\d+)?', text)))
+        def table(name):
+            rows = block.split(name + '[][9]=', 1)[1].split(';', 1)[0]
+            return [numbers(row) for row in re.findall(r'\{([^{}]+)\}', rows)]
+        along = numbers(block.split(' U[]=', 1)[1].split(';', 1)[0])
+        ends = numbers(block.split(' Ends[]=', 1)[1].split(';', 1)[0])
+        centre, half = table('Mid'), table('Half')
+        return cuts, along, ends, centre, half
+
+    @staticmethod
+    def station_scale(row, along, j):
+        a, b = max(0, j-1), min(j+1, len(row)-1)
+        return math.hypot(1, (row[b]-row[a])/(along[b]-along[a]))
+
+    @unittest.skipUnless(REGION.exists(), 'local Bern region not installed')
+    def test_track_bed_clearance(self):
+        _, along, _, centre, half = self.east_geometry()
+        probes = {}
+        for i, row in enumerate(centre):
+            for j in range(2 if i == 0 else 0, len(row)):
+                offset = half[i][j] + 173 * self.station_scale(row, along, j)
+                for side in (-1, 1):
+                    probes[along[j], row[j] + side * offset, 4006] = []
+        self.assertEqual(len(probes), 90)
+        self.probe_station(probes)
+        for position, heights in probes.items():
+            self.assertTrue(heights, position)
+            self.assertLessEqual(max(heights), position[2] + .5, position)
+
+    def test_east_islands_match_stair_wells(self):
+        cuts, along, ends, centre, half = self.east_geometry()
+        self.assertEqual(along[3:5], [1820, 2550])
+        self.assertTrue(all(b > a for a, b in zip(along, along[1:])))
+        self.assertEqual([len(rows) for rows in (centre, half, ends, cuts)], [6]*4)
+        for i, (lower, upper, elevation) in enumerate(cuts):
+            self.assertEqual(centre[i][3:5], [upper, lower])
+            self.assertEqual(len(centre[i]), ends[i] + 1)
+            self.assertEqual(len(half[i]), len(centre[i]))
+            self.assertLessEqual(len(centre[i]), len(along))
+            self.assertGreater(min(half[i]), 150)
+            self.assertGreater(elevation, 4006)
+            if i:
+                for j in range(min(len(centre[i-1]), len(centre[i]))):
+                    gap = centre[i-1][j] - half[i-1][j] - centre[i][j] - half[i][j]
+                    # In the station frame, offsets along the normal expand on bends.
+                    scale = sum(self.station_scale(centre[k], along, j) for k in (i-1, i)) / 2
+                    distance = gap / scale - 2 * 173
+                    self.assertGreater(distance, 300, (i, j, distance))
 
     def test_fab_station_models(self):
         block=self.station.split('UStaticMesh* More[]={',1)[1].split('};',1)[0]
