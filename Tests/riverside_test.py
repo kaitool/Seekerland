@@ -83,6 +83,71 @@ def water_sections():
     return list(edge('Main',main)),list(edge('Upper',upper)),profile,widths
 
 
+class MaterialAndMotion(unittest.TestCase):
+    def test_animation_and_effect_sources(self):
+        runner=(SRC/'SLRunner.cpp').read_text()
+        config=(ROOT/'Config/DefaultEditor.ini').read_text().splitlines()
+        clips=runner.split('BernMotion = {',1)[1].split('};',1)[0]
+        names=re.findall(r'FSoftObjectPath\(TEXT\("([^"]+)"',clips)
+        self.assertEqual(len(names),42)
+        self.assertIn('Slope_up',names[34])
+        self.assertIn('Slope_down',names[35])
+        for i,mode in enumerate(('Walk','Run','Sprint')):
+            for j,foot in enumerate(('Lfoot','Rfoot')):
+                self.assertIn(mode+'_Stop_F_'+foot,names[36+2*i+j])
+        effects=runner.split('StepSources = {',1)[1].split('};',1)[0]
+        paths=re.findall(r'FSoftObjectPath\(TEXT\("([^"]+)"',effects)
+        self.assertEqual(len(paths),16)
+        for i,kind in enumerate(('Grass','Gravel','Leaves','WaterLight')):
+            self.assertIn('PSN_'+kind+'_Surface',paths[i])
+        for src in paths+names[34:]:
+            path,obj=src.split('.')
+            self.assertEqual(obj,path.rsplit('/',1)[1])
+            self.assertEqual(config.count('+Map='+path),1)
+            if (ROOT/'Content'/path.split('/')[2]).is_dir():
+                self.assertTrue((ROOT/'Content'/(path[6:]+'.uasset')).is_file(),path)
+
+    def test_hot_path_uses_resident_data(self):
+        steps=(SRC/'SLStepMotion.inl').read_text().split('::DetectStep(',1)[1]
+        grid=(SRC/'BernPreview.h').read_text()
+        for section in (steps,grid.split('static void ShapeLines(',1)[1].split('void ApplyLines(',1)[0],
+                        grid.split('static void ShapePanels(',1)[1].split('void Facades(',1)[0]):
+            for token in ('TryLoad(', 'LoadObject<', 'NewObject<', 'WaitUntilComplete(', 'LoadSynchronous('):
+                self.assertNotIn(token,section)
+        self.assertIn('ENCPoolMethod::AutoRelease',steps)
+        self.assertIn('!MovingOnFloor',steps)
+        self.assertIn('IsReadyToRun()',steps)
+        self.assertIn('Only>=0 && Only!=I',grid)
+        self.assertIn('if(!Load(C,!Boot && !Decor))',grid)
+
+    def test_station_double_skin_and_drainage(self):
+        station=(SRC/'SLBernStreet.h').read_text().split('void Station()',1)[1].split('// Keep the surveyed 203',1)[0]
+        self.assertEqual(station.count('#include "SLBahnhofFassade.inl"'),1)
+        self.assertNotIn('Face(ClearPane,',station)
+        front=(SRC/'SLBahnhofFassade.inl').read_text()
+        self.assertIn('Pane(ShopPane,L+1,R-1,104',front)
+        self.assertIn('I<32',front)
+        self.assertIn('J<3',front)
+        garden=(SRC/'SLDampfGarten.inl').read_text()
+        self.assertIn('Draw(11,0.,Length,-126.,126.)',garden)
+        self.assertIn('InRoad(Point,62.)',garden)
+        self.assertNotIn('LoadObject<',garden)
+
+    def test_ground_shader_channels(self):
+        import ast
+        art=(ROOT/'Content/Python/sl_art.py').read_text()
+        shader=next(n for n in ast.parse(art).body if isinstance(n,ast.FunctionDef) and n.name=='shader')
+        env={}
+        exec(compile(ast.Module(body=[shader],type_ignores=[]),'sl_art.py','exec'),env)
+        hlsl=env['shader'](False,'commons')
+        self.assertEqual(hlsl.count('{'),hlsl.count('}'))
+        for name in ['Canopy.y','StoneAO=','StoneRough=','StoneNormal=','slRain','slPx']:
+            self.assertIn(name,hlsl)
+        grid=(SRC/'BernPreview.h').read_text()
+        self.assertIn('FVector2D(0.,-1.)',grid)
+        self.assertIn('Canopy.Emplace(FMath::Max(Shade,Bank),Shade)',grid)
+
+
 class Route(unittest.TestCase):
     def test_connections(self):
         for path, metres in ((MAIN, 304.18), (BRANCH, 45.73)):
@@ -373,7 +438,11 @@ class Survey(unittest.TestCase):
                 cell = ((step+delta)//12600)*12600 + half
                 self.assertLessEqual(abs(step-cell),apron)
         self.assertIn('C.Planted=C.Detailed=false',grid)
-        self.assertIn('if(Buildings)DetailCell(Work); else if(Trees)PlantCell(Work); else Load(Work);',grid)
+        self.assertIn('if(Buildings)DetailCell(Work,true); else if(Trees)PlantCell(Work,true); else Load(Work,true);',grid)
+        self.assertIn('if(Next && Best<FMath::Square(15000.))Load(*Next);',grid)
+        self.assertIn('!DecorTask.IsCompleted()',grid)
+        self.assertNotIn('DecorTask.Wait',grid)
+        self.assertIn('Grid->PumpDecor()',grid)
 
     def test_station_spawn_and_neighbouring_tile(self):
         # The wrong cached collision made the player sink roughly a metre.
@@ -1218,6 +1287,50 @@ class Survey(unittest.TestCase):
                 if prev is not None:
                     self.assertLess(abs(z-prev),12.)
                 prev=z
+
+    def test_terrace_table_feet_and_aisles(self):
+        street=(SRC/'SLBernStreet.h').read_text()
+        seats=street.split('FDZSeat DZGast[]={',1)[1].split('};',1)[0]
+        rows=[tuple(map(float,s.split(','))) for s in re.findall(r'\{([-0-9.,]+)\}',seats)]
+        self.assertEqual(len(rows),5)
+        d=math.hypot(1709,275)
+        for i,(u,v,z,rear,front) in enumerate(rows):
+            for dy,base in ((0,z),(-60,rear),(60,front)):
+                x=-58290+(1709*u-275*(v+dy))/d
+                y=67334+(275*u+1709*(v+dy))/d
+                self.assertAlmostEqual(self.floor(x,y)[0],base,delta=.15)
+                for t in range(0,1900,20):
+                    self.assertGreater(math.hypot(x+56520+.32557*t,y-70020+.94552*t),140.)
+            for post in (-1040,-80,545,1170):
+                self.assertTrue(abs(post-u)>95 or abs(520-v)>135)
+            for other in rows[:i]:
+                self.assertTrue(abs(other[0]-u)>160 or abs(other[1]-v)>245)
+
+    def test_ticket_post_ground_clearance(self):
+        facade=(SRC/'SLBahnhofFassade.inl').read_text()
+        pins=re.findall(r'V\((\d+),(\d+),([\d.]+)\)',facade.split('for(const V& Post:',1)[1].split('){',1)[0])
+        self.assertEqual(len(pins),2)
+        d=math.hypot(5659,1393)
+        for p in pins:
+            u,v,z=map(float,p)
+            ground=self.floor(-92110+(5659*u+1393*v)/d,-21346+(5659*v-1393*u)/d)[0]
+            self.assertAlmostEqual(ground,4090.+z,delta=1.)
+            self.assertGreater(abs(u-2600),90)
+            column_y={3435:5520,3530:6600}[u]
+            self.assertGreater(v-23-(column_y+28.5),3.)
+            for a in (-33,33):
+                for b in (-23,31):
+                    xx=-92110+(5659*(u+a)+1393*(v+b))/d
+                    yy=-21346+(5659*(v+b)-1393*(u+a))/d
+                    self.assertAlmostEqual(self.floor(xx,yy)[0],4090+z,delta=1.)
+        self.assertIn('Block(X,Y+7,Z+102.5,34,30,104.5)',facade)
+
+    def test_station_column_matches_doorway(self):
+        entry=(SRC/'SLBernStreet.h').read_text().split('void Station()',1)[1]
+        visible=re.search(r'Box\(Lead,C-26,C\+26,([-.\d]+),([-.\d]+),-12,798\)',entry)
+        collider=re.search(r'Block\(C,([-.\d]+),178,26,([-.\d]+),186\)',entry)
+        y,extent=map(float,collider.groups())
+        self.assertEqual(tuple(map(float,visible.groups())),(y-extent,y+extent))
 
     def test_dampfzentrale_bar_and_foliage(self):
         street=(SRC/'SLBernStreet.h').read_text()

@@ -41,8 +41,11 @@
 #include "Misc/ConfigCacheIni.h"
 #include "Net/UnrealNetwork.h"
 #include "TextureResource.h"
-#include "Sound/SoundWaveProcedural.h"
-#include "Components/AudioComponent.h"
+#include "Sound/SoundWave.h"
+#include "NiagaraFunctionLibrary.h"
+#include "NiagaraSystem.h"
+#include "Engine/AssetManager.h"
+#include "SeekerAtmosphere.h"
 #include "Kismet/GameplayStatics.h"
 
 FVector USLFollowArm::BlendLocations(const FVector& Desired, const FVector& Hit, bool bBlocked, float Dt)
@@ -192,7 +195,34 @@ ASLRunner::ASLRunner(const FObjectInitializer& Initializer)
         FSoftObjectPath(TEXT("/Game/Characters/UEFN_Mannequin/Animations/Idle/M_Relaxed_Stand_Idle_Break_v02.M_Relaxed_Stand_Idle_Break_v02")),
         FSoftObjectPath(TEXT("/Game/Characters/UEFN_Mannequin/Animations/Idle/M_Relaxed_Stand_Idle_Break_v05.M_Relaxed_Stand_Idle_Break_v05")),
         FSoftObjectPath(TEXT("/Game/Characters/UEFN_Mannequin/Animations/Idle/M_Relaxed_Stand_Idle_Break_v09.M_Relaxed_Stand_Idle_Break_v09")),
-        FSoftObjectPath(TEXT("/Game/Characters/UEFN_Mannequin/Animations/Idle/M_Relaxed_Stand_Idle_Break_v12.M_Relaxed_Stand_Idle_Break_v12"))
+        FSoftObjectPath(TEXT("/Game/Characters/UEFN_Mannequin/Animations/Idle/M_Relaxed_Stand_Idle_Break_v12.M_Relaxed_Stand_Idle_Break_v12")),
+        // 34/35: running grades. 36-41: left/right stops for walk, run, sprint.
+        FSoftObjectPath(TEXT("/Game/Characters/UEFN_Mannequin/Animations/Run/M_Relaxed_Run_Slope_up_Loop_F.M_Relaxed_Run_Slope_up_Loop_F")),
+        FSoftObjectPath(TEXT("/Game/Characters/UEFN_Mannequin/Animations/Run/M_Relaxed_Run_Slope_down_Loop_F.M_Relaxed_Run_Slope_down_Loop_F")),
+        FSoftObjectPath(TEXT("/Game/Characters/UEFN_Mannequin/Animations/Walk/M_Relaxed_Walk_Stop_F_Lfoot.M_Relaxed_Walk_Stop_F_Lfoot")),
+        FSoftObjectPath(TEXT("/Game/Characters/UEFN_Mannequin/Animations/Walk/M_Relaxed_Walk_Stop_F_Rfoot.M_Relaxed_Walk_Stop_F_Rfoot")),
+        FSoftObjectPath(TEXT("/Game/Characters/UEFN_Mannequin/Animations/Run/M_Neutral_Run_Stop_F_Lfoot.M_Neutral_Run_Stop_F_Lfoot")),
+        FSoftObjectPath(TEXT("/Game/Characters/UEFN_Mannequin/Animations/Run/M_Neutral_Run_Stop_F_Rfoot.M_Neutral_Run_Stop_F_Rfoot")),
+        FSoftObjectPath(TEXT("/Game/Characters/UEFN_Mannequin/Animations/Sprint/M_Neutral_Sprint_Stop_F_Lfoot.M_Neutral_Sprint_Stop_F_Lfoot")),
+        FSoftObjectPath(TEXT("/Game/Characters/UEFN_Mannequin/Animations/Sprint/M_Neutral_Sprint_Stop_F_Rfoot.M_Neutral_Sprint_Stop_F_Rfoot"))
+    };
+    StepSources = {
+        FSoftObjectPath(TEXT("/Game/A_Surface_Footstep/Niagara_FX/ParticleSystems/PSN_Grass_Surface.PSN_Grass_Surface")),
+        FSoftObjectPath(TEXT("/Game/A_Surface_Footstep/Niagara_FX/ParticleSystems/PSN_Gravel_Surface.PSN_Gravel_Surface")),
+        FSoftObjectPath(TEXT("/Game/A_Surface_Footstep/Niagara_FX/ParticleSystems/PSN_Leaves_Surface.PSN_Leaves_Surface")),
+        FSoftObjectPath(TEXT("/Game/A_Surface_Footstep/Niagara_FX/ParticleSystems/PSN_WaterLight_Surface.PSN_WaterLight_Surface")),
+        FSoftObjectPath(TEXT("/Game/Audio/Foley/SoundWaves/Sneaker/Concrete/Foley_fs_1p_sneaker_concrete_walk_01.Foley_fs_1p_sneaker_concrete_walk_01")),
+        FSoftObjectPath(TEXT("/Game/Audio/Foley/SoundWaves/Sneaker/Concrete/Foley_fs_1p_sneaker_concrete_walk_02.Foley_fs_1p_sneaker_concrete_walk_02")),
+        FSoftObjectPath(TEXT("/Game/Audio/Foley/SoundWaves/Sneaker/Concrete/Foley_fs_1p_sneaker_concrete_walk_03.Foley_fs_1p_sneaker_concrete_walk_03")),
+        FSoftObjectPath(TEXT("/Game/Audio/Foley/SoundWaves/Sneaker/Concrete/Foley_fs_1p_sneaker_concrete_walk_04.Foley_fs_1p_sneaker_concrete_walk_04")),
+        FSoftObjectPath(TEXT("/Game/Audio/Foley/SoundWaves/Sneaker/Concrete/Foley_fs_1p_sneaker_concrete_run_01.Foley_fs_1p_sneaker_concrete_run_01")),
+        FSoftObjectPath(TEXT("/Game/Audio/Foley/SoundWaves/Sneaker/Concrete/Foley_fs_1p_sneaker_concrete_run_02.Foley_fs_1p_sneaker_concrete_run_02")),
+        FSoftObjectPath(TEXT("/Game/Audio/Foley/SoundWaves/Sneaker/Concrete/Foley_fs_1p_sneaker_concrete_run_03.Foley_fs_1p_sneaker_concrete_run_03")),
+        FSoftObjectPath(TEXT("/Game/Audio/Foley/SoundWaves/Sneaker/Concrete/Foley_fs_1p_sneaker_concrete_run_04.Foley_fs_1p_sneaker_concrete_run_04")),
+        FSoftObjectPath(TEXT("/Game/Audio/Foley/SoundWaves/Sneaker/Concrete/Foley_fs_1p_sneaker_concrete_land_01.Foley_fs_1p_sneaker_concrete_land_01")),
+        FSoftObjectPath(TEXT("/Game/Audio/Foley/SoundWaves/Sneaker/Concrete/Foley_fs_1p_sneaker_concrete_land_02.Foley_fs_1p_sneaker_concrete_land_02")),
+        FSoftObjectPath(TEXT("/Game/Audio/Foley/SoundWaves/Sneaker/Concrete/Foley_fs_1p_sneaker_concrete_land_03.Foley_fs_1p_sneaker_concrete_land_03")),
+        FSoftObjectPath(TEXT("/Game/Audio/Foley/SoundWaves/Sneaker/Concrete/Foley_fs_1p_sneaker_concrete_land_04.Foley_fs_1p_sneaker_concrete_land_04"))
     };
     bReplicates = true;
     bUseControllerRotationYaw = false;
@@ -369,7 +399,8 @@ void ASLRunner::BeginPlay()
     if (!bHasAvatar && GetNetMode()!=NM_DedicatedServer && BernMotion.Num() >= 20 &&
         FPackageName::DoesPackageExist(BernMotion[9].GetLongPackageName()))
     {
-        for (const auto& Path : BernMotion) BernLoaded.Add(Path.TryLoad());
+        for (const auto& Path : BernMotion)
+            BernLoaded.Add(FPackageName::DoesPackageExist(Path.GetLongPackageName())?Path.TryLoad():nullptr);
         USkeletalMesh* SourceMesh = Cast<USkeletalMesh>(BernLoaded[8].Get());
         UClass* Visual = Cast<UClass>(BernLoaded[9].Get());
         UClass* Retarget = Cast<UClass>(BernLoaded[10].Get());
@@ -559,12 +590,38 @@ void ASLRunner::UpdateStreetMotion()
     }
     else if (bIsCrouched) { Index = Speed>9. ? 5 : 4; if (Index==5) Rate=float(Speed/125.); }
     else if (Speed > (StreetClip==3 ? 478. : 530.)) { Index=3; Rate=float(Speed/662.); }
-    else if (Speed > (StreetClip==2 ? 181. : 215.)) { Index=2; Rate=float(Speed/355.); }
+    else if (Speed > ((StreetClip==2 || StreetClip==34 || StreetClip==35) ? 181. : 215.)) {
+        const double Threshold=(StreetClip==34 || StreetClip==35)?.046:.088;
+        Index=PitchGrade>Threshold?34:PitchGrade<-Threshold?35:2;
+        Rate=float(Speed/355.);
+    }
     else if (Speed > 10.) {
         const double Threshold=(StreetClip==22 || StreetClip==23)?.042:.078;
         Index=PitchGrade>Threshold?22:PitchGrade<-Threshold?23:1;
         Rate=float(Speed/149.);
     }
+    // Select the stop on the lower shoe. Do not replay the stop on speed
+    // threshold changes. New intent, slides, water or jumps cancel it at once.
+    const auto* Motor=GetCharacterMovement();
+    const bool CanBrake=!Air && !bInRiver && !bSeated && !bIsCrouched && !bPhone &&
+        !IsSliding() && Elapsed>.52 && GestureClip<0 && AllowsMovement() &&
+        IsLocallyControlled() && Motor->IsMovingOnGround() && !Motor->bJustTeleported &&
+        Motor->GetCurrentAcceleration().SizeSquared2D()<1.;
+    if(!CanBrake || Speed>LastTravelSpeed+8.)StopTake=-1;
+    else if(StopTake<0 && LastTravelSpeed>94. && LastTravelSpeed-Speed>5. && Delta<.12){
+        const bool Right=GetMesh()->GetSocketLocation(TEXT("foot_r")).Z<
+                         GetMesh()->GetSocketLocation(TEXT("foot_l")).Z;
+        const int StopIndex=(LastTravelSpeed>480.?40:LastTravelSpeed>206.?38:36)+int(Right);
+        if(BernLoaded.IsValidIndex(StopIndex)){
+            if(const auto* Stop=Cast<UAnimSequence>(BernLoaded[StopIndex].Get())){
+                StopTake=StopIndex;
+                StopUntil=Now+FMath::Min(double(Stop->GetPlayLength())/1.12,1.05);
+            }
+        }
+    }
+    LastTravelSpeed=(!Air && !bInRiver && !bSeated && !IsSliding() && !Motor->bJustTeleported)?Speed:0.;
+    if(StopTake>=0 && Now<StopUntil){Index=StopTake; Rate=1.12f;}
+    else StopTake=-1;
     if(GestureClip>=27){
         if(Index!=0 || bPhone || bInRiver || !AllowsMovement() || Now>=GestureUntil) GestureClip=-1;
         else if(BernLoaded.IsValidIndex(GestureClip)) Index=GestureClip;
@@ -592,15 +649,17 @@ void ASLRunner::UpdateStreetMotion()
     if (StreetClip != Index || Node->GetCurrentAsset() != Sequence)
     {
         float Phase = 0.f;
-        const auto IsStride=[](int32 I){return (I>=1 && I<=3) || I==22 || I==23;};
+        const auto IsStride=[](int32 I){return (I>=1 && I<=3) || I==22 || I==23 || I==34 || I==35;};
         if (IsStride(StreetClip) && IsStride(Index) && Node->GetLength()>.01f)
             Phase = Node->GetCurrentTime()/Node->GetLength();
-        Node->SetAnimationAsset(Sequence,Index<=5 || Index==7 || Index==11 || Index==22 || Index==23 || Index==25,1.f);
+        const double ClipStart=FPlatformTime::Seconds();
+        Node->SetAnimationAsset(Sequence,Index<=5 || Index==7 || Index==11 || Index==22 || Index==23 || Index==25 || Index==34 || Index==35,1.f);
         Node->SetRootMotionMode(ERootMotionMode::IgnoreRootMotion);
         Node->SetPosition(Phase*Sequence->GetPlayLength(),false);
         Node->SetPlaying(true);
         StreetClip = Index;
-        UE_LOG(LogTemp,Display,TEXT("SL_STREET clip=%s"),*Sequence->GetName());
+        UE_LOG(LogTemp,Display,TEXT("SL_STREET clip=%s switch_ms=%.3f"),*Sequence->GetName(),
+            (FPlatformTime::Seconds()-ClipStart)*1000.);
     }
     Node->SetPlayRate(FMath::Clamp(Rate,.65f,(Index==24 || Index==26)?4.f:1.32f));
 }
@@ -611,6 +670,10 @@ void ASLRunner::Tick(float Dt)
     UpdateRiver(Dt);
     if(SlideDuration>0. && (!IsSliding() || GetVelocity().Size2D()<110. || !AllowsMovement())) SlideDuration=0.;
     if (StreetLook && bHasAvatar) UpdateStreetMotion();
+    if(!bStepsQueued && StreetLook && IsLocallyControlled()){
+        bStepsQueued=true;
+        PrepareSteps();
+    }
     if (!IsLocallyControlled())
     {
         SetLocalOcclusion(nullptr);
@@ -730,6 +793,10 @@ void ASLRunner::Tick(float Dt)
                 StartTime=Now; FirstLocation=Here; Travel=0.; PeakMs=0.; Slowest=Here;
             } else {
                 const double Elapsed=(Now-Previous)*1000.;
+            if(Elapsed>50.){
+                UE_LOG(LogTemp,Display,TEXT("SL_HITCH ms=%.2f clip=%d airborne=%d speed=%.0f x=%.0f y=%.0f"),
+                    Elapsed,StreetClip,int(bAirClip),GetVelocity().Size2D(),Here.X,Here.Y);
+            }
                 Durations.Add(Elapsed);
                 if(Elapsed>PeakMs){PeakMs=Elapsed; Slowest=Here;}
                 Travel+=FVector::Dist(Here,PreviousLocation);
@@ -786,10 +853,10 @@ void ASLRunner::UpdateCameraRig(float Dt)
     const bool OnGround = !bInRiver && GetCharacterMovement()->IsMovingOnGround();
     const double Sprint = FMath::SmoothStep(358.,824.,V);
     const double Moving = FMath::SmoothStep(12.,155.,V);
-    if (OnGround && PreviousZSpeed < -186.)
+    const bool Touchdown=OnGround && PreviousZSpeed < -186.;
+    if (Touchdown)
     {
         Landing=FMath::Clamp(-PreviousZSpeed/570.,0.,1.);
-        PlayContact(float(.33+.4*Landing),true);
     }
     PreviousZSpeed = OnGround ? 0. : GetVelocity().Z;
     if (BufferedJump>0.f)
@@ -800,8 +867,7 @@ void ASLRunner::UpdateCameraRig(float Dt)
     const double CycleLength=FMath::Lerp(70.,174.,FMath::SmoothStep(100.,828.,V));
     const double OldStep=Stride;
     if(OnGround && !IsSliding()) Stride+=FMath::Min(.8,double(Dt)*V/CycleLength);
-    if(FMath::FloorToInt(Stride)!=FMath::FloorToInt(OldStep) && V>55.)
-        PlayContact(float(bIsCrouched?.115:.2+.28*V/828.),false);
+    DetectStep(V,OnGround,Touchdown,FMath::FloorToInt(Stride)!=FMath::FloorToInt(OldStep));
     const double Ease = 1.-FMath::Exp(-10.*Dt);
     FootBlend+=((OnGround && !IsSliding() ? Moving : 0.)-FootBlend)*Ease;
     PaceFov+=((bIsCrouched || bPhone ? 0. : Sprint)-PaceFov)*(1.-FMath::Exp(-6.5*Dt));
@@ -1055,38 +1121,7 @@ void ASLRunner::ToggleEvening()
 }
 
 // Short mono contact transients accompany the local survey view until a rig supplies notifies.
-void ASLRunner::PlayContact(float Amount, bool bLanding)
-{
-    if ((bHasAvatar && !StreetLook) || !FApp::CanEverRender() || GetNetMode()==NM_DedicatedServer) return;
-    constexpr int32 Hz=24000, Samples=5520;
-    TArray<int16> Data;
-    Data.SetNumUninitialized(Samples);
-    FRandomStream Seed(65413+(++StepCount%89)*277);
-    const float Body=Seed.FRandRange(80.f,113.f)*(bLanding?.78f:1.f);
-    const float Toe=Seed.FRandRange(.043f,.079f);
-    float Lo=0.f,Mid=0.f;
-    for(int32 I=0;I<Samples;++I)
-    {
-        const float T=float(I)/Hz;
-        const float Pink=Seed.FRandRange(-1.f,1.f);
-        Lo+=.074f*(Pink-Lo);
-        Mid+=.46f*(Pink-Mid);
-        const float Heel=FMath::Min(T*500.f,1.f)*FMath::Exp(-T*29.f);
-        const float Roll=FMath::Max(0.f,T-Toe);
-        const float Front=FMath::Min(Roll*120.f,1.f)*FMath::Exp(-Roll*38.f);
-        const float Knock=.24f*FMath::Sin(6.2831853f*T*(Body+38.f*FMath::Exp(-T*55.f)));
-        const float Mix=(Knock+Lo*.94f+(Mid-Lo)*.34f)*Heel+(Lo*.72f+Mid*.22f+Pink*.06f)*Front;
-        Data[I]=int16(FMath::Clamp(Mix*23400.f,-32000.f,32000.f));
-    }
-    auto* Wave=NewObject<USoundWaveProcedural>(this);
-    Wave->SetSampleRate(Hz);
-    Wave->NumChannels=1;
-    Wave->Duration=.23f;
-    Wave->bLooping=false;
-    Wave->QueueAudio(reinterpret_cast<const uint8*>(Data.GetData()),Samples*sizeof(int16));
-    if (auto* Audio=UGameplayStatics::SpawnSound2D(this,Wave,Amount,Seed.FRandRange(.96f,1.055f)))
-        Audio->StopDelayed(.27f);
-}
+#include "SLStepMotion.inl"
 void ASLRunner::YawInput(float V) { if (!bPhone && (GetNetMode() != NM_Standalone || (GetWorld()->GetTimeSeconds() >= .85 && FMath::Abs(V) < 76.f))) AddControllerYawInput(V); }
 void ASLRunner::PitchInput(float V) { if (!bPhone && (GetNetMode() != NM_Standalone || (GetWorld()->GetTimeSeconds() >= .85 && FMath::Abs(V) < 60.f))) AddControllerPitchInput(V); }
 void ASLRunner::StickX(float V) { YawInput(V * 95 * GetWorld()->GetDeltaSeconds()); }

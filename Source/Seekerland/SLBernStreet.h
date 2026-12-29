@@ -3128,6 +3128,16 @@ struct FBuilder
     }
     // Local centimetres in the east (river) frame, with the four terrain samples from region.bin.
     inline static const V DampfPoles[]={{180,267,284.48},{711,267,284.77},{1435,267,280.71},{2175,267,277.85}};
+    // Terrace coordinates in the local south-wall frame. Z values sampled at
+    // table centre, rear and forward chair so all three follow the ground.
+    struct FDZSeat {double X,Y,Z,A,B;};
+    inline static constexpr FDZSeat DZGast[]={
+        {-745,342,305.52,309.74,301.30},
+        {-340,360,307.97,311.92,304.17},
+        {185,272,335.87,335.89,335.85},
+        {-960,712,278.01,280.65,275.37},
+        {-585,686,287.26,289.90,284.62}
+    };
     void Dampfzentrale(){
         if(!FApp::CanEverRender())return;
         auto Panel=[&](int Id,double L,double R,double Y,double Z,double H){
@@ -3245,6 +3255,32 @@ struct FBuilder
             Rod(Zinc,V(X,35,288),A,6,8);
             Rod(Zinc,A,V(X,86,X<100.?1327.:1376.),6,8);
             for(int J=0;J<5;++J)Rod(Forged,V(X,10,406+J*166),V(X,38,406+J*166),8,6);
+        }
+        // Extend the canopy with the western terrace trellis and a suspended lamp cable.
+        Rod(Forged,V(-1040,520,284),V(-1040,520,635),5.,8);
+        Box(Oak,-1050,-80,476,527,610,624);
+        Box(Oak,-1050,-80,9,29,626,639);
+        for(int I=0;I<=10;++I){
+            const double U=-1040.+96.*I;
+            Rod(Oak,V(U,16,632),V(U,514,618),4.4,6);
+        }
+        for(int I=0;I<12;++I){
+            const double U=-1040.+80.*I;
+            const double T=I/12.,S=(I+1)/12.;
+            const V Cable(U,521,606-138*T*(1.-T));
+            const V End(U+80,521,606-138*S*(1.-S));
+            Rod(Forged,Cable,End,1.1,5);
+            if(I%2){
+                Rod(Lead,Cable,Cable-V(0,0,9),2.4,6);
+                Rod(Honey,Cable-V(0,0,19),Cable-V(0,0,9),5.2,14);
+            }
+        }
+        for(const auto& Seat:DZGast){
+            const V Footing(Seat.X,Seat.Y,Seat.Z);
+            Rod(Forged,Footing-V(0,0,4),Footing+V(0,0,5),21.,16);
+            Rod(Lead,Footing,Footing+V(0,0,72),4.,7);
+            Rod(Bronze,Footing+V(0,0,69),Footing+V(0,0,73),44.,18);
+            Rod(Chalk,Footing+V(0,0,73),Footing+V(0,0,75),43.,18);
         }
         // South courtyard. Keep the arched lights visible above the two fabric bays.
         for(double X:{-80.,545.,1170.}){
@@ -4238,7 +4274,7 @@ struct FBuilder
         }
         // Dark portal, single central column and the two recessed door heads.
         Box(Lead,C-26,C+26,-64,55,-12,798);
-        Block(C,0,178,26,54,186);
+        Block(C,-4.5,178,26,59.5,186);
         for(double D:{-1.,1.}){
             const double X=C+D*754.;
             Box(Lead,X-16,X+16,-54,54,2,806);
@@ -4247,7 +4283,7 @@ struct FBuilder
                 const double B=C+D*Q;
                 Box(Alloy,B-5,B+5,-115,-102,7,310);
                 const double R=B+D*(Q<300.?-88.:114.);
-                Face(ClearPane,V(B,-112,8),V(R,-112,8),V(R,-112,306),V(B,-112,306),V::RightVector);
+                Face(ShopPane,V(B,-112,8),V(R,-112,8),V(R,-112,306),V(B,-112,306),V::RightVector);
                 const double L=FMath::Min(B,R),H=FMath::Max(B,R);
                 Box(Chalk,L,H,-110,-108,135,140);
                 Box(Lead,L,H,-116,-105,8,22);
@@ -4285,7 +4321,7 @@ struct FBuilder
         Box(Alloy,C-22,C+22,-65,63,410,803);
         for(int I=-5;I<=5;++I){
             const double U=C+I*143.;
-            Face(ClearPane,V(U-70,36,414),V(U+70,36,414),V(U+70,36,500),V(U-70,36,500),V::RightVector);
+            Face(ShopPane,V(U-70,36,414),V(U+70,36,414),V(U+70,36,500),V(U-70,36,500),V::RightVector);
             Box(Alloy,U-71,U-68,37,47,410,508);
             Box(Honey,U-50,U+50,-172,-163,679,683);
         }
@@ -4300,7 +4336,7 @@ struct FBuilder
                 Box(Honey,X-50,X+50,169,176,334,338);
                 if(S<0. && I%3==0)Rod(Alloy,V(X,269,368),V(X,57,544),3.,6);
                 if(S>0.){
-                    Face(ClearPane,V(X-76,77,401),V(X+76,77,401),V(X+76,77,512),V(X-76,77,512),V::RightVector);
+                    Face(ShopPane,V(X-76,77,401),V(X+76,77,401),V(X+76,77,512),V(X-76,77,512),V::RightVector);
                     Box(Lead,X-78,X-73,78,89,401,534);
                 }
             }
@@ -4343,53 +4379,7 @@ struct FBuilder
             if(S<0.)Letter(TEXT("BRAUHAUS"),V(852,302,310),30,FColor::White);
         }
         for(double H:{353.,786.,2037.}) Box(Grey,-5,Span+5,-12,104,H-3,H+47);
-        for(int I=0;I<32;++I){
-            const double L=(Span-5760.)*.5+180.*I,R=L+180.;
-            for(int J=0;J<3;++J){
-                const double Z=831.+J*402;
-                const bool Blind=(J==0&&I>=11&&I<25)||(J==1&&(I<6||I>=20))||(J==2&&I>14&&I<23);
-                Box(Blind?Alloy:((I/3+J)%3?RailShade:RailBlue),L,R,7,54,Z,Z+400);
-                Face(ClearPane,V(L,104,Z+13),V(R,104,Z+13),V(R,104,Z+397),V(L,104,Z+397),V::RightVector);
-                for(double H:{Z+49.,Z+361.}){
-                    Box(Alloy,L-6,L+7,71,113,H,H+8);
-                    Box(Chalk,L-12,L+12,106,112,H+1,H+5);
-                }
-                Rod(Lead,V(L,109,Z+9),V(L,109,Z+399),1.8,5);
-                Box(Alloy,L,R,54,104,Z+4,Z+8);
-                if(Blind) for(int K=1;K<=19;++K) Box(RailBlue,L,R,55,60,Z+K*20,Z+K*20+6);
-                if(!Blind){
-                    // Pale ceiling return, recessed lintel and two panes in each surveyed bay.
-                    Box(Alloy,L+5,R-2,55,63,Z+363,Z+382);
-                    Box(Lead,L+5,R-2,56,70,Z+357,Z+362);
-                    if((I+3*J)%8==3)Box(Honey,L+26,R-26,62,65,Z+360,Z+364);
-                    Box(Alloy,L+4,R,56,76,Z+85,Z+89);
-                }
-                if(!Blind && (I+2*J)%7==1) Box(Glass,L+12,R-12,54,55,Z+12,Z+390);
-                if(!Blind && J==2 && I>=15 && I<26) Box(RailShade,L+12,R-12,54,55,Z+12,Z+390);
-                Box(Lead,L,R,56,78,Z-3,Z+11);
-                Box(Grey,L,L+7,57,80,Z,Z+402);
-            }
-            Box(Alloy,L-4,L+5,80,97,804,2072);
-            Box(Chalk,L-3,L+4,97,98,804,2072);
-            Rod(Alloy,V(L,85,2071),V(L,85,2184),3.5,5);
-            Rod(Grey,V(L,-55,2071),V(L,83,2183),4,5);
-        }
-        Rod(Alloy,V(0,83,2183),V(Span,83,2183),6);
-        Box(Alloy,Span-38,Span-31,79,106,804,2073);
-        for(double H:{813.,1230.,1632.,2042.})Box(Alloy,0,Span,81,95,H,H+9);
-        // Recessed fascia lighting, shop transoms and lit display shelves.
-        for(double S:{-1.,1.}){
-            const double U=C+S*1855.;
-            for(int I=0;I<5;++I){
-                const double X=U+(I-2)*405.;
-                for(double H:{82.,206.})Box(Alloy,X-198,X+198,49,52,H,H+4);
-                Box(Honey,X-155,X+155,53,54,297,301);
-                for(int J=0;J<7;++J){
-                    const double K=X-149.+J*48.;
-                    Box((J+I)%3?Oak:Canvas,K,K+33,52,59,87,105+7*((J+I)%5));
-                }
-            }
-        }
+#include "SLBahnhofFassade.inl"
         // Return the double skin onto both flanks. Twelve facets carry each rounded glass corner.
         for(double S:{-1.,1.}){
             const double X=S<0.?34.:Span-34.;
@@ -4399,7 +4389,7 @@ struct FBuilder
                 const V Normal(S*FMath::Sin(A),FMath::Cos(A),0.);
                 for(double H:{820.,1222.,1624.}){
                     Face(RailShade,Round(A,69,H),Round(B,69,H),Round(B,69,H+404),Round(A,69,H+404),Normal);
-                    Face(ClearPane,Round(A,117,H),Round(B,117,H),Round(B,117,H+404),Round(A,117,H+404),Normal);
+                    Face(ShopPane,Round(A,117,H),Round(B,117,H),Round(B,117,H+404),Round(A,117,H+404),Normal);
                     Rod(Alloy,Round(A,118,H),Round(B,118,H),5.5);
                 }
                 if(K%3==0)Rod(Alloy,Round(A,118,811),Round(A,118,2162),2.8);
@@ -4410,7 +4400,7 @@ struct FBuilder
                 const double Y=-12.-180.*K,U=X+S*116.;
                 for(double Z:{822.,1224.,1626.}){
                     Face(K%3?RailBlue:RailShade,V(U-42*S,Y,Z),V(U-42*S,Y-180,Z),V(U-42*S,Y-180,Z+402),V(U-42*S,Y,Z+402),V(S,0,0));
-                    Face(ClearPane,V(U,Y,Z),V(U,Y-180,Z),V(U,Y-180,Z+402),V(U,Y,Z+402),V(S,0,0));
+                    Face(ShopPane,V(U,Y,Z),V(U,Y-180,Z),V(U,Y-180,Z+402),V(U,Y,Z+402),V(S,0,0));
                     Rod(Alloy,V(U,Y,Z),V(U,Y-180,Z),5.);
                 }
                 Rod(Alloy,V(U,Y,802),V(U,Y,2158),3.8);
@@ -4422,7 +4412,7 @@ struct FBuilder
         for(int N=0;N<12;++N){
             const double X=3752.+N*174.;
             Box(Alloy,X-4,X+4,327,340,394,497);
-            Face(ClearPane,V(X,333,400),V(X+173,333,400),V(X+173,333,494),V(X,333,494),V::RightVector);
+            Face(ShopPane,V(X,333,400),V(X+173,333,400),V(X+173,333,494),V(X,333,494),V::RightVector);
             Box(RailShade,X+2,X+170,319,326,400,467);
             if(N%3==0)Herbs(X+72,312,457,70,N+47);
         }
@@ -7779,13 +7769,32 @@ struct FBuilder
             Place(MugMesh,V(X+30,253,428),X,.95);
         }
         Place(Decor[8],V(729,231,428),Along.Rotation().Yaw,1.);
+        Block(-1040,520,459.5,5,5,175.5);
+        for(const auto& Seat:DZGast){
+            Block(Seat.X,Seat.Y,Seat.Z+34,45,86,41);
+            if(!Visual)continue;
+            const double Heading=Along.Rotation().Yaw;
+            Place(ChairMesh,V(Seat.X,Seat.Y-60,Seat.A-.7),Heading+3.,.79);
+            Place(ChairMesh,V(Seat.X,Seat.Y+60,Seat.B-.7),Heading+176.,.79);
+            Place(MugMesh,V(Seat.X+17,Seat.Y-8,Seat.Z+75),Heading+27.,.89);
+            Place(Decor[7],V(Seat.X-14,Seat.Y+6,Seat.Z+75),Heading,.81);
+        }
+        if(Visual && DampfGround){
+            for(int I=0;I<22;++I){
+                const double U=-1018.+43.*I;
+                Place(DampfGround,V(U,501+15*FMath::Sin(I*2.4),622),
+                      I*137.5,1.17+.14*(I%4));
+            }
+        }
         if(Visual){
             // Sampled from the same SL01 ground triangles as the adjacent Marzili path.
             auto Border=[&](UStaticMesh* M,std::initializer_list<V> Points){
                 if(!M)return;
                 int I=0;
                 for(const V& P:Points){
-                    Place(M,P,137.51*I,.84+.085*((3*I)%5));
+                    const double Size=M==DampfGrass?
+                        .23+.047*((7*I+3)%6):.79+.11*((3*I)%5);
+                    Place(M,P,137.51*I,Size);
                     ++I;
                 }
             };
@@ -12548,18 +12557,20 @@ struct FBuilder
             }
             if(Id==ShopPane){
                 auto* Dirty=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/AdvancedGlassPack/Materials/02_Dirty/_Examples/M_Glass_Dirty_01.M_Glass_Dirty_01"),nullptr,LOAD_NoWarn | LOAD_Quiet);
-                if(SLRegion::Usable(Dirty)){
+                if(CoatingReady(Dirty)){
                     auto* Pane=UMaterialInstanceDynamic::Create(Dirty,Host);
                     Pane->SetScalarParameterValue(TEXT("VertexPaint_Influence (0-1)"),0.f);
                     Pane->SetScalarParameterValue(TEXT("Dirt_Intensity"),.105f);
                     Pane->SetScalarParameterValue(TEXT("Dirt_Tile"),1.f);
+                    Pane->SetScalarParameterValue(TEXT("OpacityOverride (0-1)"),.13f);
                     Apply(Pane);continue;
                 }
             }
             if(Id==ClearPane || Id==ShopPane){
-                if(auto* Clear=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/AdvancedGlassPack/Materials/01_Clean/M_Glass_CleanMaster.M_Glass_CleanMaster"),nullptr,LOAD_NoWarn); SLRegion::Usable(Clear)){
+                if(auto* Clear=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/AdvancedGlassPack/Materials/01_Clean/M_Glass_CleanMaster.M_Glass_CleanMaster"),nullptr,LOAD_NoWarn); (Id==ShopPane?CoatingReady(Clear):SLRegion::Usable(Clear))){
                     auto* Pane=UMaterialInstanceDynamic::Create(Clear,Host);
                     Pane->SetScalarParameterValue(TEXT("ReflectionBoost (0-1)"),.29f);
+                    if(Id==ShopPane)Pane->SetScalarParameterValue(TEXT("OpacityOverride (0-1)"),.13f);
                     Apply(Pane);continue;
                 }
             }

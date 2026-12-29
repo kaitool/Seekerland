@@ -94,15 +94,31 @@ float rim = smoothstep(-2.,-.9,edge);
 float wet = slRain*smoothstep(.12,.4,.22+.57*slMacro+.23*slPatch+.04*slGrit);
 float3 grey = lerp(float3(.157,.172,.181),float3(.103,.108,.107),rim);
 grey *= (1.+stone*.26+.12*slPatch+.09*slChip+.42*slGrit-.43*joint);
-float chips = .4*slGrit+.38*slChip+.35*slPatch+.26*slMacro;
-float3 gravel = float3(.158,.149,.130)*(1.+chips*.51+.27*slSand);
-float leaf = smoothstep(.14,.65,Canopy.x + .19*slMacro+.075*slPatch+.05*slGrit);
-float pat = .5+.19*sin(xy.x*.7 + 1.6*sin(.34*xy.y))+.55*slMacro+.38*slPatch+.32*slChip;
-float3 turf = lerp(float3(.018,.057,.016),float3(.139,.209,.045),saturate(pat))*(1.+slGrit*.73+slSand*.69);
-wet *= 1.-leaf*.91;
-StoneNormal=normalize(float3(slRelief*lerp(.87,.26,cover)*(1.-wet*.74),1.));
-StoneRough=lerp(.73-.47*wet+.09*slChip,.86,leaf);
-StoneAO=saturate(.97-.21*joint*cover-.09*leaf+.03*slGrit);
+// UV1.x is the vegetation mask, UV1.y is local crown density.
+// A negative value is reserved for surveyed gravel paths.
+float track = 1.-step(-.5,Canopy.y);
+float canopyShade = saturate(Canopy.y);
+float leaf = smoothstep(.14,.65,Canopy.x+.19*slMacro+.075*slPatch+.05*slGrit)*(1.-track);
+float chips = .42*slGrit+.33*slChip+.36*slPatch+.27*slMacro;
+float cobble = smoothstep(.11,.39,slGrit + .43*slChip);
+float darkStone = smoothstep(.1,.41,-slGrit+.31*slChip);
+float hollow = saturate(.42-.74*slMacro-.53*slPatch-.12*slChip);
+float3 gravel = lerp(float3(.158,.149,.130),float3(.137,.118,.094),track)
+              *max(.24,1.+chips*.63+.32*slSand+.49*cobble-.39*darkStone);
+float3 fines = float3(.095,.074,.048)*(1.+.71*slGrit+.25*slChip);
+gravel = lerp(gravel,fines,track*.53*smoothstep(.24,.8,hollow));
+float pat = saturate(.54+.61*slMacro+.49*slPatch+.36*slChip-.24*canopyShade);
+float3 lawn = lerp(float3(.023,.057,.016),float3(.103,.178,.043),pat);
+float wear = smoothstep(.19,.51,.61*slPatch+.54*slMacro+.36*slChip+.14*canopyShade);
+float3 dry = float3(.148,.145,.053)*(1.+.35*slPatch);
+float3 turf = lerp(lawn,dry,.74*wear);
+float litter = canopyShade*smoothstep(.19,.47,slGrit+.32*slChip);
+turf = lerp(turf,float3(.124,.066,.021),.65*litter)
+     * max(.32,1.+.72*slGrit+.58*slSand+.33*slChip);
+wet = lerp(wet,slRain*smoothstep(.34,.91,hollow),track)*(1.-leaf*.92);
+StoneNormal=normalize(float3(slRelief*lerp(.96,.26,cover)*(1.-wet*.74),1.));
+StoneRough=saturate(lerp(.76-.46*wet+.13*slChip,.87-.055*wear,leaf));
+StoneAO=saturate(.98-.21*joint*cover-.10*leaf-.09*canopyShade+.05*slGrit-.08*darkStone);
 return lerp(lerp(gravel,turf,leaf),grey,cover)*(1.-.32*wet);
 """
     if family == "lamp":
@@ -333,6 +349,7 @@ def surfaces():
     roof = material("M_BernClayRoof", family="roof")
     ground = material("M_BernSoil", family="ground")
     material('M_BernCommons', family='commons')
+    material('M_BernUfer', family='commons')
     material('M_BernFlow', family='river')
     material('M_BernShop', family='shop')
     return roof, ground

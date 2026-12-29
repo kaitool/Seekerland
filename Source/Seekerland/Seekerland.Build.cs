@@ -8,7 +8,7 @@ public class Seekerland : ModuleRules
         PublicDependencyModuleNames.AddRange(new[] {
             "Core", "CoreUObject", "Engine", "InputCore", "ProceduralMeshComponent"
         });
-        PrivateDependencyModuleNames.AddRange(new[] { "RenderCore", "RHI", "ImageCore" });
+        PrivateDependencyModuleNames.AddRange(new[] { "RenderCore", "RHI", "ImageCore", "Niagara" });
         if (target.Type == TargetType.Editor && target.Platform == UnrealTargetPlatform.Mac)
         {
             PrivateDependencyModuleNames.AddRange(new[] { "UATHelper", "UnrealEd" });

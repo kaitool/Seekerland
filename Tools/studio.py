@@ -142,6 +142,21 @@ def create_level():
         raise RuntimeError("Map creation did not complete. Check " + str(log))
 
 
+def prepare_ground():
+    # Existing levels are never regenerated. Only a new versioned material
+    # is saved. A later launch does not reopen the editor to create it.
+    ground = ROOT / "Content/Seekerland/Materials/M_BernUfer_V3.uasset"
+    if ground.is_file() and ground.stat().st_size > 0:
+        return
+    script = ROOT / "Content/Python/sl_prepare_ground.py"
+    LOGS.mkdir(parents=True, exist_ok=True)
+    log = LOGS / ("BernGround-" + str(time.time_ns()) + ".log")
+    command(EDITOR, PROJECT, "-ExecutePythonScript=" + str(script),
+            "-unattended", "-nop4", "-nosplash", "-abslog=" + str(log))
+    if not ground.is_file() or not log.is_file() or "SL_UFER_READY" not in log.read_text(errors="replace"):
+        raise RuntimeError("Ground preparation failed. Check " + str(log))
+
+
 def test():
     for pattern in ("gtfs_test.py","editor_test.py"):
         command(sys.executable,"-B","-m","unittest","discover","-s","Tests","-p",pattern,"-v")
@@ -181,7 +196,7 @@ def play(duel):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action",choices=["doctor","stage","test","compile","setup","solo","duel","smoke","package"])
+    parser.add_argument("action",choices=["doctor","stage","test","compile","prepare-ground","setup","solo","duel","smoke","package"])
     parser.add_argument("--legacy",type=Path,help="Existing read-only Bern project root instead of downloading survey data")
     parser.add_argument("--full",action="store_true",help="Stage all 128 padded cells")
     args = parser.parse_args()
@@ -194,6 +209,8 @@ def main():
     doctor()
     if args.action == "doctor":
         return
+    if args.action == "prepare-ground":
+        return prepare_ground()
     if args.action == "compile":
         return compile_editor()
     if args.action == "setup":

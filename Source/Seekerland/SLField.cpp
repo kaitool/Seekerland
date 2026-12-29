@@ -724,7 +724,10 @@ void ASLFieldState::PostInitializeComponents()
 {
     Super::PostInitializeComponents();
     if (!GetWorld() || !GetWorld()->IsGameWorld() || !GetWorld()->GetMapName().EndsWith(TEXT("Bern"))) return;
-    bSurveyLoaded = SLWeather::BuildSurvey(this, Surface(TEXT("M_BernCommons")),
+    const bool bRiverSoil=FPackageName::DoesPackageExist(TEXT("/Game/Seekerland/Materials/M_BernUfer_V3"));
+    UMaterialInterface* GroundFinish=bRiverSoil?Surface(TEXT("M_BernUfer")):nullptr;
+    if(!GroundFinish)GroundFinish=Surface(TEXT("M_BernCommons"));
+    bSurveyLoaded = SLWeather::BuildSurvey(this, GroundFinish,
                               Surface(TEXT("M_BernClayRoof")), Surface(TEXT("M_BernSandstone")));
     if (bSurveyLoaded)
     {
