@@ -3,6 +3,7 @@
 Run with Python 3 from the installed Seekerland project root. No binary assets, maps,
 Fab packages or saved games are replaced. Use --check for a read-only preflight.
 Use --mac for a local, verified Mac app with a fresh cook. The previous app is kept under Builds for recovery.
+Use --finish-mac [--check] to resume an interrupted Xcode copy without recooking.
 Use --install-only to back up, apply and test without starting Unreal.
 """
 import argparse
@@ -216,7 +217,7 @@ def check_inputs(root, source, engine):
     return free, previous
 
 
-def verify_stage(root, stage, targets, started):
+def verify_stage(root, stage, targets, started, inputs_only=False):
     out = stage/"Mac"
     app = out/"Seekerland.app"
     exe = app/"Contents/MacOS/Seekerland"
@@ -234,13 +235,17 @@ def verify_stage(root, stage, targets, started):
                  "Geo/Bern/preview.bin", "Geo/Bern/crowns.bin", "Geo/Bern/manifest.json"):
         if ("Seekerland/Content/"+path).casefold() not in staged:
             missing.append(path)
-    packs = app/"Contents/UE/Seekerland/Content/Paks"
-    for ext in ("pak", "utoc", "ucas"):
-        f = packs/("Seekerland-Mac."+ext)
-        if not f.is_file() or not f.stat().st_size:
+    source = out/"Seekerland/Content/Paks"
+    packs = source if inputs_only else app/"Contents/UE/Seekerland/Content/Paks"
+    for name in ("Seekerland-Mac.pak", "Seekerland-Mac.utoc", "Seekerland-Mac.ucas", "global.utoc", "global.ucas"):
+        f = packs/name
+        if (not f.is_file() or not f.stat().st_size or not (source/name).is_file()
+                or f.stat().st_size != (source/name).stat().st_size):
             missing.append(f.name)
     if missing:
         raise SystemExit("Paket unvollständig: " + ", ".join(missing))
+    if inputs_only:
+        return
     # Finder may mark the root of a newly generated bundle with FinderInfo.
     # Never strip quarantine, entitlements, or the signature. Only touch new output.
     if started > 0 and app.stat().st_mtime + 2 >= started and not app.is_symlink():
@@ -250,6 +255,103 @@ def verify_stage(root, stage, targets, started):
     subprocess.run(["/usr/bin/codesign", "--verify", "--strict", str(app)], check=True)
     print("Mac-App geprüft", app, flush=True)
     return app
+
+
+def clone_archive(src, dst):
+    """APFS copy-on-write only. Never overwrite or fall back to a full copy."""
+    import ctypes
+    if dst.is_symlink() or src.resolve() != src or dst.resolve() != dst:
+        raise SystemExit("Umgeleiteter Archivpfad.")
+    stat = src.stat()
+    if dst.parent.stat().st_dev != stat.st_dev:
+        raise SystemExit("Quelle und Ziel müssen auf demselben APFS-Volume liegen.")
+    if not dst.exists():
+        clone = ctypes.CDLL(None, use_errno=True).clonefile
+        clone.argtypes = (ctypes.c_char_p, ctypes.c_char_p, ctypes.c_int)
+        clone.restype = ctypes.c_int
+        if clone(os.fsencode(src), os.fsencode(dst), 0):
+            err = ctypes.get_errno()
+            raise OSError(err, os.strerror(err), str(dst))
+        os.utime(dst, ns=(stat.st_atime_ns, stat.st_mtime_ns), follow_symlinks=False)
+    current = dst.stat()
+    if (not dst.is_file() or current.st_size != stat.st_size or
+            current.st_mtime_ns != stat.st_mtime_ns or current.st_ino == stat.st_ino):
+        raise SystemExit("Vorhandene Kopie weicht ab. Kein Überschreiben.")
+    print("APFS-Kopie prüfen", dst.name, flush=True)
+    subprocess.run(["/usr/bin/cmp", "-s", str(src), str(dst)], check=True)
+
+
+def finish_mac(root, check=False):
+    # Resume only this project's latest completed cook after a failed Xcode copy.
+    if sys.platform != "darwin":
+        raise SystemExit("Nur auf macOS möglich.")
+    plan(root, root)  # Only resume the exact installed source revision.
+    log = max((root/"Builds").glob("Bern-Mac-*/Build.log"),
+              key=lambda f: f.stat().st_mtime, default=None)
+    if log is None or log.resolve() != log:
+        raise SystemExit("Kein lokales Build-Protokoll gefunden.")
+    started = log.stat().st_birthtime
+    text = log.read_text(encoding="utf8", errors="replace")
+    tail = text.partition("STAGE COMMAND STARTED")[2]
+    if ("COOK COMMAND COMPLETED" not in text or "** BUILD SUCCEEDED **" in tail or "AutomationTool exiting with ExitCode=" not in tail
+            or "run UnrealPak, ExitCode=0" not in tail or "** BUILD FAILED **" not in tail
+            or not any("Seekerland-Mac.ucas." in line and "No space left on device" in line
+                       for line in tail.splitlines())):
+        raise SystemExit("Kein abgeschlossener Build mit diesem Kopierfehler.")
+    stage = root/"Saved/StagedBuilds"
+    out = stage/"Mac"
+    app = out/"Seekerland.app"
+    workspace = root/"Intermediate/ProjectFiles/Seekerland_Mac_Seekerland.xcworkspace"
+    developer = Path("/Applications/Xcode.app/Contents/Developer")
+    xcode = developer/"usr/bin/xcodebuild"
+    rel = Path("Seekerland/Content/Paks/Seekerland-Mac.ucas")
+    src, dst = out/rel, app/"Contents/UE"/rel
+    if (out.resolve() != out or not workspace.is_dir() or workspace.resolve() != workspace or not xcode.is_file()
+            or not dst.parent.is_dir() or not os.access(app/"Contents/MacOS/Seekerland", os.X_OK)
+            or (app/"Contents/_CodeSignature").exists() or any(f.is_symlink() for f in out.rglob("*"))
+            or any(dst.parent.glob(".Seekerland-Mac.ucas.*"))):
+        raise SystemExit("Xcode-Projekt oder unvollständige App prüfen. Läuft noch eine Kopie?")
+    # Xcode synchronizes with --delete: refuse stray files in the generated bundle.
+    ue = app/"Contents/UE"
+    if any(not (out/f.relative_to(ue)).exists() for f in ue.rglob("*")):
+        raise SystemExit("Zusätzliche Dateien in der App. Synchronisation gestoppt.")
+    if dst.exists() and (dst.stat().st_size != src.stat().st_size or
+                         dst.stat().st_mtime_ns != src.stat().st_mtime_ns):
+        raise SystemExit("Abweichendes Zielarchiv. Kein Überschreiben.")
+    for f in (src, src.with_suffix(".utoc"), src.with_suffix(".pak"),
+              src.with_name("global.ucas"), src.with_name("global.utoc"),
+              out/"Manifest_UFSFiles_Mac.txt", app/"Contents/Info.plist",
+              root/"Saved/Cooked/Mac/Seekerland/Metadata/ReferencedSet.txt"):
+        if (f.resolve() != f or not f.is_file() or not f.stat().st_size or
+                not started-2 <= f.stat().st_mtime <= log.stat().st_mtime+2):
+            raise SystemExit(f"Fehlende oder veraltete Build-Datei: {f.name}")
+    targets = cook_targets(root)
+    verify_stage(root, stage, targets, started, inputs_only=True)
+    print(f"{len(targets)} Ziele, Bern-Geodaten und {src.stat().st_size/2**30:.2f} GiB Archiv geprüft.", flush=True)
+    args = [str(xcode), "build", "-workspace", str(workspace), "-scheme", "Seekerland",
+            "-configuration", "Development", "-destination", "generic/platform=macOS",
+            "CODE_SIGN_ALLOW_ENTITLEMENTS_MODIFICATION=YES", "SYMROOT="+str(stage),
+            "EFFECTIVE_PLATFORM_NAME=Mac", "UE_OVERRIDE_STAGE_DIR="+str(out),
+            "UE_XCODE_BUILD_MODE=Stage", "-hideShellScriptEnvironment"]
+    if check:
+        return
+    clone_archive(src, dst)
+    # The generated rsync -a step skips the matching clone by size and timestamp.
+    env = dict(os.environ, DEVELOPER_DIR=str(developer), UBT_NO_POST_DEPLOY="true",
+               UE_SKIP_STAGEDDATA_SYNC="0")
+    path = log.parent/("Finish-"+str(time.time_ns())+".log")
+    print("Xcode-Abschluss", path, flush=True)
+    with path.open("x", encoding="utf8") as report:
+        with subprocess.Popen(args, cwd=root, env=env, stdout=subprocess.PIPE,
+                              stderr=subprocess.STDOUT, text=True, errors="replace") as proc:
+            for line in proc.stdout:
+                report.write(line)
+                report.flush()
+                print(line, end="", flush=True)
+            if proc.wait():
+                raise SystemExit(f"Xcode-Abschluss fehlgeschlagen. Siehe {path}")
+    app = verify_stage(root, stage, targets, started)
+    subprocess.run(["/usr/bin/open", str(app)], check=True)
 
 
 def package_mac(root, engine):
@@ -286,6 +388,12 @@ def package_mac(root, engine):
                 print(line, end="", flush=True)
             if proc.wait():
                 raise SystemExit("Build fehlgeschlagen. Protokoll " + str(logs/"Build.log"))
+    # UAT may return zero despite a nested Xcode failure. Never open a partial bundle.
+    stage_text = (logs/"Build.log").read_text(errors="replace").partition("STAGE COMMAND STARTED")[2]
+    if "** BUILD FAILED **" in stage_text and "** BUILD SUCCEEDED **" not in stage_text:
+        if "No space left on device" in stage_text:
+            return finish_mac(root)
+        raise SystemExit("Xcode-Fehler. Siehe " + str(logs/"Build.log"))
     app = verify_stage(root, stage, cook_targets(root), started)
     subprocess.run(["/usr/bin/open", str(app)], check=True)
 
@@ -296,18 +404,29 @@ def main():
     mode.add_argument("--check", action="store_true")
     mode.add_argument("--install-only", action="store_true")
     parser.add_argument("--mac", action="store_true", help="Eigenständige Mac-App erstellen und öffnen")
+    parser.add_argument("--finish-mac", action="store_true", help="Nach Platzmangel nur Xcode abschliessen")
     args = parser.parse_args()
+    if args.finish_mac and (args.install_only or args.mac):
+        parser.error("--finish-mac ist nur mit --check kombinierbar.")
     if args.mac and args.install_only:
         parser.error("--mac und --install-only schliessen sich aus.")
     source = Path(__file__).resolve().parents[1]
     root = Path.cwd().resolve()
     if not (root/"Seekerland.uproject").is_file() or not (root/"Content/Seekerland/Generated/Bern.umap").is_file():
         raise SystemExit("Im bestehenden Unreal-Projekt Seekerland ausführen.")
+    if args.finish_mac:
+        return finish_mac(root, args.check)
     changes = plan(source, root)
     print("Zu aktualisierende Dateien", len(changes), flush=True)
     if args.mac:
         engine = Path(os.environ.get("UE_ROOT", "/Users/Shared/Epic Games/UE_5.9"))/"Engine"
         free, previous = check_inputs(root, source, engine)
+        if not args.check:
+            stage = root/"Saved/StagedBuilds/Mac"
+            archive = Path("Seekerland/Content/Paks/Seekerland-Mac.ucas")
+            if ((stage/"Seekerland.app").exists() and (stage/archive).is_file()
+                    and not (stage/"Seekerland.app/Contents/UE"/archive).is_file()):
+                raise SystemExit("Unvollständige App. Zuerst --finish-mac --check verwenden.")
         if not args.check and free <= previous:
             raise SystemExit("Weniger Platz frei als die bisherige App benötigt.")
     if args.check:
