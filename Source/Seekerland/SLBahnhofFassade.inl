@@ -108,7 +108,38 @@ if(FApp::CanEverRender() && Host->GetNetMode()!=NM_DedicatedServer){
     }
     for(double S:{-1.,1.}){
         const double U=C+S*1855.;
+        if(S>0.){
+            // Shop windows behind the imported awnings, with a centred pair of closed doors.
+            Box(PowderSteel,U-945,U+945,56,68,5,17);
+            Box(Graphite,U-946,U+946,56,70,251,332);
+            for(int I=-6;I<6;++I){
+                const double L=U+157.*I,R=L+157.;
+                const bool Door=I==-1 || I==0;
+                Pane(ShopPane,L+3,R-3,64,17,251);
+                Pane(PowderSteel,L-3,L+3,69,14,252);
+                if(Door){
+                    const double T=U+(I<0?-14.:14.);
+                    Pane(Alloy,L+3,R-3,68,17,23);
+                    Rod(Brass,V(T,77,88),V(T,77,153),2.,6);
+                    for(double H:{92.,149.})Rod(Brass,V(T,64,H),V(T,77,H),1.6,5);
+                }else{
+                    const double T=L+78.5,H=172.+(I+6)%3*11.;
+                    Pane(WalnutSeat,L+3,R-3,60,17,83);
+                    Pane(CutStone,L+3,R-3,61,83,88);
+                    Pane(Alloy,T-1,T+1,58,H+16,253);
+                    Face(Forged,V(T-16,60,H),V(T+16,60,H),V(T+8,60,H+17),V(T-8,60,H+17),V::RightVector);
+                    Pane(Honey,T-14,T+14,61,H-3,H);
+                }
+            }
+            Pane(PowderSteel,U+939,U+945,69,14,252);
+            Box(PowderSteel,U-942,U+942,256,278,296,337);
+            Soffit(Honey,U-930,U+930,261,267,295);
+            Letter(TEXT("Restaurant"),V(U-622,280,316),24,FColor::White);
+            Letter(TEXT("Bar"),V(U,280,316),24,FColor::White);
+            Letter(TEXT("Take Away"),V(U+622,280,316),24,FColor::White);
+        }
         for(int I=-2;I<=2;++I){
+            if(S>0. && I==0)continue;
             const double X=U+405.*I;
             Pane(Lead,X-198,X+198,48,79,85);
             Pane(Zinc,X-198,X+198,51,204,210);

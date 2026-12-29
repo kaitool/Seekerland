@@ -7,6 +7,13 @@ static void DZGartenBelag(TPaint& Draw,double Length,double Left,double Right,
     if(Court){
         if(High<0. || Low>998.)return;
         Draw(3,0.,Length,0.,985.);
+        // West door aligns with -92.1 in this longer garden frame.
+        // Continue the existing paving beneath the planters, then inset a grate.
+        Draw(3,-509.,0.,0.,985.);
+        Draw(8,-485.,0.,8.,414.);
+        Draw(7,-199.,15.,30.,334.);
+        for(double U=-194.;U<15.;U+=7.)Draw(2,U,U+1.4,30.,334.);
+        for(double V0:{35.,184.,328.})Draw(2,-199.,15.,V0,V0+3.);
         Draw(8,0.,Length,8.,144.);
         Draw(8,0.,1330.,144.,899.);
         Draw(6,0.,Length,913.,981.);
@@ -27,6 +34,8 @@ static void DZGartenBelag(TPaint& Draw,double Length,double Left,double Right,
             Draw(1,0.,1330.,V,V+1.);
         for(double U=173.;U<1330.;U+=173.)
             Draw(1,U,U+1.,145.,898.);
+        Draw(3,Length,Length+190.,145.,414.);
+        Draw(6,Length,Length+190.,395.,414.);
         Draw(3,Length,Length+350.,414.,660.);
         return;
     }
@@ -66,6 +75,64 @@ static void DZGartenBelag(TPaint& Draw,double Length,double Left,double Right,
             Draw(I%5?5:1,U,U+Radius,D-Half+Lean*U,D+Half+Lean*U,Lean);
         if(I%10==2 && U+1.2<Length)
             Draw(1,U,U+1.2,126.,139.);
+    }
+}
+
+// Break the paving on alternating courses. Clip the three iron grates and
+// the aggregate margin to the same ground triangles as the riverside path.
+template<class TPaint>
+static void DZAareBelag(TPaint& Draw,double Length,double Left,double Right,double Low,double High)
+{
+    if(High<0. || Low>304. || Right<0. || Left>Length)return;
+    Draw(11,0.,Length,0.,28.);
+    Draw(8,0.,Length,28.,268.);
+    Draw(6,0.,Length,268.,304.);
+    Draw(7,0.,Length,267.,269.);
+    for(int J=0;J<3;++J){
+        const double D=28.+J*80.;
+        if(Low>D+80. || High<D)continue;
+        Draw(6,0.,Length,D,D+1.15);
+        for(double U=J%2?64.:128.;U<Length-2.;U+=128.)
+            if(U+1.2>=Left && U<=Right)Draw(6,U,U+1.2,D+1.15,D+80.);
+    }
+    for(double X:{57.,706.,Length-103.}){
+        if(Right<X-16. || Left>X+16. || Low>69. || High<26.)continue;
+        Draw(1,X-16.,X+16.,26.,69.);
+        for(int J=0;J<7;++J)Draw(2,X-14.,X+14.,29.+5.7*J,31.+5.7*J);
+    }
+    for(double X:{359.,1080.,1441.,1801.,2162.,2522.,2882.}){
+        if(Right<X-24. || Left>X+24. || Low>27.)continue;
+        Draw(6,X-24.,X+24.,0.,27.);
+        Draw(7,X-18.,X+18.,25.,26.4);
+    }
+}
+
+// The wing projects 159 cm in front of the entrance. Run the paving to its
+// wall, then tie the concrete forecourt into the setts at the approach.
+template<class TPaint>
+static void DZWestBelag(TPaint& Draw,double Length,double Left,double Right,double Low,double High)
+{
+    if(High< -620. || Low>1224. || Left>Length || Right<0.)return;
+    if(Left<=532.){
+        Draw(8,0.,532.,-620.,161.);
+        Draw(8,159.,532.,161.,1224.);
+        Draw(6,527.,532.,-620.,1224.);
+        for(double Y0=-576.;Y0<1220.;Y0+=128.){
+            if(Y0+1.<Low || Y0>High)continue;
+            Draw(1,Y0<161.?14.:164.,499.,Y0,Y0+1.);
+            if(Y0>165. || Y0< -166.)Draw(1,499.,527.,Y0,Y0+1.);
+        }
+        for(double X0=174.;X0<526.;X0+=174.)Draw(1,X0,X0+1.,-620.,1224.);
+        Draw(1,499.,516.,-166.,165.);
+        if(Right>=499. && Left<=516.)
+            for(double Y0=-162.;Y0<160.;Y0+=11.)Draw(2,501.,514.,Y0,Y0+2.);
+    }
+    Draw(6,532.,Length,-244.,191.);
+    // Letterbox-sized setts at the two margins, in the same plane as the route.
+    for(double Edge:{-244.,173.}){
+        Draw(1,532.,Length,Edge+8.,Edge+9.2);
+        for(double U=546.;U<Length-2.;U+=41.)
+            if(U+1.2>=Left && U<=Right)Draw(7,U,U+1.2,Edge,Edge+8.);
     }
 }
 

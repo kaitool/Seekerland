@@ -1,4 +1,4 @@
-"""Apply the Bern source update to a local project at the b772c46d baseline.
+"""Apply the Bern source update to a local project at the 83a4bf08 baseline.
 
 Run with Python 3 from the installed Seekerland project root. No binary assets, maps,
 Fab packages or saved games are replaced. Use --check for a read-only preflight.
@@ -12,16 +12,16 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory, mkdtemp
 
-# Each entry describes a single file in the public b772c46d source tree
+# Each entry describes a single file in the public 83a4bf08 source tree
 # and the corresponding file in this update. None denotes a new file.
 FILES = {
     "Source/Seekerland/SLBernStreet.h": [
-        "578cdef80856af6de5b126a4697a21346d5f159346da281807d9af9477149841",
-        "55446fa4adbf1df1b406382d00c652cfead919d485c67b96e56561ab2780f18d"
+        "55446fa4adbf1df1b406382d00c652cfead919d485c67b96e56561ab2780f18d",
+        "6feef1e48165476fdf8bb3aa6dd72dd001b280c1cb3c25947a1fa78df51c2c1a"
     ],
     "Source/Seekerland/BernPreview.h": [
-        "3b019a860ceea24c8052ae77dd07b4df4c43fd546dd38446efbda2ffa5086aa1",
-        "1ed884b7db3a87d9b42aadbcfc7bba409f8797ee5985df62c9fde950a7889755"
+        "1ed884b7db3a87d9b42aadbcfc7bba409f8797ee5985df62c9fde950a7889755",
+        "ac1ff5a98d6ef70ca82f48e57321ef93d1afeee31489237cf3ddd33684bc2d76"
     ],
     "Source/Seekerland/SLField.cpp": [
         "f8a01b94e62c267082940f94c0119cc24f465b496dc167c0a61369b7af380df1",
@@ -32,16 +32,16 @@ FILES = {
         "5e6575ad45a5269bcb6dbb840777c90d97ae522a47ab40251190054fc4126228"
     ],
     "Tests/riverside_test.py": [
-        "09875d3d8c514f967a4d626fb87ad4873ecda5f3f940092b5b0232c332b3b49f",
-        "5a427d6688887d52cff28f87d8e0bb9272f91ee2b04ac105378c495d82e442e0"
+        "5a427d6688887d52cff28f87d8e0bb9272f91ee2b04ac105378c495d82e442e0",
+        "1cb06ab12f84bb9e3d5d4e94c5693afd68acd242f9b41c8cfc07421f95e9e2af"
     ],
     "Source/Seekerland/SLBernMesh.h": [
         "d64a84392c1c53c8b06199fe411ad981e12559ae53c336247efad02aee1f8bbc",
         "d64a84392c1c53c8b06199fe411ad981e12559ae53c336247efad02aee1f8bbc"
     ],
     "Config/DefaultEditor.ini": [
-        "c14e10fc9eb50cb3d84a48460dd2e765105965e8e420522c63dd7ece8c32bd92",
-        "daf97afd70d21179003a4439f3fa166de772f72b43cd66a3535dd6ee944dd0e6"
+        "daf97afd70d21179003a4439f3fa166de772f72b43cd66a3535dd6ee944dd0e6",
+        "26c6ed179c76e5b9e931e8eb3cb9b433f40979d66f67aa873a3b999a6d444a71"
     ],
     "Source/Seekerland/SLRunner.h": [
         "e9bfa6fc7a7b0eca42e46fb103b67e782eaae1977e9439118debbcb0b9912547",
@@ -65,11 +65,11 @@ FILES = {
     ],
     "Source/Seekerland/SLBahnhofFassade.inl": [
         "8fcd4fb0245d1f9451aec4edcfdddb5e951bf84d0cad9436f3a6a0c2aaccb4f8",
-        "8fcd4fb0245d1f9451aec4edcfdddb5e951bf84d0cad9436f3a6a0c2aaccb4f8"
+        "2a65797ea6b63b0d992d6f9e2838b191f75e0e305507caab96577bbc89ef5af5"
     ],
     "Source/Seekerland/SLDampfGarten.inl": [
         "1df50872774365dc58286daacbcf4d525ce2c3ac312f8df4f58c61f14a822c97",
-        "1df50872774365dc58286daacbcf4d525ce2c3ac312f8df4f58c61f14a822c97"
+        "9f7288d395ada846d49dee48c2ed3be33d43d819422e9ac6bd97a9a03086c9e1"
     ],
     "Source/Seekerland/SLStepMotion.inl": [
         "449091366403101db1cca9181effe2c2a2306fc9d2e884d9215bfd5777a9a075",
@@ -85,19 +85,23 @@ FILES = {
     ],
     "Source/Seekerland/SLKramDetails.inl": [
         "daf47a8dd5ca5160e60ac21250104ec301043a50b13a5d1957a483c8222562b2",
-        "daf47a8dd5ca5160e60ac21250104ec301043a50b13a5d1957a483c8222562b2"
+        "59076ca0af61c7d24a5013e14512e39a1271874fd0027ed4db2c01d4b8dd4a3b"
     ],
     "Source/Seekerland/SLZytWest.inl": [
-        None,
+        "2b233b6a3149210e74b640c240943b4b22e8be3f84844d4dcc1d52931289fc64",
         "2b233b6a3149210e74b640c240943b4b22e8be3f84844d4dcc1d52931289fc64"
     ],
     "Source/Seekerland/SLHirschStop.inl": [
-        None,
+        "b353cb09535a4377a56c00983f84d727db3ef1e750ffe08ffec3d8a815ec7e90",
         "b353cb09535a4377a56c00983f84d727db3ef1e750ffe08ffec3d8a815ec7e90"
     ],
     "Source/Seekerland/SLBaerenSeats.inl": [
-        None,
+        "fac11325f73e98523cacf71d5f8fa9488fe408957a50d00b520b4294133b913c",
         "fac11325f73e98523cacf71d5f8fa9488fe408957a50d00b520b4294133b913c"
+    ],
+    "Source/Seekerland/SLMillDetail.inl": [
+        None,
+        "29780bef2e4989130ee25f28696fa67ecdede7d6614f96faf66b825bcd6a853c"
     ]
 }
 

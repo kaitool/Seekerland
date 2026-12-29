@@ -1507,6 +1507,191 @@ class Survey(unittest.TestCase):
         y,extent=map(float,collider.groups())
         self.assertEqual(tuple(map(float,visible.groups())),(y-extent,y+extent))
 
+    def test_station_cafe_on_final_grade(self):
+        street=(SRC/'SLBernStreet.h').read_text()
+        front=(SRC/'SLBahnhofFassade.inl').read_text()
+        grid=(SRC/'BernPreview.h').read_text()
+        self.assertIn('G=5.+.01*Y',street)
+        self.assertIn('Block(X,Y,G+52.,110,43,54)',street)
+        self.assertIn('Pane(ShopPane,L+3,R-3,64,17,251)',front)
+        self.assertIn('4095.+FMath::Max(0.,L)*.010',grid)
+        length=math.hypot(5659,1393)
+        for j in range(3):
+            u,v=length/2+1240+530*j,443+65*j
+            self.assertGreater(u-110-(length/2+805),300)
+            self.assertGreater(v-43-69,300)
+            # The raw DEM is graded at each triangle vertex before collision.
+            # Check that every supporting triangle is on the full-weight apron.
+            for du in range(-110,111,10):
+                for dv in (-43,-20,0,20,43):
+                    x=-92110+(5659*(u+du)+1393*(v+dv))/length
+                    y=-21346+(5659*(v+dv)-1393*(u+du))/length
+                    faces=self.grid[x//200,y//200]
+                    self.assertTrue(faces)
+                    for tri in faces:
+                        if not all(min(t[m] for t in tri)<=p<=max(t[m] for t in tri) for m,p in enumerate((x,y))):
+                            continue
+                        for east,south,z in tri:
+                            a=.971014*(east+92110)-.239022*(south+21346)
+                            b=.239022*(east+92110)+.971014*(south+21346)
+                            self.assertTrue(360<=a<=5600 and 0<=b<=1030,(a,b))
+                    local=.239022*(x+92110)+.971014*(y+21346)
+                    self.assertAlmostEqual(.01*local,.01*(v+dv),delta=.001)
+
+    def test_station_fixed_lights_and_portal(self):
+        street=(SRC/'SLBernStreet.h').read_text()
+        panes=street.split('void Station()',1)[1].split('for(double Q:{',1)[1].split('// Station threshold:',1)[0]
+        self.assertIn('Block((JambL+JambR)*.5,-109.,158.5,(JambR-JambL)*.5,7.,151.5)',panes)
+        a,b=map(float,panes.split('}',1)[0].split(','))
+        self.assertGreater((b-5)-(a+5),400)
+        self.assertIn('const double FrontY=S>0.?69.:78.',street)
+        passage=street.split('void Christoffel(){',1)[1]
+        data=passage.split('Passage[][4]=',1)[1].split(';',1)[0]
+        rows=[tuple(map(float,t.split(','))) for t in re.findall(r'\{([^{}]+)\}',data)]
+        self.assertIn('for(double Side:{-72.,72.})',passage)
+        self.assertIn('Block(430,31,132,174,25,128)',passage)
+        self.assertIn('Block(0,34,51,98,29,55)',passage)
+        for j,(a,b) in enumerate(segments(rows),1):
+            # At the tightest end of each linear section, allow a full 70 cm
+            # player capsule on each side of the two tactile bands.
+            margin=min(a[2]-a[1],b[2]-b[1])/2-83
+            self.assertGreater(margin-(151 if j==3 else 0),70)
+        y,l,r,z=rows[2]
+        self.assertGreater((r-l)/2-182*2.5-31,80)
+        y1,l1,r1,z1=rows[3]
+        spacing=math.hypot(y1-y,r1-r)/6
+        self.assertLess(98+4,spacing/2)
+        self.assertGreater(256,spacing/2+4)
+        self.assertLess(604,1.5*spacing-4)
+
+    def test_riverside_terrace_and_awning(self):
+        grid=(SRC/'BernPreview.h').read_text()
+        garden=(SRC/'SLDampfGarten.inl').read_text()
+        street=(SRC/'SLBernStreet.h').read_text()
+        self.assertIn('DZAareBelag(Paint,Len,L,R,Lo,Hi)',grid)
+        self.assertIn('Draw(6,0.,Length,268.,304.)',garden)
+        self.assertIn('57.,706.,Length-103.',garden)
+        self.assertIn('57.,706.,Span-103.',street)
+        self.assertIn('RailA(A.X,66.',street)
+        route=points('BernPreview.h','MarziliUfer')
+        def frame(u,d):
+            length=math.hypot(517,3201)
+            return -56581+(517*u+3201*d)/length,67609+(517*d-3201*u)/length
+        def clearance(x,y):
+            for (a,b,_),(c,e,_) in segments(route):
+                dx,dy=c-a,e-b
+                f=max(0.,min(1.,((x-a)*dx+(y-b)*dy)/(dx*dx+dy*dy)))
+                self.assertGreater(math.hypot(x-a-dx*f,y-b-dy*f),155.)
+        for u in range(0,3243,13):
+            clearance(*frame(u,304))
+        poles=points('SLBernStreet.h','DampfPoles')
+        for (a,d,z),(b,e,h) in segments(poles):
+            for k in range(11):
+                t=k/10
+                foot=self.floor(*frame(a+(b-a)*t,d+(e-d)*t))[0]
+                lamp=18 if k in (2,7) else 0
+                self.assertGreater(z+(h-z)*t+312-156*t*(1-t)-lamp-foot,245)
+
+    def test_mill_service_counter_and_vines(self):
+        mill=(SRC/'SLMillDetail.inl').read_text()
+        street=(SRC/'SLBernStreet.h').read_text()
+        self.assertIn('Box(PolishedSill,1210,1520,198,305,402,408)',mill)
+        self.assertIn('Block(1365,251.5,347.5,155,53.5,60.5)',street)
+        length=math.hypot(1709,275)
+        def ground(u,v):
+            return self.floor(-58290+(1709*u-275*v)/length,67334+(275*u+1709*v)/length)[0]
+        for u in range(1210,1521,10):
+            for v in (198,251.5,305):
+                self.assertTrue(98<408-ground(u,v)<116,(u,v))
+        self.assertAlmostEqual(ground(1470,400),293.6,delta=.2)
+        roots=points('SLMillDetail.inl','RootsDZ')
+        self.assertEqual(len(roots),6)
+        for u,v,z in roots:
+            self.assertAlmostEqual(ground(u,v),z,delta=.2)
+        self.assertNotIn('LoadObject<',mill)
+        for name in ('ground_05_01','ground_08_02'):
+            path='/Game/PN_FoliageCollection/Meshes/groundPlantMesh/'+name
+            self.assertIn('FoliageMesh(TEXT("'+path+'.'+name+'"))',street)
+            self.assertIn('+Map='+path,(ROOT/'Config'/'DefaultEditor.ini').read_text())
+            self.assertIn(path+'.'+name,(SRC/'BernPreview.h').read_text())
+
+    def test_kreuzgasse_sill_heights(self):
+        west=(SRC/'SLKramDetails.inl').read_text().split('void KreuzgasseWest(){',1)[1]
+        self.assertIn('Frame(V(4267,-19124,0),V(4463,-17044,0));',west)
+        levels=list(map(float,west.split('Levels[]={',1)[1].split('}',1)[0].split(',')))
+        self.assertEqual(len(levels),7)
+        d=math.hypot(196,2080)
+        for k in range(1201):
+            t=k/1200
+            x,y=4267+196*t-2080*19/d,-19124+2080*t+196*19/d
+            i=min(5,k//200)
+            height=levels[i]+(levels[i+1]-levels[i])*(t*6-i)
+            self.assertAlmostEqual(self.floor(x,y)[0],height,delta=4.)
+        self.assertNotRegex(west,r'\b(?:Stone|Slate|Block)\b')
+
+    def test_garden_entry_and_service_wing(self):
+        src=(SRC/'SLBernStreet.h').read_text()
+        mill=(SRC/'SLMillDetail.inl').read_text()
+        grid=(SRC/'BernPreview.h').read_text()
+        self.assertIn('MillEntrance();',src)
+        self.assertIn('MillServiceWing();',src)
+        self.assertIn('FVector(-59957.,65722.,0.)',grid)
+        faces=survey_section((-63000,63000),2)
+        edge={(-60041.,66247.,32.),(-59873.,65197.,32.)}
+        self.assertTrue(any(edge.issubset(set(face)) and max(p[2] for p in face)==645 for face in faces))
+        self.assertIn('Box(GreenCedar,Center-105,Center+105,12,23,300,Spring)',mill)
+        d=math.hypot(1719,275)
+        pots=points('SLMillDetail.inl','DZPots')
+        for u,v,h in pots:
+            x,y=-60009+(1719*u-275*v)/d,67054+(275*u+1719*v)/d
+            self.assertAlmostEqual(self.floor(x,y)[0],h,delta=.12)
+            self.assertGreater(abs(420-u)-25,100)
+        for i,p in enumerate(pots):
+            for other in pots[i+1:]:
+                self.assertGreater(math.dist(p[:2],other[:2]),50)
+        # At the western cultural entrance the connected path must include
+        # the actual arrival coordinate with enough space for the capsule.
+        a,b,c,d=map(float,re.search(r'Segment\(FVector\(([-\d.]+),([-\d.]+),0\),FVector\(([-\d.]+),([-\d.]+),0\),609\)',grid).groups())
+        length=math.hypot(c-a,d-b)
+        u,v=(c-a)/length,(d-b)/length
+        field=(SRC/'SLField.cpp').read_text()
+        x,y,z=map(float,re.search(r'\{\{([-\d.]+),([-\d.]+),([-\d.]+)\},[\d.]+,TEXT\("Haupteingang"\)',field).groups())
+        self.assertAlmostEqual(self.floor(x,y)[0],z,delta=1.)
+        self.assertTrue(532+35<(x-a)*u+(y-b)*v<length-35)
+        self.assertTrue(-244+35<(y-b)*u-(x-a)*v<191-35)
+        for w in (-137,0,100):
+            heights=[self.floor(a+u*k-v*w,b+v*k+u*w)[0] for k in range(40,int(length),10)]
+            self.assertLess(max(abs(p-q) for p,q in segments(heights)),1.1)
+
+    def test_arcade_lanterns_and_flag_mesh(self):
+        street=(SRC/'SLBernStreet.h').read_text()
+        detail=(SRC/'SLKramDetails.inl').read_text()
+        rows=[list(map(int,row.split(','))) for row in re.findall(r'\{([^{}]+)\}',street.split('KramRows[]={',1)[1].split('};',1)[0])]
+        pairs=re.findall(r'\{(\d+),(\d+)\}',detail.split('Pairs[][2]=',1)[1].split(';',1)[0])
+        self.assertEqual(len(pairs),5)
+        for pair in pairs:
+            eyes=[]
+            for side,key in enumerate(pair):
+                x,y,j,k,z,h,w,style,count=next(row for row in rows if row[0]==int(key))
+                length=math.hypot(j-x,k-y)
+                u=length-38 if side else 38
+                h0=z+768+9*(style%3)
+                self.assertLess(h0,h-35)
+                eyes.append((x+((j-x)*u-(k-y)*262)/length,y+((k-y)*u+(j-x)*262)/length,h0))
+            self.assertTrue(1200<math.dist(*eyes)<2000)
+            x,y,z=[(u+v)/2 for u,v in zip(*eyes)]
+            self.assertGreater(z-63-38-self.floor(x,y)[0],600)
+        flag=street.split('void Banner(',1)[1].split('double PlinthRise(',1)[0]
+        axes=[]
+        for name in ('UCut','VCut'):
+            seq=list(map(int,flag.split(name+'[]={',1)[1].split('}',1)[0].split(',')))
+            self.assertEqual(sorted(set(seq)),seq)
+            self.assertTrue({0,3,8,12,17,20}<=set(seq))
+            axes.append(seq)
+        self.assertLessEqual(4*(len(axes[0])-1)*(len(axes[1])-1),400)
+        self.assertIn('Box(Paint,U-2.,U+2.,22.,42.,54.,210.)',street)
+        self.assertIn('Panel(ShopPane,X-D,X+D,41.5,61,205)',street)
+
     def test_dampfzentrale_bar_and_foliage(self):
         street=(SRC/'SLBernStreet.h').read_text()
         self.assertIn('BAR & TAKE AWAY',street)
@@ -2199,6 +2384,9 @@ class BernDetails(unittest.TestCase):
             ('WalnutSeat','SDG/Core/_SDG_Materials/Surfaces/Full/Wood/Walnut/MI_Surface_Full_Wood_AmericanWalnut'),
             ('CutStone','Pack_Bonus/Materials/M_Pack_Bonus_Stone_2'),
             ('AgedLime','RestaurantScene/Materials/MI_WallPaint_2'),
+            ('KilnRed','CitySampleBuildings/Material/MI/Brick/MI_Bldg_BrickOffset_Red'),
+            ('OchreBrick','CitySampleBuildings/Material/MI/Brick/MI_Bldg_BrickOffset_YellowWorn'),
+            ('PolishedSill','CitySampleBuildings/Material/MI/Block/MI_Bldg_Block_Granite_Black'),
         ]:
             self.assertIn('+Map=/Game/'+material,editor)
             self.assertIn('/Game/'+material+'.'+material.split('/')[-1],grid)
@@ -2877,6 +3065,8 @@ class Station(unittest.TestCase):
             if name=='Bahnhofplatz':
                 self.assertGreater(v,3000.)
                 landing=u+(v+1550.)*math.tan(math.radians(yaw+103.83))
+                door=abs(u+(v+109.)*math.tan(math.radians(yaw+103.83))-math.hypot(5659,1393)/2)
+                self.assertTrue(133+48 < door < 600-48,door)
                 self.assertGreater(landing,front[3][0]+48.)
                 self.assertLess(landing,front[3][1]-48.)
                 assets=self.station.split('void StationAssets()',1)[1]

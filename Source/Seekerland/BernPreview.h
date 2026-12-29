@@ -831,6 +831,7 @@ struct FGrid
                 if(U>0. && U<2347. && ((G> -3. && G<264.) || (G> -1090. && G< -990.)))continue;
             }
             // Dampfzentrale. Suppress only the factory walls with an authored exterior.
+            if(Foot==32. && FVector::DistSquared2D(Site,FVector(-59957.,65722.,0.))<1.)continue;
             if((Foot==8. || Foot==35.) && Site.X>-60100. && Site.X< -55950. && Site.Y>64400. && Site.Y<67700.){
                 if(FMath::Abs(Site.Y-67334.-.1609*(Site.X+58290.))<11. ||
                    FMath::Abs(Site.X+56581.+.16151*(Site.Y-67609.))<10. ||
@@ -2022,6 +2023,8 @@ struct FGrid
                 continue;
             }
             if(Mode==607){DZGartenBelag(Paint,Len,L,R,Lo,Hi,true);continue;}
+            if(Mode==608){DZAareBelag(Paint,Len,L,R,Lo,Hi);continue;}
+            if(Mode==609){DZWestBelag(Paint,Len,L,R,Lo,Hi);continue;}
                 if(Mode==606){Paint(8,0,Len,0,1060);continue;}
             if(Mode==604){
                 // Freiburgstrasse forecourt, cycle lane and tactile guidance under the arcade.
@@ -2329,6 +2332,8 @@ struct FGrid
                 const FVector U=FVector(1709.,275.,0.).GetSafeNormal();
                 const FVector Footing(-58290.,67334.,0.);
                 Segment(Footing-U*1230.,Footing+U*1350.,607);
+                Segment(FVector(-56581,67609,0),FVector(-56064,64408,0),608);
+                Segment(FVector(-59909.345774,66431.348409,0),FVector(-61647.228234,66153.203562,0),609);
             }
             Corridor(SpitalLine,4);Corridor(MarktLine,5);Corridor(KramLine,6);
             Corridor(KaeTor,91);Corridor(KaeNord,92);Corridor(KaeFuss,93);
@@ -3464,6 +3469,11 @@ inline bool BuildBern(UWorld* World, UMaterialInterface* Terrain = nullptr,
             TEXT("/Game/SDG/Core/_SDG_Materials/Surfaces/Full/Wood/Walnut/MI_Surface_Full_Wood_AmericanWalnut.MI_Surface_Full_Wood_AmericanWalnut"),
             TEXT("/Game/Pack_Bonus/Materials/M_Pack_Bonus_Stone_2.M_Pack_Bonus_Stone_2"),
             TEXT("/Game/RestaurantScene/Materials/MI_WallPaint_2.MI_WallPaint_2"),
+            TEXT("/Game/CitySampleBuildings/Material/MI/Brick/MI_Bldg_BrickOffset_Red.MI_Bldg_BrickOffset_Red"),
+            TEXT("/Game/CitySampleBuildings/Material/MI/Brick/MI_Bldg_BrickOffset_YellowWorn.MI_Bldg_BrickOffset_YellowWorn"),
+            TEXT("/Game/CitySampleBuildings/Material/MI/Block/MI_Bldg_Block_Granite_Black.MI_Bldg_Block_Granite_Black"),
+            TEXT("/Game/PN_FoliageCollection/Meshes/groundPlantMesh/ground_05_01.ground_05_01"),
+            TEXT("/Game/PN_FoliageCollection/Meshes/groundPlantMesh/ground_08_02.ground_08_02"),
             TEXT("/Game/PN_FoliageCollection/Meshes/groundPlantMesh/ground_05_05.ground_05_05"),
             TEXT("/Game/PN_FoliageCollection/Meshes/grassMesh/lowGrass_04_03_SM.lowGrass_04_03_SM"),
             TEXT("/Game/AdvancedGlassPack/Materials/02_Dirty/_Examples/M_Glass_Dirty_01.M_Glass_Dirty_01"),

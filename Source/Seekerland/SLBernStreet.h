@@ -26,7 +26,7 @@ using V = FVector;
 enum EFinish : int32
 {
     Stone, Cap, Slate, Bronze, Pine, Oxblood, Chalk, Glass, DeepGlass, Oak, Brass,
-    Vermilion, Canvas, Recess, Honey, Lead, Myrtle, Thyme, Lime, Grey, Ridge, Hill, Haze, Linen, Amber, Copper, CopperShade, RailBlue, RailShade, Alloy, Masonry, ClearPane, SbbBlue, Terracotta, TrafficYellow, WornWood, Forged, Zinc, Asphalt, Concrete, GreenCedar, RedCedar, ShopPane, LitShade, LitRoom, PaintedPlaster, WornPlaster, PaleStone, Louvres, BridgeSteel, RedMetal, FactoryGlass, Lamella, GraniteBase, WarmAshlar, Graphite, PowderSteel, WalnutSeat, CutStone, AgedLime, Count
+    Vermilion, Canvas, Recess, Honey, Lead, Myrtle, Thyme, Lime, Grey, Ridge, Hill, Haze, Linen, Amber, Copper, CopperShade, RailBlue, RailShade, Alloy, Masonry, ClearPane, SbbBlue, Terracotta, TrafficYellow, WornWood, Forged, Zinc, Asphalt, Concrete, GreenCedar, RedCedar, ShopPane, LitShade, LitRoom, PaintedPlaster, WornPlaster, PaleStone, Louvres, BridgeSteel, RedMetal, FactoryGlass, Lamella, GraniteBase, WarmAshlar, Graphite, PowderSteel, WalnutSeat, CutStone, AgedLime, KilnRed, OchreBrick, PolishedSill, Count
 };
 struct FBatch
 {
@@ -82,7 +82,7 @@ struct FBuilder
             K.P.Add(At(Q)); K.N.Add(Axis(Normal));
             if(Id==PaintedPlaster || Id==WornPlaster || Id==AgedLime)K.Paint.Emplace(0,255,255,255);
             K.T.Emplace(Axis(Tangent),Flip);
-            const double Unit=Id==Asphalt?1./625.:Id==Concrete?1./260.:Id==GraniteBase || Id==WarmAshlar?1./210.:Id==WalnutSeat?1./155.:Id==CutStone || Id==AgedLime?1./215.:Id==PowderSteel?1./110.:Id==Lamella?1./240.:Id==PaintedPlaster || Id==WornPlaster?1./200.:.01;
+            const double Unit=Id==Asphalt?1./625.:Id==Concrete?1./260.:Id==GraniteBase || Id==WarmAshlar?1./210.:Id==KilnRed || Id==OchreBrick?1./200.:Id==PolishedSill?1./135.:Id==WalnutSeat?1./155.:Id==CutStone || Id==AgedLime?1./215.:Id==PowderSteel?1./110.:Id==Lamella?1./240.:Id==PaintedPlaster || Id==WornPlaster?1./200.:.01;
             K.UV.Emplace(Unit*V::DotProduct(Q,U),Unit*V::DotProduct(Q,W));
         }
         K.I.Append({Base,Base+1,Base+2,Base,Base+2,Base+3});
@@ -727,15 +727,25 @@ struct FBuilder
                     Face(Id,V(A,Y,Z),V(B,Y,Z),V(B,Y,H),V(A,Y,H),V::RightVector);
                 };
                 Panel(Linen,X-D,X+D,18,53,207);
+                // Return the existing jambs to the shop glass. Never project into
+                // the arcade past the 43 cm stone lintel.
+                for(double U:{X-D,X+D})Box(Paint,U-2.,U+2.,22.,42.,54.,210.);
+                Box(Paint,X-D+2.,X+D-2.,17.,42.,54.,61.);
+                Box(Paint,X-D+2.,X+D-2.,17.,42.,205.,210.);
                 const int32 Covers[]={Pine,Honey,Oxblood,DeepGlass,Lime,Oak};
                 for(int32 Row=0;Row<2;++Row){
                     const double Z=66.+63.*Row,Pitch=2.*D/5.;
-                    Panel(Oak,X-D,X+D,35,Z-4,Z);
+                    Panel(Oak,X-D,X+D,36.,Z-4.,Z);
+                    Face(Lamella,V(X-D,18,Z),V(X+D,18,Z),V(X+D,36,Z),V(X-D,36,Z),V::UpVector);
                     for(int32 I=0;I<5;++I){
                         const int32 Key=Seed+7*I+3*Row;
                         const double U=X-D+I*Pitch+1.,Stop=U+Pitch-2.;
-                        Panel(Covers[Key%6],U,Stop,36,Z,Z+27.+Key%18);
-                        Panel(Brass,U+1,Stop-1,36.7,Z+7,Z+8);
+                        const double H=Z+27.+Key%18,Depth=33.+(Key%4);
+                        Panel(Covers[Key%6],U,Stop,Depth,Z,H);
+                        Panel(Brass,U+1,Stop-1,Depth+.35,Z+7,Z+8);
+                        Face(Linen,V(U,19,H),V(Stop,19,H),V(Stop,Depth,H),V(U,Depth,H),V::UpVector);
+                        const double Edge=I<2?Stop:U;
+                        Face(Covers[Key%6],V(Edge,19,Z),V(Edge,Depth,Z),V(Edge,Depth,H),V(Edge,19,H),V(I<2?1.:-1.,0,0));
                     }
                 }
                 Panel(ShopPane,X-D,X+D,41.5,61,205);
@@ -770,12 +780,16 @@ struct FBuilder
             const double Wave=FMath::Sin(S*10.+T*2.2)*6.+FMath::Sin(S*16.-T*3.)*3.;
             return V(X+T*(Wave+9.),Y+19+S*127+T*4,Z+2+S*19-T*131);
         };
-        for (int32 I=0;I<20;++I) for(int32 J=0;J<20;++J)
-        {
-            const double U=I/20.,W=J/20.;
-            bool Cross=(I>=8&&I<12&&J>=3&&J<17)||(J>=8&&J<12&&I>=3&&I<17);
-            for (double S : {-1.,1.})
-                Face(Cross?Canvas:Vermilion,Fold(U,W),Fold(U+.05,W),Fold(U+.05,W+.05),Fold(U,W+.05),V(S,0,0));
+        // Retain all four cross boundaries in both axes. The shallow vertical
+        // folds need fewer strips than the horizontal fabric waves.
+        constexpr int UCut[]={0,2,3,5,7,8,10,12,14,16,17,18,20};
+        constexpr int VCut[]={0,3,6,8,10,12,15,17,20};
+        for(int I=1;I<int(UE_ARRAY_COUNT(UCut));++I)for(int J=1;J<int(UE_ARRAY_COUNT(VCut));++J){
+            const int Col=UCut[I-1],Row=VCut[J-1];
+            const bool Cross=(Col>=8 && Col<12 && Row>=3 && Row<17) || (Row>=8 && Row<12 && Col>=3 && Col<17);
+            const double U=Col*.05,W=Row*.05,A=UCut[I]*.05,B=VCut[J]*.05;
+            const V P=Fold(U,W),Q=Fold(A,W),R=Fold(A,B),T=Fold(U,B);
+            for(double S:{-1.,1.})Face(Cross?Canvas:Vermilion,P,Q,R,T,V(S,0,0));
         }
     }
     double PlinthRise(int32 J,int32 N) const
@@ -3168,6 +3182,7 @@ struct FBuilder
         {-960,712,278.01,280.65,275.37},
         {-585,686,287.26,289.90,284.62}
     };
+#include "SLMillDetail.inl"
     void Dampfzentrale(){
         if(!FApp::CanEverRender())return;
         auto Panel=[&](int Id,double L,double R,double Y,double Z,double H){
@@ -3189,14 +3204,15 @@ struct FBuilder
                 }
             }
             Box(Cap,0,Span,10,21,391,405);
-            // Stagger the fired headers and alternate the light and dark brick courses.
+            // Keep the first courses darker. The cook and editor both have a
+            // non-textured fallback if the matching brick package is absent.
+            Panel(KilnRed,0,Span,11,405,Top-4.);
+            Panel(OchreBrick,0,Span,11.6,405,434);
             FRandomStream Kiln(7259+Seed);
-            for(int K=0;406.+K*15.<Top-4.;++K){
-                const double H=406.+15.*K;
-                Panel(K%9?Cap:Terracotta,0,Span,11,H,H+(K%9?.9:3.2));
-                for(int J=0;J<int(Span/180.);++J){
-                    const double A=FMath::FloorToDouble(Kiln.FRandRange(0.f,float(Span-48))/26.)*26.+(K%2)*13.;
-                    Panel(J%3?Linen:Lime,A,A+25.,12,H+1,H+8);
+            for(double Z=449.;Z<Top-14.;Z+=30.){
+                for(int J=0;J<int(Span/290.);++J){
+                    const double A=FMath::FloorToDouble(Kiln.FRandRange(0.f,float(Span-54))/26.)*26.;
+                    Panel(OchreBrick,A,A+(J%3?25.:51.),12,Z,Z+8.);
                 }
             }
             for(double X:{15.,Span-15.}){
@@ -3204,10 +3220,11 @@ struct FBuilder
                 for(double Z=420;Z<Top-24;Z+=43.)Box(Terracotta,X-17,X+17,25,28,Z,Z+10);
             }
         };
-        auto Light=[&](double X,double W,double Sill,double Spring,int Columns,int Rows,bool Round){
+        auto Light=[&](double X,double W,double Sill,double Spring,int Columns,int Rows,bool Round,int Bay=-1){
             const double L=X-W,R=X+W;
             Panel(Recess,L-6,R+6,17,Sill-4,Spring+3);
             Panel(FactoryGlass,L,R,20,Sill,Spring);
+            if(Bay>=2)MillPane(X,W,Sill,Spring,Columns,Rows,Bay);
             if(Round){
                 auto Arc=[&](double K,double Radius,double Y){
                     const double A=PI*K/14.;
@@ -3231,13 +3248,14 @@ struct FBuilder
                 const double H=FMath::Lerp(Sill,Spring,double(J)/Rows);
                 Panel(J%3?Lead:Forged,L,R,28.5,H-1.9,H+1.9);
             }
-            Box(Cap,L-17,R+17,11,44,Sill-12,Sill);
+            Box(Bay<0?Cap:GraniteBase,L-17,R+17,11,44,Sill-12,Sill);
             Panel(Lime,L-16,R+16,44.5,Sill-5,Sill-.7);
             Panel(Bronze,L-8,R+8,14,Sill-18,Sill-12);
         };
         Frame(V(-58290,67334,0),V(-56581,67609,0));
         Wall(270,1301,17);
-        for(double A:{290.,475.,760.,960.,1235.,1450.})Light(A,68,418,692,3,5,true);
+        const double SouthGlass[]={290.,475.,760.,960.,1235.,1450.};
+        for(int I=0;I<6;++I)Light(SouthGlass[I],68,418,692,3,5,true,10+I);
         for(int K=0;K<5;++K){
             const double X=375.+240*K;
             Light(X,64,925,1148,3,4,false);
@@ -3312,32 +3330,11 @@ struct FBuilder
             Rod(Bronze,Footing+V(0,0,69),Footing+V(0,0,73),44.,18);
             Rod(Chalk,Footing+V(0,0,73),Footing+V(0,0,75),43.,18);
         }
-        // South courtyard. Keep the arched lights visible above the two fabric bays.
-        for(double X:{-80.,545.,1170.}){
-            Rod(Forged,V(X,520,283),V(X,520,666),4,8);
-            Rod(Brass,V(X,520,663),V(X,520,671),5,14);
-            Rod(Lead,V(X,3,684),V(X,520,660),1.5,5);
-        }
-        for(int K=0;K<2;++K){
-            auto Edge=[&](double T,bool Front){
-                const double Bow=T*(1.-T);
-                return V(-80+625*(K+T),Front?520-80*Bow:9,Front?660-226*Bow:684-84*Bow);
-            };
-            for(int J=0;J<10;++J){
-                const V A=Edge(J*.1,false),B=Edge(J*.1,true),C=Edge((J+1)*.1,true),D=Edge((J+1)*.1,false);
-                Face(Canvas,A,B,C,D,V::UpVector);
-                Face(Canvas,D,C,B,A,-V::UpVector);
-                Rod(Bronze,B,C,1.6,5);
-                if(!K && J%2){
-                    Rod(Forged,B,B-V(0,0,24),.9,5);
-                    Rod(Honey,B-V(0,0,37),B-V(0,0,24),7,14);
-                }
-            }
-            if(K)for(double T:{.2,.8})Rod(Lead,Edge(T,true),V(545+625*T,510,586),1.8,5);
-        }
+        MillCourt();
         Box(Forged,651,1064,503,516,529,586);
         Box(Brass,651,1064,516,518,529,533);
-        Letter(TEXT("BAR & TAKE AWAY"),V(857,518,558),36,FColor(248,238,210));
+        Letter(TEXT("SELF SERVICE"),V(857,518,564),32,FColor(248,238,210));
+        Letter(TEXT("BAR & TAKE AWAY"),V(857,518,542),12,FColor(219,213,188));
         Box(Oak,398,1202,205,296,287,418);
         for(int J=0;J<50;++J){
             const double U=400.+16.*J;
@@ -3356,7 +3353,7 @@ struct FBuilder
                 Light(A,79,441,704,3,5,true);
                 Light(A,79,852,1104,3,4,true);
             }else{
-                Light(A,103,504,1084,4,9,true);
+                Light(A,103,504,1084,4,9,true,J);
                 Box(Terracotta,A-173,A-155,13,42,386,1314);
             }
         }
@@ -3398,10 +3395,20 @@ struct FBuilder
         }
         for(int K=0;K<3;++K){
             const V A=DampfPoles[K]+V(0,0,312),B=DampfPoles[K+1]+V(0,0,312);
+            const V RailA(A.X,66.,A.Z+27.),RailB(B.X,66.,B.Z+27.);
+            Rod(Forged,RailA,RailB,3.2,7);
+            for(double X:{360.,662.,1080.,1441.,1801.,2162.}){
+                if(X<A.X || X>=B.X)continue;
+                const V Pivot=FMath::Lerp(RailA,RailB,(X-A.X)/(B.X-A.X));
+                Box(BridgeSteel,X-9,X+9,10,46,Pivot.Z-35,Pivot.Z+8);
+                Rod(Zinc,V(X,45,Pivot.Z),Pivot,2.6,6);
+                Rod(Forged,V(X,45,Pivot.Z-31),Pivot,2.1,6);
+                for(double H:{-28.,3.})Rod(Alloy,V(X,46,Pivot.Z+H),V(X,47.4,Pivot.Z+H),1.9,6);
+            }
             auto Rib=[&](double T,bool Outer){
                 V Q=FMath::Lerp(A,B,T);
-                Q.Z-=(Outer?39.:24.)*4.*T*(1.-T);
-                if(!Outer){Q.Y=9.;Q.Z+=27.;}
+                if(!Outer)return FMath::Lerp(RailA,RailB,T);
+                Q.Z-=39.*4.*T*(1.-T);
                 return Q;
             };
             for(int J=0;J<10;++J){
@@ -3410,15 +3417,29 @@ struct FBuilder
                 Face(Canvas,P,Q,R,S,V::UpVector);
                 Face(Canvas,S,R,Q,P,-V::UpVector);
                 Rod(Bronze,Q,R,1.7,5);
+                if(J==2 || J==7){
+                    Rod(Lead,Q,Q-V(0,0,8),1.35,5);
+                    Rod(Forged,Q-V(0,0,8),Q-V(0,0,11),5.5,8);
+                    Rod(LitShade,Q-V(0,0,11),Q-V(0,0,18),3.65,8);
+                }
             }
         }
         Frame(V(-60009,67054,0),V(-58290,67329,0));
         Wall(268,797,3);
-        for(int J=0;J<6;++J)Light(150+J*286.,78,408,674,3,4,false);
+        MillEntrance();
+        for(double X:{165.,675.})Light(X,58,408,568,3,4,true);
+        for(double X:{988.,1484.})Light(X,82,405,585,3,4,true);
+        // The garden hatch sits below the old steel fanlight.
+        Light(1236,81,323,584,3,5,true);
+        for(double X:{1195.,1277.})Box(GreenCedar,X-39,X+39,29,33,307,391);
+        Box(Forged,1233,1239,20,37,318,584);
+        Rod(Brass,V(1249,41,427),V(1249,41,461),1.7,7);
+        for(double Z:{427.,461.})Rod(Brass,V(1249,25,Z),V(1249,41,Z),1.5,6);
         Box(Cap,-6,Span+6,12,46,751,784);
         Rod(Zinc,V(30,44,285),V(30,44,784),5.,7);
         Frame(V(-59876,66223,0),V(-60009,67054,0));
         Wall(267,797,6);
+        MillServiceWing();
         Light(574,85,398,674,3,4,false);
         Panel(Forged,73,350,24,308,650);
         for(int I=0;I<6;++I)for(int K=0;K<4;++K){
@@ -4255,7 +4276,8 @@ struct FBuilder
             const double Edge=C+S*805;
             Box(Lead,Edge-18,Edge+18,-1050,26,-42,801);
             Block(Edge,-510,381,20,535,425);
-            Block(C+S*1858,-18,1026,1056,23,1074);
+            const double FrontY=S>0.?69.:78.;
+            Block(C+S*1858,(FrontY-41.)*.5,1026,1056,(FrontY+41.)*.5,1074);
             for(int N=0;N<5;++N){
                 const double X=C+S*(1020+N*420);
                 Box(DeepGlass,X-211,X+211,-15,21,-40,798);
@@ -4275,21 +4297,36 @@ struct FBuilder
                 Box(Brass,X-8,X+8,Y-55,Y+55,109,118);
             }
             if(S>0.)for(int J=0;J<3;++J){
-                const double X=C+S*(1240+J*530),Y=443.+J*65.;
-                Rod(Lead,V(X,Y,9),V(X,Y,306),4.2);
-                Rod(Grey,V(X,Y,77),V(X,Y,83),51,16);
-                Block(X,Y,55,43,43,47);
-                for(int K=0;K<12;++K){
-                    const double A=2*PI*K/12.,B=2*PI*(K+1)/12.;
-                    auto Sun=[&](double T,double R,double Z){return V(X+R*FMath::Cos(T),Y+R*FMath::Sin(T),Z);};
-                    Face(K%2?Canvas:Chalk,Sun(A,6,310),Sun(B,6,310),Sun(B,169,254),Sun(A,169,254),V::UpVector);
-                    Rod(Lead,Sun(A,5,304),Sun(A,169,252),2.,5);
+                const double X=C+1240.+J*530.,Y=443.+J*65.,G=5.+.01*Y;
+                Block(X,Y,G+52.,110,43,54);
+                if(!FApp::CanEverRender() || Host->GetNetMode()==NM_DedicatedServer)continue;
+                Rod(PowderSteel,V(X,Y,G-1),V(X,Y,G+6),29,16);
+                Rod(Oak,V(X,Y,G+5),V(X,Y,G+302),3.6,8);
+                Rod(WalnutSeat,V(X,Y,G+99),V(X,Y,G+105),44,20);
+                Rod(Brass,V(X,Y,G+95),V(X,Y,G+99),9,7);
+                const EFinish Cloth=J==1?Canvas:Copper;
+                auto Sun=[&](int K,double R,double H){
+                    const double Angle=K*UE_DOUBLE_PI/4.+.15*J;
+                    return V(X+R*FMath::Cos(Angle),Y+R*FMath::Sin(Angle),G+H);
+                };
+                for(int K=0;K<8;++K){
+                    const V A=Sun(K,3,298),B=Sun(K+1,3,298),D=Sun(K,155,251),E=Sun(K+1,155,251),H(0,0,.9);
+                    Face(Cloth,A,B,E,D,V::UpVector);
+                    Face(J==1?Chalk:CopperShade,A-H,B-H,E-H,D-H,-V::UpVector);
+                    Face(Cloth,D,E,E-5.*H,D-5.*H,D-V(X,Y,D.Z));
+                    Rod(Oak,A-H,D-H,1.4,5);Rod(Oak,Sun(K,2,237),Sun(K,82,272),1.15,4);
                 }
-                for(double D:{-1.,1.}){
-                    const double K=X+91*D;
-                    Box(Oak,K-23,K+23,Y-23,Y+23,54,60);
-                    for(double H:{-19.,19.}) Rod(Lead,V(K+H,Y+H,8),V(K+H,Y+H,56),3.5,5);
-                    Box(Oak,K+23*D-3,K+23*D+3,Y-23,Y+23,65,101);
+                for(double Side:{-1.,1.}){
+                    const double U=X+Side*86.;
+                    for(double A:{-1.,1.})for(double B:{-1.,1.})
+                        Rod(Alloy,V(U+A*21,Y+B*20,G-.5+.2*B),V(U+A*16,Y+B*15,G+71),1.5,5);
+                    Rod(Alloy,V(U-19*Side,Y-19,G+26),V(U-19*Side,Y+19,G+26),1.6,5);
+                    Box(WalnutSeat,U-20,U+20,Y-19,Y+19,G+70,G+75);
+                    for(double A:{-16.,16.})Rod(Alloy,V(U+16*Side,Y+A,G+71),V(U+22*Side,Y+A,G+105),1.6,5);
+                    for(int K=0;K<3;++K){
+                        const double M=U+Side*(19.+K*1.5);
+                        Box(WalnutSeat,M-1,M+1,Y-18,Y+18,G+87+K*7,G+93+K*7);
+                    }
                 }
             }
         }
@@ -4315,6 +4352,10 @@ struct FBuilder
                 const double R=B+D*(Q<300.?-88.:114.);
                 Face(ShopPane,V(B,-112,8),V(R,-112,8),V(R,-112,306),V(B,-112,306),V::RightVector);
                 const double L=FMath::Min(B,R),H=FMath::Max(B,R);
+                const double JambL=FMath::Min(L,B-5.),JambR=FMath::Max(H,B+5.);
+                Block((JambL+JambR)*.5,-109.,158.5,(JambR-JambL)*.5,7.,151.5);
+                Box(PowderSteel,R<B?R:R-4,R<B?R+4:R,-115,-104,22,294);
+                Box(Alloy,L,H,-115,-104,289,294);
                 Box(Chalk,L,H,-110,-108,135,140);
                 Box(Lead,L,H,-116,-105,8,22);
                 Box(Alloy,L,H,-111,-105,22,25);
@@ -5369,9 +5410,47 @@ struct FBuilder
             Face(Slate,L,L+H,P+H,P,V::ForwardVector);
             Face(Slate,R,Q,Q+H,R+H,-V::ForwardVector);
             Face(Slate,L+H,R+H,Q+H,P+H,-Up);
-            for(double D:{-9.,0.,9.}){
-                const V T(D,0,.65),U(4,0,0),E=(L+R)*.5+T,F=(P+Q)*.5+T;
-                Face(Chalk,E,E+U,F+U,F,Up);
+            for(double Side:{-72.,72.})for(double D:{-9.,0.,9.}){
+                const V T(Side+D-2,0,.65),U(4,0,0),E=(L+R)*.5+T,F=(P+Q)*.5+T;
+                Face(Canvas,E,E+U,F+U,F,Up);
+            }
+            if(J==3){
+                const double Y=L.Y,Z=L.Z,X=(L.X+R.X)*.5;
+                Box(Graphite,L.X+7,R.X-8,Y-42,Y+42,Z+282,Z+314);
+                for(int I=0;I<6;++I){
+                    const V Spot(X+(I-2.5)*182.,Y,Z+282);
+                    Rod(Alloy,Spot,Spot-Up*3,31,18);Rod(Honey,Spot-Up*3,Spot-Up*4,27,18);
+                }
+                const V D(-137,0,.45);
+                Face(CutStone,R+D,R+Up*.45,Q+Up*.45,Q+D,Up);
+                const V Base=Origin,E=Along,N=Out;
+                Origin=At(FMath::Lerp(R,Q,1./6.));Along=Axis(Q-R).GetSafeNormal2D();Out=V(-Along.Y,Along.X,0);
+                Block(0,34,51,98,29,55);
+                Block(430,31,132,174,25,128);
+                Box(PowderSteel,-97,97,7,61,-3,9);
+                const EFinish Tags[]={RailBlue,TrafficYellow,Myrtle,Graphite};
+                for(int K=0;K<4;++K){
+                    const double U=(K-1.5)*49.;
+                    Box(Alloy,U-24,U+24,7,60,8,92);
+                    Box(Tags[K],U-24,U+24,6,62,91,103);
+                    Box(Recess,U-16,U+16,13,55,103,104);
+                    Box(Canvas,U-9,U+9,60,61,65,79);
+                }
+                Box(WalnutSeat,256,604,7,54,2,45);
+                Box(DeepGlass,256,604,6,12,45,249);
+                for(double U:{256.,430.,604.})Box(PowderSteel,U-2,U+2,9,55,44,257);
+                for(double Height:{78.,132.,186.,242.}){
+                    Box(Alloy,256,604,13,51,Height,Height+4);
+                    Box(Honey,262,598,39,47,Height-2,Height);
+                    if(Height<240.)for(int K=0;K<8;++K){
+                        const double U=276.+K*43.;
+                        Box(Tags[K%4],U-12,U+12,18,38,Height+4,Height+17+(K%3)*6);
+                        Box(Canvas,U-9,U+9,38,39,Height+8,Height+11);
+                    }
+                }
+                Face(ShopPane,V(256,53,44),V(604,53,44),V(604,53,248),V(256,53,248),V::RightVector);
+                Box(Graphite,255,605,6,55,248,262);
+                Origin=Base;Along=E;Out=N;
             }
             if(J==3){
                 const V Base=Origin,E=Along,N=Out;
@@ -7455,6 +7534,10 @@ struct FBuilder
         for(int J=0;J<3;++J)Furnish(19+J,V(2770.+J*57,-2250,118),180.);
         UE_LOG(LogTemp,Display,TEXT("SL_STATION_INTERIORS loaded=%d expected=%d instances=%d"),Ready,int(UE_ARRAY_COUNT(More)),Placed);
         Origin.Z+=443.;
+        for(int J=0;J<3;++J)for(double Side:{-1.,1.}){
+            const double Y=443.+65.*J;
+            Place(MugMesh,V(Span*.5+1240.+530.*J+24.*Side,Y+9.*Side,110.+.01*Y),Along.Rotation().Yaw+Side*(43.+27.*J),.98);
+        }
         for(double X:{4266.,4734.,5232.})Place(Decor[10],V(X,109,219),Along.Rotation().Yaw,1.08);
         for(double X:{3882.,4420.,4952.,5484.}){
             const double H=11.9;
@@ -7976,6 +8059,11 @@ struct FBuilder
         Frame(V(-58290,67334,0),V(-56581,67609,0));
         for(double X:{-80.,545.,1170.})Block(X,520,477,5,5,194);
         Block(800,251.5,357,410,53.5,71);
+        Block(1365,251.5,347.5,155,53.5,60.5);
+        Block(1470,400,466,5,5,177);
+        for(const V& Root:RootsDZ)Block(Root.X,Root.Y,Root.Z+154,14,10,157);
+        for(int I=0;I<6;++I)Place(More[10+I%3],V(1242.+45.*I,222,487),35.+I*83.,.86);
+        for(double X:{1392.,1429.,1466.})Place(MugMesh,V(X,259,408),X,.94);
         for(double X:{558.,833.,1047.}){
             Place(Decor[7],V(X,252,428),14.,.94);
             Place(MugMesh,V(X+30,253,428),X,.95);
@@ -7990,6 +8078,31 @@ struct FBuilder
             Place(ChairMesh,V(Seat.X,Seat.Y+60,Seat.B-.7),Heading+176.,.79);
             Place(MugMesh,V(Seat.X+17,Seat.Y-8,Seat.Z+75),Heading+27.,.89);
             Place(Decor[7],V(Seat.X-14,Seat.Y+6,Seat.Z+75),Heading,.81);
+        }
+        // Optional plant variants arrive with the region. Do not trigger a
+        // blocking load or create one component per leaf if instancing is missing.
+        auto FoliageMesh=[Visual](const TCHAR* Path)->UStaticMesh*{
+            if(!Visual)return nullptr;
+            auto* Model=Cast<UStaticMesh>(FSoftObjectPath(Path).ResolveObject());
+            if(!Model || !Model->GetRenderData())return nullptr;
+            for(const FStaticMaterial& Slot:Model->GetStaticMaterials())
+                if(!Slot.MaterialInterface || !Slot.MaterialInterface->GetUsageByFlag(MATUSAGE_InstancedStaticMeshes))return nullptr;
+            return Model;
+        };
+        auto* VineLeaf=FoliageMesh(TEXT("/Game/PN_FoliageCollection/Meshes/groundPlantMesh/ground_05_01.ground_05_01"));
+        auto* BedLeaf=FoliageMesh(TEXT("/Game/PN_FoliageCollection/Meshes/groundPlantMesh/ground_08_02.ground_08_02"));
+        for(int I=0;I<6;++I){
+            const V Foot=RootsDZ[I];
+            for(double Offset:{-13.,13.})Place(BedLeaf,Foot+V(Offset,7,4),90.+I*68.+Offset,.69+.05*(I%3));
+            for(int J=0;J<4;++J){
+                const double T=.61+.12*J;
+                Place(VineLeaf,VineDZ(I,T)+V(J%2?7.:-7.,1,-4),37.*I+131.*J,.97+.07*((I+2*J)%4));
+            }
+        }
+        if(VineLeaf)for(int J=0;J<5;++J)for(int K=0;K<=10;++K){
+            if((13*K+J*7)%9<2)continue;
+            const double X=-80.+62.5*K+7.*FMath::Sin(J*3.1+K),Y=69.+112.75*J;
+            Place(VineLeaf,V(X,Y,676.-6.*J),K*137.51+J*53.,1.23+.16*((K+J)%4));
         }
         if(Visual && DampfGround){
             for(int I=0;I<22;++I){
@@ -8020,6 +8133,15 @@ struct FBuilder
                  {1960,840,272.4},{2100,1220,258.2},{2125,1333,254.1},{2150,1440,253},{2180,1520,252.3},{2210,1590,251.7},
                  {2220,1668,251.2},{2340,1980,249.9},{2360,2070,250.5},{2400,2180,251.3},{2403,2280,251.9},{2408,2390,252.7}});
         }
+        Frame(V(-60009,67054,0),V(-58290,67329,0));
+        Block(420,21,450,109,12,146);
+        for(double X:{308.,532.})Block(X,95,374,4,66,73);
+        for(int I=0;I<int(UE_ARRAY_COUNT(DZPots));++I){
+            const V P=DZPots[I];
+            Block(P.X,P.Y,P.Z+15,23,23,20);
+            Place(VineLeaf?VineLeaf:DampfGround,P+V(2,3,31),23.+I*71.,1.12);
+            Place(I%2?FlowersLow:FlowersHigh,P+V(-7,3,32),137.51*I,1.05);
+        }
         int32 Shared=0,Batches=0,Singles=0;
         for(auto& Bucket:Fitout){
             UStaticMesh* Model=Bucket.Key.Key;
@@ -8041,7 +8163,7 @@ struct FBuilder
             Batch->SetMobility(EComponentMobility::Static);Batch->SetStaticMesh(Model);
             Batch->SetCanEverAffectNavigation(false);Batch->SetGenerateOverlapEvents(false);
             Batch->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-            if(Model==DampfGround || Model==DampfGrass || Model==FlowersLow || Model==FlowersHigh){
+            if(Model==VineLeaf || Model==BedLeaf || Model==DampfGround || Model==DampfGrass || Model==FlowersLow || Model==FlowersHigh){
                 Batch->SetCastShadow(false);
                 Batch->SetWorldPositionOffsetDisableDistance(1850);
                 Batch->SetCullDistances(2400,3800);
@@ -9879,16 +10001,24 @@ struct FBuilder
             Band(Zinc,62,199,77,211,4);Band(Grey,78,211,78,225,4);Band(Cap,77,225,68,232,4);
             Band(Grey,56,232,22,454,4);Band(Lime,24,454,26,461,4);
             Band(Brass,18,461,12,474,16);Band(Copper,12,474,23,498,16);Band(Brass,24,498,20,509,16);
-            Band(Cap,20,509,4,517,16);Band(Brass,6,517,.5,529,12);
+            Band(Cap,20,509,4,517,16);
+            Carve(Brass,{{517,0,0,4,4},{519,0,0,6,6},{523,0,0,7,7},{527,0,0,5,5},{530,0,0,.4,.4}},12);
             for(int I=0;I<4;++I){
                 const V D=FRotator(0,I*90.,0).Vector(),T(-D.Y,D.X,0);
                 auto Garland=[&](int K,int J){
                     const double A=PI*J/10.,H=425-47*K-22*FMath::Sin(A);
-                    return D*(44.-.107*(H-232))+T*(FMath::Cos(A)*(10.+K*2.2))+V(0,0,H);
+                    return D*(41.1-.1083*(H-232))+T*(FMath::Cos(A)*(10.+K*2.2))+V(0,0,H);
                 };
                 for(int K=0;K<4;++K)for(int J=0;J<10;++J)Rod(Bronze,Garland(K,J),Garland(K,J+1),2.35,5);
                 Rod(Cap,D*33.+V(0,0,258),D*41.+V(0,0,258),22.,16);
                 Rod(Lime,D*41.+V(0,0,258),D*44.+V(0,0,258),17.,16);
+                for(int J=0;J<16;++J){
+                    const double A=J*UE_PI/8.;
+                    const V U=T*FMath::Cos(A)+V::UpVector*FMath::Sin(A);
+                    const V W=V::UpVector*FMath::Cos(A)-T*FMath::Sin(A);
+                    const V P=D*44.8+V(0,0,258)+U*13.;
+                    Face(Brass,P-W*2.4-U*1.4,P+U*1.8,P+W*2.4+U*1.4,P-U*1.8,D);
+                }
                 if(I%2){
                     Herbs(0,D.Y*94,93,44,I*12);
                     for(int J=-5;J<=5;++J)Rod(J%2?Vermilion:Canvas,T*(J*10)+D*98.+V(0,0,98),T*(J*10)+D*105.+V(0,0,117+J%3*3),5.,14);
@@ -12584,6 +12714,8 @@ struct FBuilder
                 const V Mid=(A+B)*.5;
                 if(FMath::Abs(Mid.X-4205.)<1490. && FMath::Abs(Mid.Y+22671.+.1268*(Mid.X-4205.))<12.)continue;
                 if(KramParcel(Mid))continue;
+                if(A.Z==3039. && ((Mid-V(4330,-18452.5,0)).SizeSquared2D()<2. ||
+                    (Mid-V(4428,-17412.5,0)).SizeSquared2D()<2.))continue;
                 if(Mid.X>13100. && Mid.X<15400. && Mid.Y>-11690. && Mid.Y<-8900.){
                     const double U=.97918976*(Mid.X-13139.)-.20294682*(Mid.Y+11310.);
                     const double D=.20294682*(Mid.X-13139.)+.97918976*(Mid.Y+11310.);
@@ -12774,7 +12906,8 @@ struct FBuilder
             {.61,.55,.46,.83,0},{.34,.31,.28,.9,0},
             {.48,.445,.37,.77,0},{.061,.058,.054,.61,.52},{.15,.155,.152,.55,.63},{.375,.033,.027,.48,.42},{.05,.105,.109,.25,.45},
             {.33,.139,.046,.56,0},{.129,.133,.127,.84,0},{.36,.315,.23,.79,0},{.043,.045,.047,.43,.55},
-            {.055,.053,.051,.61,.38},{.237,.109,.052,.72,0},{.32,.31,.27,.89,0},{.46,.44,.37,.84,0}};
+            {.055,.053,.051,.61,.38},{.237,.109,.052,.72,0},{.32,.31,.27,.89,0},{.46,.44,.37,.84,0},
+            {.34,.113,.062,.83,0},{.48,.306,.146,.87,0},{.065,.069,.066,.44,0}};
         static_assert(UE_ARRAY_COUNT(Finishes)==Count);
         int32 Triangles=0;
         // CreateMeshSection updates physics even on decorative sections. Defer both collision sections.
@@ -12797,7 +12930,7 @@ struct FBuilder
                 if(Cache)Palette->Swatches[Id]=Paint;
                 Mesh->SetMaterial(Id,Paint);
             };
-            if(Id>=Lamella && Id<=AgedLime && FApp::CanEverRender()){
+            if(Id>=Lamella && Id<=PolishedSill && FApp::CanEverRender()){
                 // Only use packages already resident after warm-up. Do not stall on a missing library.
                 const TCHAR* const Pal[]={
                     TEXT("/Game/RestaurantScene/Materials/MI_WoodTrim.MI_WoodTrim"),
@@ -12807,8 +12940,11 @@ struct FBuilder
                     TEXT("/Game/SDG/Core/_SDG_Materials/Surfaces/Full/Metal/Steel_PowderCoated/MI_Surface_Full_Metal_Steel_PowderCoated_Black.MI_Surface_Full_Metal_Steel_PowderCoated_Black"),
                     TEXT("/Game/SDG/Core/_SDG_Materials/Surfaces/Full/Wood/Walnut/MI_Surface_Full_Wood_AmericanWalnut.MI_Surface_Full_Wood_AmericanWalnut"),
                     TEXT("/Game/Pack_Bonus/Materials/M_Pack_Bonus_Stone_2.M_Pack_Bonus_Stone_2"),
-                    TEXT("/Game/RestaurantScene/Materials/MI_WallPaint_2.MI_WallPaint_2")};
-                static_assert(UE_ARRAY_COUNT(Pal)==AgedLime-Lamella+1);
+                    TEXT("/Game/RestaurantScene/Materials/MI_WallPaint_2.MI_WallPaint_2"),
+                    TEXT("/Game/CitySampleBuildings/Material/MI/Brick/MI_Bldg_BrickOffset_Red.MI_Bldg_BrickOffset_Red"),
+                    TEXT("/Game/CitySampleBuildings/Material/MI/Brick/MI_Bldg_BrickOffset_YellowWorn.MI_Bldg_BrickOffset_YellowWorn"),
+                    TEXT("/Game/CitySampleBuildings/Material/MI/Block/MI_Bldg_Block_Granite_Black.MI_Bldg_Block_Granite_Black")};
+                static_assert(UE_ARRAY_COUNT(Pal)==PolishedSill-Lamella+1);
                 const FSoftObjectPath LibraryPath(Pal[Id-Lamella]);
                 auto* Finish=Cast<UMaterialInterface>(LibraryPath.ResolveObject());
                 if(CoatingReady(Finish)){Apply(Finish);continue;}
@@ -13150,7 +13286,7 @@ inline void Build(AGameStateBase* Clock, UMaterialInterface* Paving)
         FBuilder Casino; Casino.Share(B); Casino.CasinoBern(); Casino.Commit(StoneMat,Master,34600.f);
         FBuilder MuseumRow; MuseumRow.Share(B); MuseumRow.Kramlauben(4); MuseumRow.Zaehringer(false,false,1); MuseumRow.Commit(StoneMat,Master,22600.f);
         FBuilder Kram; Kram.Share(B); Kram.Kramlauben(2); Kram.Zaehringer(false,false,2); Kram.Commit(StoneMat,Master,24700.f);
-        FBuilder Kreuz; Kreuz.Share(B); Kreuz.Kramlauben(3); Kreuz.Commit(StoneMat,Master,21600.f);
+        FBuilder Kreuz; Kreuz.Share(B); Kreuz.Kramlauben(3); Kreuz.KreuzgasseWest(); Kreuz.KreuzgasseSeile(); Kreuz.Commit(StoneMat,Master,21600.f);
         FBuilder Justice; Justice.Share(B); Justice.Kramlauben(1); Justice.Zaehringer(false,true); Justice.Erlacherhof(); Justice.Commit(StoneMat,Master,22500.f);
         FBuilder Mill; Mill.Share(B); Mill.Muehle(); Mill.Woeschhuesi(); Mill.Commit(StoneMat,Master,17200.f);
         FBuilder Korn; Korn.Share(B); Korn.Kornhaus(); Korn.Stadttheater(); Korn.Mosesbrunnen(true); Korn.Commit(StoneMat,Master,38000.f);
