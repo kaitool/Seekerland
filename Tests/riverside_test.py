@@ -69,8 +69,20 @@ class Route(unittest.TestCase):
                     self.assertGreater(math.hypot(max(0, along - 94), max(0, across - 35)), 35)
 
 
+def district_roads():
+    source=(SRC/'BernPreview.h').read_text()
+    table=source.split('static const FDistrictRoad Roads[]={',1)[1].split('};',1)[0]
+    return re.findall(r'\{(\w+),(\d+),(\d+)\}',table)
+
+
 def terrain():
-    """Index just the relevant two-metre triangles, preserving the actual diagonal."""
+    """Index the surveyed terrain at both resolutions, preserving each triangle diagonal."""
+    needed=set()
+    for name,kind,width in district_roads():
+        for x,y,_ in samples(points('BernPreview.h',name),400):
+            for dx in (-250.,0.,250.):
+                for dy in (-250.,0.,250.):
+                    needed.add(((x+dx)//12600*12600,(y+dy)//12600*12600))
     cells = defaultdict(list)
     with REGION.open('rb') as stream:
         magic, count = struct.unpack('<4sI', stream.read(8))
@@ -80,7 +92,7 @@ def terrain():
             ox, oy = struct.unpack('<ii', stream.read(8))
             for section in range(3):
                 nv, ni = struct.unpack('<II', stream.read(8))
-                required = ((-50400 <= ox <= -25200 and 0 <= oy <= 12600) or
+                required = (ox,oy) in needed or ((-50400 <= ox <= -25200 and 0 <= oy <= 12600) or
                             (ox in (-63000,-50400) and oy==37800) or
                             (ox in (-25200,-37800) and oy==-25200) or
                             (ox==-63000 and oy in (-25200,-12600)) or
@@ -95,7 +107,11 @@ def terrain():
                 for idx in struct.iter_unpack('<3I', stream.read(ni * 4)):
                     tri = [pts[j] for j in idx]
                     xx, yy, _ = zip(*tri)
-                    cells[min(xx) // 200, min(yy) // 200].append(tri)
+                    # Cover each two-metre lookup bin touched by a coarse triangle.
+                    # Outer cells use 6 m spacing and include transition strips.
+                    for ix in range(math.floor(min(xx)/200),math.ceil(max(xx)/200)):
+                        for iy in range(math.floor(min(yy)/200),math.ceil(max(yy)/200)):
+                            cells[ix,iy].append(tri)
     return cells
 
 
@@ -110,6 +126,8 @@ class Survey(unittest.TestCase):
             ux, uy, uz = (v - w for v, w in zip(b, a))
             vx, vy, vz = (v - w for v, w in zip(c, a))
             d = ux * vy - uy * vx
+            if abs(d)<1.e-9:
+                continue
             s = ((x - a[0]) * vy - (y - a[1]) * vx) / d
             t = (ux * (y - a[1]) - uy * (x - a[0])) / d
             if min(s, t, 1 - s - t) >= -1.e-7:
@@ -181,6 +199,20 @@ class Survey(unittest.TestCase):
                 t=i*math.pi/8
                 h,_=self.floor(x+rad*math.cos(t),y+rad*math.sin(t))
                 self.assertTrue(z-28<h<z+43,(x,y,i,h))
+
+    def test_district_heights(self):
+        probes=0
+        for name,kind,width in district_roads():
+            previous=None
+            for x,y,_ in samples(points('BernPreview.h',name),45.):
+                h,nz=self.floor(x,y)
+                if previous:
+                    a,b,z=previous
+                    self.assertLess(abs(h-z)/math.hypot(x-a,y-b),.4,(name,x,y,h,z))
+                self.assertGreater(nz,.75,(name,x,y))
+                previous=x,y,h
+                probes+=1
+        self.assertGreater(probes,9200)
 
     def test_quarter_viewpoints(self):
         code=(SRC/'SLField.cpp').read_text()
