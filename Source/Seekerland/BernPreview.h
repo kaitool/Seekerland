@@ -756,6 +756,12 @@ struct FGrid
                 const double G=.60469422*(Site.Y-119057.)-.79645772*(Site.X+166328.);
                 if(U>0. && U<2347. && ((G> -3. && G<264.) || (G> -1090. && G< -990.)))continue;
             }
+            // Dampfzentrale. Suppress only the factory walls with an authored exterior.
+            if((Foot==8. || Foot==35.) && Site.X>-60100. && Site.X< -55950. && Site.Y>64400. && Site.Y<67700.){
+                if(FMath::Abs(Site.Y-67334.-.1609*(Site.X+58290.))<11. ||
+                   FMath::Abs(Site.X+56581.+.16151*(Site.Y-67609.))<10. ||
+                   (Site.Y>=66223. && FMath::Abs(Site.X+59876.+.16005*(Site.Y-66223.))<10.))continue;
+            }
             // Keep generated window rows off the three museum walls and the UniS entrance.
             if((Foot==2365. && FVector::DistSquared2D(Site,FVector(-27246,28594.5,0))<9.) ||
                (Foot==2315. && FVector::DistSquared2D(Site,FVector(-24367,28058,0))<9.) ||
@@ -1258,9 +1264,19 @@ struct FGrid
         {-20400,205200,0},{-19100,205200,0},{-18180,205290,0},{-17365,204900,0},{-16800,204150,0}};
     inline static const FVector WabWald[]={
         {-16800,204150,0},{-14350,200050,0},{-13382,198047,0},{-10200,193970,0},{-9570,193100,0}};
+    inline static const FVector Suedbahnhof[]={
+        {-162785,117819,0},{-160691,116229,0},{-154080,111210,0},{-151133,108973,0},{-148744,107159,0}};
+    inline static const FVector Weissenplatz[]={
+        {-162785,117819,0},{-163263,117190,0},{-163639,116898,0},{-164111,116834,0},{-164552,117014,0},
+        {-164844,117390,0},{-164908,117862,0},{-164728,118303,0},{-163887,119412,0},{-163510,119703,0},
+        {-163039,119768,0},{-162598,119588,0},{-162306,119212,0},{-162241,118740,0},{-162421,118299,0},{-162785,117819,0}};
     inline static const FVector MarziliUfer[]={
         {-50885,38892,0},{-50980,39600,0},{-51195,41600,0},{-51265,42800,0},{-51525,43900,0},
-        {-51740,45100,0},{-51810,46110,0},{-51930,46896,0},{-52136,47335,0},{-52545,47735,0},{-53087,48038,0}};
+        {-51740,45100,0},{-51810,46110,0},{-51930,46896,0},{-52136,47335,0},{-52400,47795,0},{-52520,49000,0},{-52605,50080,0},{-52815,51000,0},
+        {-53150,52500,0},{-53400,54500,0},{-53550,55700,0},{-53730,57000,0},{-53900,58650,0},
+        {-53755,59800,0},{-53770,60400,0},{-53890,60870,0},{-54530,61510,0},{-55050,62550,0},
+        {-55200,63800,0},{-55680,65100,0},{-55610,66600,0},{-55665,67620,0},{-55940,67880,0},{-56360,67860,0},
+        {-56750,68200,0},{-56630,68880,0},{-56520,70020,0},{-56790,72300,0},{-56960,73900,0},{-56980,75420,0},{-57200,77300,0}};
     inline static const FVector SchanzenLine[]={
         {-114856,-28137,0},{-116610,-34450,0},{-117570,-37900,0},{-118820,-42400,0},{-119360,-43460,0},
         {-121035,-45090,0},{-122700,-47050,0},{-124730,-49150,0}};
@@ -1424,6 +1440,7 @@ struct FGrid
             case 25:return 440.;
             case 26:return 370.;
             case 28:return 365.;
+            case 40:return 310.;
             case 37:return 341.;
             case 35:return 465.;
             case 34:return 345.;
@@ -1454,6 +1471,7 @@ struct FGrid
             {WabDorf,19,450},
             {WabPath,20,120},
             {WabWald,21,395},
+            {Suedbahnhof,40,545},{Weissenplatz,41,215},
             {MarziliUfer,22,108},
             {SchanzenLine,23,544},
             {HochschulLine,24,275},
@@ -1598,12 +1616,31 @@ struct FGrid
                 const double Levels[]={2.9,1.7,2.65,.78,1.05,1.55,1.10,1.70,.98,1.21,1.17,1.04};
                 static_assert(UE_ARRAY_COUNT(Levels)==UE_ARRAY_COUNT(Marks));
                 // Side streets pass underneath the continuous tram surface at a junction.
-                const double Bias=Mode==39?-.46:Mode==606?-.38:Mode==605?.39:(Mode>=91 && Mode<=97)?-.07-.027*(Mode-91):Mode==37?.58:Mode==36?-.17:Mode==35?.38:(Mode==32 || Mode==604)?-.31:(Mode==28 && Start.Y<9000.)?.32:Mode==31?.45:Mode==15 || Mode==17 || Mode==25 || Mode==28 || Mode==33?.64:Mode==18?.27:Mode==20 || Mode==22?-.26:Mode==13?.34:0.;
+                const double Bias=Mode==40?-.29:Mode==41?.22:Mode==39?-.46:Mode==606?-.38:Mode==605?.39:(Mode>=91 && Mode<=97)?-.07-.027*(Mode-91):Mode==37?.58:Mode==36?-.17:Mode==35?.38:(Mode==32 || Mode==604)?-.31:(Mode==28 && Start.Y<9000.)?.32:Mode==31?.45:Mode==15 || Mode==17 || Mode==25 || Mode==28 || Mode==33?.64:Mode==18?.27:Mode==20 || Mode==22?-.26:Mode==13?.34:0.;
                 for(const auto& Q:Polygon) Batch.Points.Add(BasePoint+Dir*Q.X+Across*Q.Y+FVector(0,0,Q.Z+Levels[Ink]+Bias));
                 for(int32 K=2;K<Polygon.Num();++K) Batch.Triangles.Append({Base,Base+K-1,Base+K});
             };
             if(Road){
                 const double W=Road->Carriage(Start.X);
+                if(Mode==41){
+                    Paint(3,0,Len,-W,W);
+                    if(Start.X==-164728.){
+                        // Broken yellow waiting bay along the straight edge of the bus loop.
+                        for(double U=84.;U<Len-80.;U+=151.)Paint(0,U,U+70,174,186);
+                    }
+                    continue;
+                }
+                if(Mode==40){
+                    const double Open=Start.X==-162785.?238.:0.;
+                    Paint(3,0,Len,-W,W);
+                    for(double S:{-1.,1.}){
+                        Paint(6,Open,Len,S<0.?-545.:310.,S<0.?-310.:545.);
+                        Paint(8,Open,Len,S*310.-7,S*310.+7);
+                    }
+                    if(Start.X==-160691.)for(int Stripe=-4;Stripe<=4;++Stripe)
+                        Paint(0,300.,650.,Stripe*70.-22,Stripe*70.+22);
+                    continue;
+                }
                 if(Mode==39){
                     Paint(6,0,Len,-W,W);
                     for(double H:{-307.,307.}){
@@ -2154,6 +2191,15 @@ struct FGrid
                             .065*FMath::Max(0.,-CrossK-255.)-.018*FMath::Max(0.,CrossK-255.);
                         P.Last().Z=FMath::Lerp(P.Last().Z,DeckK,BlendK);
                         Normals.Last()=FMath::Lerp(Normals.Last(),FVector::UpVector,BlendK).GetSafeNormal();
+                    }
+                    // Four isolated lows on the landward Marzili bend, above the river mesh.
+                    if(East==-53400. || East==-54600.){
+                        double& Z=P.Last().Z;
+                        if(East==-53400. && South==59400. && Z==151.)Z=193.;
+                        if(East==-53400. && South==60000. && Z==162.)Z=198.;
+                        if(East==-53400. && South==60600. && Z==98.)Z=188.;
+                        if(East==-54600. && South==61800. && Z==169.)Z=260.;
+                        if(Z!=V[2] && South>=59400. && South<=61800.)Normals.Last()=FVector::UpVector;
                     }
                     if(Aare::Bath(FVector(East,South,0),720.)){P.Last().Z=248.; Normals.Last()=FVector::UpVector;}
                     // Remove the asymmetric dip below the outbound tracks without flattening the bank.
