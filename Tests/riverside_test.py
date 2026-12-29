@@ -447,16 +447,16 @@ class BernDetails(unittest.TestCase):
         self.assertIn('SectionWidth(Path[K].Y,Width)',self.street)
         rows=[]
         for i,(x,y,z) in enumerate(path):
-            if not 11000<=y<=50000 or x>0:
-                continue
-            a,b=path[i-1],path[i+1]
+            a,b=path[max(0,i-1)],path[min(i+1,len(path)-1)]
             dx,dy=b[0]-a[0],b[1]-a[1]
             r=widths.get(y,2920)/math.hypot(dx,dy)
             rows.append([(x-dy*r*t,y+dx*r*t) for t in (-1,1)])
         self.assertGreaterEqual(len(rows),7)
         for (a,b),(c,d) in segments(rows):
-            for p,q,r in ((a,b,c),(b,d,c)):
-                self.assertGreater((q[0]-p[0])*(r[1]-p[1])-(q[1]-p[1])*(r[0]-p[0]),0.)
+            # Looking along the channel the first edge goes from right to left.
+            # Both possible diagonals must give the same clockwise winding.
+            for p,q,r in ((a,b,c),(b,d,c),(a,b,d),(a,d,c)):
+                self.assertLess((q[0]-p[0])*(r[1]-p[1])-(q[1]-p[1])*(r[0]-p[0]),0.)
 
     def test_district_geometry(self):
         table=self.region.split('static const FDistrictRoad Roads[]={',1)[1].split('};',1)[0]
