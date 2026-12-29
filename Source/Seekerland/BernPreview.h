@@ -595,6 +595,16 @@ struct FGrid
             }
         }
         if(!Total)return;
+        // Keep decorative sections off the terrain component. Unreal rebuilds its physics
+        // after each CreateMeshSection, even for sections that do not contribute collision.
+        auto* Trim=NewObject<UProceduralMeshComponent>(Mesh->GetOwner());
+        Mesh->GetOwner()->AddInstanceComponent(Trim);
+        Trim->SetupAttachment(Mesh);
+        Trim->SetMobility(EComponentMobility::Static);
+        Trim->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+        Trim->SetGenerateOverlapEvents(false);
+        Trim->SetCanEverAffectNavigation(false);
+        Trim->SetCullDistance(47800.f);
         const TCHAR* Names[]={TEXT("Shop"),TEXT("Lime"),TEXT("Pine"),TEXT("Grey"),TEXT("DeepGlass"),TEXT("Bronze"),TEXT("Grey"),TEXT("Oak")};
         static_assert(UE_ARRAY_COUNT(Names)==UE_ARRAY_COUNT(Panels));
         for(int I=0;I<int(UE_ARRAY_COUNT(Names));++I)
@@ -606,11 +616,11 @@ struct FGrid
                 TEXT("/Game/MeshRift_CW_MaterialPackSample/Materials/Instances/MI_Chiselled_Smooth_Damaged.MI_Chiselled_Smooth_Damaged"),nullptr,LOAD_NoWarn | LOAD_Quiet);
             if(!Usable(Mat))Mat=LoadObject<UMaterialInterface>(nullptr,*Path);
             if(!Mat) continue;
-            // 24 belongs to the station skin. Reserve 25..27 for the wear pass.
-            const int Slot=I<3?3+I:I<5?19+I:20+I;
-            Mesh->CreateMeshSection(Slot,R.P,R.I,R.N,R.UV,{},{},{},{},R.T,false);
-            Mesh->SetMaterial(Slot,Mat);
+            Trim->CreateMeshSection(I,R.P,R.I,R.N,R.UV,{},{},{},{},R.T,false);
+            Trim->SetMaterial(I,Mat);
+            R=FPanel{};
         }
+        Trim->RegisterComponent();
     }
     bool Index()
     {
@@ -1565,9 +1575,9 @@ struct FGrid
             Mesh->CreateMeshSection(S,P,Indices,Normals,UV,Canopy,{},{},{},Tangents,true);
             if (Materials[S].IsValid()) Mesh->SetMaterial(S,Materials[S].Get());
         }
-        if(!C.bCore) Facades(Mesh,FVector(X,Y,0));
         Mesh->SetCanEverAffectNavigation(false);
         Mesh->RegisterComponent();
+        if(!C.bCore && World->GetNetMode()!=NM_DedicatedServer) Facades(Mesh,FVector(X,Y,0));
         return true;
     }
     bool Focus(const FVector& P, bool Boot=false)
