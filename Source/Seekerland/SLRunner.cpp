@@ -458,7 +458,7 @@ void ASLRunner::UpdateStreetMotion()
     const bool Heavy=HadImpact>560.;
     const double Previous=SeatOffset;
     SeatOffset=FMath::FInterpTo(SeatOffset,bSeated?1.:0.,double(GetWorld()->GetDeltaSeconds()),13.);
-    if(StreetLook && (SeatOffset>0. || Previous>0.)){
+    if(StreetLook && !bInRiver && (SeatOffset>0. || Previous>0.)){
         // Source local Y points forward. The capsule stays in front of the collision bench.
         const FVector Hip=GetMesh()->GetSocketTransform(FName(TEXT("pelvis")),RTS_Component).GetLocation();
         const bool Fit=Hip.Z>28. && Hip.Z<86. && FMath::Abs(Hip.Y)<180.;
