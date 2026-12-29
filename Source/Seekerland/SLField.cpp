@@ -373,11 +373,12 @@ namespace SLLanes
             const double Scatter=Session.FRandRange(-.045f,.045f);
             // Opposite walkers share a lap time so nobody catches the person ahead.
             const double Speed=Platform?117.:Hall?123.:Avenue?128.:Riverside?122.:I<4?(I%2?133.:116.):111.+((I*7)%35);
-            const FVector Centre=I>=47?FVector(-115764,-21138,4748):I>=41?FVector(-92240,-34600,3654):Hall?FVector(-90100,-25200,3654):Platform?FVector(-115764,-21138,4090):Avenue?FVector(-107061,1426,3986):Riverside?FVector(-27950,14650,170):Bridge?FVector(49500,-21050,1995):WestEnd?FVector(-11930,-9880,3620):AtRail?FVector(-88845,-20269,4106):Palace?FVector(-57500,-5600,4250):FVector(0,I<4?-10100.:I>=13?-4170.:-2050.,3390);
-            auto Road=[W,Speed,I,AtRail,Palace,Social,Bridge,WestEnd,Riverside,Avenue,StartOffset,Scatter,GroupRail,GroupSquare,Platform,Hall](double Time, FVector& Pos,FRotator& Rotation)
+            const bool AtCanopy=I==41 || I==8;
+            const FVector Centre=AtCanopy?FVector(-86739,-11380,4223):I>=47?FVector(-115764,-21138,4748):I>=41?FVector(-92240,-34600,3654):Hall?FVector(-90100,-25200,3654):Platform?FVector(-115764,-21138,4090):Avenue?FVector(-107061,1426,3986):Riverside?FVector(-27950,14650,170):Bridge?FVector(49500,-21050,1995):WestEnd?FVector(-11930,-9880,3620):AtRail?FVector(-88845,-20269,4106):Palace?FVector(-57500,-5600,4250):FVector(0,I<4?-10100.:I>=13?-4170.:-2050.,3390);
+            auto Road=[W,Speed,I,AtRail,Palace,Social,Bridge,WestEnd,Riverside,Avenue,StartOffset,Scatter,GroupRail,GroupSquare,Platform,Hall,AtCanopy](double Time, FVector& Pos,FRotator& Rotation)
             {
                 // Rounded ends keep the torso facing into each turn.
-                const double Run=I>=47?7160.:I>=41?13600.:I>=39?2250.:Hall?(I>=37?3750.:1200.):Platform?5360.:Avenue?9600.:Riverside?Walk.D[FFootway::Count-1]:Bridge?7860.:WestEnd?4010.:AtRail?4790.:Palace?3460.:I>=4?5200.:6420.;
+                const double Run=AtCanopy?3600.:I>=47?7160.:I>=41?13600.:I>=39?2250.:Hall?(I>=37?3750.:1200.):Platform?5360.:Avenue?9600.:Riverside?Walk.D[FFootway::Count-1]:Bridge?7860.:WestEnd?4010.:AtRail?4790.:Palace?3460.:I>=4?5200.:6420.;
                 const double TrailPhase[]={.094,.394,.682,1.109,1.351,1.742};
                 const double Phase=2.+StartOffset+Scatter+(Avenue?.12+.5*(I-27):Riverside?TrailPhase[I-21]:.175+I*.327);
                 const double U=FMath::Fmod(Phase*Run+Time*Speed,2.*Run);
@@ -404,6 +405,12 @@ namespace SLLanes
                     X=-115764.+.963460613*Side+.267850046*D;
                     Y=-21138.-.267850046*Side+.963460613*D;
                     Z=4748.;Heading=74.464;
+                }else if(AtCanopy){
+                    // Two 36 m walks outside tracks D and A. Leave the tactile guidance strip clear.
+                    const double R=Offset+Drift,C=.9963253465,B=.0859652;
+                    const double L=1040.+C*(Dist+B*R),D=(I==41?9180.:13230.)-1040.*B+C*(R-B*Dist);
+                    X=-92110.+L*.971014+D*.239022;Y=-21346.-L*.239022+D*.971014;
+                    Z=4223.;Heading=-18.74216;
                 }else if(I>=41){
                     // Each lane stays clear of the ticket machines and the first stair nosing.
                     const double Cross=2910.+(I%3)*201.+Offset+Drift,D=-6420.-Dist;
@@ -778,7 +785,7 @@ namespace SLPlaces
         {{-9340,-8870,3641.15},-2.,TEXT("Brunnenblick")},
         {{-22200,11300,140},-90.,TEXT("Aaretreppe")},
         {{-22200,8750,21},-28.,TEXT("Aareschwimmen")},
-        {{-111293,-17897,4712},-127.,TEXT("Schanzenbrücke")},
+        {{-111293,-17897,4712},134.,TEXT("Schanzenbrücke"),16},
         {{-115223,-18071,4748},-105.52,TEXT("Welle Bern")},
         {{-88364,-18303,4156},76.17,TEXT("Baldachin")},
         {{-89585,-12133,4223},14.5,TEXT("Tramperron")},
@@ -817,10 +824,19 @@ namespace SLPlaces
         {{-162400,71700,3163.32},-39.,TEXT("Schwarzenburgstr."),5.},
         {{-121540,-8380,4004},26,TEXT("Laupenstrasse"),8},
         {{-116382,-22613,4748},164.46,TEXT("Passage 49/50"),-2},
-        {{-13549,12163,167},-28,TEXT("Schwellenmätteli"),-8}
+        {{-13549,12163,167},-28,TEXT("Schwellenmätteli"),-8},
+        {{-56300,-35664,3878},-72,TEXT("Waisenhausplatz"),8},
+        {{-88473,-23889,3654},76.2,TEXT("Christoffelpassage"),-4},
+        {{-13892,-15321,3681},90,TEXT("Einsteinhaus"),6},
+        {{-11400,-15520,3632},0,TEXT("Simsonbrunnen"),6},
+        {{935,-15720,3411},-4,TEXT("Kreuzgassbrunnen"),5},
+        {{22920,4430,123},-102.33,TEXT("Tychsteg"),-5},
+        {{13879,-12035,3074},78.29,TEXT("Erlacherhof"),6},
+        {{-61770,-14270,4205},3,TEXT("Bärenplatz Ost"),4},
+        {{51964,68855,5283.56},28.37,TEXT("Thunplatz"),8}
     };
     static const TCHAR* const Codes[]={TEXT("1"),TEXT("2"),TEXT("3"),TEXT("4"),TEXT("5"),TEXT("6"),TEXT("7"),TEXT("8"),TEXT("9"),TEXT("0"),TEXT("N"),TEXT("I"),TEXT("T"),TEXT("Y"),TEXT("F6"),TEXT("F7"),TEXT("F3"),TEXT("F4"),TEXT("F5"),TEXT("F8"),TEXT("F1"),TEXT("F2"),TEXT("B"),TEXT("V"),TEXT("Shift+1"),TEXT("Shift+2"),TEXT("Shift+3"),TEXT("Shift+4"),TEXT("Shift+5"),TEXT("Shift+6"),TEXT("Shift+7"),TEXT("Shift+8"),TEXT("Shift+9"),TEXT("Shift+0"),TEXT("Shift+N"),TEXT("Shift+I"),TEXT("Shift+T"),TEXT("Shift+Y"),TEXT("Shift+B"),TEXT("Shift+V"),TEXT("Shift+F1"),TEXT("Shift+F2"),TEXT("Shift+F3"),TEXT("Shift+F4"),TEXT("Shift+F5"),TEXT("Shift+F6"),TEXT("Shift+F7"),TEXT("Shift+F8"),
-        TEXT("Alt+1"),TEXT("Alt+2"),TEXT("Alt+3"),TEXT("Alt+4"),TEXT("Alt+5"),TEXT("Alt+6"),TEXT("Alt+7"),TEXT("Alt+8")};
+        TEXT("Alt+1"),TEXT("Alt+2"),TEXT("Alt+3"),TEXT("Alt+4"),TEXT("Alt+5"),TEXT("Alt+6"),TEXT("Alt+7"),TEXT("Alt+8"),TEXT("Alt+9"),TEXT("Alt+0"),TEXT("Alt+N"),TEXT("Alt+I"),TEXT("Alt+T"),TEXT("Alt+Y"),TEXT("Alt+B"),TEXT("Alt+V"),TEXT("Alt+F1")};
     static_assert(UE_ARRAY_COUNT(Codes)==UE_ARRAY_COUNT(Stops));
     int32 Nearby(const FVector& P)
     {
@@ -890,7 +906,7 @@ namespace SLPlaces
         }
         if(Player->bPhone && !Player->bMap) return;
         static const FKey Keys[]={EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,EKeys::Five,EKeys::Six,EKeys::Seven,EKeys::Eight,EKeys::Nine,EKeys::Zero,EKeys::N,EKeys::I,EKeys::T,EKeys::Y,EKeys::F6,EKeys::F7,EKeys::F3,EKeys::F4,EKeys::F5,EKeys::F8,EKeys::F1,EKeys::F2,EKeys::B,EKeys::V,EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,EKeys::Five,EKeys::Six,EKeys::Seven,EKeys::Eight,EKeys::Nine,EKeys::Zero,EKeys::N,EKeys::I,EKeys::T,EKeys::Y,EKeys::B,EKeys::V,EKeys::F1,EKeys::F2,EKeys::F3,EKeys::F4,EKeys::F5,EKeys::F6,EKeys::F7,EKeys::F8,
-            EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,EKeys::Five,EKeys::Six,EKeys::Seven,EKeys::Eight};
+            EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,EKeys::Five,EKeys::Six,EKeys::Seven,EKeys::Eight,EKeys::Nine,EKeys::Zero,EKeys::N,EKeys::I,EKeys::T,EKeys::Y,EKeys::B,EKeys::V,EKeys::F1};
         static_assert(UE_ARRAY_COUNT(Keys)==UE_ARRAY_COUNT(Stops));
         // Travel and the on-screen map must select the same range, including on macOS Option.
         const int First=Player->bMap?Page(PC)*PageSize:0;
