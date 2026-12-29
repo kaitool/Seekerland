@@ -7,7 +7,7 @@ Du bist gleichzeitig auf der Suche und auf der Flucht. Willst du für eine Fahrt
 
 ## Eine Partie starten
 
-1. Öffnet auf beiden Macs denselben Build. Der vollständige Mac-Build dieses Durchlaufs liegt unter **Saved/StagedBuilds/Mac/Seekerland.app**. Unter **Builds/BernMobil/Mac** liegt noch die Vorgängerversion. Ihr startet in der freien Erkundung, bis ihr eine LAN-Partie eröffnet oder beitretet.
+1. Öffnet auf beiden Macs denselben Build. Die zuletzt getestete App liegt unter **Saved/StagedBuilds/Mac/Seekerland.app**. Die neuen Kartenziele erfordern einen frischen Build aus diesem Quellstand. Unter **Builds/BernMobil/Mac** liegt eine ältere Version. Ihr startet in der freien Erkundung, bis ihr eine LAN-Partie eröffnet oder beitretet.
 2. Eine Person drückt **K** und wartet, bis das Spiel auf den zweiten Teilnehmer wartet. Die lokale IPv4-Adresse des Hosts steht in macOS unter Systemeinstellungen → Netzwerk → aktive Verbindung → Details → TCP/IP.
 3. Die andere Person drückt **J**, tippt die lokale IPv4 mit Punkten ein und bestätigt mit **Eingabe**. J bricht die Eingabe ab. Verwendet die Zahlenreihe. Das Spiel nutzt den Unreal-Standardport 7777. Es gibt keine öffentliche Spielersuche. Nutzt ein vertrauenswürdiges lokales Netz.
 4. Sobald beide Figuren bereit sind, beginnt die Runde mit 20 Sekunden Schutzzeit. Danach kannst du die andere Person im Sichtfeld aus höchstens 5,5 Metern mit **F** fangen. Wände blockieren den Zugriff. Ein Fang beendet das Duell. **O** verlässt die Partie.
@@ -95,6 +95,25 @@ Für die Ausarbeitung dienten die [Südfassade des Rathauses](https://www.sta.be
 | Alt + 6 | Laupenstrasse | Rundung des SUVA-Hauses, Mittelportal der Nummer 7 und Blick zum Hirschengraben |
 | Alt + 7 | Passage 49/50 | Von der Welle über die gedeckte Brücke zu den beiden Abgängen |
 | Alt + 8 | Schwellenmätteli | Von der Restaurantterrasse zum Wehr und zur Kiesinsel schauen |
+| Alt + 9 | Waisenhausplatz | Fassadenachsen des früheren Waisenhauses, Sommermöblierung und Holländerturm |
+| Alt + 0 | Christoffelpassage | Zwei Treppenläufe von der Halle Richtung Baldachin |
+| Alt + N | Einsteinhaus | Nummer 49 mit grossem Bogen, Geländer und Kellerzugang |
+| Alt + I | Simsonbrunnen | Löwenfigur und Blick entlang der Lauben |
+| Alt + T | Kreuzgassbrunnen | Geripptes Ovalbecken und Girlanden |
+| Alt + Y | Tychsteg | Vom Holzsteg über den Kanal ins Mattequartier |
+| Alt + B | Erlacherhof | Vom Tor an der Junkerngasse in den Ehrenhof |
+| Alt + V | Bärenplatz Ost | Unter dem Haus zur Rückseite am Käfiggässchen |
+| Alt + F1 | Thunplatz | Wasserschloss mit halbrundem Becken und Kaskade |
+
+**Was du auf diesen Wegen siehst**
+
+Zwischen Zytglogge und Gerechtigkeitsgasse stehen 117 einzeln eingepasste Laubenfassaden. Die Abfolge von 260 Öffnungen, die Kellerklappen, Storen und Läden orientieren sich an der [Kramgasse](https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=46.947979,7.4512887&heading=274&pitch=7&fov=90) und am [Einsteinhaus](https://www.einstein-bern.ch/de/das-einstein-haus/). Die Brunnen stehen an den Inventarpunkten für [Simson](https://api3.geo.admin.ch/rest/services/kgs/MapServer/ch.babs.kulturgueter/652/extendedHtmlPopup) und [Kreuzgasse](https://api3.geo.admin.ch/rest/services/kgs/MapServer/ch.babs.kulturgueter/633/extendedHtmlPopup). Figuren und Fassadenschmuck sind vereinfacht. Die Fenster werden bei Dämmerung in Gruppen heller. Verschmutzte Scheiben und Kratzer sind lokal begrenzt.
+
+Am [Käfigturm](https://www.bvd.be.ch/content/dam/bvd/dokumente/de/agg/3_bauprojekte/abgeschlossene-bauprojekte/verwaltung/1977_bern_kaefigturm_zwischenbericht-2.pdf#page=30) trennen sich die Gleise. Der südliche Bogen und der Durchgang bei der Zytglogge haben eigene Gewölbe. Die Uhren zeigen eine feste Zeit. Der Durchgang beim [Bärenplatz 7/9](https://bauinventar.bern.ch/pdfs/baerenplatz_7_kaefiggaesschen_.pdf) ist im Spiel offen. Die öffentliche Durchquerung vor Ort ist unbestätigt. Das Gittertor des [Erlacherhofs](https://www.bern.ch/zu-gast-in-bern/bern-stellt-sich-vor/erlacherhof) öffnet den Blick in den Hof.
+
+Im Norden liegen der [Waisenhausplatz](https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=46.950025,7.44452&heading=16&pitch=7&fov=93) mit [Sommermöblierung](https://www.bern.ch/themen/stadt-recht-und-politik/mitreden-und-mitgestalten/kora-bern/kora-projekte/waisenhausplatz) und die Hodlerstrasse. Im Südosten verlängert sich die Thunstrasse um rund 443 m zum [Wasserschloss](https://api3.geo.admin.ch/rest/services/kgs/MapServer/ch.babs.kulturgueter/656/extendedHtmlPopup). Die Gleiskurve ist angenähert. An der Matte führt der [Tychsteg](https://www.bern.ch/mediencenter/medienmitteilungen/aktuell_ptk/wasserbauplan-geht-in-die-oeffentliche-mitwirkung/listingblock.2014-12-11.7072801521/wegleitung-mitwirkung-hochwasserschutz.pdf/at_download/file#page=10) über den Kanal.
+
+Vom Bahnhof führt eine vereinfachte [Christoffelpassage](https://www.kultur.bkd.be.ch/de/start/themen/archaeologie/archaeologie-im-kanton-bern/archaeologische-ausflugsziele/bern--christoffelpassage.html) nach Süden. Die [SBB-Wegbeschreibung](https://www.sbb.ch/de/reiseinformationen/bahnhoefe/bahnhof-finden/bahnhof-bern/bahnhofsbeschrieb.html), der [Kantenplan](https://www.bernmobil.ch/sites/default/files/2026-12/Kantenplan%20Bern%20Bahnhof%20FPW%202026%202027.pdf) und die [Tragwerkspläne](https://www.nextroom.at/data/media/med_binary/original/1265021025.pdf#page=4) dienen als Orientierung. Unter dem Baldachin gibt es vier Haltekanten mit festen Richtungsanzeigen. An der [Welle](https://www.holzbaukultur.ch/de/bauten/welle-von-bern-bern.php) schliessen die beiden Brückenköpfe an das Gelände an. Die Beschriftung von [Welle 7](https://www.evoline.com/en/company/welle7) liegt an der Westseite. Die Unterführung Mitte ist nicht begehbar.
 
 **Rundgänge im neuen Quellstand**
 
@@ -106,7 +125,7 @@ Am Helvetiaplatz führen Treppen zum gerundeten Vorbau der Kunsthalle. Gegenübe
 
 Als Vorlagen dienten die [Pläne zum Inselplatz](https://www.bern.ch/politik-und-verwaltung/stadtverwaltung/tvs/tiefbau/projekte/abgeschlossene-projekte/optimierung-inselplatz-fuer-oev-und-veloverkehr), die [Fassaden von sitem-insel](https://buero-b.ch/projekt/sitem-insel/), die [Kunsthalle](https://www.mqb.ch/de/institutionen/kunsthalle-bern), das [Hochhaus am Eigerplatz](https://www.emchberger.ch/de/referenz/hochhaus-eigerplatz), die [Kleine Schanze](https://www.openhouse-bern.org/programm/kleine-schanze), der [Situationsplan Marzili](https://www.bern.ch/politik-und-verwaltung/stadtverwaltung/prd/hochbau-stadt-bern/bauprojekte/gesamtsanierung-und-erneuerung-freibad-marzili/projektbeschrieb/beilagen/Situationsplan.jpg/download), die [Beschreibung der Matte](https://www.bern.ch/politik-und-verwaltung/stadtverwaltung/tvs/tiefbau/gestaltung_nutzung/platzgeschichten/matte) und die [Mattentreppe](https://commons.wikimedia.org/wiki/File:Mattetreppe.jpg). Die Höhenprüfungen verwenden die lokalen Dreiecke des Geländes. Die Fab-Pakete bleiben im lokalen Unreal-Projekt.
 
-Mit `python3 -B Tests/riverside_test.py` werden bei vorhandener lokaler `region.bin` unter anderem 18’069 Höhenproben über 34 Streckenzüge, die Antritte beider Rathaustreppen und das Höhenprofil des Trams geprüft. Die Entwicklungsversion misst 240 aufeinanderfolgende Bilder bei aktivem Fenster. Nach grösseren Ortswechseln beginnt eine neue Messung. Im Log stehen dafür `SL_BERN_TIMING` und bei mehr als vier Millisekunden pro nachgeladener Zelle `SL_CELL`.
+Mit `python3 -B Tests/riverside_test.py` werden bei vorhandener lokaler `region.bin` unter anderem 19’916 Höhenproben über 36 Streckenzüge mit insgesamt 8,85 km Länge, die Antritte beider Rathaustreppen und das Höhenprofil des Trams geprüft. Die Entwicklungsversion misst 240 aufeinanderfolgende Bilder bei aktivem Fenster. Nach grösseren Ortswechseln beginnt eine neue Messung. Im Log stehen dafür `SL_BERN_TIMING` und bei mehr als vier Millisekunden pro nachgeladener Zelle `SL_CELL`.
 
 ## Vom Bubenbergdenkmal zum Widmannbrunnen
 
