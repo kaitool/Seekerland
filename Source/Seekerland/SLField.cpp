@@ -351,7 +351,7 @@ namespace SLLanes
         const double AlleeStart=Session.FRand()*2., BankStart=Session.FRand()*2.;
         const double GroupRail=Session.FRandRange(-455.f,280.f),GroupSquare=Session.FRandRange(-162.f,200.f);
         UE_LOG(LogTemp,Display,TEXT("SL_RESIDENTS promenade=%.3f river=%.3f group=%.1f"),AlleeStart,BankStart,GroupRail);
-        for (int32 I=0;I<41;++I)
+        for (int32 I=0;I<49;++I)
         {
             const int Style=Session.RandRange(0,3);
             const FString Path=FString::Printf(TEXT("/MetaHumanCrowdContent/Instances/%s.%s"),Looks[Style],Looks[Style]);
@@ -364,15 +364,15 @@ namespace SLLanes
             const bool WestEnd=I>=19 && I<21;
             const bool Riverside=I>=21 && I<27;
             const bool Avenue=I>=27 && I<31, Platform=I>=31 && I<35, Hall=I>=35;
-            const double StartOffset=Avenue?AlleeStart:Riverside?BankStart:Session.FRand()*2.;
+            const double StartOffset=(I>=41 || Avenue)?AlleeStart:Riverside?BankStart:Session.FRand()*2.;
             const double Scatter=Session.FRandRange(-.045f,.045f);
             // Opposite walkers share a lap time so nobody catches the person ahead.
             const double Speed=Platform?117.:Hall?123.:Avenue?128.:Riverside?122.:I<4?(I%2?133.:116.):111.+((I*7)%35);
-            const FVector Centre=Hall?FVector(-90100,-25200,3654):Platform?FVector(-115764,-21138,4090):Avenue?FVector(-107061,1426,3986):Riverside?FVector(-27950,14650,170):Bridge?FVector(49500,-21050,1995):WestEnd?FVector(-11930,-9880,3620):AtRail?FVector(-88845,-20269,4106):Palace?FVector(-57500,-5600,4250):FVector(0,I<4?-10100.:I>=13?-4170.:-2050.,3390);
+            const FVector Centre=I>=47?FVector(-115764,-21138,4748):I>=41?FVector(-92240,-34600,3654):Hall?FVector(-90100,-25200,3654):Platform?FVector(-115764,-21138,4090):Avenue?FVector(-107061,1426,3986):Riverside?FVector(-27950,14650,170):Bridge?FVector(49500,-21050,1995):WestEnd?FVector(-11930,-9880,3620):AtRail?FVector(-88845,-20269,4106):Palace?FVector(-57500,-5600,4250):FVector(0,I<4?-10100.:I>=13?-4170.:-2050.,3390);
             auto Road=[W,Speed,I,AtRail,Palace,Social,Bridge,WestEnd,Riverside,Avenue,StartOffset,Scatter,GroupRail,GroupSquare,Platform,Hall](double Time, FVector& Pos,FRotator& Rotation)
             {
                 // Rounded ends keep the torso facing into each turn.
-                const double Run=I>=39?2250.:Hall?(I>=37?3750.:1200.):Platform?5360.:Avenue?9600.:Riverside?Walk.D[FFootway::Count-1]:Bridge?7860.:WestEnd?4010.:AtRail?4790.:Palace?3460.:I>=4?5200.:6420.;
+                const double Run=I>=47?7160.:I>=41?13600.:I>=39?2250.:Hall?(I>=37?3750.:1200.):Platform?5360.:Avenue?9600.:Riverside?Walk.D[FFootway::Count-1]:Bridge?7860.:WestEnd?4010.:AtRail?4790.:Palace?3460.:I>=4?5200.:6420.;
                 const double TrailPhase[]={.094,.394,.682,1.109,1.351,1.742};
                 const double Phase=2.+StartOffset+Scatter+(Avenue?.12+.5*(I-27):Riverside?TrailPhase[I-21]:.175+I*.327);
                 const double U=FMath::Fmod(Phase*Run+Time*Speed,2.*Run);
@@ -393,6 +393,17 @@ namespace SLLanes
                     const double L=150.+Dist,D=FMath::Lerp(South[K],East[K],L/6000.)+Offset+Drift;
                     X=-115764.+.963460613*L+.267850046*D;Y=-21138.-.267850046*L+.963460613*D;
                     Z=4090.; Heading=-15.536+FMath::RadiansToDegrees(FMath::Atan2(East[K]-South[K],6000.));
+                }else if(I>=47){
+                    // Pass either side of the lift towers, outside the stair mouths.
+                    const double Side=(I==47?-287.:403.)-Offset+Drift,D=-3790.+Dist;
+                    X=-115764.+.963460613*Side+.267850046*D;
+                    Y=-21138.-.267850046*Side+.963460613*D;
+                    Z=4748.;Heading=74.464;
+                }else if(I>=41){
+                    // Each lane stays clear of the ticket machines and the first stair nosing.
+                    const double Cross=2910.+(I%3)*201.+Offset+Drift,D=-6420.-Dist;
+                    X=-92110.+Cross*.971014+D*.239022;Y=-21346.-Cross*.239022+D*.971014;
+                    Z=3654.;Heading=-103.83;
                 }else if(Hall){
                     // The new stairs occupy both ends of the lower atrium. Keep through traffic
                     // in the east shopping aisle and cross-traffic in front of the meeting point.

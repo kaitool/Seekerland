@@ -216,7 +216,7 @@ struct FGrid
         auto* Wall=Mesh->GetProcMeshSection(2);
         auto* Ground=Mesh->GetProcMeshSection(0);
         if(!Ground || !Wall || !FApp::CanEverRender()) return;
-        const int32 Step=Ground->ProcVertexBuffer.Num()==4096?200:600;
+        const int32 Step=Ground->ProcVertexBuffer.Num()>=4096?200:600;
         const int32 Side=12600/Step+1;
         if(Ground->ProcVertexBuffer.Num()<Side*Side) return;
         struct FPanel
@@ -225,7 +225,7 @@ struct FGrid
             TArray<FVector2D> UV;
             TArray<int32> I;
             TArray<FProcMeshTangent> T;
-        } Panels[3];
+        } Panels[5];
         auto Key=[](const FVector& P){return FIntPoint(FMath::RoundToInt32(P.X),FMath::RoundToInt32(P.Y));};
         TMap<FIntPoint,double> Corners;
         for(const auto& V:Wall->ProcVertexBuffer){
@@ -250,7 +250,7 @@ struct FGrid
             const double Foot=FMath::Max(A.Z,B.Z);
             if(FMath::Abs(A.Z-B.Z)>12. || D.Z<Foot+65.)continue;
             const double Len=FVector::Dist2D(A,B);
-            if(Len<188. || Len>5900.)continue;
+            if(Len<188. || Len>7350.)continue;
             const FVector T=(B-A).GetSafeNormal2D(),N(-T.Y,T.X,0.),Mid=(A+B)*.5,Site=Mid+Origin;
             if(FMath::Abs(Site.X)<25200. && FMath::Abs(Site.Y)<25200.)continue;
             if(FVector::DistSquared2D(Site,FVector(-57493,229,0))<1740.*1740.)continue;
@@ -258,7 +258,9 @@ struct FGrid
             const double U0=.971014*(Site.X+92110.)-.239022*(Site.Y+21346.);
             const double V0=.239022*(Site.X+92110.)+.971014*(Site.Y+21346.);
             if((U0> -45 && U0<5860 && V0> -6080 && V0<51) || (U0>5150 && U0<5400 && V0>4800 && V0<9000))continue;
-            bool Front=false;
+            const bool RailFace=U0> -500. && U0<6300. && V0> -21200. && V0< -7790.;
+            if(!RailFace && Len>5900.)continue;
+            bool Front=RailFace;
             if(Site.X> -84000. && Site.X<31000. && Site.Y> -30000. && Site.Y< -6800.){
                 auto Faces=[&](const auto& Path,double Range){
                     for(int I=1;I<int(UE_ARRAY_COUNT(Path));++I){
@@ -307,6 +309,20 @@ struct FGrid
                 Quad(Id,P(L,Y,Z),P(R,Y,Z),P(R,Y,H),P(L,Y,H));
             };
             if(Total+5>=Budget)continue;
+            if(RailFace){
+                const int NumBars=FMath::Max(1,FMath::RoundToInt32(Len/157.));
+                const double W=Len/NumBars;
+                for(int F=0;F<Levels && Total+6+NumBars*2<Budget;++F){
+                    const double Z=Base+F*Rise;
+                    Strip(3,3,0,Len,Z,Z+Rise); Strip(4,9,0,Len,Z+55,Z+Rise-43);
+                    Strip(1,18,0,Len,Z+45,Z+55);Strip(1,18,0,Len,Z+Rise-43,Z+Rise-38);
+                    for(int Q=0;Q<NumBars;++Q){
+                        const double U=W*Q;Strip(3,17,U,U+6,Z,Z+Rise);
+                        if((Style+Q+F)%5==0)Strip(1,13,U+7,U+W-1,Z+Rise-85,Z+Rise-44);
+                    }
+                }
+                continue;
+            }
             Strip(1,12,0,Len,Eaves-29,Eaves-12);
             Quad(1,P(0,1,Eaves-40),P(Len,1,Eaves-40),P(Len,12,Eaves-29),P(0,12,Eaves-29));
             if(Levels>1)Strip(1,11,0,Len,Base+Rise-12,Base+Rise+4);
@@ -404,15 +420,16 @@ struct FGrid
             }
         }
         if(!Total)return;
-        const TCHAR* Names[]={TEXT("Shop"),TEXT("Lime"),TEXT("Pine")};
-        for(int I=0;I<3;++I)
+        const TCHAR* Names[]={TEXT("Shop"),TEXT("Lime"),TEXT("Pine"),TEXT("Grey"),TEXT("DeepGlass")};
+        for(int I=0;I<5;++I)
         {
             auto& R=Panels[I]; if(!R.P.Num()) continue;
             const FString Path=FString::Printf(TEXT("/Game/Seekerland/Materials/M_Bern%s_V3.M_Bern%s_V3"),Names[I],Names[I]);
             UMaterialInterface* Mat=LoadObject<UMaterialInterface>(nullptr,*Path);
             if(!Mat) continue;
-            Mesh->CreateMeshSection(3+I,R.P,R.I,R.N,R.UV,{},{},{},{},R.T,false);
-            Mesh->SetMaterial(3+I,Mat);
+            const int Slot=I<3?3+I:22+I-3;
+            Mesh->CreateMeshSection(Slot,R.P,R.I,R.N,R.UV,{},{},{},{},R.T,false);
+            Mesh->SetMaterial(Slot,Mat);
         }
     }
     bool Index()
@@ -567,6 +584,14 @@ struct FGrid
                 for(const auto& Q:Polygon) Batch.Points.Add(BasePoint+Dir*Q.X+Across*Q.Y+FVector(0,0,Q.Z+Levels[Ink]));
                 for(int32 K=2;K<Polygon.Num();++K) Batch.Triangles.Append({Base,Base+K-1,Base+K});
             };
+            if(Mode==11){
+                for(int K=0;K<7;++K){
+                    const double D=20.+K*100.;
+                    Paint(0,D,D+55.,-700.,700.);
+                    Paint(0,Len-D-55.,Len-D,-700.,700.);
+                }
+                continue;
+            }
             if(Mode>=4){
                 const double Width=Mode==4?800.:Mode==5?550.:Mode==6?660.:Mode==7?375.:Mode==8?355.:Mode==9?300.:275.;
                 Paint(6,0,Len,-Width,Width);
@@ -654,6 +679,7 @@ struct FGrid
             Corridor(Alley1,7);Corridor(Alley2,7);Corridor(Alley3,7);Corridor(Alley4,7);
             Corridor(Alley5,8);Corridor(Alley6,9);Corridor(Alley7,10);
             Corridor(TramRoute,1); Corridor(RoadRoute,2);
+            Segment(FVector(-107215,-7715,0),FVector(-107035,-5925,0),11);
             Segment(FVector(-105700,-3800,0),FVector(-108500,6700,0),3);
         }
         for(int32 Id=0;Id<7;++Id){
@@ -983,6 +1009,29 @@ struct FGrid
                 }
                 if(Caps)UE_LOG(LogTemp,Display,TEXT("SL_ATRIUM roof_triangles=%d"),Caps);
                 if(Caps || !Special.IsEmpty())Indices=MoveTemp(Keep);
+            }
+            // The surveyed station pass also includes the metal skin of the six curved roofs.
+            // Preserve the deck triangles and their collision, change only the sloping cladding.
+            if(S==1 && X==-126000 && (Y==-37800 || Y==-25200)){
+                TArray<int32> Skin,Remaining;
+                for(int J=0;J<Indices.Num();J+=3){
+                    const int32* T=Indices.GetData()+J;
+                    const FVector Q=(P[T[0]]+P[T[1]]+P[T[2]])/3.+FVector(X+115764,Y+21138,0);
+                    const double U=.963460613*Q.X-.267850046*Q.Y,L=.267850046*Q.X+.963460613*Q.Y;
+                    const double High=FMath::Max3(P[T[0]].Z,P[T[1]].Z,P[T[2]].Z);
+                    const bool Metal=U> -2700 && U<1870 && L> -4920 && L<4320 && Q.Z>4450 && Q.Z<5770 &&
+                        (High>4780. || (U< -850 && High<4747.));
+                    (Metal?Skin:Remaining).Append(T,3);
+                }
+                if(!Skin.IsEmpty())if(auto* Mat=LoadObject<UMaterialInterface>(nullptr,TEXT("/Engine/TemplateResources/M_Template_Master.M_Template_Master"))){
+                    auto* Finish=UMaterialInstanceDynamic::Create(Mat,Mesh);
+                    Finish->SetVectorParameterValue(TEXT("DiffuseColor"),FLinearColor(.46f,.51f,.55f));
+                    Finish->SetVectorParameterValue(TEXT("Color"),FLinearColor(.46f,.51f,.55f));
+                    Finish->SetScalarParameterValue(TEXT("Metallic"),.52f);
+                    Finish->SetScalarParameterValue(TEXT("Roughness"),.46f);
+                    Mesh->CreateMeshSection(24,P,Skin,Normals,UV,Canopy,{},{},{},Tangents,true);
+                    Mesh->SetMaterial(24,Finish);Indices=MoveTemp(Remaining);
+                }
             }
             Mesh->CreateMeshSection(S,P,Indices,Normals,UV,Canopy,{},{},{},Tangents,true);
             if (Materials[S].IsValid()) Mesh->SetMaterial(S,Materials[S].Get());
