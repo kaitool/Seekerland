@@ -1,0 +1,211 @@
+// Included in SLPlaces. Only the opt-in standalone Development run can control a pawn.
+// This state is discarded when its owning pawn changes. No editor or network automation.
+struct FReitWalk
+{
+    enum class EStep { Arrive, Settle, Camera, Expose, Save, Station, Walk, Finish, Done };
+    EStep Step=EStep::Arrive;
+    TWeakObjectPtr<ASLRunner> Owner;
+    TWeakObjectPtr<ACameraActor> Tripod;
+    FString Directory,Shot;
+    double Since=0.,Start=0.,Best=1.e9,Progress=0.,Travel=0.,LastTime=0.,Air=0.;
+    FVector Previous=FVector::ZeroVector;
+    int FrameCount=0,ViewIndex=0,Waypoint=0,Images=0,Frames=0;
+    bool WasHidden=false,Passed=false;
+    struct FFrame
+    {
+        const TCHAR* Label;
+        FVector Eye,Target;
+        float Fov;
+    };
+
+    static int Destination(){
+        for(int I=0;I<int(UE_ARRAY_COUNT(Stops));++I)
+            if(FCString::Strcmp(Stops[I].Name,TEXT("Reitschule"))==0)return I;
+        return INDEX_NONE;
+    }
+    void Change(EStep To,double Now){Step=To;Since=Now;FrameCount=0;}
+    void Restore(ASLRunner* P,APlayerController* PC)
+    {
+        if(Tripod.IsValid()){
+            PC->SetViewTarget(P);
+            Tripod->Destroy();
+            Tripod.Reset();
+        }
+        P->bHideFieldHud=WasHidden;
+    }
+    static FVector FromHall(FVector Q){
+        const FVector Right=FVector(731,-682,0).GetSafeNormal();
+        return SLBernStreet::FBuilder::HallOrigin()+Right*Q.X+FVector(-Right.Y,Right.X,0)*Q.Y+FVector::UpVector*Q.Z;
+    }
+    bool SetCamera(UWorld* W,APlayerController* PC,const FFrame& ShotView)
+    {
+        const FVector Origin=FromHall(ShotView.Eye);
+        const FRotator Look=(FromHall(ShotView.Target)-Origin).Rotation();
+        if(!Tripod.IsValid()){
+            FActorSpawnParameters Params;
+            Params.ObjectFlags|=RF_Transient;
+            Params.SpawnCollisionHandlingOverride=ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+            Tripod=W->SpawnActor<ACameraActor>(Origin,Look,Params);
+        }
+        if(!Tripod.IsValid())return false;
+        Tripod->SetActorLocationAndRotation(Origin,Look);
+        auto* Lens=Tripod->GetCameraComponent();
+        Lens->SetConstraintAspectRatio(false);
+        Lens->SetFieldOfView(ShotView.Fov);
+        PC->SetViewTarget(Tripod.Get());
+        if(PC->PlayerCameraManager)PC->PlayerCameraManager->SetGameCameraCutThisFrame();
+        return true;
+    }
+
+    void Result(ASLRunner* P,const TCHAR* Why,bool Success,double Now)
+    {
+        Passed=Success;
+        UE_LOG(LogTemp,Display,TEXT("SL_REIT_ROUTE result=%s reason=%s waypoint=%d distance_m=%.2f seconds=%.2f frames=%d position=%s images=%d"),
+            Success?TEXT("PASS"):TEXT("FAIL"),Why,Waypoint,Travel*.01,Now-Start,Frames,*P->GetActorLocation().ToString(),Images);
+        P->GetCharacterMovement()->StopMovementImmediately();
+        Change(EStep::Finish,Now);
+    }
+
+    // All waypoints between the station and the gate use character input, the
+    // normal floor solver and collision. Never heal a broken leg by teleporting.
+    void Drive(UWorld* W,ASLRunner* P,APlayerController* PC,double Now)
+    {
+        static const FVector2D Route[]={
+            {-88490,-19611},{-87238,-19919},{-85833,-20615},{-85352,-20781},
+            {-84952,-21117},{-84771,-21416},{-84659,-21927},{-84697,-22275},
+            {-85600,-27000},{-85800,-30100},{-85430,-36000},{-84930,-42000},
+            {-84750,-45000},{-84500,-48300},{-83300,-50400},{-82750,-53500},
+            {-82100,-56300},{-80300,-59500},{-79600,-63700},{-80000,-66150},
+            {-81000,-67400},{-81997,-67590},
+        };
+        const FVector Pos=P->GetActorLocation();
+        const double Dt=FMath::Max(0.,Now-LastTime),Delta=FVector::Dist2D(Pos,Previous);
+        LastTime=Now;Previous=Pos;++Frames;
+        if(Delta>FMath::Max(145.,Dt*920.+65.) || Pos.Z<3200. || Pos.Y< -68900. || P->bInRiver){
+            Result(P,TEXT("unexpected-position"),false,Now);return;
+        }
+        Air=P->GetCharacterMovement()->IsMovingOnGround()?0.:Air+Dt;
+        if(Air>1.2 || Now-Start>195.){Result(P,Air>1.2?TEXT("airborne"):TEXT("timeout"),false,Now);return;}
+        Travel+=Delta;
+        const FVector2D Here(Pos.X,Pos.Y);
+        const FVector2D D=Route[Waypoint]-Here;
+        const double Distance=D.Size();
+        if(Distance<88.){
+            UE_LOG(LogTemp,Display,TEXT("SL_REIT_POINT i=%d x=%.1f y=%.1f z=%.1f m=%.1f"),Waypoint,Pos.X,Pos.Y,Pos.Z,Travel*.01);
+            ++Waypoint;Best=1.e9;Progress=Now;
+            if(Waypoint==int(UE_ARRAY_COUNT(Route))){
+                const bool Valid=Travel>49000. && P->GetCharacterMovement()->IsMovingOnGround() &&
+                    FVector::Dist2D(Pos,Stops[Destination()].Ground)<115.;
+                Result(P,TEXT("gate"),Valid,Now);
+            }
+            return;
+        }
+        if(Distance+18.<Best){Best=Distance;Progress=Now;}
+        if(Now-Progress>7.5){Result(P,TEXT("blocked"),false,Now);return;}
+        FVector Dir=FVector(D.X,D.Y,0).GetSafeNormal2D();
+        // Probe at chest height, excluding the runner. Avoid posts and waiting
+        // pedestrians without changing collision flags or skipping a target.
+        FCollisionQueryParams Query(NAME_None,false,P);
+        const FCollisionShape Shape=FCollisionShape::MakeCapsule(P->GetCapsuleComponent()->GetScaledCapsuleRadius()+3.f,46.f);
+        auto Clear=[&](FVector Way){
+            FHitResult H;
+            return !W->SweepSingleByChannel(H,Pos+FVector(0,0,11),Pos+FVector(0,0,11)+Way*FMath::Min(171.,Distance),
+                    FQuat::Identity,ECC_Pawn,Shape,Query);
+        };
+        if(!Clear(Dir)){
+            for(double Angle:{29.,-29.,54.,-54.,77.,-77.,92.,-92.}){
+                const FVector Try=Dir.RotateAngleAxis(Angle,FVector::UpVector);
+                if(Clear(Try)){Dir=Try;break;}
+            }
+        }
+        PC->SetControlRotation(FRotator(-11,Dir.Rotation().Yaw,0));
+        P->AddMovementInput(Dir,Distance<210.?.26f:.65f);
+    }
+
+    bool Tick(ASLRunner* P,APlayerController* PC,UWorld* W)
+    {
+        const double Now=W->GetTimeSeconds();
+        if(Owner.Get()!=P){
+            *this=FReitWalk();
+            Owner=P;WasHidden=P->bHideFieldHud;Since=Now;
+        }
+        if(Step==EStep::Done)return false;
+        if(PC->WasInputKeyJustPressed(EKeys::BackSpace) || PC->IsInputKeyDown(EKeys::W) ||
+           PC->IsInputKeyDown(EKeys::A) || PC->IsInputKeyDown(EKeys::S) || PC->IsInputKeyDown(EKeys::D) || P->bPhone){
+            Restore(P,PC);Change(EStep::Done,Now);
+            UE_LOG(LogTemp,Display,TEXT("SL_REIT_CANCEL manual input"));
+            return false;
+        }
+        static const FFrame Views[]={
+            {TEXT("Vorplatz"),{-1120,4310,186},{-961,2070,648},111.f},
+            {TEXT("Innenhof"),{-1760,-362,162},{-1980,-2680,283},86.f},
+            {TEXT("GrosseHalle"),{276,2014,176},{-70,-862,776},92.f}};
+        ++FrameCount;
+        const double Elapsed=Now-Since;
+        switch(Step){
+        case EStep::Arrive:
+            if(!Visit(W,PC,P,Destination())){
+                if(Elapsed>12.){
+                    UE_LOG(LogTemp,Warning,TEXT("SL_REIT_ABORT spawn failed"));
+                    Change(EStep::Done,Now);
+                }
+                return true;
+            }
+            Change(EStep::Settle,Now);
+            break;
+        case EStep::Settle:
+            if(Now<1.)break;
+            PC->SetControlRotation(FRotator(6.,-133.,0));
+            if(!FParse::Param(FCommandLine::Get(),TEXT("SLReitTest"))){Change(EStep::Done,Now);break;}
+            if(Elapsed<3. || FrameCount<24)break;
+            Directory=FPaths::Combine(FPaths::ScreenShotDir(),TEXT("Reitschule"),FGuid::NewGuid().ToString(EGuidFormats::Digits));
+            if(!IFileManager::Get().MakeDirectory(*Directory,true)){
+                UE_LOG(LogTemp,Warning,TEXT("SL_REIT_PHOTO directory unavailable"));
+                Change(EStep::Station,Now);break;
+            }
+            UE_LOG(LogTemp,Display,TEXT("SL_REIT_DIR %s"),*FPaths::ConvertRelativePathToFull(Directory));
+            P->bHideFieldHud=true;Change(EStep::Camera,Now);
+            break;
+        case EStep::Camera:
+            if(ViewIndex==int(UE_ARRAY_COUNT(Views)) || !SetCamera(W,PC,Views[ViewIndex])){
+                Restore(P,PC);Change(EStep::Station,Now);break;
+            }
+            Shot=FPaths::Combine(Directory,FString(Views[ViewIndex].Label)+TEXT(".png"));
+            Change(EStep::Expose,Now);break;
+        case EStep::Expose:
+            if(Elapsed>24. && FrameCount>=40){UE_LOG(LogTemp,Warning,TEXT("SL_REIT_PHOTO timeout"));++ViewIndex;Change(EStep::Camera,Now);break;}
+            if(Elapsed<3. || FrameCount<40 || FScreenshotRequest::IsScreenshotRequested())break;
+            FScreenshotRequest::RequestScreenshot(Shot,false,false,false,FIntRect(),true);
+            Change(EStep::Save,Now);break;
+        case EStep::Save:
+            if(FScreenshotRequest::IsScreenshotRequested() && Elapsed<15.)break;
+            if(IFileManager::Get().FileSize(*Shot)>0){
+                ++Images;UE_LOG(LogTemp,Display,TEXT("SL_REIT_PHOTO OK %s"),*Shot);
+            }else if(Elapsed<5.)break;
+            else UE_LOG(LogTemp,Warning,TEXT("SL_REIT_PHOTO missing %s"),*Shot);
+            ++ViewIndex;Change(EStep::Camera,Now);break;
+        case EStep::Station:
+            if(Elapsed<.5)break;
+            if(!Visit(W,PC,P,4)){
+                if(Elapsed>12.){Start=Now;Result(P,TEXT("station-spawn"),false,Now);}
+                break;
+            }
+            Previous=P->GetActorLocation();
+            Start=Progress=LastTime=Now;
+            UE_LOG(LogTemp,Display,TEXT("SL_REIT_ROUTE start Bahnhofplatz %s"),*Previous.ToString());
+            Change(EStep::Walk,Now);break;
+        case EStep::Walk:
+            Drive(W,P,PC,Now);break;
+        case EStep::Finish:
+            if(Elapsed<.4)break;
+            if(!Passed && !Visit(W,PC,P,Destination()) && Elapsed<8.)break;
+            PC->SetControlRotation(FRotator(6.,-133.,0));
+            P->SetActorRotation(FRotator(0.,-133.,0));
+            P->ClientNotice(FString::Printf(TEXT("Reitschule  ·  %d/3 Fotos  ·  Weg %s"),Images,Passed?TEXT("geprüft"):TEXT("blockiert")));
+            UE_LOG(LogTemp,Display,TEXT("SL_REIT_END location=%s"),*P->GetActorLocation().ToString());
+            Change(EStep::Done,Now);break;
+        case EStep::Done:break;
+        }
+        return true;
+    }
+};

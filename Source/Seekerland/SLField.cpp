@@ -1,6 +1,14 @@
 #include "SLField.h"
 
 #include "SLWeather.h"
+#if !UE_BUILD_SHIPPING
+#include "Camera/CameraActor.h"
+#include "Camera/CameraComponent.h"
+#include "HAL/FileManager.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
+#include "UnrealClient.h"
+#endif
 #include "HAL/IConsoleManager.h"
 #include "Components/ChildActorComponent.h"
 #include "SLBernStreet.h"
@@ -1042,11 +1050,23 @@ namespace SLPlaces
         UE_LOG(LogTemp,Display,TEXT("SL_VISIT key=%s ground=%.0f name=%s"),Codes[I],Hit.ImpactPoint.Z,Stop.Name);
         return true;
     }
+#if !UE_BUILD_SHIPPING
+#include "SLReitRoute.inl"
+#endif
     void Update(ASLFieldState* Field, UWorld* World)
     {
         auto* PC=World->GetFirstPlayerController();
         auto* Player=PC?Cast<ASLRunner>(PC->GetPawn()):nullptr;
         if(!Player || Player->bJoinAddress) return;
+#if !UE_BUILD_SHIPPING
+        static const bool ReitRun=FParse::Param(FCommandLine::Get(),TEXT("SLReitTest")) ||
+            FParse::Param(FCommandLine::Get(),TEXT("SLReitschule"));
+        if(ReitRun && World->WorldType==EWorldType::Game && World->GetNetMode()==NM_Standalone &&
+           Field->Phase==ESLRound::Explore && World->GetMapName().EndsWith(TEXT("Bern"))){
+            static FReitWalk Trial;
+            if(Trial.Tick(Player,PC,World))return;
+        }
+#endif
         // Development builds inherit view-mode shortcuts from BaseInput.ini. Reserve
         // our local exploration keys on the live input object, including after travel.
         static TWeakObjectPtr<UPlayerInput> CheckedInput;

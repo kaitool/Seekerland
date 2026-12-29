@@ -3663,5 +3663,34 @@ class Reitschule(unittest.TestCase):
         self.assertIn('RequestAsyncLoad(Path',self.model)
 
 
+class ReitDevelopmentWalk(unittest.TestCase):
+    def test_real_walk_and_three_views(self):
+        code=(SRC/'SLReitRoute.inl').read_text()
+        walk=code.split('void Drive(',1)[1].split('bool Tick(',1)[0]
+        points2d=[tuple(map(float,p)) for p in re.findall(r'\{(-\d+),(-\d+)\}',walk)]
+        self.assertGreater(len(points2d),15)
+        self.assertTrue(any(abs(x+85800)<300 and abs(y+27000)<300 for x,y in points2d))
+        self.assertTrue(any(y==-50400 for _,y in points2d))
+        field=(SRC/'SLField.cpp').read_text()
+        stops=field.split('static const FStop Stops[]={')[1].split('};',1)[0]
+        entries=re.findall(r'\{\{([-\d.]+),([-\d.]+),[-\d.]+\},[-\d.]+,TEXT\("([^"]+)"\)',stops)
+        station=next((float(x),float(y)) for x,y,name in entries if name=='Bahnhofplatz')
+        forecourt=next((float(x),float(y)) for x,y,name in entries if name=='Reitschule')
+        self.assertEqual(points2d[-1],forecourt)
+        length=sum(math.dist(a,b) for a,b in segments([station]+points2d))
+        self.assertGreater(length,51000)
+        self.assertLess(length,58000)
+        self.assertIn('P->AddMovementInput(',walk)
+        for forbidden in ('Visit(', 'TeleportTo(', 'SetActorLocation', 'SetCollisionEnabled(', 'MOVE_Flying'):
+            self.assertNotIn(forbidden,walk)
+        self.assertIn('unexpected-position',walk)
+        self.assertIn('World->GetNetMode()==NM_Standalone',field)
+        self.assertIn('FScreenshotRequest::RequestScreenshot(Shot,false,false,false,FIntRect(),true)',code)
+        self.assertIn('FileSize(*Shot)>0',code)
+        views=code.split('FFrame Views[]={')[1].split('};',1)[0]
+        self.assertEqual(re.findall(r'TEXT\("(\w+)"\)',views),['Vorplatz','Innenhof','GrosseHalle'])
+        self.assertIn('PC->SetViewTarget(P)',code)
+
+
 if __name__ == '__main__':
     unittest.main(verbosity=2)

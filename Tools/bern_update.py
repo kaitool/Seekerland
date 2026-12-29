@@ -1,7 +1,8 @@
-"""Apply the Bern source update to a local project at the 97c27057 baseline.
+"""Apply the Bern source update to a local project at the 05e6f183 baseline.
 
 Run with Python 3 from the installed Seekerland project root. No binary assets, maps,
 Fab packages or saved games are replaced. Use --check for a read-only preflight.
+Use --mac --reit-test to capture the venue and walk from Bahnhofplatz after launch.
 Use --mac for a local, verified Mac app with a fresh cook. The previous app is kept under Builds for recovery.
 Use --finish-mac [--check] to resume an interrupted Xcode copy without recooking.
 Use --install-only to back up, apply and test without starting Unreal.
@@ -17,35 +18,35 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory, mkdtemp
 
-# Each entry describes a single file in the public 97c27057 source tree
+# Each entry describes a single file in the public 05e6f183 source tree
 # and the corresponding file in this update. None denotes a new file.
 FILES = {
     "Source/Seekerland/SLBernStreet.h": [
-        "3329ea903bf27294301460d66c4dd8a83a8964421a5d61e9cc4f4a5fc4ec1564",
+        "bcf7daa5693899f1edb3050c9b38e718d1e34698ac58ede20a4a23eb03a00305",
         "bcf7daa5693899f1edb3050c9b38e718d1e34698ac58ede20a4a23eb03a00305"
     ],
     "Source/Seekerland/BernPreview.h": [
-        "00afa3bfc2a806c55e8768e9407e13acbfdac4d16ec1c043f7e26e1ebbc2ada6",
+        "ef58923e802fc0b562a0e3ff0559d11ca3ffd57dc1b61c4b0cb5833b2a0e627f",
         "ef58923e802fc0b562a0e3ff0559d11ca3ffd57dc1b61c4b0cb5833b2a0e627f"
     ],
     "Source/Seekerland/SLField.cpp": [
-        "bf50011588264ac8ec42bf8c123df56298d610ceb8c4bda484d8768a64b34749",
-        "d4daa04b5d0b95505b093e9f570774cf8d2a3bd5bf13dba494ac04416d37c9ba"
+        "d4daa04b5d0b95505b093e9f570774cf8d2a3bd5bf13dba494ac04416d37c9ba",
+        "3339187c0b51c483af033924a056f76c4b8308e6f59893cb2c5e8f3078af6e18"
     ],
     "Source/Seekerland/SLRunner.cpp": [
         "dce9d3e0170dea1060df3e1619d5a225373469d1c85e0b71fc6f62f044126d91",
         "dce9d3e0170dea1060df3e1619d5a225373469d1c85e0b71fc6f62f044126d91"
     ],
     "Tests/riverside_test.py": [
-        "d1d5f2e6f9f14cc5c594077349dd1742561428fa427330008bbc6f5557c14634",
-        "1abdc161e935681b8063b504043663b40c11ce5fb9a3cbf6e625ed49e586aa29"
+        "1abdc161e935681b8063b504043663b40c11ce5fb9a3cbf6e625ed49e586aa29",
+        "6578d3f288ecc74add39bf19041389eb2ffc866afd1e002a8dc128d0aa18c9c5"
     ],
     "Source/Seekerland/SLBernMesh.h": [
         "d64a84392c1c53c8b06199fe411ad981e12559ae53c336247efad02aee1f8bbc",
         "d64a84392c1c53c8b06199fe411ad981e12559ae53c336247efad02aee1f8bbc"
     ],
     "Config/DefaultEditor.ini": [
-        "8b2abc7d03ef98f366e86cd986c2449350d09f62d5ffd72402804c972a82a4ed",
+        "f485cb9779cd650b1829de3835447c182baf0d9e9718a709615bb3cfd61ee6ad",
         "f485cb9779cd650b1829de3835447c182baf0d9e9718a709615bb3cfd61ee6ad"
     ],
     "Source/Seekerland/SLRunner.h": [
@@ -109,8 +110,12 @@ FILES = {
         "38d3877c074c24d5a803b4a26a3d8990e3ee7d38c570135e3868632cadecf32b"
     ],
     "Source/Seekerland/SLReitschule.inl": [
-        None,
+        "56758ebbdede62402b8be587badac06b13c027a67c7e198d04138e22ba5bd0c6",
         "56758ebbdede62402b8be587badac06b13c027a67c7e198d04138e22ba5bd0c6"
+    ],
+    "Source/Seekerland/SLReitRoute.inl": [
+        None,
+        "caa06236a974c41de1f6d6403a55fb264ee9b574210460b7bb12b6f024e6ef3e"
     ]
 }
 
@@ -285,7 +290,15 @@ def clone_archive(src, dst):
     subprocess.run(["/usr/bin/cmp", "-s", str(src), str(dst)], check=True)
 
 
-def finish_mac(root, check=False):
+def launch_mac(app, reit_test=False):
+    args=["/usr/bin/open", "-n", str(app)]
+    if reit_test:
+        args += ["--args", "-SLReitTest", "-windowed", "-ResX=1600", "-ResY=900", "-NoSplash"]
+        print("Reitschule · 3 Fotos, dann Testlauf vom Bahnhof. WASD bricht den Test ab.",flush=True)
+    subprocess.run(args, check=True)
+
+
+def finish_mac(root, check=False, reit_test=False):
     # Resume only this project's latest completed cook after a failed Xcode copy.
     if sys.platform != "darwin":
         raise SystemExit("Nur auf macOS möglich.")
@@ -355,10 +368,10 @@ def finish_mac(root, check=False):
             if proc.wait():
                 raise SystemExit(f"Xcode-Abschluss fehlgeschlagen. Siehe {path}")
     app = verify_stage(root, stage, targets, started)
-    subprocess.run(["/usr/bin/open", str(app)], check=True)
+    launch_mac(app, reit_test)
 
 
-def package_mac(root, engine):
+def package_mac(root, engine, reit_test=False):
     builds = root/"Builds"
     if builds.resolve() != builds:
         raise SystemExit("Bitte den Ausgabeordner Builds prüfen.")
@@ -396,10 +409,10 @@ def package_mac(root, engine):
     stage_text = (logs/"Build.log").read_text(errors="replace").partition("STAGE COMMAND STARTED")[2]
     if "** BUILD FAILED **" in stage_text and "** BUILD SUCCEEDED **" not in stage_text:
         if "No space left on device" in stage_text:
-            return finish_mac(root)
+            return finish_mac(root, reit_test=reit_test)
         raise SystemExit("Xcode-Fehler. Siehe " + str(logs/"Build.log"))
     app = verify_stage(root, stage, cook_targets(root), started)
-    subprocess.run(["/usr/bin/open", str(app)], check=True)
+    launch_mac(app, reit_test)
 
 
 def main():
@@ -409,7 +422,10 @@ def main():
     mode.add_argument("--install-only", action="store_true")
     parser.add_argument("--mac", action="store_true", help="Eigenständige Mac-App erstellen und öffnen")
     parser.add_argument("--finish-mac", action="store_true", help="Nach Platzmangel nur Xcode abschliessen")
+    parser.add_argument("--reit-test",action="store_true",help="Nach dem Mac-Build Reitschule testen und fotografieren")
     args = parser.parse_args()
+    if args.reit_test and not args.mac:
+        parser.error("--reit-test benötigt --mac.")
     if args.finish_mac and (args.install_only or args.mac):
         parser.error("--finish-mac ist nur mit --check kombinierbar.")
     if args.mac and args.install_only:
@@ -444,10 +460,18 @@ def main():
     if args.install_only:
         print("Quellcode und Tests aktuell. Kein Build gestartet.", flush=True)
         return
+    if args.reit_test:
+        # GitHub ZIP modification times can predate the last successful compilation.
+        # Force both dependent translation units through UBT without clearing caches.
+        for name in ("SLField.cpp", "SLRunner.cpp"):
+            src = root/"Source"/"Seekerland"/name
+            if digest(src) != FILES[str(src.relative_to(root))][1]:
+                raise SystemExit("Geänderter Quelltext vor Build: "+name)
+            os.utime(src, None)
     run(root, "Tools/studio.py", "compile")
     run(root, "Tools/studio.py", "prepare-ground")
     if args.mac:
-        package_mac(root, engine)
+        package_mac(root, engine, args.reit_test)
     else:
         run(root, "Tools/studio.py", "solo")
 
