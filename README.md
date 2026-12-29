@@ -104,6 +104,29 @@ Für die Ausarbeitung dienten die [Südfassade des Rathauses](https://www.sta.be
 | Alt + B | Erlacherhof | Vom Tor an der Junkerngasse in den Ehrenhof |
 | Alt + V | Bärenplatz Ost | Unter dem Haus zur Rückseite am Käfiggässchen |
 | Alt + F1 | Thunplatz | Wasserschloss mit halbrundem Becken und Kaskade |
+| Alt + F2 | Depot Eigerplatz | Torreihe, Schienenfächer und Vorhof-Garage |
+| Alt + F3 | Obergericht | Über die breite Treppe zu den vier Säulen |
+| Alt + F4 | Le Pavillon | Gartenseite mit Vordach und Lukarnen |
+| Alt + F5 | Schauplatzgasse | Eingangsfront des Bristol mit zwei Säulen und drei Balkonen |
+| Alt + F6 | Altes Tramdepot | Vom Vorplatz über die Freitreppe zum Eingang und rechts zur Aareterrasse |
+| Alt + F7 | Hotel City | Schräge Ecke, Lochsteinfelder, Dachfenster und Zebrastreifen |
+| Alt + F8 | Marzilibahn | Von der Hangseite zur Ausweiche mit beiden Wagen |
+
+**Vom Eigerplatz zum Kocherpark**
+
+Beim [Depot](https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=46.9419465,7.430614&heading=237&pitch=1&fov=90) orientieren sich die Tore am [Foto von Bernmobil](https://www.bernmobil.ch/sites/default/files/2023-10/Depot-Eigerplatz_01.jpg). Die Verzweigung der Gleise ist angenähert. Folge der Zieglerstrasse am [Hotel City](https://www.hrs.ch/de/projekte/hotel-astoria) vorbei zur [Schwarztorstrasse](https://www.bern.ch/mediencenter/medienmitteilungen/aktuell_ptk/velo-gegenverkehr-auf-der-schwarztorstrasse). Beim [früheren Radio-Schweiz-Hochhaus](https://bauinventar.bern.ch/pdfs/schwarztorstrasse_61_zieglerst.pdf) und [Haus 59](https://www.eak.admin.ch/de/kontakt) unterscheiden sich die Fensterteilungen und die Stellung der Storen. Die Belpstrasse und die Brunnmattstrasse schliessen den Abschnitt an die Effingerstrasse an.
+
+**Entlang der Aare**
+
+Die [Marzilibahn](https://www.marzilibahn.ch/assets/files/marzilibahn.ch-Technische_Daten.pdf) hat 80 cm Spurweite. Die beiden [Wagen](https://www.marzilibahn.ch/transforms/slideshow/_2400xAUTO_crop_center-center_none/marzilibahn-bild-1.jpg) stehen an der Ausweiche. Die Portale geben die Achse vor. Schienenhöhe, Pfeiler und Stationsfassaden sind angenähert. Die beiden Wege unter der Brücke bleiben offen.
+
+Beim [Alten Tramdepot](https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=46.9478348,7.4596651&heading=195&pitch=7&fov=90) führt der Weg über acht Stufen am Fachwerk entlang. Hinter dem Eingangsvorbau endet der Innenraum. Die [Aareterrasse](https://gourmetmedia.ch/fileadmin/_processed_/2/b/csm_165088_33ea56c0ec.jpeg) mit sieben Tischen folgt dem Hang. Die genaue Kurve und Möblierung sind gestalterische Ergänzungen.
+
+**Kleine Details auf dem Weg**
+
+Am Rand der Grossen Schanze steht das [ehemalige SBB-Verwaltungsgebäude](https://www.unibe.ch/unibe/portal/content/e809/e946/e1376738/e1379322/e1379501/e1379514/section1379517/files1379518/Factsheet_Hochschulstrasse_def_ger.pdf) mit einer sechsstufigen Freitreppe und roten Fensterrahmen. Die Portalproportionen am [Obergericht](https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=46.9491343,7.4360461&heading=343&pitch=16&fov=90) sind geschätzt.
+
+Die [Schauplatzgasse](https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=46.947384,7.442486&heading=5&pitch=12&fov=90) verbindet Bahnhof und Bundesplatz. Die Aufnahme von 2013 dient als Vorbild für die Balkone am Bristol. Am [Bärenplatz](https://www.baerner-meitschi.ch/blumenlaeden-bern/) stehen zwei blaue Marktzelte mit Schnittblumen. Die genaue Position des temporären Stands ist geschätzt. Am [Thunplatz](https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=46.9403899,7.4586528&heading=330&pitch=1&fov=51) bleibt das vermessene Dach erhalten. Darunter stehen eine Bank und eine Glaswand, seitlich ein Billettautomat. Auf der anderen Strassenseite liegt die [Villa Le Pavillon](https://commons.wikimedia.org/wiki/File:Villa_Le_Pavillon,_Bern.jpg).
 
 **Was du auf diesen Wegen siehst**
 
@@ -125,7 +148,7 @@ Am Helvetiaplatz führen Treppen zum gerundeten Vorbau der Kunsthalle. Gegenübe
 
 Als Vorlagen dienten die [Pläne zum Inselplatz](https://www.bern.ch/politik-und-verwaltung/stadtverwaltung/tvs/tiefbau/projekte/abgeschlossene-projekte/optimierung-inselplatz-fuer-oev-und-veloverkehr), die [Fassaden von sitem-insel](https://buero-b.ch/projekt/sitem-insel/), die [Kunsthalle](https://www.mqb.ch/de/institutionen/kunsthalle-bern), das [Hochhaus am Eigerplatz](https://www.emchberger.ch/de/referenz/hochhaus-eigerplatz), die [Kleine Schanze](https://www.openhouse-bern.org/programm/kleine-schanze), der [Situationsplan Marzili](https://www.bern.ch/politik-und-verwaltung/stadtverwaltung/prd/hochbau-stadt-bern/bauprojekte/gesamtsanierung-und-erneuerung-freibad-marzili/projektbeschrieb/beilagen/Situationsplan.jpg/download), die [Beschreibung der Matte](https://www.bern.ch/politik-und-verwaltung/stadtverwaltung/tvs/tiefbau/gestaltung_nutzung/platzgeschichten/matte) und die [Mattentreppe](https://commons.wikimedia.org/wiki/File:Mattetreppe.jpg). Die Höhenprüfungen verwenden die lokalen Dreiecke des Geländes. Die Fab-Pakete bleiben im lokalen Unreal-Projekt.
 
-Mit `python3 -B Tests/riverside_test.py` werden bei vorhandener lokaler `region.bin` unter anderem 19’916 Höhenproben über 36 Streckenzüge mit insgesamt 8,85 km Länge, die Antritte beider Rathaustreppen und das Höhenprofil des Trams geprüft. Die Entwicklungsversion misst 240 aufeinanderfolgende Bilder bei aktivem Fenster. Nach grösseren Ortswechseln beginnt eine neue Messung. Im Log stehen dafür `SL_BERN_TIMING` und bei mehr als vier Millisekunden pro nachgeladener Zelle `SL_CELL`.
+Mit `python3 -B Tests/riverside_test.py` werden bei vorhandener lokaler `region.bin` unter anderem 22’478 Höhenproben über 40 Streckenzüge mit insgesamt knapp 10 km Länge, die Antritte beider Rathaustreppen und das Höhenprofil des Trams geprüft. Die Entwicklungsversion misst 240 aufeinanderfolgende Bilder bei aktivem Fenster. Nach grösseren Ortswechseln beginnt eine neue Messung. Die Felder `peak_x`, `peak_y` und `peak_z` geben die Position der Spielfigur beim langsamsten Einzelbild an. Im Log stehen dafür `SL_BERN_TIMING` und bei mehr als vier Millisekunden pro nachgeladener Zelle `SL_CELL`.
 
 ## Vom Bubenbergdenkmal zum Widmannbrunnen
 
