@@ -102,7 +102,7 @@ struct FCell
     int64 Offset=0;
     FVector Centre=FVector::ZeroVector;
     TWeakObjectPtr<AActor> Owner;
-    bool bCore=false,Planted=false;
+    bool bCore=false,bLandmark=false,Planted=false;
 };
 struct FGrid
 {
@@ -613,6 +613,9 @@ struct FGrid
             int32 X=0,Y=0; R<<X<<Y;
             C.Centre=FVector(X+6300.,Y+6300.,0.);
             C.bCore=FMath::Abs(C.Centre.X)<25200. && FMath::Abs(C.Centre.Y)<25200.;
+            // Retain the supporting survey shells of the clock tower, parliament and fountain.
+            // Keep their normal facade pass active, unlike the manually modelled centre.
+            C.bLandmark=(X==-37800 && Y==-25200) || (X==-63000 && (Y==-12600 || Y==0));
             for(int32 S=0;S<3;++S)
             {
                 int32 N=0,M=0; R<<N<<M;
@@ -903,6 +906,10 @@ struct FGrid
                     }
                 }
                 if(Mode==15 && Start.X==0.)for(double T:{-410.,-310.,-50.,50.,310.,410.})Paint(0,95.,495.,T-24.,T+24.);
+                if(Mode==25 && (Start.X==-127800. || Start.X==-133000.)){
+                    const double U=Start.X==-127800.?1600.:3541.;
+                    for(double T:{-378.,-285.,-67.,67.,285.,378.})Paint(0,U-173.,U+173.,T-22.,T+22.);
+                }
                 if(Mode==23 || Stop){
                     for(double D:{-21.,21.})Paint(5,0,Len,D-5,D+5);
                 }
@@ -1505,7 +1512,7 @@ struct FGrid
         for(auto& C:Cells)
         {
             // The core persists. On travel, build collision only for the near ring first.
-            if(!C.bCore && FVector::DistSquared2D(P,C.Centre)>FMath::Square(Boot?47000.:16800.)) continue;
+            if(!C.bCore && !C.bLandmark && FVector::DistSquared2D(P,C.Centre)>FMath::Square(Boot?47000.:16800.)) continue;
             if(!Load(C)) return false;
             if(Boot && !C.Planted && FVector::DistSquared2D(P,C.Centre)<FMath::Square(15800.)) PlantCell(C);
             ++Loaded;
@@ -1528,7 +1535,7 @@ struct FGrid
             double D=1.e18;
             for(const auto& P:Players) D=FMath::Min(D,FVector::DistSquared2D(P,C.Centre));
             if(C.Owner.IsValid() && !C.Planted && D<Near){Grove=&C;Near=D;}
-            if(C.bCore) continue;
+            if(C.bCore || C.bLandmark) continue;
             if(!C.Owner.IsValid()){ if(D<Best){Next=&C; Best=D;} }
             else if(D>FMath::Square(75000.) && !Dropped)
             { C.Owner->Destroy(); C.Owner.Reset(); C.Planted=false; Dropped=true; }
