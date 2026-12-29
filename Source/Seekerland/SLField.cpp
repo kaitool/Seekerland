@@ -780,10 +780,15 @@ namespace SLPlaces
 {
     struct FStop { FVector Ground; double Yaw; const TCHAR* Name; double Pitch=0.; };
     inline constexpr int PageSize=24;
+    // The held modifiers still work. Cursor keys can also latch one page until M closes.
+    inline TWeakObjectPtr<APlayerController> PagingOwner;
+    inline int Browsing=0;
     inline int Page(APlayerController* PC){
         if(!PC)return 0;
+        if(PC->IsInputKeyDown(EKeys::Z))return 4;
         const bool Alt=PC->IsInputKeyDown(EKeys::LeftAlt) || PC->IsInputKeyDown(EKeys::RightAlt);
         const bool Shift=PC->IsInputKeyDown(EKeys::LeftShift) || PC->IsInputKeyDown(EKeys::RightShift);
+        if(!Alt && !Shift && PagingOwner.Get()==PC)return Browsing;
         return (Alt?2:0)+(Shift?1:0);
     }
     static const FStop Stops[]={
@@ -882,12 +887,32 @@ namespace SLPlaces
         {{-84330,-37720,3830.85},18.92,TEXT("Passerelle"),12},
         {{-44994,140280,506.38},90,TEXT("Pumpwerk"),-8},
         {{-121339,-42355,6155.46},124,TEXT("UniS"),11},
-        {{-25432,29985,3025.31},-100.6,TEXT("Alpines Museum"),6}
+        {{-25432,29985,3025.31},-100.6,TEXT("Alpines Museum"),6},
+        {{-164575.22,118504.68,5007.73},139,TEXT("Weissenbühl"),21},
+        {{-168260.15,119105.16,5055},23,TEXT("Perron 2"),7},
+        {{-162785,117819,4933.1},143,TEXT("Bahnhofinsel"),7},
+        {{-159500,115320,4752.33},142.79,TEXT("Südbahnhofstr."),8},
+        {{-56520,70020,253.6},-109,TEXT("Dampfzentrale"),12},
+        {{-61600,66300,247.5},11,TEXT("Haupteingang"),10},
+        {{-53730,57000,240.15},95,TEXT("Marziliufer"),-5},
+        {{43150,135245,492.6},-97,TEXT("Kiesufer"),-7},
+        {{-21848,26297,3164.96},169.5,TEXT("Schulwarte"),10},
+        {{-55250,67200,276.83},-122,TEXT("Maschinenhalle"),12}
     };
     static const TCHAR* const Codes[]={TEXT("1"),TEXT("2"),TEXT("3"),TEXT("4"),TEXT("5"),TEXT("6"),TEXT("7"),TEXT("8"),TEXT("9"),TEXT("0"),TEXT("N"),TEXT("I"),TEXT("T"),TEXT("Y"),TEXT("F6"),TEXT("F7"),TEXT("F3"),TEXT("F4"),TEXT("F5"),TEXT("F8"),TEXT("F1"),TEXT("F2"),TEXT("B"),TEXT("V"),TEXT("Shift+1"),TEXT("Shift+2"),TEXT("Shift+3"),TEXT("Shift+4"),TEXT("Shift+5"),TEXT("Shift+6"),TEXT("Shift+7"),TEXT("Shift+8"),TEXT("Shift+9"),TEXT("Shift+0"),TEXT("Shift+N"),TEXT("Shift+I"),TEXT("Shift+T"),TEXT("Shift+Y"),TEXT("Shift+B"),TEXT("Shift+V"),TEXT("Shift+F1"),TEXT("Shift+F2"),TEXT("Shift+F3"),TEXT("Shift+F4"),TEXT("Shift+F5"),TEXT("Shift+F6"),TEXT("Shift+F7"),TEXT("Shift+F8"),
         TEXT("Alt+1"),TEXT("Alt+2"),TEXT("Alt+3"),TEXT("Alt+4"),TEXT("Alt+5"),TEXT("Alt+6"),TEXT("Alt+7"),TEXT("Alt+8"),TEXT("Alt+9"),TEXT("Alt+0"),TEXT("Alt+N"),TEXT("Alt+I"),TEXT("Alt+T"),TEXT("Alt+Y"),TEXT("Alt+B"),TEXT("Alt+V"),TEXT("Alt+F1"),TEXT("Alt+F2"),TEXT("Alt+F3"),TEXT("Alt+F4"),TEXT("Alt+F5"),TEXT("Alt+F6"),TEXT("Alt+F7"),TEXT("Alt+F8"),
-        TEXT("S+A+1"),TEXT("S+A+2"),TEXT("S+A+3"),TEXT("S+A+4"),TEXT("S+A+5"),TEXT("S+A+6"),TEXT("S+A+7"),TEXT("S+A+8"),TEXT("S+A+9"),TEXT("S+A+0"),TEXT("S+A+N"),TEXT("S+A+I"),TEXT("S+A+T"),TEXT("S+A+Y"),TEXT("S+A+B"),TEXT("S+A+V"),TEXT("S+A+F1"),TEXT("S+A+F2"),TEXT("S+A+F3"),TEXT("S+A+F4"),TEXT("S+A+F5"),TEXT("S+A+F6"),TEXT("S+A+F7"),TEXT("S+A+F8")};
+        TEXT("S+A+1"),TEXT("S+A+2"),TEXT("S+A+3"),TEXT("S+A+4"),TEXT("S+A+5"),TEXT("S+A+6"),TEXT("S+A+7"),TEXT("S+A+8"),TEXT("S+A+9"),TEXT("S+A+0"),TEXT("S+A+N"),TEXT("S+A+I"),TEXT("S+A+T"),TEXT("S+A+Y"),TEXT("S+A+B"),TEXT("S+A+V"),TEXT("S+A+F1"),TEXT("S+A+F2"),TEXT("S+A+F3"),TEXT("S+A+F4"),TEXT("S+A+F5"),TEXT("S+A+F6"),TEXT("S+A+F7"),TEXT("S+A+F8"),
+        TEXT("Z+1"),TEXT("Z+2"),TEXT("Z+3"),TEXT("Z+4"),TEXT("Z+5"),TEXT("Z+6"),TEXT("Z+7"),TEXT("Z+8"),TEXT("Z+9"),TEXT("Z+0")};
     static_assert(UE_ARRAY_COUNT(Codes)==UE_ARRAY_COUNT(Stops));
+    inline constexpr int PageCount=(UE_ARRAY_COUNT(Stops)+PageSize-1)/PageSize;
+    static_assert(PageCount==5);
+    inline bool Latched(APlayerController* PC){
+        return PC && PagingOwner.Get()==PC && Page(PC)==Browsing;
+    }
+    inline const TCHAR* DisplayCode(APlayerController* PC,int I){
+        if(Latched(PC))if(const TCHAR* Last=FCString::Strrchr(Codes[I],TCHAR('+')))return Last+1;
+        return Codes[I];
+    }
     int32 Nearby(const FVector& P)
     {
         double Best=FMath::Square(14500.); int32 Index=-1;
@@ -923,6 +948,7 @@ namespace SLPlaces
             P->ForceNetUpdate();
             P->ClientArrive(P->GetActorLocation(),Look);
         }
+        PagingOwner.Reset();Browsing=0;
         P->bPhone=false; P->bMap=false;
         UE_LOG(LogTemp,Display,TEXT("SL_VISIT key=%s ground=%.0f name=%s"),Codes[I],Hit.ImpactPoint.Z,Stop.Name);
         return true;
@@ -952,10 +978,20 @@ namespace SLPlaces
             Player->ClientNotice(TEXT("Kartenrand · zurück am Einstieg"));
             return;
         }
+        if(!Player->bMap || PagingOwner.Get()!=PC){PagingOwner.Reset();Browsing=0;}
+        if(Player->bMap){
+            const int Step=int(PC->WasInputKeyJustPressed(EKeys::Right))-int(PC->WasInputKeyJustPressed(EKeys::Left));
+            if(Step){
+                Browsing=(Page(PC)+PageCount+Step)%PageCount;
+                PagingOwner=PC;
+                return;
+            }
+        }
         if(Player->bPhone && !Player->bMap) return;
         static const FKey Keys[]={EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,EKeys::Five,EKeys::Six,EKeys::Seven,EKeys::Eight,EKeys::Nine,EKeys::Zero,EKeys::N,EKeys::I,EKeys::T,EKeys::Y,EKeys::F6,EKeys::F7,EKeys::F3,EKeys::F4,EKeys::F5,EKeys::F8,EKeys::F1,EKeys::F2,EKeys::B,EKeys::V,EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,EKeys::Five,EKeys::Six,EKeys::Seven,EKeys::Eight,EKeys::Nine,EKeys::Zero,EKeys::N,EKeys::I,EKeys::T,EKeys::Y,EKeys::B,EKeys::V,EKeys::F1,EKeys::F2,EKeys::F3,EKeys::F4,EKeys::F5,EKeys::F6,EKeys::F7,EKeys::F8,
             EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,EKeys::Five,EKeys::Six,EKeys::Seven,EKeys::Eight,EKeys::Nine,EKeys::Zero,EKeys::N,EKeys::I,EKeys::T,EKeys::Y,EKeys::B,EKeys::V,EKeys::F1,EKeys::F2,EKeys::F3,EKeys::F4,EKeys::F5,EKeys::F6,EKeys::F7,EKeys::F8,
-            EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,EKeys::Five,EKeys::Six,EKeys::Seven,EKeys::Eight,EKeys::Nine,EKeys::Zero,EKeys::N,EKeys::I,EKeys::T,EKeys::Y,EKeys::B,EKeys::V,EKeys::F1,EKeys::F2,EKeys::F3,EKeys::F4,EKeys::F5,EKeys::F6,EKeys::F7,EKeys::F8};
+            EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,EKeys::Five,EKeys::Six,EKeys::Seven,EKeys::Eight,EKeys::Nine,EKeys::Zero,EKeys::N,EKeys::I,EKeys::T,EKeys::Y,EKeys::B,EKeys::V,EKeys::F1,EKeys::F2,EKeys::F3,EKeys::F4,EKeys::F5,EKeys::F6,EKeys::F7,EKeys::F8,
+            EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,EKeys::Five,EKeys::Six,EKeys::Seven,EKeys::Eight,EKeys::Nine,EKeys::Zero};
         static_assert(UE_ARRAY_COUNT(Keys)==UE_ARRAY_COUNT(Stops));
         // Travel and the on-screen map must select the same range, including on macOS Option.
         const int First=Player->bMap?Page(PC)*PageSize:0;
@@ -1440,6 +1476,9 @@ void ASLHud::DrawHUD()
                 Crossing({-26050,500},{-21528,25200});
                 Crossing({-49000,21400},{-42300,24600});
                 Crossing({-84576,75615},{-45580,73568});
+                Crossing({-46749,138071},{-41515,133356});
+                Crossing({-86300,-38600},{-84165,-37868});
+                Crossing({-33792,-21827},{-29718,-40591});
             }
             for(int I=1;I<int(UE_ARRAY_COUNT(SLRegion::AarePath));++I){
                 auto Mark=[&](FVector V){return Project(FVector2D(.01*V.X,.01*V.Y));};
@@ -1456,9 +1495,11 @@ void ASLHud::DrawHUD()
                 const auto& Stop=SLPlaces::Stops[I];
                 const FVector2D Centre=Project(FVector2D(Stop.Ground.X*.01,Stop.Ground.Y*.01));
                 const FLinearColor C=NearestPlace==I?FLinearColor(.1f,1.f,.64f):White;
-                DrawRect(Red,Centre.X-2*S,Centre.Y-2*S,4*S,4*S);
+                const float Mark=(NearestPlace==I?3.5f:2.25f)*S;
+                DrawRect(Ink,Centre.X-Mark-S,Centre.Y-Mark-S,2*(Mark+S),2*(Mark+S));
+                DrawRect(NearestPlace==I?C:Red,Centre.X-Mark,Centre.Y-Mark,2*Mark,2*Mark);
                 const float Y=453+float(Entry%Rows)*(Explore?11.25f:21.f);
-                Label(FString::Printf(TEXT("%s   %s"),SLPlaces::Codes[I],Stop.Name),X+22+(Entry/Rows)*164,Y,Explore?(MapPage>0 && FCString::Strlen(Stop.Name)>16?.68f:.76f):.83f,C);
+                Label(FString::Printf(TEXT("%s   %s"),SLPlaces::DisplayCode(PlayerOwner,I),Stop.Name),X+22+(Entry/Rows)*164,Y,Explore?(MapPage>0 && FCString::Strlen(Stop.Name)>16?.68f:.76f):.83f,C);
             }
         }
         const auto Ring = [&](float Radius, const FLinearColor& Tint)
@@ -1503,10 +1544,12 @@ void ASLHud::DrawHUD()
         }
         if(Regional)
         {
-            Label(Explore?(MapPage==3?TEXT("4/4   ·   S+A = Shift + Alt   ·   M zurück"):
-                MapPage==2?TEXT("3/4   ·   Shift dazu für 4   ·   M zurück"):
-                MapPage?TEXT("2/4   ·   Alt dazu für 4   ·   M zurück"):
-                TEXT("1/4   ·   Shift   /   Alt   /   Shift + Alt   ·   M zurück")):TEXT("1–9   Fahrt CHF 10   ·   75 s Pause"),X+22,Explore?593:568,.85f,White);
+            const TCHAR* Quick=MapPage==4?TEXT("Z"):MapPage==3?TEXT("Shift + Alt"):
+                MapPage==2?TEXT("Alt"):MapPage==1?TEXT("Shift"):TEXT("Shift / Alt / Z");
+            const FString Hint=Explore?FString::Printf(TEXT("%d/%d   ·   Links / Rechts   ·   %s   ·   M zurück"),
+                MapPage+1,SLPlaces::PageCount,SLPlaces::Latched(PlayerOwner)?TEXT("Ziel wählen"):Quick):
+                FString(TEXT("1–9   Fahrt CHF 10   ·   75 s Pause"));
+            Label(Hint,X+22,Explore?593:568,Explore?.76f:.85f,White);
             Label(Live ? TEXT("Rot   Live-Standort    ·    © swisstopo") : TEXT("3 × 3 km    ·    Nord oben    ·    © swisstopo"),X+22,Explore?610:594,.82f,Quiet);
             return;
         }
