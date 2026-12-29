@@ -340,9 +340,11 @@ struct FGrid
             const double South=-4400.+(Q.X+4.*Q.Y)/FMath::Sqrt(17.);
             Crowns.FindOrAdd(FIntPoint(FMath::FloorToInt(East/12600.),FMath::FloorToInt(South/12600.))).Emplace(East,South,Q.Z);
         }
-        // Young street trees from the Inselplatz redesign. Keep established inventory
+        // Young street trees around Inselplatz and the two Monbijou stops. Keep established inventory
         // trees when the newer planting position is already covered by a surveyed stem.
-        for(const FVector& P : {FVector(-186512,-12903,564),FVector(-185622,-13322,512),FVector(-184674,-13740,570),
+        for(const FVector& P : {FVector(-121177,66617,940),FVector(-120884,69019,914),
+                FVector(-115737,108385,935),FVector(-115276,110974,892),
+                FVector(-186512,-12903,564),FVector(-185622,-13322,512),FVector(-184674,-13740,570),
                 FVector(-183784,-14215,610),FVector(-182912,-14558,563),FVector(-178552,-15303,542),
                 FVector(-177736,-15152,520),FVector(-176959,-14926,630),FVector(-176105,-14737,586)}){
             const int32 I=FMath::FloorToInt(P.X/12600.),J=FMath::FloorToInt(P.Y/12600.);
@@ -1415,6 +1417,11 @@ struct FGrid
         {50400,67501,0},{51400,67840,0},{52450,68070,0},{55500,68650,0}};
     inline static const FVector HelvetiaAchse[]={
         {-12406,33646,0},{-11605,38100,0},{-10634,43500,0},{-9620,49200,0},{-8560,55000,0}};
+    // Monbijoustrasse. Local survey centreline, downhill to uphill.
+    inline static const FVector MonbijouTram[]={
+        {-122823,58000,0},{-121993,64800,0},{-121261,70800,0},{-118370,94500,0},
+        {-117842,98000,0},{-117232,103000,0},{-117028,104500,0},{-116761,106000,0},{-115693,112000,0}
+    };
     inline static const FVector WabTram[]={
         {-29250,180740,0},{-28150,182370,0},{-26700,183720,0},{-24700,184990,0},{-21100,187090,0},
         {-17400,189060,0},{-14500,190600,0},{-11500,191950,0},{-9570,193100,0},{-5750,196540,0}};
@@ -1596,6 +1603,7 @@ struct FGrid
             case 14:return 211.; // Gerberngasse
             case 15:return Easting< -18537.?420.:Easting< -13000.?325.:470.;
             case 16:return 410.;
+            case 42:return 480.;
             case 17:return 470.;
             case 18:case 19:return 300.;
             case 21:return 275.;
@@ -1628,6 +1636,7 @@ struct FGrid
             {Bollwerk,38,865},
             {Bernastrasse,26,530},
             {HelvetiaAchse,16,680},
+            {MonbijouTram,42,840},
             {WabTram,17,740},
             {WabKirch,18,450},
             {WabDorf,19,450},
@@ -1786,6 +1795,43 @@ struct FGrid
             };
             if(Road){
                 const double W=Road->Carriage(Start.X);
+                if(Mode==42){
+                    const bool SouthStop=Start.Y==106000.;
+                    const bool Platform=SouthStop || Start.Y==64800.;
+                    const double Edge=Platform?334.:W;
+                    Paint(3,0,Len,-Edge,Edge);
+                    for(double Side:{-1.,1.}){
+                        auto Strip=[&](int InkId,double A,double B,double D,double E){
+                            if(Side>0.)Paint(InkId,A,B,D,E);else Paint(InkId,A,B,-E,-D);
+                        };
+                        for(double D:{145.,245.}){
+                            Strip(7,0,Len,D-8,D+8);Strip(2,0,Len,D-3,D+3);
+                        }
+                        const double Far=Platform?840.:Start.Y>=94500.?600.:768.;
+                        const bool Shed=SouthStop && Side<0.;
+                        Strip(8,0,Len,Edge,Shed?688.:Far);
+                        if(Shed)Strip(8,1400.,Len,688.,Far);
+                        Strip(6,0,Len,Edge,Edge+21.);
+                        if(Platform){
+                            Strip(5,626.,Len-626.,Edge+3.,Edge+19.);
+                            Strip(1,0.,Len,677.,682.);
+                            // The eastern bypass clears the surveyed ground floor at Wander.
+                            if(SouthStop){
+                                for(double U=Shed?1450.:700.;U<Len-810.;U+=256.)Strip(5,U,U+127.,693.,700.);
+                                Strip(5,Shed?1450.:700.,Len-700.,809.,814.);
+                            }else if(Side>0.){
+                                Strip(10,640.,Len,356.,470.);
+                                Strip(0,640.,Len,466.,470.);
+                            }
+                            for(double U:{326.,Len-326.})for(double D:{23.,106.,193.,281.,369.})
+                                Strip(0,U-148.,U+148.,D-20.,D+20.);
+                        }else{
+                            Strip(1,0.,Len,Edge-7.,Edge);
+                            if(Start.Y==70800. && Side>0.)Strip(10,0.,3110.,344.,467.);
+                        }
+                    }
+                    continue;
+                }
                 if(Mode==41){
                     Paint(3,0,Len,-W,W);
                     if(Start.X==-164728.){
@@ -2520,6 +2566,15 @@ struct FGrid
                 Normals.Emplace(V[3],V[4],V[5]);
                 if(S==0){
                     const double East=X+V[0], South=Y+V[1];
+                    // Match the two stop aprons to a continuous grade. Three terrain
+                    // samples behind the eastern shelter at Wander drop into the basement.
+                    if(South>=64800. && South<=70800. && FMath::Abs(East+121620.9-.122*(South-67850.))<=1200.){
+                        P.Last().Z=2056.-.005*(South-67850.);Normals.Last()=FVector(0,.005,1).GetSafeNormal();
+                    }
+                    if(South>=106200. && South<=111600. && (FMath::Abs(East+116227.-.178*(South-109000.))<=1080. ||
+                       (East==-115200. && (South==108000. || South==108600.)))){
+                        P.Last().Z=2996.+.046*(South-109000.);Normals.Last()=FVector(0,-.046,1).GetSafeNormal();
+                    }
                     if(East> -30600. && East< -28600. && South> -31600. && South< -30600.){
                         const double KU=.217188837*(East+29631.)-.976129607*(South+31080.);
                         const double KD=.976129607*(East+29631.)+.217188837*(South+31080.);
@@ -3474,6 +3529,13 @@ inline bool BuildBern(UWorld* World, UMaterialInterface* Terrain = nullptr,
             TEXT("/Game/CitySampleBuildings/Material/MI/Block/MI_Bldg_Block_Granite_Black.MI_Bldg_Block_Granite_Black"),
             TEXT("/Game/PN_FoliageCollection/Meshes/groundPlantMesh/ground_05_01.ground_05_01"),
             TEXT("/Game/PN_FoliageCollection/Meshes/groundPlantMesh/ground_08_02.ground_08_02"),
+            TEXT("/Game/CitySampleBuildings/Material/MI/Block/MI_Bldg_Block_Granite_Beige.MI_Bldg_Block_Granite_Beige"),
+            TEXT("/Game/CitySampleBuildings/Material/MI/Block/MI_Bldg_Block_Limestone_Grey.MI_Bldg_Block_Limestone_Grey"),
+            TEXT("/Game/PN_FoliageCollection/Meshes/groundPlantMesh/ground_05_02.ground_05_02"),
+            TEXT("/Game/PN_FoliageCollection/Meshes/groundPlantMesh/ground_05_06.ground_05_06"),
+            TEXT("/Game/RestaurantScene/Meshes/SM_TableNumber_8.SM_TableNumber_8"),
+            TEXT("/Game/RestaurantScene/Meshes/SM_TableNumber_9.SM_TableNumber_9"),
+            TEXT("/Game/RestaurantScene/Meshes/SM_TableNumber_10.SM_TableNumber_10"),
             TEXT("/Game/PN_FoliageCollection/Meshes/groundPlantMesh/ground_05_05.ground_05_05"),
             TEXT("/Game/PN_FoliageCollection/Meshes/grassMesh/lowGrass_04_03_SM.lowGrass_04_03_SM"),
             TEXT("/Game/AdvancedGlassPack/Materials/02_Dirty/_Examples/M_Glass_Dirty_01.M_Glass_Dirty_01"),

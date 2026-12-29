@@ -2,7 +2,7 @@
     static void KioskWalls(FVisitor&& Kiosk)
     {
         Kiosk(V(-82.65,1025.33,0),V(-83.32,1625.06,0),TEXT("Kiosk    Bern HB Welle"));
-        Kiosk(V(-93.83,-2540.98,0),V(236.82,-2558.04,0),TEXT("Kaffee   |   Brezel"));
+        Kiosk(V(221.10,-2874.82,0),V(-110.51,-2858.03,0),TEXT("Kaffee   |   Brezel"));
     }
 
     void WelleDetail()
@@ -86,9 +86,33 @@
                         Front(Linen,L+108,L+132+Row%3*7,7,Z,Z+2.);
                         Front(Linen,R-124,R-107,7,Z,Z+2.);
                     }
-                    Box(BridgeSteel,M-29,M+29,5,28,101,143);
-                    Front(Recess,M-24,M+24,29,107,131);
-                    for(double X:{M-12.,M+12.})Rod(Canvas,V(X,22,144),V(X,22,155),5.,14);
+                    // Glazed bakery case and espresso machine on the recessed shelf.
+                    Box(WalnutSeat,M-66,M+15,8,34,101,107);
+                    for(double X:{M-65.,M+14.})Box(Zinc,X-1,X+1,9,33,107,159);
+                    for(int Row=0;Row<2;++Row){
+                        const double Z=107.+24.*Row;
+                        Box(Alloy,M-64,M+13,10,32,Z,Z+2);
+                        for(int J=0;J<5;++J){
+                            const double X=M-56.+J*15.;
+                            const double Radius=4.6+((J+Row)%3)*.42;
+                            Rod(Row?Amber:Oak,V(X,14.,Z+2+Radius),V(X,27.,Z+2+Radius),Radius,14);
+                            Rod(Linen,V(X-2,16,Z+2+2*Radius),V(X+2,22,Z+2+2*Radius),.82,4);
+                        }
+                        Front(Canvas,M-59,M-44,33,Z+1,Z+6);
+                        Box(Honey,M-63,M+13,22,30,Z+22,Z+23);
+                    }
+                    Box(PowderSteel,M-66,M+15,8,34,155,159);
+                    Front(ShopPane,M-64,M+13,34,107,155);
+                    Box(PowderSteel,M+22,M+64,9,31,101,106);
+                    Box(BridgeSteel,M+23,M+63,10,16,105,145);
+                    Box(Alloy,M+22,M+64,9,32,132,149);
+                    Front(Recess,M+27,M+59,33,135,145);
+                    for(double X:{M+33.,M+53.}){
+                        Rod(Forged,V(X,24,132),V(X,24,125),2.4,6);
+                        Rod(Canvas,V(X,24,106),V(X,24,118),5.,14);
+                        Rod(Oak,V(X,24,118),V(X,24,118.4),4.,14);
+                        Rod(Honey,V(X,33,140),V(X,34,140),2.,14);
+                    }
                 }
                 Origin=Home;Along=Run;Out=Cross;Span=Width;
             };

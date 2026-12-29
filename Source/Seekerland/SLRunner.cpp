@@ -834,7 +834,7 @@ void ASLRunner::Tick(float Dt)
 bool ASLRunner::IsFocusing() const { return bFocusHeld && !bPhone && !Pocket.bOut; }
 void ASLRunner::FocusIn() { bFocusHeld = true; }
 void ASLRunner::FocusOut() { bFocusHeld = false; }
-void ASLRunner::ToggleInertia() { Rig.damped = !Rig.damped; }
+void ASLRunner::ToggleInertia() { if(bMap)return; Rig.damped = !Rig.damped; }
 
 void ASLRunner::UpdateCameraRig(float Dt)
 {
@@ -1144,7 +1144,7 @@ void ASLRunner::Further()
     if(auto* PC=Cast<APlayerController>(GetController());PC && PC->IsInputKeyDown(EKeys::Left)) return;
     Zoom(-1);
 }
-void ASLRunner::Fov() { Rig.wideFov = Rig.wideFov < 80 ? 90 : 74; }
+void ASLRunner::Fov() { if(bMap)return; Rig.wideFov = Rig.wideFov < 80 ? 90 : 74; }
 void ASLRunner::Shoulder() { Rig.right = !Rig.right; }
 void ASLRunner::ToggleCrouch()
 {

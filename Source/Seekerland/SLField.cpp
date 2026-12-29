@@ -950,12 +950,19 @@ namespace SLPlaces
         {{-53730,57000,240.15},95,TEXT("Marziliufer"),-5},
         {{43150,135245,492.6},-97,TEXT("Kiesufer"),-7},
         {{-21848,26297,3164.96},169.5,TEXT("Schulwarte"),10},
-        {{-55250,67200,276.83},-122,TEXT("Maschinenhalle"),12}
+        {{-55250,67200,276.83},-122,TEXT("Maschinenhalle"),12},
+        {{-108455,6105,3869.72},-79.,TEXT("Hirschengraben"),-5.},
+        {{-122195.77,67167.60,2059.41},27.27,TEXT("Sulgenau"),0},
+        {{-116578.01,109687.15,3027.61},9.59,TEXT("Wander"),2},
+        {{-58882.83,67745.04,298.32},-1.,TEXT("Dampf · Garten"),4.},
+        {{3500,-7790,3386.3},-174.02,TEXT("Münsterchor"),41.},
+        {{-88204.73,-21998.35,3672.62},51.,TEXT("Confiserie"),-3.}
     };
     static const TCHAR* const Codes[]={TEXT("1"),TEXT("2"),TEXT("3"),TEXT("4"),TEXT("5"),TEXT("6"),TEXT("7"),TEXT("8"),TEXT("9"),TEXT("0"),TEXT("N"),TEXT("I"),TEXT("T"),TEXT("Y"),TEXT("F6"),TEXT("F7"),TEXT("F3"),TEXT("F4"),TEXT("F5"),TEXT("F8"),TEXT("F1"),TEXT("F2"),TEXT("B"),TEXT("V"),TEXT("Shift+1"),TEXT("Shift+2"),TEXT("Shift+3"),TEXT("Shift+4"),TEXT("Shift+5"),TEXT("Shift+6"),TEXT("Shift+7"),TEXT("Shift+8"),TEXT("Shift+9"),TEXT("Shift+0"),TEXT("Shift+N"),TEXT("Shift+I"),TEXT("Shift+T"),TEXT("Shift+Y"),TEXT("Shift+B"),TEXT("Shift+V"),TEXT("Shift+F1"),TEXT("Shift+F2"),TEXT("Shift+F3"),TEXT("Shift+F4"),TEXT("Shift+F5"),TEXT("Shift+F6"),TEXT("Shift+F7"),TEXT("Shift+F8"),
         TEXT("Alt+1"),TEXT("Alt+2"),TEXT("Alt+3"),TEXT("Alt+4"),TEXT("Alt+5"),TEXT("Alt+6"),TEXT("Alt+7"),TEXT("Alt+8"),TEXT("Alt+9"),TEXT("Alt+0"),TEXT("Alt+N"),TEXT("Alt+I"),TEXT("Alt+T"),TEXT("Alt+Y"),TEXT("Alt+B"),TEXT("Alt+V"),TEXT("Alt+F1"),TEXT("Alt+F2"),TEXT("Alt+F3"),TEXT("Alt+F4"),TEXT("Alt+F5"),TEXT("Alt+F6"),TEXT("Alt+F7"),TEXT("Alt+F8"),
         TEXT("S+A+1"),TEXT("S+A+2"),TEXT("S+A+3"),TEXT("S+A+4"),TEXT("S+A+5"),TEXT("S+A+6"),TEXT("S+A+7"),TEXT("S+A+8"),TEXT("S+A+9"),TEXT("S+A+0"),TEXT("S+A+N"),TEXT("S+A+I"),TEXT("S+A+T"),TEXT("S+A+Y"),TEXT("S+A+B"),TEXT("S+A+V"),TEXT("S+A+F1"),TEXT("S+A+F2"),TEXT("S+A+F3"),TEXT("S+A+F4"),TEXT("S+A+F5"),TEXT("S+A+F6"),TEXT("S+A+F7"),TEXT("S+A+F8"),
-        TEXT("Z+1"),TEXT("Z+2"),TEXT("Z+3"),TEXT("Z+4"),TEXT("Z+5"),TEXT("Z+6"),TEXT("Z+7"),TEXT("Z+8"),TEXT("Z+9"),TEXT("Z+0")};
+        TEXT("Z+1"),TEXT("Z+2"),TEXT("Z+3"),TEXT("Z+4"),TEXT("Z+5"),TEXT("Z+6"),TEXT("Z+7"),TEXT("Z+8"),TEXT("Z+9"),TEXT("Z+0"),
+        TEXT("Z+N"),TEXT("Z+I"),TEXT("Z+T"),TEXT("Z+Y"),TEXT("Z+B"),TEXT("Z+V")};
     static_assert(UE_ARRAY_COUNT(Codes)==UE_ARRAY_COUNT(Stops));
     inline constexpr int PageCount=(UE_ARRAY_COUNT(Stops)+PageSize-1)/PageSize;
     static_assert(PageCount==5);
@@ -1069,10 +1076,28 @@ namespace SLPlaces
             }
         }
         if(Player->bPhone && !Player->bMap) return;
+        // Local exploration only. Advance once per key press, including after
+        // walking away from the last viewpoint. A failed landing skips no steps.
+        if(!Player->bMap && Field->Phase==ESLRound::Explore && PC->WasInputKeyJustPressed(EKeys::U)){
+            static constexpr int Tour[]={4,111,17,106,107,108,109,110};
+            static TWeakObjectPtr<ASLRunner> TourOwner;
+            static int Next=0;
+            if(TourOwner.Get()!=Player){TourOwner=Player;Next=0;}
+            const int N=int(UE_ARRAY_COUNT(Tour));
+            const int I=Tour[Next];
+            if(Visit(World,PC,Player,I)){
+                Player->ClientNotice(FString::Printf(TEXT("%d / %d    %s"),Next+1,N,Stops[I].Name));
+                Next=(Next+1)%N;
+            }else{
+                Player->ClientNotice(TEXT("Ziel lädt · U erneut drücken"));
+            }
+            return;
+        }
         static const FKey Keys[]={EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,EKeys::Five,EKeys::Six,EKeys::Seven,EKeys::Eight,EKeys::Nine,EKeys::Zero,EKeys::N,EKeys::I,EKeys::T,EKeys::Y,EKeys::F6,EKeys::F7,EKeys::F3,EKeys::F4,EKeys::F5,EKeys::F8,EKeys::F1,EKeys::F2,EKeys::B,EKeys::V,EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,EKeys::Five,EKeys::Six,EKeys::Seven,EKeys::Eight,EKeys::Nine,EKeys::Zero,EKeys::N,EKeys::I,EKeys::T,EKeys::Y,EKeys::B,EKeys::V,EKeys::F1,EKeys::F2,EKeys::F3,EKeys::F4,EKeys::F5,EKeys::F6,EKeys::F7,EKeys::F8,
             EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,EKeys::Five,EKeys::Six,EKeys::Seven,EKeys::Eight,EKeys::Nine,EKeys::Zero,EKeys::N,EKeys::I,EKeys::T,EKeys::Y,EKeys::B,EKeys::V,EKeys::F1,EKeys::F2,EKeys::F3,EKeys::F4,EKeys::F5,EKeys::F6,EKeys::F7,EKeys::F8,
             EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,EKeys::Five,EKeys::Six,EKeys::Seven,EKeys::Eight,EKeys::Nine,EKeys::Zero,EKeys::N,EKeys::I,EKeys::T,EKeys::Y,EKeys::B,EKeys::V,EKeys::F1,EKeys::F2,EKeys::F3,EKeys::F4,EKeys::F5,EKeys::F6,EKeys::F7,EKeys::F8,
-            EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,EKeys::Five,EKeys::Six,EKeys::Seven,EKeys::Eight,EKeys::Nine,EKeys::Zero};
+            EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,EKeys::Five,EKeys::Six,EKeys::Seven,EKeys::Eight,EKeys::Nine,EKeys::Zero,
+            EKeys::N,EKeys::I,EKeys::T,EKeys::Y,EKeys::B,EKeys::V};
         static_assert(UE_ARRAY_COUNT(Keys)==UE_ARRAY_COUNT(Stops));
         // Travel and the on-screen map must select the same range, including on macOS Option.
         const int First=Player->bMap?Page(PC)*PageSize:0;
@@ -1444,7 +1469,7 @@ void ASLHud::DrawHUD()
             DrawRect(Red,18*S,Bottom*S,2.5f*S,46*S);
             Label(TEXT("Shift + W / X   Sprint"),30,Bottom+6,.88f,White);
             Label(TEXT("WASD   Laufen     2× Leertaste   Doppelsprung"),157,Bottom+6,.86f,White);
-            Label(TEXT("M   Karte    Tab   Hinweise    E   Sitzen    C   Kamera    L   Licht    H   HUD"),30,Bottom+26,.79f,Quiet);
+            Label(TEXT("U   Rundgang    M   Karte    E   Sitzen    C   Kamera    L   Licht    H   HUD"),30,Bottom+26,.79f,Quiet);
         }
     }
     else

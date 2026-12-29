@@ -40,6 +40,46 @@
                 for(int N=-7;N<=7;++N)Inlay(Canvas,X+8.*N-1.7,X+8.*N+1.7,414,472,.95);
             }
         }
+        // Cantilever shelter. Keep the glass outside the tram and tree envelopes.
+        const V HirschRoof[]={{2240,-590,4054.64},{2440,-590,4047.63},{2640,-590,4044.87},{2840,-590,4040.77}};
+        Block(2540,-590,4176,308,13,141);
+        Block(2540,-517.5,4319,308,97.5,11);
+        if(Render){
+            for(int J=0;J<4;++J){
+                const V P=HirschRoof[J];
+                const double X=P.X;
+                Box(PowderSteel,X-6,X+6,-596,-584,P.Z-4,4312);
+                Box(Zinc,X-8,X+8,-600,-580,P.Z-3,P.Z+22);
+                Box(BridgeSteel,X-5,X+5,-608,-427,4298,4311);
+                Rod(Zinc,V(X,-588,4240),V(X,-479,4301),3.,7);
+                Box(Alloy,X-2,X+2,-606,-427,4311,4329);
+                if(J==3)continue;
+                const double L=X+6,Right=X+194;
+                Box(Graphite,L,Right,-595,-585,4075,4081);
+                Box(Graphite,L,Right,-595,-585,4274,4281);
+                for(double D:{-1.,1.}){
+                    const double Y=-590.+D*1.4;
+                    Face(ShopPane,V(L,Y,4081),V(Right,Y,4081),V(Right,Y,4274),V(L,Y,4274),V(0,D,0));
+                    for(double Z:{4143.,4193.})for(int M=0;M<11;++M){
+                        const double T=L+5+M*16.5;
+                        Face(Canvas,V(T,Y+D,Z),V(T+10,Y+D,Z),V(T+10,Y+D,Z+3),V(T,Y+D,Z+3),V(0,D,0));
+                    }
+                }
+                Box(PowderSteel,L+9,Right-9,-516,-498,4293,4301);
+                Box(Honey,L+14,Right-14,-513,-501,4291,4293);
+                Box(Alloy,L+92,L+96,-608,-426,4306,4326);
+            }
+            for(int J=0;J<6;++J){
+                const double X=2240.+100.*J;
+                const V A(X,-606,4312),B(X+100,-606,4312),C(X+100,-426,4324),D(X,-426,4324),Gap(0,0,.8);
+                Face(ShopPane,A,B,C,D,V::UpVector);
+                Face(ShopPane,A-Gap,B-Gap,C-Gap,D-Gap,-V::UpVector);
+            }
+            Box(BridgeSteel,2234,2846,-615,-605,4299,4317);
+            Box(Zinc,2234,2846,-427,-420,4311,4330);
+            Rod(Alloy,V(2840,-600,4040),V(2840,-600,4306),3.5,7);
+            for(double X:{2240.,2840.})Box(Lead,X-8,X+8,-608,-426,4310,4330);
+        }
         const V HirschFlags[]={{730,-506,4107.0},{5210,635,3965.0}};
         for(const V& Anchor:HirschFlags){
             Frame(Start,End);

@@ -207,6 +207,9 @@ def smooth(a,b,x):
 
 def road_surface(x,y,z,axis,heights):
     """Evaluate the grading at mesh vertices before indexing the actual triangle diagonals."""
+    if 64800<=y<=70800 and abs(x+121620.9-.122*(y-67850))<=1200:return 2056.-.005*(y-67850)
+    if 106200<=y<=111600 and (abs(x+116227.-.178*(y-109000))<=1080 or
+                                (x==-115200 and y in (108000,108600))):return 2996.+.046*(y-109000)
     if (x,y,z)==(-105600,-4200,4178):return 4154.
     if (x,y,z)==(-105600,-3600,4246):return 4141.
     if (x,y,z)==(-108600,6600,3908):return 3854.
@@ -547,6 +550,10 @@ class Survey(unittest.TestCase):
         top=a[1]+(b[2]-a[1])*min(f,g)+(a[2]-a[1])*max(0,g-f)+(b[1]-a[1])*max(0,f-g)
         self.assertAlmostEqual(west[2],top,delta=.1)
         stop=(SRC/'SLHirschStop.inl').read_text()
+        for u,d,z in points('SLHirschStop.inl','HirschRoof'):
+            self.assertAlmostEqual(grade(u,d),z,delta=.1)
+            self.assertGreater(4291-grade(u,d),220)
+            self.assertGreater(abs(d)-336,200)
         doors=list(map(float,stop.split('Doors[]={')[1].split('}')[0].split(',')))
         self.assertEqual(len(doors),7)
         for door in doors:
@@ -1454,11 +1461,20 @@ class Survey(unittest.TestCase):
         line=[local(x,y) for x,y,_ in points('BernPreview.h','TramRoute')]
         trees=[local(-105550+(4*x-y)/math.sqrt(17),-4400+(x+4*y)/math.sqrt(17))
                for x,y,_ in points('BernPreview.h','Allee')]
+        cabinet,velo=points('SLBernStreet.h','PromenadeKit')
+        for a,b,z in (cabinet,velo):
+            self.assertAlmostEqual(self.floor(*world(a,b))[0],z,delta=.1)
+            self.assertGreater(min(math.dist((a,b),p) for p in trees),177.)
+        a,b,z=cabinet
+        for da in (-67,67):
+            for db in (-24,24):
+                self.assertLess(abs(self.floor(*world(a+da,b+db))[0]-z),2.6)
         for side,sign in [('West',1),('East',-1)]:
             racks=points('SLBernStreet.h',side+'Racks')
             block=street.split(side+'Slope[]={',1)[1].split('};',1)[0]
             fit=re.findall(r'\{\s*([-\d.]+),\s*([-\d.]+)\}',block)
-            self.assertEqual((len(racks),len(fit)),(10,10))
+            self.assertEqual(len(racks),10 if sign==1 else 12)
+            self.assertEqual(len(racks),len(fit))
             for (a,b,z),pair in zip(racks,fit):
                 intercept,slope=map(float,pair)
                 self.assertAlmostEqual(self.floor(*world(a,b))[0],z,delta=.1)
@@ -2082,6 +2098,101 @@ class Survey(unittest.TestCase):
                 touched[k]+=1
         self.assertGreater(min(touched),2)
 
+    def test_east_choir_on_survey(self):
+        h=(SRC/'SLBernStreet.h').read_text().split('void EastChoir()',1)[1].split('void Choir()',1)[0]
+        walls=survey_section((-12600,-12600),2)
+        edges={(a[:2],b[:2],a[2],c[2]) for t in walls for a,b,c in [t[i:]+t[:i] for i in range(3)] if a[2]==b[2]<c[2]}
+        for key,n,low in [('Bays',3,3119),('Spurs',2,3112)]:
+            block=h.split(key+'[][2]=',1)[1].split('};',1)[0]
+            pts=[(int(x),int(y)) for x,y in re.findall(r'\{(\d+),(-\d+),0\}',block)]
+            self.assertEqual(len(pts),2*n)
+            for a,b in zip(pts[::2],pts[1::2]):
+                self.assertIn((a,b,low,4676),edges)
+                if key=='Bays': self.assertIn((a,b,4676,5599),edges)
+                L=math.dist(a,b)
+                dx,dy=(b[0]-a[0])/L,(b[1]-a[1])/L
+                self.assertLess(dy,0)
+                for u in range(4,int(L)-2,15):
+                    z=self.floor(a[0]+u*dx-7*dy,a[1]+u*dy+7*dx)[0]
+                    self.assertTrue(3350<z<3495,(a,b,u,z))
+
+    def test_monbijou_stops(self):
+        self.assertIn(('MonbijouTram','42','840'),district_roads())
+        wire=points('SLBernStreet.h','MonbiWire')
+        axis=points('BernPreview.h','MonbijouTram')
+        self.assertEqual(len(wire),19)
+        for i,(x,y,h) in enumerate(wire):
+            self.assertAlmostEqual(self.floor(x,y)[0],h,delta=.6)
+            pole=x+(-596 if i in (0,2,3,5,10,15,16,17) else 596)
+            self.assertTrue(-32<self.floor(pole,y)[0]-h<40)
+        for x,y,_ in samples(wire,55.):
+            a,b=next((a,b) for a,b in segments(axis) if a[1]<=y<=b[1])
+            self.assertAlmostEqual(x,a[0]+(b[0]-a[0])*(y-a[1])/(b[1]-a[1]),delta=.5)
+        for cx,cy,h,m,g,u in ((-121620.9,67850,2056,.122,-.005,0),(-116227,109000,2996,.178,.046,1000)):
+            for a in (*range(-425,426,25),587,645,703):
+                for d in (-628,-610,-552,-440):
+                    x=cx+((u+a)*m-d)/math.hypot(m,1)
+                    y=cy+(u+a+d*m)/math.hypot(m,1)
+                    self.assertAlmostEqual(self.floor(x,y)[0],h+g*(y-cy),delta=.2)
+
+    def test_tour_landings(self):
+        code=(SRC/'SLField.cpp').read_text()
+        rows=re.findall(r'\{\{([-.\d]+),([-.\d]+),([-.\d]+)\},[-.\d]+,TEXT\("([^"]+)"\)',code)
+        viewpoints={name:(float(x),float(y),float(z)) for x,y,z,name in rows}
+        for name in ('Hirschengraben','Sulgenau','Wander','Dampf · Garten','Münsterchor'):
+            x,y,z=viewpoints[name]
+            h,n=self.floor(x,y)
+            self.assertAlmostEqual(z,h,delta=.25,msg=name)
+            self.assertGreater(n,.96)
+            for deg in range(0,360,30):
+                a=math.radians(deg)
+                self.assertLess(abs(self.floor(x+38*math.cos(a),y+38*math.sin(a))[0]-z),6.,name)
+        x,y,z=viewpoints['Confiserie']
+        u=(5659*(x+92110)-1393*(y+21346))/math.hypot(5659,1393)
+        v=(1393*(x+92110)+5659*(y+21346))/math.hypot(5659,1393)
+        self.assertAlmostEqual(v,300.,delta=.1)
+        self.assertAlmostEqual(z,3664+(v+330)*32/2340,delta=.05)
+        self.assertGreater(u-(3890-870*(v+330)/2340),170.)
+        self.assertGreater(4388-148*(v+330)/2340-u-118,170.)
+
+    def test_pergola_walkway(self):
+        mill=(SRC/'SLMillDetail.inl').read_text()
+        kit=(SRC/'SLBernStreet.h').read_text()
+        length=math.hypot(1709,275)
+        def ground(u,v):
+            return self.floor(-58290+(1709*u-275*v)/length,67334+(275*u+1709*v)/length)[0]
+        box=mill.split('Box(PowderSteel,-948,-940,',1)[1].split(')',1)[0]
+        lo,hi,base,top=map(int,box.split(','))
+        for y in range(lo,hi+1,5):
+            self.assertGreater(base-ground(-944,y),226.)
+            self.assertLess(top,632.-14.*(y-16.)/498.)
+        # The longest inverted sprig at the low end stays clear of a walking capsule.
+        for u in range(-1040,-79,96):
+            for v in range(16,515,23):
+                self.assertGreater(632.-14.*(v-16.)/498.-9.-79.-ground(u,v),199.)
+        self.assertIn('Position=At(Branch)-Turn.RotateVector(Pivot*Scale)',kit)
+        self.assertIn('Batch->SetWorldPositionOffsetDisableDistance(1850)',kit)
+        self.assertIn('TableTags[Index]',kit)
+
+    def test_confiserie_clearances(self):
+        h=(SRC/'SLBernStreet.h').read_text()
+        shop=h.split('void PassageConfiserie(V R,V Q){',1)[1].split('void Christoffel(){',1)[0]
+        self.assertIn('113.-72.*FMath::Square(X/570.)',shop)
+        self.assertIn('V::Dist2D(A,B)*.5+.5,17.,139.,B-A',shop)
+        self.assertIn('if(J==2)PassageConfiserie(R,Q);',h)
+        self.assertIn('Face(Index<4?HonedLimestone:ConcourseGranite',h)
+        # Project all 12 tangent blocks onto the cross sections between the corner stations.
+        for i in range(13):
+            x=-570+95*i
+            depth=113-72*(x/570)**2
+            t=.5+x/math.hypot(2340,148)
+            half_span=(498+722*t)/2
+            self.assertGreater(half_span-depth-83-4,145.)
+            self.assertGreater(312+32*(t-.5),284)
+            self.assertLess(abs(32*(t-.5)),10.)
+            self.assertGreater(depth,35.)
+        self.assertLess(72*(47.5/570)**2,1.)
+
     def test_district_heights(self):
         probes=0
         for name,kind,width in district_roads():
@@ -2094,7 +2205,7 @@ class Survey(unittest.TestCase):
                 self.assertGreater(nz,.75,(name,x,y))
                 previous=x,y,h
                 probes+=1
-        self.assertEqual(probes,27086)
+        self.assertEqual(probes,28301)
 
     def test_belp_car_clearance(self):
         rail=points('SLBernStreet.h','Stops')
@@ -2387,6 +2498,8 @@ class BernDetails(unittest.TestCase):
             ('KilnRed','CitySampleBuildings/Material/MI/Brick/MI_Bldg_BrickOffset_Red'),
             ('OchreBrick','CitySampleBuildings/Material/MI/Brick/MI_Bldg_BrickOffset_YellowWorn'),
             ('PolishedSill','CitySampleBuildings/Material/MI/Block/MI_Bldg_Block_Granite_Black'),
+            ('ConcourseGranite','CitySampleBuildings/Material/MI/Block/MI_Bldg_Block_Granite_Beige'),
+            ('HonedLimestone','CitySampleBuildings/Material/MI/Block/MI_Bldg_Block_Limestone_Grey'),
         ]:
             self.assertIn('+Map=/Game/'+material,editor)
             self.assertIn('/Game/'+material+'.'+material.split('/')[-1],grid)
@@ -2505,7 +2618,7 @@ class BernDetails(unittest.TestCase):
     def test_district_geometry(self):
         table=self.region.split('static const FDistrictRoad Roads[]={',1)[1].split('};',1)[0]
         roads=re.findall(r'\{(\w+),(\d+),(\d+)\}',table)
-        self.assertEqual(len(roads),47)
+        self.assertEqual(len(roads),48)
         length=0
         for name,mode,outer in roads:
             line=points('BernPreview.h',name)
@@ -2518,7 +2631,7 @@ class BernDetails(unittest.TestCase):
             for i,(a,b) in enumerate(segments(line)):
                 self.assertLess(abs(mitres[i])*int(outer),120.,name)
                 self.assertGreater(math.dist(a,b)-abs(mitres[i]+mitres[i+1])*int(outer),0.,name)
-        self.assertAlmostEqual(length/100,12040.41,delta=.05)
+        self.assertAlmostEqual(length/100,12585.20,delta=.05)
         self.assertEqual(points('BernPreview.h','KramLine')[-1][:2],points('BernPreview.h','NydeggGasse')[0][:2])
         self.assertEqual(points('BernPreview.h','TramRoute')[-1][:2],points('BernPreview.h','Effinger')[0][:2])
         self.assertIn(points('BernPreview.h','EichZugang')[0],points('BernPreview.h','EichUfer'))
@@ -2532,9 +2645,16 @@ class BernDetails(unittest.TestCase):
         stops=code.split('static const FStop Stops[]={',1)[1].split('};',1)[0]
         labels=code.split('static const TCHAR* const Codes[]={',1)[1].split('};',1)[0]
         keys=code.split('static const FKey Keys[]={',1)[1].split('};',1)[0]
-        self.assertEqual(stops.count('TEXT('),106)
-        self.assertEqual(labels.count('TEXT('),106)
-        self.assertEqual(keys.count('EKeys::'),106)
+        self.assertEqual(stops.count('TEXT('),112)
+        self.assertEqual(labels.count('TEXT('),112)
+        self.assertEqual(keys.count('EKeys::'),112)
+        titles=re.findall(r'TEXT\("([^"]+)"\)',stops)
+        tour=list(map(int,code.split('int Tour[]={',1)[1].split('}',1)[0].split(',')))
+        self.assertEqual([titles[i] for i in tour],['Bahnhofplatz','Confiserie','Welle Bern',
+            'Hirschengraben','Sulgenau','Wander','Dampf · Garten','Münsterchor'])
+        self.assertIn('GetNetMode() == NM_Standalone',code.split('SLPlaces::Update(Field,GetWorld());')[0])
+        self.assertIn('!Player->bMap && Field->Phase==ESLRound::Explore && PC->WasInputKeyJustPressed(EKeys::U)',code)
+        self.assertIn('Next=(Next+1)%N;',code)
         self.assertEqual(re.findall(r'Shift\+(\d)',labels),list('1234567890'))
         self.assertIn('PageSize=24',code)
         self.assertEqual(re.findall(r'Shift\+([A-Z])"',labels),list('NITYBV'))
@@ -2570,7 +2690,8 @@ class BernDetails(unittest.TestCase):
                  'SM_Rock_16','SM_Rock_28','SM_Small_Rock_4','SM_Small_Rock_6',
                  'SM_Fence_ChainLink_A01_N1','SM_StandingSignAd_B01_N1','flower_02_04','flower_19_05',
                  'MI_Leaks_1','MI_Scratches','M_Glass_Dirty_01',
-                 'SM_TableNumber_4','SM_TableNumber_5','SM_TableNumber_6','SM_TableNumber_7',
+                 'SM_TableNumber_4','SM_TableNumber_5','SM_TableNumber_6','SM_TableNumber_7','SM_TableNumber_8','SM_TableNumber_9','SM_TableNumber_10',
+                 'ground_05_02','ground_05_06','MI_Bldg_Block_Granite_Beige','MI_Bldg_Block_Limestone_Grey',
                  'flower_08_03','flower_10_03',
                  'MI_WallPaint','MI_PlasterWall','MI_EdgeNormalDecal',
                  'MI_Bldg_PaintedStone_White','MI_MetallMat_Inst1','MI_Bldg_PaintedMetal_Grey',
@@ -2772,10 +2893,18 @@ class Station(unittest.TestCase):
         self.assertEqual(len(fronts),2)
         for p,q in fronts:
             a,b=[tuple(map(float,v.split(',')))[:2] for v in (p,q)]
-            wall=[t for t in triangles if min(z for x,y,z in t)<4748 and max(z for x,y,z in t)==5062
+            north_face=min(a[1],b[1]) < -2000
+            base=4748 if north_face else 4643
+            wall=[t for t in triangles if min(z for x,y,z in t)==base and max(z for x,y,z in t)==5062
                   and all(min(math.dist((x,y),k) for k in (a,b))<.02 for x,y,z in t)]
             self.assertEqual(len(wall),2,(p,q))
-            self.assertEqual({z for t in wall for x,y,z in t},{4643,5062})
+            self.assertEqual({z for t in wall for x,y,z in t},{base,5062})
+            if north_face:
+                self.assertLess(b[0],a[0])
+                dx,dy=((j-i)/math.dist(a,b) for i,j in zip(a,b))
+                for s in range(5,329,10):
+                    for d in range(30,321,10):
+                        self.assertTrue(any(heights(a[0]+dx*s-dy*d,a[1]+dy*s+dx*d,flat)))
 
         def table(text,name):
             body=text.split(name,1)[1].split(';',1)[0]
@@ -3273,7 +3402,10 @@ class Station(unittest.TestCase):
 
     def test_platform_labels(self):
         self.assertIn('(S>0?11:12)-2*I+(I==0?1:0)',self.station)
-        self.assertIn('11-2*I+(I==0?1:0),12-2*I+(I==0?1:0)',self.station)
+        self.assertIn('const int N=I==0?12:11-2*I;',self.station)
+        self.assertIn('TEXT("Gleis   %d   |   %d"),N,N+1',self.station)
+        self.assertEqual([(k,k+1) for k in (12 if i==0 else 11-2*i for i in range(6))],
+                         [(12,13),(9,10),(7,8),(5,6),(3,4),(1,2)])
         self.assertIn('TrackNo+(TrackNo>10)', self.station)
         self.assertNotIn('1 - 12',self.station)
         tracks=[start-2*i+(i==0) for i in range(5,-1,-1) for start in (11,12)]

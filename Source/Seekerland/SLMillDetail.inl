@@ -62,7 +62,74 @@
         const V R=RootsDZ[I];
         return R+V(14.*FMath::Sin(7.5*T+I)*T+5*T,6.*FMath::Sin(10.*T),T*(674.-R.Z));
     }
+    // The west pergola is lower than the service awning. Follow each timber
+    // across its fall so stems and instanced sprays have a shared anchor.
+    static V DZPergola(int I,double T){
+        const double U=-1040.+96.*I;
+        return V(U+5.*FMath::Sin(11.*T+I),16.+498.*T,632.-14.*T-9.*FMath::Sin(PI*T));
+    }
+    void GardenWalk(){
+        for(int I=0;I<=10;++I){
+            const double X=-1040.+96.*I;
+            for(int J=0;J<8;++J){
+                const V P=DZPergola(I,J/8.),Q=DZPergola(I,(J+1)/8.);
+                Rod(J%3?Oak:WornWood,P,Q,2.8-J*.17,5);
+                if(J==3 || J==6){
+                    const V Hook(X,P.Y,632.-14.*J/8.);
+                    Rod(Forged,Hook,P,1.1,4);
+                }
+                if((J+I*3)%5!=2)continue;
+                const V Elbow=P+V(I%2?15.:-13.,19.,-5.);
+                Rod(Lamella,P,Elbow,1.65,5);
+                Rod(Lamella,Elbow,Elbow+V(-7,9,-16-(J*7+I*11)%31),1.2,4);
+            }
+        }
+        for(double Y:{55.,198.,368.,470.}){
+            const double H=632.-14.*(Y-16.)/498.;
+            Rod(Forged,V(-1040,Y,H-4),V(-80,Y,H-4),1.25,5);
+        }
+        // Exit sign facing the tables. Both chains attach to the second beam.
+        for(double Y:{156.,380.}){
+            const double H=632.-14.*(Y-16.)/498.;
+            Rod(Zinc,V(-944,Y,614),V(-944,Y,H),1.3,6);
+            Rod(Forged,V(-944,Y-3,H),V(-944,Y+3,H),5.,7);
+        }
+        Box(PowderSteel,-948,-940,123,413,554,616);
+        for(double Z:{555.,615.})Box(Zinc,-949,-939,122,414,Z-1,Z+1);
+        const V SavedOut=Out;
+        Out=Along;
+        Along=-SavedOut;
+        Letter(TEXT("VIELEN DANK UND"),V(-268,-938,596),17.,FColor(244,231,196));
+        Letter(TEXT("AUF WIEDERSEHEN"),V(-268,-938,573),17.,FColor(244,231,196));
+        Along=Out;Out=SavedOut;
+        for(double Y:{132.,404.})for(double Z:{563.,607.})
+            Rod(Alloy,V(-940,Y,Z),V(-938,Y,Z),1.8,14);
+        // Broad striped masonry around the two flanking fanlights. The
+        // counter on the right remains clear of both iron window stays.
+        for(double X:{-756.,-262.}){
+            for(double Sign:{-1.,1.}){
+                const double Edge=X+Sign*92.;
+                for(int J=0;J<17;++J){
+                    const double H=407.+10.*J;
+                    const double W=J%2?13.:26.;
+                    Box(J%5?OchreBrick:KilnRed,Edge-W*.5,Edge+W*.5,28.,39.,H,H+9.);
+                }
+            }
+            Box(GraniteBase,X-104,X+104,29,57,390,401);
+            Box(HonedLimestone,X-102,X+102,31,58,401,405);
+            Box(Forged,X-94,X+94,49,56,388,390);
+        }
+        for(int I=0;I<5;++I){
+            const double X=-1040.+I*198.;
+            Rod(Forged,V(X,55,385),V(X,55,402),1.2,6);
+            for(int J=0;J<6;++J){
+                auto Cable=[&](double T){ return V(X+198.*T,55.,389.-47.*T*(1.-T)); };
+                Rod(Forged,Cable(J/6.),Cable((J+1)/6.),.83,4);
+            }
+        }
+    }
     void MillCourt(){
+        GardenWalk();
         // The first bay is a trellis. Only the serving counter needs the
         // opaque weather cover. Keep both back edges clear of open vents.
         for(double X:{-80.,545.,1170.}){
