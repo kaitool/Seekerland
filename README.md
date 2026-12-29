@@ -130,8 +130,26 @@ Halte in der offenen Karte **Shift + Alt** und drücke die angegebene Taste. Im 
 | 0 | Hochschule 6 | Blick vom Vorplatz auf die gegliederte Front |
 | N | Blumenmarkt | Bepflanzte Tische am Bärenplatz |
 | I | Talstation | Uhr und Plakate an der Marzilibahn |
+| T | Bollwerk | Vom roten Velostreifen zum gestreiften Sonnenschutz an der Ecke |
+| Y | Bauschacht | Zum Sichtfenster auf der Grossen Schanze |
+| B | Altenberg | Blick von der Untertorbrücke zu den Lukarnen auf der anderen Flussseite |
+| V | Neuengasse | Zwischen den beiden Rolltreppen hinunter zur Bahnhofshalle |
+| F1 | Unterführung | Vom unteren Gang über die 24 Stufen zum Bollwerk |
+| F2 | Schönausteg | Von der östlichen Rampe über den Holzbelag ans andere Aareufer |
+| F3 | Aarbergergasse | Rundbogenfenster der Hauptpost und die zwei Balkone gegenüber |
+| F4 | Schönauufer | Vom Pumpwerk zurück zum Schönausteg |
+| F5 | Passerelle | Rechts am Lift vorbei, oben über das Bollwerk zur Bahnhofsterrasse |
+| F6 | Pumpwerk | Zwei Wasserstrahlen an der gebogenen Bruchsteinmauer |
 
 **Grenzen des Modells**
+
+Die [Neuengasse-Unterführung im SBB-Plan](https://cdnsource.sbb.ch/content/dam/infrastruktur/trafimage/bahnhofplaene/plan-bern-a4.pdf.sbbdownload.pdf) und die [Aussenansicht](https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=46.9492355,7.4407032&heading=137&pitch=-10&fov=95) geben die Verbindung vor. Der Weg im Spiel verläuft gerade. Die Breite von 6,20 m, die Stufenzahl, das Lichtband und die Ladenaufteilung sind Modellannahmen. Die Rolltreppen stehen still. Beim Abstieg verkürzt sich der Kameraabstand, eine nähere Zoomstufe bleibt erhalten. Am [Bollwerk 15](https://bauinventar.bern.ch/pdfs/bollwerk_15_neuengasse_46.pdf) erkennt man die [Markisen](https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=46.9492355,7.4407032&heading=25&pitch=9&fov=90).
+
+Weiter nördlich überspannt die [Passerelle](https://www.bern.ch/mediencenter/medienmitteilungen/aktuell_ptk/2007-01-passerelle) das [Bollwerk](https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=46.9497023,7.4405925&heading=5&pitch=2&fov=66). Der Gehweg schliesst mit weniger als 3 cm Höhenunterschied an die vorhandene Terrasse an. Die beiden Treppenläufe mit je 21 Steigungen sind an die offene Fläche neben der [Ecke Aarbergergasse](https://bauinventar.bern.ch/pdfs/aarbergergasse_63.pdf) angepasst. Der Glaslift bleibt geschlossen. Für das Geschäftshaus gibt es eine [zweite Ansicht](https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=46.9497023,7.4405925&heading=53&pitch=13&fov=90).
+
+Beim [Installationsplatz Grosse Schanze](https://zukunftbahnhofbern.ch/news/erweiterter-installationsplatz-grosse-schanze) schliesst eine Absperrung die Vertiefung im Geländemodell ein. Das Sichtfenster und die Einteilung der Bauwand sind frei gestaltet. Beim [Schulhaus Morillon](https://www.competitionline.com/de/news/ergebnisse/schulraumerweiterung-wabern-morillon-ch-456827/prizegroup/3-rang-3-preis-168168.html) wurden zwei einzelne Geländesenken geglättet. Am [Altenberg](https://bkm-bauinv.bern.ch/gruppen/altenberg-kloesterli.pdf) folgen die Fenster den vermessenen Häuserkanten.
+
+Der [Schönausteg](https://www.bs-ing.ch/news/artikel/gesamtsanierung-schoenausteg) verbindet beide Wege am Fluss. Die [Aufnahmen der Sanierung](https://www.bern.ch/mediencenter/medienmitteilungen/aktuell_ptk/der-schoenausteg-kehrt-heim) zeigen die beiden Portalrahmen. Am Pumpwerk ist der [Brunnen mit Fisch und Frosch](https://commons.wikimedia.org/wiki/File:Pumpwerk_Sch%C3%B6nau-Brunnen_04.jpg) als vereinfachtes Steinbecken mit Metallfiguren und statischen Wasserstrahlen nachgebaut.
 
 Der [städtische Sanierungsplan](https://stadtrat.bern.ch/de/dokumente/d0405465b5b84861ad463ae4f61534e3-332) und der [Gleisplan](https://stadtrat.bern.ch/de/dokumente/cddfb12e2d6645eface287f65523a977-332) liefern die Abstände der Pfeiler und die Breite der Kornhausbrücke. Der erste Abschnitt ab dem [Stadttheater](https://www.bgbern.ch/medienmitteilungen/detail/burgergemeinde-unterstuetzt-sanierung-des-stadttheaters) misst im Spiel 194 m. Die begehbare Strecke endet nach 192 m an einer markierten Spielgrenze. Für die Nordseite fehlen Geländedaten. Die Gleise auf der Brücke sind statisch. Das Fachwerk und die [Leuchten](https://www.bahnbilder.de/bild/schweiz~strassenbahn~strassenbahn-bern-bernmobil/915217/auf-ihrem-weg-nach-wankdorf-ueberquert.html) folgen den Fotos in vereinfachter Form.
 
@@ -177,7 +195,7 @@ Am Helvetiaplatz führen Treppen zum gerundeten Vorbau der Kunsthalle. Gegenübe
 
 Als Vorlagen dienten die [Pläne zum Inselplatz](https://www.bern.ch/politik-und-verwaltung/stadtverwaltung/tvs/tiefbau/projekte/abgeschlossene-projekte/optimierung-inselplatz-fuer-oev-und-veloverkehr), die [Fassaden von sitem-insel](https://buero-b.ch/projekt/sitem-insel/), die [Kunsthalle](https://www.mqb.ch/de/institutionen/kunsthalle-bern), das [Hochhaus am Eigerplatz](https://www.emchberger.ch/de/referenz/hochhaus-eigerplatz), die [Kleine Schanze](https://www.openhouse-bern.org/programm/kleine-schanze), der [Situationsplan Marzili](https://www.bern.ch/politik-und-verwaltung/stadtverwaltung/prd/hochbau-stadt-bern/bauprojekte/gesamtsanierung-und-erneuerung-freibad-marzili/projektbeschrieb/beilagen/Situationsplan.jpg/download), die [Beschreibung der Matte](https://www.bern.ch/politik-und-verwaltung/stadtverwaltung/tvs/tiefbau/gestaltung_nutzung/platzgeschichten/matte) und die [Mattentreppe](https://commons.wikimedia.org/wiki/File:Mattetreppe.jpg). Die Höhenprüfungen verwenden die lokalen Dreiecke des Geländes. Die Fab-Pakete bleiben im lokalen Unreal-Projekt.
 
-Mit `python3 -B Tests/riverside_test.py` werden bei vorhandener lokaler `region.bin` unter anderem 23’246 Höhenproben über 42 Streckenzüge mit insgesamt 10,33 km Länge, die Antritte beider Rathaustreppen und das Höhenprofil des Trams geprüft. Die Entwicklungsversion misst 240 aufeinanderfolgende Bilder bei aktivem Fenster. Nach grösseren Ortswechseln beginnt eine neue Messung. Die Felder `peak_x`, `peak_y` und `peak_z` geben die Position der Spielfigur beim langsamsten Einzelbild an. Im Log stehen dafür `SL_BERN_TIMING` und bei mehr als vier Millisekunden pro nachgeladener Zelle `SL_CELL`.
+Mit `python3 -B Tests/riverside_test.py` werden bei vorhandener lokaler `region.bin` unter anderem 24’533 Höhenproben über 44 Streckenzüge mit insgesamt 10,91 km Länge, die Antritte beider Rathaustreppen und das Höhenprofil des Trams geprüft. Die Entwicklungsversion misst 240 aufeinanderfolgende Bilder bei aktivem Fenster. Nach grösseren Ortswechseln beginnt eine neue Messung. Die Felder `peak_x`, `peak_y` und `peak_z` geben die Position der Spielfigur beim langsamsten Einzelbild an. Im Log stehen dafür `SL_BERN_TIMING` und bei mehr als vier Millisekunden pro nachgeladener Zelle `SL_CELL`.
 
 ## Vom Bubenbergdenkmal zum Widmannbrunnen
 
