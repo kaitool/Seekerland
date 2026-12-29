@@ -439,6 +439,90 @@ class Station(unittest.TestCase):
                             self.assertTrue(u0<=u<=u1 and v0<=v<=v1, (u,v))
         self.assertGreater(hits, 800)
 
+    def test_underground_routes(self):
+        cuts = points('BernPreview.h', 'PerronCuts')
+        self.assertEqual(len(cuts), 6)
+        self.assertIn('PassengerTunnel();', self.station)
+        self.assertIn('Box(Slate,2670,3530,Y-17,Y+17,287,412)', self.station)
+        self.assertIn('Box(Slate,2656,3544,-20748,-6065,-48,7)', self.station)
+        last = -6045
+        for i, (lower, upper, level) in enumerate(cuts):
+            n = 26 if i else 25
+            length = math.hypot(730, upper-lower)
+            self.assertGreater(last - upper, 500)
+            self.assertGreater(lower - 150, -20700)
+            self.assertGreater(300 * 730 / length, 185)
+            self.assertGreater(length / n, 35)
+            self.assertLess((level - 3654) / n, 17)
+            last = lower
+
+    def test_street_corridors(self):
+        names = ['SpitalLine','MarktLine','KramLine'] + ['Alley'+str(i) for i in range(1,8)]
+        code = (SRC / 'BernPreview.h').read_text()
+        total = 0
+        for name in names:
+            self.assertIn('Corridor('+name+',', code)
+            path = points('BernPreview.h', name)
+            for a,b in segments(path):
+                # Segment clipper must cover every participating cell.
+                self.assertGreater(b[0],a[0])
+                self.assertTrue(-113400 < a[0] < b[0] <= 37800)
+                self.assertTrue(-37800 < min(a[1],b[1]) < 0)
+                total += math.dist(a,b)
+            for a,b,c in zip(path,path[1:],path[2:]):
+                # Largest mitre must stay inside the 490 cm broad-phase margin.
+                v,w = math.atan2(b[1]-a[1],b[0]-a[0]),math.atan2(c[1]-b[1],c[0]-b[0])
+                self.assertLess(abs(math.tan((w-v)*.5))*800,490)
+        self.assertTrue(220000 < total < 250000, total)
+
+    @unittest.skipUnless(REGION.exists(), 'local Bern region not installed')
+    def test_six_landings(self):
+        # Sample both edges and centre in the actual DEM, including the next 2 m of each platform.
+        probes = {(1820-d, upper+(upper-lower)*d/730+s, z): []
+                  for lower,upper,z in points('BernPreview.h','PerronCuts')
+                  for s in (-140,0,140) for d in (0,100,200)}
+        with REGION.open('rb') as stream:
+            _, count = struct.unpack('<4sI', stream.read(8))
+            for _ in range(count):
+                ox,oy = struct.unpack('<ii',stream.read(8))
+                for section in range(3):
+                    nv,ni = struct.unpack('<II',stream.read(8))
+                    if section or not (-100800 <= ox <= -88200 and -50400 <= oy <= -25200):
+                        stream.seek(32*nv+4*ni,1)
+                        continue
+                    pts=[]
+                    for x,y,z,*_ in struct.iter_unpack('<8f',stream.read(32*nv)):
+                        a,b=x+ox+92110,y+oy+21346
+                        pts.append((.971014*a-.239022*b,.239022*a+.971014*b,z))
+                    for i,j,k in struct.iter_unpack('<3I',stream.read(4*ni)):
+                        (a,b,h),(c,d,m),(e,f,n) = pts[i],pts[j],pts[k]
+                        if max(a,c,e)<1620 or min(a,c,e)>1820:
+                            continue
+                        den=(d-f)*(a-e)+(e-c)*(b-f)
+                        if abs(den)<1e-6:
+                            continue
+                        for (u,v,z),hits in probes.items():
+                            s=((d-f)*(u-e)+(e-c)*(v-f))/den
+                            t=((f-b)*(u-e)+(a-e)*(v-f))/den
+                            if min(s,t,1-s-t)>=-1e-6:
+                                hits.append(s*h+t*m+(1-s-t)*n)
+        # The final tread is level. Beyond it the measured platform falls towards the track.
+        # Bound the local slope for each 1 m station-axis interval, not the accumulated fall.
+        for lower,upper,z in points('BernPreview.h','PerronCuts'):
+            for offset in (-140,0,140):
+                previous=None
+                for d in (0,100,200):
+                    probe=(1820-d,upper+(upper-lower)*d/730+offset,z)
+                    hits=probes[probe]
+                    self.assertTrue(hits,probe)
+                    self.assertLess(max(hits)-min(hits),.05)
+                    if previous is None or offset==0:
+                        self.assertAlmostEqual(hits[0],z,delta=1)
+                    if previous is not None:
+                        distance=math.dist(probe[:2],previous[:2])
+                        self.assertLess(abs(hits[0]-previous[2])/distance,.05,probe)
+                    previous=(*probe[:2],hits[0])
+
     def test_fab_station_models(self):
         block=self.station.split('UStaticMesh* More[]={',1)[1].split('};',1)[0]
         names=re.findall(r'Prop\(TEXT\("(/Game/[^."]+)\.([^"]+)"',block)
