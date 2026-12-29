@@ -89,7 +89,7 @@ class MaterialAndMotion(unittest.TestCase):
         config=(ROOT/'Config/DefaultEditor.ini').read_text().splitlines()
         clips=runner.split('BernMotion = {',1)[1].split('};',1)[0]
         names=re.findall(r'FSoftObjectPath\(TEXT\("([^"]+)"',clips)
-        self.assertEqual(len(names),42)
+        self.assertEqual(len(names),60)
         self.assertIn('Slope_up',names[34])
         self.assertIn('Slope_down',names[35])
         for i,mode in enumerate(('Walk','Run','Sprint')):
@@ -106,6 +106,52 @@ class MaterialAndMotion(unittest.TestCase):
             self.assertEqual(config.count('+Map='+path),1)
             if (ROOT/'Content'/path.split('/')[2]).is_dir():
                 self.assertTrue((ROOT/'Content'/(path[6:]+'.uasset')).is_file(),path)
+
+    def test_contact_take_order_and_recovery(self):
+        runner=(SRC/'SLRunner.cpp').read_text()
+        paths=runner.split('BernMotion = {',1)[1].split('};',1)[0]
+        names=[s.split('.')[-1] for s in re.findall(r'FSoftObjectPath\(TEXT\("([^"]+)"',paths)]
+        table=runner.split('SLFootTakes[3][4][2] = {',1)[1].split('};',1)[0]
+        takes=[(int(i),float(s)) for i,s in re.findall(r'\{(\d+),([\d.]+)f\}',table)]
+        self.assertEqual(len(takes),24)
+        self.assertEqual(len(set(i for i,s in takes)),24)
+        for k,(i,contact) in enumerate(takes):
+            group=k//8
+            gait=('Stand','Walk','Run','Sprint')[k%8//2]
+            foot=('Lfoot','Rfoot')[k%2]
+            event='Start_'+gait if not group else 'Land_'+gait+('_Light' if group==1 else '_Heavy')
+            self.assertEqual(names[i],'M_Neutral_Jump_F_'+event+'_'+foot)
+            lead=.018 if group else .055
+            duration=((.27,.51) if gait=='Stand' else (.152,.285))[group-1] if group else .08
+            self.assertGreater(contact,lead)
+            self.assertLess(contact-max(0,contact-lead),duration)
+            if group:
+                # Regression: playing from frame zero missed the entire contact.
+                self.assertGreater(contact,duration)
+        self.assertIn('SLTakeStart(*Sequence,Index,Phase)',runner)
+        self.assertIn('SLIsLanding(StreetClip) && Elapsed<ContactDuration',runner)
+        self.assertIn('JustLanded?PickContact(Heavy?2:1):StreetClip',runner)
+        self.assertIn('Mark.GetTriggerTime()',runner)
+        jump=runner.split('void ASLRunner::OnJumped_Implementation()',1)[1].split('\n}',1)[0]
+        for reset in ('StreetClip=-1','GroundedAt=-20.','HadImpact=0.','FallRate=0.'):
+            self.assertIn(reset,jump)
+
+    def test_idle_and_braking_clips(self):
+        runner=(SRC/'SLRunner.cpp').read_text()
+        clips=runner.split('BernMotion = {',1)[1].split('};',1)[0]
+        names=[s.split('.')[-1] for s in re.findall(r'FSoftObjectPath\(TEXT\("([^"]+)"',clips)]
+        self.assertEqual(names[57:60],['M_Neutral_Crouch_Idle_Break_v0'+s for s in '124'])
+        motion=runner.split('void ASLRunner::UpdateStreetMotion()',1)[1].split('void ASLRunner::Tick',1)[0]
+        for token in ('TryLoad(', 'LoadObject<', 'NewObject<', 'WaitUntilComplete(', 'LoadSynchronous('):
+            self.assertNotIn(token,motion)
+        for guard in ('Low!=WasLow','if(Clip(I)) Options.Add(I)','Options.RemoveSingle(IdleVariant)',
+                      'Options.IsEmpty()?-1','Speed>4. || Motor->bJustTeleported'):
+            self.assertIn(guard,motion)
+        entries=runner.split('constexpr float Entry[]={',1)[1].split('}',1)[0]
+        times=[float(s.strip('f')) for s in entries.split(',')]
+        self.assertEqual(len(times),6)
+        self.assertTrue(all(.45<t<1. for t in times))
+        self.assertIn('Entry[Slot-36]',runner)
 
     def test_hot_path_uses_resident_data(self):
         steps=(SRC/'SLStepMotion.inl').read_text().split('::DetectStep(',1)[1]

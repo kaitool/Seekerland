@@ -204,7 +204,25 @@ ASLRunner::ASLRunner(const FObjectInitializer& Initializer)
         FSoftObjectPath(TEXT("/Game/Characters/UEFN_Mannequin/Animations/Run/M_Neutral_Run_Stop_F_Lfoot.M_Neutral_Run_Stop_F_Lfoot")),
         FSoftObjectPath(TEXT("/Game/Characters/UEFN_Mannequin/Animations/Run/M_Neutral_Run_Stop_F_Rfoot.M_Neutral_Run_Stop_F_Rfoot")),
         FSoftObjectPath(TEXT("/Game/Characters/UEFN_Mannequin/Animations/Sprint/M_Neutral_Sprint_Stop_F_Lfoot.M_Neutral_Sprint_Stop_F_Lfoot")),
-        FSoftObjectPath(TEXT("/Game/Characters/UEFN_Mannequin/Animations/Sprint/M_Neutral_Sprint_Stop_F_Rfoot.M_Neutral_Sprint_Stop_F_Rfoot"))
+        FSoftObjectPath(TEXT("/Game/Characters/UEFN_Mannequin/Animations/Sprint/M_Neutral_Sprint_Stop_F_Rfoot.M_Neutral_Sprint_Stop_F_Rfoot")),
+        FSoftObjectPath(TEXT("/Game/Characters/UEFN_Mannequin/Animations/Jump/M_Neutral_Jump_F_Start_Stand_Rfoot.M_Neutral_Jump_F_Start_Stand_Rfoot")),
+        FSoftObjectPath(TEXT("/Game/Characters/UEFN_Mannequin/Animations/Jump/M_Neutral_Jump_F_Start_Run_Rfoot.M_Neutral_Jump_F_Start_Run_Rfoot")),
+        FSoftObjectPath(TEXT("/Game/Characters/UEFN_Mannequin/Animations/Jump/M_Neutral_Jump_F_Start_Sprint_Rfoot.M_Neutral_Jump_F_Start_Sprint_Rfoot")),
+        FSoftObjectPath(TEXT("/Game/Characters/UEFN_Mannequin/Animations/Jump/M_Neutral_Jump_F_Start_Walk_Lfoot.M_Neutral_Jump_F_Start_Walk_Lfoot")),
+        FSoftObjectPath(TEXT("/Game/Characters/UEFN_Mannequin/Animations/Jump/M_Neutral_Jump_F_Start_Walk_Rfoot.M_Neutral_Jump_F_Start_Walk_Rfoot")),
+        FSoftObjectPath(TEXT("/Game/Characters/UEFN_Mannequin/Animations/Jump/M_Neutral_Jump_F_Land_Stand_Light_Rfoot.M_Neutral_Jump_F_Land_Stand_Light_Rfoot")),
+        FSoftObjectPath(TEXT("/Game/Characters/UEFN_Mannequin/Animations/Jump/M_Neutral_Jump_F_Land_Run_Light_Rfoot.M_Neutral_Jump_F_Land_Run_Light_Rfoot")),
+        FSoftObjectPath(TEXT("/Game/Characters/UEFN_Mannequin/Animations/Jump/M_Neutral_Jump_F_Land_Sprint_Light_Rfoot.M_Neutral_Jump_F_Land_Sprint_Light_Rfoot")),
+        FSoftObjectPath(TEXT("/Game/Characters/UEFN_Mannequin/Animations/Jump/M_Neutral_Jump_F_Land_Stand_Heavy_Rfoot.M_Neutral_Jump_F_Land_Stand_Heavy_Rfoot")),
+        FSoftObjectPath(TEXT("/Game/Characters/UEFN_Mannequin/Animations/Jump/M_Neutral_Jump_F_Land_Run_Heavy_Rfoot.M_Neutral_Jump_F_Land_Run_Heavy_Rfoot")),
+        FSoftObjectPath(TEXT("/Game/Characters/UEFN_Mannequin/Animations/Jump/M_Neutral_Jump_F_Land_Sprint_Heavy_Rfoot.M_Neutral_Jump_F_Land_Sprint_Heavy_Rfoot")),
+        FSoftObjectPath(TEXT("/Game/Characters/UEFN_Mannequin/Animations/Jump/M_Neutral_Jump_F_Land_Walk_Light_Lfoot.M_Neutral_Jump_F_Land_Walk_Light_Lfoot")),
+        FSoftObjectPath(TEXT("/Game/Characters/UEFN_Mannequin/Animations/Jump/M_Neutral_Jump_F_Land_Walk_Light_Rfoot.M_Neutral_Jump_F_Land_Walk_Light_Rfoot")),
+        FSoftObjectPath(TEXT("/Game/Characters/UEFN_Mannequin/Animations/Jump/M_Neutral_Jump_F_Land_Walk_Heavy_Lfoot.M_Neutral_Jump_F_Land_Walk_Heavy_Lfoot")),
+        FSoftObjectPath(TEXT("/Game/Characters/UEFN_Mannequin/Animations/Jump/M_Neutral_Jump_F_Land_Walk_Heavy_Rfoot.M_Neutral_Jump_F_Land_Walk_Heavy_Rfoot")),
+        FSoftObjectPath(TEXT("/Game/Characters/UEFN_Mannequin/Animations/Idle/M_Neutral_Crouch_Idle_Break_v01.M_Neutral_Crouch_Idle_Break_v01")),
+        FSoftObjectPath(TEXT("/Game/Characters/UEFN_Mannequin/Animations/Idle/M_Neutral_Crouch_Idle_Break_v02.M_Neutral_Crouch_Idle_Break_v02")),
+        FSoftObjectPath(TEXT("/Game/Characters/UEFN_Mannequin/Animations/Idle/M_Neutral_Crouch_Idle_Break_v04.M_Neutral_Crouch_Idle_Break_v04"))
     };
     StepSources = {
         FSoftObjectPath(TEXT("/Game/A_Surface_Footstep/Niagara_FX/ParticleSystems/PSN_Grass_Surface.PSN_Grass_Surface")),
@@ -542,6 +560,55 @@ void ASLRunner::UpdateRiver(float Dt)
     StreetLook->SetRelativeLocationAndRotation(FMath::Lerp(Hip,Target,A)-Tilt.RotateVector(Hip),Tilt);
 }
 
+namespace
+{
+// Each pair is left/right, with the contact time from the source take in seconds.
+// A cooked sequence may omit the editor's Foley marker.
+struct FSLFootContact { int32 Slot; float Seconds; };
+constexpr FSLFootContact SLFootTakes[3][4][2] = {
+    // stand, walk, run, sprint
+    { {{12,.3770f},{42,.1135f}}, {{45,.5722f},{46,.5434f}}, {{6,.3167f},{43,.3211f}}, {{13,.3496f},{44,.3496f}} },
+    { {{14,.5378f},{47,.5147f}}, {{53,.5056f},{54,.5055f}}, {{15,.4995f},{48,.5207f}}, {{16,.5043f},{49,.4785f}} },
+    { {{17,.9782f},{50,1.0300f}}, {{55,1.0070f},{56,1.0171f}}, {{18,1.0032f},{51,1.0163f}}, {{19,.9891f},{52,.9961f}} }
+};
+
+constexpr bool SLIsLift(int32 Slot)
+{
+    return Slot==6 || Slot==12 || Slot==13 || (Slot>=42 && Slot<=46);
+}
+
+constexpr bool SLIsLanding(int32 Slot)
+{
+    return (Slot>=14 && Slot<=19) || (Slot>=47 && Slot<=56);
+}
+
+float SLTakeStart(const UAnimSequence& Sequence, int32 Slot, float StridePhase)
+{
+    const float Length=Sequence.GetPlayLength();
+    if(Slot>=36 && Slot<=41){
+        // Walk: end of exclusion interval. Run/sprint: centre of branch-in window.
+        constexpr float Entry[]={.8747f,.9085f,.7153f,.7299f,.5082f,.5883f};
+        return FMath::Min(Entry[Slot-36],Length);
+    }
+    if(!SLIsLift(Slot) && !SLIsLanding(Slot)) return StridePhase*Length;
+    static const FName LiftMark(TEXT("FoleyEvent: Jump"));
+    static const FName TouchMark(TEXT("FoleyEvent: Land"));
+    const bool Lift=SLIsLift(Slot);
+    const auto Entry=[&](float Contact){
+        return FMath::Clamp(Contact-(Lift?.055f:.018f),0.f,Length);
+    };
+    for(const auto& Mark:Sequence.Notifies){
+        if(Mark.NotifyName==(Lift?LiftMark:TouchMark) && Mark.GetTriggerTime()>0.f && Mark.GetTriggerTime()<Length)
+            return Entry(Mark.GetTriggerTime());
+    }
+    for(const auto& Group:SLFootTakes)
+        for(const auto& Pair:Group)
+            for(const auto& Take:Pair)
+                if(Take.Slot==Slot) return Entry(Take.Seconds);
+    return 0.f;
+}
+}
+
 void ASLRunner::UpdateStreetMotion()
 {
     if (BernLoaded.Num() < 27) return;
@@ -555,13 +622,28 @@ void ASLRunner::UpdateStreetMotion()
     const double Delta=GetWorld()->GetDeltaSeconds();
     PitchGrade=FMath::FInterpTo(PitchGrade,Speed>25.?GroundGrade():0.,Delta,8.);
     if(Air) FallRate=FMath::Min(FallRate,double(GetVelocity().Z));
-    if(bAirClip && !Air){
-        if(FallRate<-230.) {GroundedAt=Now;HadImpact=-FallRate;}
-        FallRate=0.;
-    }
+    const bool JustLanded=bAirClip && !Air && FallRate<-230. && !bInRiver;
+    if(JustLanded){ GroundedAt=Now; HadImpact=-FallRate; }
+    if(!Air || bInRiver) FallRate=0.;
     bAirClip=Air;
     const double Elapsed=Now-GroundedAt;
     const bool Heavy=HadImpact>560.;
+    const auto Clip=[this](int32 Slot)->UAnimSequence*{
+        return BernLoaded.IsValidIndex(Slot)?Cast<UAnimSequence>(BernLoaded[Slot].Get()):nullptr;
+    };
+    const auto LowerRight=[this](){
+        return GetMesh()->GetSocketLocation(TEXT("foot_r")).Z<GetMesh()->GetSocketLocation(TEXT("foot_l")).Z;
+    };
+    const auto PickContact=[&](int32 Group){
+        const int32 Gait=Speed<50.?0:Speed<215.?1:Speed<478.?2:3;
+        const auto& Pair=SLFootTakes[Group][Gait];
+        const int32 Side=int32(LowerRight());
+        if(Clip(Pair[Side].Slot)) return Pair[Side].Slot;
+        if(Clip(Pair[1-Side].Slot)) return Pair[1-Side].Slot;
+        return SLFootTakes[Group][2][0].Slot;
+    };
+    const bool StandContact=StreetClip==14 || StreetClip==17 || StreetClip==47 || StreetClip==50;
+    const double ContactDuration=StandContact?(Heavy?.51:.27):(Heavy?.285:.152);
     const double Previous=SeatOffset;
     SeatOffset=FMath::FInterpTo(SeatOffset,bSeated?1.:0.,double(GetWorld()->GetDeltaSeconds()),13.);
     if(StreetLook && !bInRiver && (SeatOffset>0. || Previous>0.)){
@@ -576,17 +658,16 @@ void ASLRunner::UpdateStreetMotion()
     if(bInRiver) Index=0;
     else if(bSeated) Index=11;
     else if(Air){
-        if(GetVelocity().Z<=-32.) Index=7;
-        else if(StreetClip==12||StreetClip==13||StreetClip==6) Index=StreetClip;
-        else Index=Speed<98.?12:Speed>485.?13:6;
+        if(GetVelocity().Z<=-32. || (GetVelocity().Z<=0. && !SLIsLift(StreetClip))) Index=7;
+        else Index=SLIsLift(StreetClip)?StreetClip:PickContact(0);
     }
     else if(IsSliding() && Speed>110.){
         const double Since=Now-SlideStart;
         Index=Since<.36?24:(SlideDuration-Since<.32?26:25);
     }
-    else if(!bIsCrouched && Elapsed < (Speed<40.?(Heavy?.51:.27):(Heavy?.285:.152))){
-        if(StreetClip>=14 && StreetClip<=19) Index=StreetClip;
-        else Index=(Heavy?17:14)+(Speed<50.?0:Speed>478.?2:1);
+    else if(!bIsCrouched && (JustLanded || (SLIsLanding(StreetClip) && Elapsed<ContactDuration))){
+        // Lock the take until recovery ends. Slowing down must never replay contact.
+        Index=JustLanded?PickContact(Heavy?2:1):StreetClip;
     }
     else if (bIsCrouched) { Index = Speed>9. ? 5 : 4; if (Index==5) Rate=float(Speed/125.); }
     else if (Speed > (StreetClip==3 ? 478. : 530.)) { Index=3; Rate=float(Speed/662.); }
@@ -609,8 +690,7 @@ void ASLRunner::UpdateStreetMotion()
         Motor->GetCurrentAcceleration().SizeSquared2D()<1.;
     if(!CanBrake || Speed>LastTravelSpeed+8.)StopTake=-1;
     else if(StopTake<0 && LastTravelSpeed>94. && LastTravelSpeed-Speed>5. && Delta<.12){
-        const bool Right=GetMesh()->GetSocketLocation(TEXT("foot_r")).Z<
-                         GetMesh()->GetSocketLocation(TEXT("foot_l")).Z;
+        const bool Right=LowerRight();
         const int StopIndex=(LastTravelSpeed>480.?40:LastTravelSpeed>206.?38:36)+int(Right);
         if(BernLoaded.IsValidIndex(StopIndex)){
             if(const auto* Stop=Cast<UAnimSequence>(BernLoaded[StopIndex].Get())){
@@ -619,30 +699,38 @@ void ASLRunner::UpdateStreetMotion()
             }
         }
     }
-    LastTravelSpeed=(!Air && !bInRiver && !bSeated && !IsSliding() && !Motor->bJustTeleported)?Speed:0.;
+    LastTravelSpeed=(!Air && !bInRiver && !bSeated && !bIsCrouched && !bPhone && !IsSliding() && !Motor->bJustTeleported)?Speed:0.;
     if(StopTake>=0 && Now<StopUntil){Index=StopTake; Rate=1.12f;}
     else StopTake=-1;
     if(GestureClip>=27){
         if(Index!=0 || bPhone || bInRiver || !AllowsMovement() || Now>=GestureUntil) GestureClip=-1;
         else if(BernLoaded.IsValidIndex(GestureClip)) Index=GestureClip;
     }
-    // Begin a full optional idle only after a continuous pause. Motion cancels it immediately.
-    if(Index!=0 || bPhone || bInRiver || !AllowsMovement() || Speed>4.){
-        IdleDue=Now+7.+(GetUniqueID()%7); IdleVariant=-1;
-    }else if(BernLoaded.Num()>=34){
+    // Keep a hidden player low throughout the break. Only sample on expiry.
+    const bool Low=Index==4;
+    const bool WasLow=StreetClip==4 || (StreetClip>=57 && StreetClip<=59);
+    if((Index!=0 && !Low) || Low!=WasLow || bPhone || bInRiver || !AllowsMovement() ||
+       Speed>4. || Motor->bJustTeleported){
+        IdleDue=Now+7.+(GetUniqueID()%7); IdleVariant=-1; IdleFinish=0.;
+    }else{
         if(IdleDue<=0.) IdleDue=Now+8.;
         if(Now>=IdleDue){
-            IdleVariant=30+FMath::RandHelper(4);
-            const auto* Rest=Cast<UAnimSequence>(BernLoaded[IdleVariant].Get());
+            TArray<int32,TInlineAllocator<4>> Options;
+            for(int32 I=Low?57:30; I<=(Low?59:33); ++I)
+                if(Clip(I)) Options.Add(I);
+            if(Options.Num()>1) Options.RemoveSingle(IdleVariant);
+            IdleVariant=Options.IsEmpty()?-1:Options[FMath::RandHelper(Options.Num())];
+            const auto* Rest=Clip(IdleVariant);
             IdleFinish=Now+(Rest?Rest->GetPlayLength():0.);
             IdleDue=IdleFinish+FMath::FRandRange(8.f,17.f);
         }
-        if(IdleVariant>=30 && Now<IdleFinish) Index=IdleVariant;
+        if(IdleVariant>=0 && Now<IdleFinish) Index=IdleVariant;
     }
-    UAnimSequence* Sequence = Cast<UAnimSequence>(BernLoaded[Index].Get());
+    UAnimSequence* Sequence=Clip(Index);
     if(!Sequence && Index>=11){
-        Index=bSeated?0:Air?(GetVelocity().Z>0.?6:7):Speed>478.?3:Speed>170.?2:Speed>10.?1:0;
-        Sequence=Cast<UAnimSequence>(BernLoaded[Index].Get());
+        Index=bSeated?0:Air?(GetVelocity().Z>0.?6:7):bIsCrouched?(Speed>9.?5:4):
+            Speed>478.?3:Speed>170.?2:Speed>10.?1:0;
+        Sequence=Clip(Index);
     }
     if (!Sequence) return;
     if(Index==24 || Index==26) Rate=Sequence->GetPlayLength()/(Index==24?.36f:.32f);
@@ -655,7 +743,7 @@ void ASLRunner::UpdateStreetMotion()
         const double ClipStart=FPlatformTime::Seconds();
         Node->SetAnimationAsset(Sequence,Index<=5 || Index==7 || Index==11 || Index==22 || Index==23 || Index==25 || Index==34 || Index==35,1.f);
         Node->SetRootMotionMode(ERootMotionMode::IgnoreRootMotion);
-        Node->SetPosition(Phase*Sequence->GetPlayLength(),false);
+        Node->SetPosition(SLTakeStart(*Sequence,Index,Phase),false);
         Node->SetPlaying(true);
         StreetClip = Index;
         UE_LOG(LogTemp,Display,TEXT("SL_STREET clip=%s switch_ms=%.3f"),*Sequence->GetName(),
@@ -1051,7 +1139,7 @@ void ASLRunner::OnJumped_Implementation()
 {
     Super::OnJumped_Implementation();
     SlideDuration=0.;
-    FallRate=0.;
+    GroundedAt=-20.; FallRate=0.; HadImpact=0.;
     StreetClip=-1;
     BufferedJump=0.f;
     if(IsLocallyControlled()) UE_LOG(LogTemp,Display,TEXT("SL_LIFT count=%d z=%.1f"),JumpCurrentCount,GetActorLocation().Z);

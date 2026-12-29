@@ -1,4 +1,4 @@
-"""Apply the Bern source update to a local project at the 68f54003 baseline.
+"""Apply the Bern source update to a local project at the 70c87bad baseline.
 
 Run with Python 3 from the installed Seekerland project root. No binary assets, maps,
 Fab packages or saved games are replaced. Use --check for a read-only preflight.
@@ -17,11 +17,11 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory, mkdtemp
 
-# Each entry describes a single file in the public 68f54003 source tree
+# Each entry describes a single file in the public 70c87bad source tree
 # and the corresponding file in this update. None denotes a new file.
 FILES = {
     "Source/Seekerland/SLBernStreet.h": [
-        "e40b37b6518b9518af16bae09248bdc5f029b93c705fa20e3749fdf3646254d9",
+        "3329ea903bf27294301460d66c4dd8a83a8964421a5d61e9cc4f4a5fc4ec1564",
         "3329ea903bf27294301460d66c4dd8a83a8964421a5d61e9cc4f4a5fc4ec1564"
     ],
     "Source/Seekerland/BernPreview.h": [
@@ -34,19 +34,19 @@ FILES = {
     ],
     "Source/Seekerland/SLRunner.cpp": [
         "8d1f9bf8f3169b662b7185711aafa157ca5125960a53d985d9989ec159463699",
-        "8d1f9bf8f3169b662b7185711aafa157ca5125960a53d985d9989ec159463699"
+        "dce9d3e0170dea1060df3e1619d5a225373469d1c85e0b71fc6f62f044126d91"
     ],
     "Tests/riverside_test.py": [
-        "9c6c666c73a900def894b8a29c6fbc17137966fcd54778be806d6f7ef132c06b",
-        "aeadfd4a171be69e3160f215d89a34102494a3f7a4f67d8ecdc7c80c3cfb389e"
+        "aeadfd4a171be69e3160f215d89a34102494a3f7a4f67d8ecdc7c80c3cfb389e",
+        "d1d5f2e6f9f14cc5c594077349dd1742561428fa427330008bbc6f5557c14634"
     ],
     "Source/Seekerland/SLBernMesh.h": [
         "d64a84392c1c53c8b06199fe411ad981e12559ae53c336247efad02aee1f8bbc",
         "d64a84392c1c53c8b06199fe411ad981e12559ae53c336247efad02aee1f8bbc"
     ],
     "Config/DefaultEditor.ini": [
-        "76bd9ae29d8ae40dcda2d11ecc1d24c7257fb65dc8ef82db342d084d60c675ef",
-        "3854345ae0fbf8c8f0ec73fba4fbe89d4b9884fe4210a996316a4cbfb43ac976"
+        "3854345ae0fbf8c8f0ec73fba4fbe89d4b9884fe4210a996316a4cbfb43ac976",
+        "8b2abc7d03ef98f366e86cd986c2449350d09f62d5ffd72402804c972a82a4ed"
     ],
     "Source/Seekerland/SLRunner.h": [
         "e9bfa6fc7a7b0eca42e46fb103b67e782eaae1977e9439118debbcb0b9912547",
