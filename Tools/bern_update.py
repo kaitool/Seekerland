@@ -1,47 +1,51 @@
-"""Apply the Bern source update to a local project at the cbf708ce baseline.
+"""Apply the Bern source update to a local project at the 68f54003 baseline.
 
 Run with Python 3 from the installed Seekerland project root. No binary assets, maps,
 Fab packages or saved games are replaced. Use --check for a read-only preflight.
+Use --mac for a local, verified Mac app with a fresh cook. The previous app is kept under Builds for recovery.
 Use --install-only to back up, apply and test without starting Unreal.
 """
 import argparse
 import hashlib
+import os
+import json
+import time
 from pathlib import Path
 import shutil
 import subprocess
 import sys
 from tempfile import TemporaryDirectory, mkdtemp
 
-# Each entry describes a single file in the public cbf708ce source tree
+# Each entry describes a single file in the public 68f54003 source tree
 # and the corresponding file in this update. None denotes a new file.
 FILES = {
     "Source/Seekerland/SLBernStreet.h": [
-        "6feef1e48165476fdf8bb3aa6dd72dd001b280c1cb3c25947a1fa78df51c2c1a",
-        "e40b37b6518b9518af16bae09248bdc5f029b93c705fa20e3749fdf3646254d9"
+        "e40b37b6518b9518af16bae09248bdc5f029b93c705fa20e3749fdf3646254d9",
+        "3329ea903bf27294301460d66c4dd8a83a8964421a5d61e9cc4f4a5fc4ec1564"
     ],
     "Source/Seekerland/BernPreview.h": [
-        "ac1ff5a98d6ef70ca82f48e57321ef93d1afeee31489237cf3ddd33684bc2d76",
+        "00afa3bfc2a806c55e8768e9407e13acbfdac4d16ec1c043f7e26e1ebbc2ada6",
         "00afa3bfc2a806c55e8768e9407e13acbfdac4d16ec1c043f7e26e1ebbc2ada6"
     ],
     "Source/Seekerland/SLField.cpp": [
-        "f8a01b94e62c267082940f94c0119cc24f465b496dc167c0a61369b7af380df1",
+        "bf50011588264ac8ec42bf8c123df56298d610ceb8c4bda484d8768a64b34749",
         "bf50011588264ac8ec42bf8c123df56298d610ceb8c4bda484d8768a64b34749"
     ],
     "Source/Seekerland/SLRunner.cpp": [
-        "5e6575ad45a5269bcb6dbb840777c90d97ae522a47ab40251190054fc4126228",
+        "8d1f9bf8f3169b662b7185711aafa157ca5125960a53d985d9989ec159463699",
         "8d1f9bf8f3169b662b7185711aafa157ca5125960a53d985d9989ec159463699"
     ],
     "Tests/riverside_test.py": [
-        "1cb06ab12f84bb9e3d5d4e94c5693afd68acd242f9b41c8cfc07421f95e9e2af",
-        "9c6c666c73a900def894b8a29c6fbc17137966fcd54778be806d6f7ef132c06b"
+        "9c6c666c73a900def894b8a29c6fbc17137966fcd54778be806d6f7ef132c06b",
+        "aeadfd4a171be69e3160f215d89a34102494a3f7a4f67d8ecdc7c80c3cfb389e"
     ],
     "Source/Seekerland/SLBernMesh.h": [
         "d64a84392c1c53c8b06199fe411ad981e12559ae53c336247efad02aee1f8bbc",
         "d64a84392c1c53c8b06199fe411ad981e12559ae53c336247efad02aee1f8bbc"
     ],
     "Config/DefaultEditor.ini": [
-        "26c6ed179c76e5b9e931e8eb3cb9b433f40979d66f67aa873a3b999a6d444a71",
-        "76bd9ae29d8ae40dcda2d11ecc1d24c7257fb65dc8ef82db342d084d60c675ef"
+        "76bd9ae29d8ae40dcda2d11ecc1d24c7257fb65dc8ef82db342d084d60c675ef",
+        "3854345ae0fbf8c8f0ec73fba4fbe89d4b9884fe4210a996316a4cbfb43ac976"
     ],
     "Source/Seekerland/SLRunner.h": [
         "e9bfa6fc7a7b0eca42e46fb103b67e782eaae1977e9439118debbcb0b9912547",
@@ -80,7 +84,7 @@ FILES = {
         "84671659551c7160a70ee17570b0497f604ce7742fa68633347509116252ad68"
     ],
     "Source/Seekerland/SLWelleDetail.inl": [
-        "2bdc5083de4ec32c333505d0d9935249a819168761ef64de4829e3f7154f3c04",
+        "e669606755c6274b541d3203e7d63e3d7d051266ede890e8372ab26cb60660f4",
         "e669606755c6274b541d3203e7d63e3d7d051266ede890e8372ab26cb60660f4"
     ],
     "Source/Seekerland/SLKramDetails.inl": [
@@ -92,7 +96,7 @@ FILES = {
         "2b233b6a3149210e74b640c240943b4b22e8be3f84844d4dcc1d52931289fc64"
     ],
     "Source/Seekerland/SLHirschStop.inl": [
-        "b353cb09535a4377a56c00983f84d727db3ef1e750ffe08ffec3d8a815ec7e90",
+        "ff94f7dd2053911d054d41d9c8bd6e4cfaa5ff40f0d6e9e321b4077195e72a59",
         "ff94f7dd2053911d054d41d9c8bd6e4cfaa5ff40f0d6e9e321b4077195e72a59"
     ],
     "Source/Seekerland/SLBaerenSeats.inl": [
@@ -100,7 +104,7 @@ FILES = {
         "fac11325f73e98523cacf71d5f8fa9488fe408957a50d00b520b4294133b913c"
     ],
     "Source/Seekerland/SLMillDetail.inl": [
-        "29780bef2e4989130ee25f28696fa67ecdede7d6614f96faf66b825bcd6a853c",
+        "38d3877c074c24d5a803b4a26a3d8990e3ee7d38c570135e3868632cadecf32b",
         "38d3877c074c24d5a803b4a26a3d8990e3ee7d38c570135e3868632cadecf32b"
     ]
 }
@@ -172,18 +176,140 @@ def run(root, *args):
     subprocess.run([sys.executable, "-B", *args], cwd=root, check=True)
 
 
+def cook_targets(folder):
+    cfg = (folder/"Config/DefaultEditor.ini").read_text(encoding="utf-8-sig")
+    targets = {line[5:].strip() for line in cfg.splitlines() if line.startswith("+Map=")}
+    targets.add("/Game/Seekerland/Generated/Bern")
+    return targets
+
+
+def check_inputs(root, source, engine):
+    if sys.platform != "darwin":
+        raise SystemExit("--mac ist für macOS bestimmt.")
+    plugins = {p.stem: p.parent/"Content" for p in (root/"Plugins").rglob("*.uplugin")}
+    bases = {"Engine": engine/"Content", "Game": root/"Content", **plugins}
+    missing = []
+    for name in sorted(cook_targets(source)):
+        mount, path = name.lstrip("/").split("/", 1)
+        if name == "/Game/Seekerland/Materials/M_BernUfer_V3":
+            continue  # prepare-ground creates this before cooking.
+        if mount not in bases or not any((bases[mount]/(path+ext)).is_file()
+                                         for ext in (".uasset", ".umap")):
+            missing.append(name)
+    geo = root/"Content/Geo/Bern"
+    for item in ("region.bin", "preview.bin", "crowns.bin", "manifest.json"):
+        if not (geo/item).is_file() or not (geo/item).stat().st_size:
+            missing.append(item)
+    if missing:
+        raise SystemExit("Fehlende Eingaben: " + ", ".join(missing))
+    if hashlib.sha256((geo/"preview.bin").read_bytes()).hexdigest() != json.loads(
+            (geo/"manifest.json").read_text(encoding="utf8"))["sha256"]:
+        raise SystemExit("Die Karten-Prüfsumme stimmt nicht mit dem Manifest überein.")
+    old = root/"Saved/StagedBuilds/Mac"
+    footprint = sum(f.stat().st_size for f in old.rglob("*") if f.is_file() and not f.is_symlink())
+    free = shutil.disk_usage(root).free
+    print("Frei %.1f GiB, bisheriger Mac-Build %.1f GiB, ohne Archivkopie." %
+          (free/2**30, footprint/2**30), flush=True)
+    # UAT regenerates the stage. Do not count the old app as reclaimable.
+    app = old/"Seekerland.app"
+    previous = sum(f.stat().st_size for f in app.rglob("*") if f.is_file() and not f.is_symlink())
+    return free, previous
+
+
+def verify_stage(root, stage, targets, started):
+    out = stage/"Mac"
+    app = out/"Seekerland.app"
+    exe = app/"Contents/MacOS/Seekerland"
+    if app.resolve() != app or not os.access(exe, os.X_OK):
+        raise SystemExit("Ausführbare App fehlt: " + str(exe))
+    ref = root/"Saved/Cooked/Mac/Seekerland/Metadata/ReferencedSet.txt"
+    if not ref.is_file() or ref.stat().st_mtime + 2 < started:
+        raise SystemExit("Keine aktuelle Liste der aufbereiteten Assets.")
+    cooked = {line.strip().casefold() for line in ref.read_text(encoding="utf-8-sig").splitlines()}
+    missing = sorted(name for name in targets if name.casefold() not in cooked)
+    manifest = out/"Manifest_UFSFiles_Mac.txt"
+    staged = {line.split("\t")[0].replace("\\","/").casefold()
+              for line in manifest.read_text(encoding="utf-8-sig").splitlines()}
+    for path in ("Seekerland/Generated/Bern.umap", "Geo/Bern/region.bin",
+                 "Geo/Bern/preview.bin", "Geo/Bern/crowns.bin", "Geo/Bern/manifest.json"):
+        if ("Seekerland/Content/"+path).casefold() not in staged:
+            missing.append(path)
+    packs = app/"Contents/UE/Seekerland/Content/Paks"
+    for ext in ("pak", "utoc", "ucas"):
+        f = packs/("Seekerland-Mac."+ext)
+        if not f.is_file() or not f.stat().st_size:
+            missing.append(f.name)
+    if missing:
+        raise SystemExit("Paket unvollständig: " + ", ".join(missing))
+    # Finder may mark the root of a newly generated bundle with FinderInfo.
+    # Never strip quarantine, entitlements, or the signature. Only touch new output.
+    if started > 0 and app.stat().st_mtime + 2 >= started and not app.is_symlink():
+        attrs = subprocess.check_output(["/usr/bin/xattr", str(app)], text=True).splitlines()
+        if "com.apple.FinderInfo" in attrs:
+            subprocess.run(["/usr/bin/xattr", "-d", "com.apple.FinderInfo", str(app)], check=True)
+    subprocess.run(["/usr/bin/codesign", "--verify", "--strict", str(app)], check=True)
+    print("Mac-App geprüft", app, flush=True)
+    return app
+
+
+def package_mac(root, engine):
+    builds = root/"Builds"
+    if builds.resolve() != builds:
+        raise SystemExit("Bitte den Ausgabeordner Builds prüfen.")
+    builds.mkdir(exist_ok=True)
+    stage = root/"Saved/StagedBuilds"
+    old = stage/"Mac/Seekerland.app"
+    if old.resolve() != old or (old.exists() and not old.is_dir()):
+        raise SystemExit("Unerwarteter Pfad für die bisherige App.")
+    logs = Path(mkdtemp(prefix="Bern-Mac-", dir=str(builds)))
+    if old.exists():
+        previous = logs/"Vorherige Version"
+        previous.mkdir()
+        old.rename(previous/old.name)
+        print("Bisherige App gesichert", previous/old.name, flush=True)
+    args = ["/bin/bash", str(engine/"Build/BatchFiles/RunUAT.sh"), "BuildCookRun",
+            "-project="+str(root/"Seekerland.uproject"), "-platform=Mac",
+            "-clientconfig=Development", "-target=Seekerland",
+            "-map=/Game/Seekerland/Generated/Bern", "-build", "-cook", "-stage",
+            "-pak", "-iostore", "-compressed", "-nop4", "-unattended",
+            "-stagingdirectory="+str(stage)]
+    print("Neuer Mac-Build", stage, "Protokoll", logs/"Build.log", flush=True)
+    started = time.time()
+    env = os.environ.copy()
+    env.setdefault("DEVELOPER_DIR", "/Applications/Xcode.app/Contents/Developer")
+    with (logs/"Build.log").open("w", encoding="utf8") as log:
+        with subprocess.Popen(args, cwd=root, env=env, stdout=subprocess.PIPE,
+                              stderr=subprocess.STDOUT, text=True, errors="replace") as proc:
+            for line in proc.stdout:
+                log.write(line)
+                log.flush()
+                print(line, end="", flush=True)
+            if proc.wait():
+                raise SystemExit("Build fehlgeschlagen. Protokoll " + str(logs/"Build.log"))
+    app = verify_stage(root, stage, cook_targets(root), started)
+    subprocess.run(["/usr/bin/open", str(app)], check=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--check", action="store_true")
     mode.add_argument("--install-only", action="store_true")
+    parser.add_argument("--mac", action="store_true", help="Eigenständige Mac-App erstellen und öffnen")
     args = parser.parse_args()
+    if args.mac and args.install_only:
+        parser.error("--mac und --install-only schliessen sich aus.")
     source = Path(__file__).resolve().parents[1]
     root = Path.cwd().resolve()
     if not (root/"Seekerland.uproject").is_file() or not (root/"Content/Seekerland/Generated/Bern.umap").is_file():
         raise SystemExit("Im bestehenden Unreal-Projekt Seekerland ausführen.")
     changes = plan(source, root)
     print("Zu aktualisierende Dateien", len(changes), flush=True)
+    if args.mac:
+        engine = Path(os.environ.get("UE_ROOT", "/Users/Shared/Epic Games/UE_5.9"))/"Engine"
+        free, previous = check_inputs(root, source, engine)
+        if not args.check and free <= previous:
+            raise SystemExit("Weniger Platz frei als die bisherige App benötigt.")
     if args.check:
         return
     if not args.install_only:
@@ -197,7 +323,10 @@ def main():
         return
     run(root, "Tools/studio.py", "compile")
     run(root, "Tools/studio.py", "prepare-ground")
-    run(root, "Tools/studio.py", "solo")
+    if args.mac:
+        package_mac(root, engine)
+    else:
+        run(root, "Tools/studio.py", "solo")
 
 
 if __name__ == "__main__":

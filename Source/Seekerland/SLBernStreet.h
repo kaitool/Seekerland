@@ -7612,7 +7612,7 @@ struct FBuilder
         auto* LampMesh=Visual?LoadObject<UStaticMesh>(nullptr,TEXT("/Game/CitySampleBuildings/Building/SF/B/Kit_Prop_SFB/Mesh/SM_BLDG_Prop_Lamp_SFB_A01.SM_BLDG_Prop_Lamp_SFB_A01"),nullptr,LOAD_NoWarn):nullptr;
         auto* ClockMesh=Visual?LoadObject<UStaticMesh>(nullptr,TEXT("/Game/CitySampleBuildings/Building/CH/C/Kit_Prop_CHC/Mesh/SM_BLDG_Prop_Clock_Walll_A03_N1.SM_BLDG_Prop_Clock_Walll_A03_N1"),nullptr,LOAD_NoWarn):nullptr;
         // Share repeated furniture within a 64 m area. Only instance materials with
-        // cooked instancing support and keep per-object replacements on the simple path.
+        // cooked instancing support. Keep the remaining models as individual components.
         using FFitoutKey=TPair<UStaticMesh*,FIntPoint>;
         TMap<FFitoutKey,TArray<FTransform>> Fitout;
         auto Install=[&](UStaticMesh* Model,V Position,double Yaw,double Scale){
@@ -7625,18 +7625,6 @@ struct FBuilder
             Host->AddInstanceComponent(Item);
             Item->SetupAttachment(Host->GetRootComponent());
             Item->SetStaticMesh(Model);
-            // These two imported meshes refer to virtual-texture defaults missing from the pack.
-            const bool Cone=Model->GetName().StartsWith(TEXT("Traffic_Cone_"));
-            if(Cone || Model->GetName().StartsWith(TEXT("Metal_Bollard_"))){
-                if(auto* Mat=LoadObject<UMaterialInterface>(nullptr,TEXT("/Engine/TemplateResources/M_Template_Master.M_Template_Master"))){
-                    auto* Finish=UMaterialInstanceDynamic::Create(Mat,Item);
-                    const FLinearColor Tint=Cone?FLinearColor(.93f,.092f,.019f):FLinearColor(.24f,.26f,.28f);
-                    Finish->SetVectorParameterValue(TEXT("Color"),Tint);Finish->SetVectorParameterValue(TEXT("DiffuseColor"),Tint);
-                    Finish->SetScalarParameterValue(TEXT("Metallic"),Cone?0.f:.66f);
-                    Finish->SetScalarParameterValue(TEXT("Roughness"),Cone?.7f:.36f);
-                    for(int Slot=0;Slot<Item->GetNumMaterials();++Slot)Item->SetMaterial(Slot,Finish);
-                }
-            }
             Item->SetRelativeTransform(Relative);
             Item->SetCanEverAffectNavigation(false);
             Item->SetGenerateOverlapEvents(false); Item->SetCollisionEnabled(ECollisionEnabled::NoCollision);
@@ -7754,9 +7742,7 @@ struct FBuilder
             Prop(TEXT("/Game/RestaurantScene/Meshes/SM_TableNumber_2.SM_TableNumber_2")),
             Prop(TEXT("/Game/RestaurantScene/Meshes/SM_TableNumber_3.SM_TableNumber_3")),
             Prop(TEXT("/Game/Table_and_Chair/Meshs/SM_Table.SM_Table")),
-            Prop(TEXT("/Game/Table_and_Chair/Meshs/SM_Chair.SM_Chair")),
-            Prop(TEXT("/Game/UnrealDrive_CitySample/Meshes/Traffic_Cone/Traffic_Cone_LOD0.Traffic_Cone_LOD0")),
-            Prop(TEXT("/Game/UnrealDrive_CitySample/Meshes/Metal_Bollard/Metal_Bollard_LOD0.Metal_Bollard_LOD0"))
+            Prop(TEXT("/Game/Table_and_Chair/Meshs/SM_Chair.SM_Chair"))
         };
         int Ready=0,Placed=0;
         for(auto* Model:More)if(Model)++Ready;
@@ -7822,11 +7808,41 @@ struct FBuilder
                 Block(X+1.97,467.25,535,56.65,5.5,82.8);
             }
         }
-        for(int I=0;I<3;++I)Furnish(24,V(239.+I*67.,759,455.6),17.*I,.91);
+        // The two legacy traffic props pulled a broken virtual texture master into
+        // the Metal cook before the component material override could run. Reuse
+        // the station batches so paint, reflective bands and caps need no new shader.
+        if(Visual)for(int I=0;I<3;++I){
+            const V Foot(239.+I*67.,759,455.6);
+            const double Turn=I*17.*PI/180.;
+            auto TrafficSection=[&](bool CapTop,int Finish,double Lo,double Hi,double R0,double R1,int Sides){
+                for(int J=0;J<Sides;++J){
+                    const double A=Turn+2.*PI*J/Sides,B=Turn+2.*PI*(J+1)/Sides;
+                    const V U(FMath::Cos(A),FMath::Sin(A),0),W(FMath::Cos(B),FMath::Sin(B),0);
+                    const V Low=Foot+V(0,0,Lo),High=Foot+V(0,0,Hi);
+                    Face(Finish,Low+U*R0,Low+W*R0,High+W*R1,High+U*R1,U+W);
+                    if(CapTop)Face(Finish,High+U*R1,High+W*R1,High+W*.002,High+U*.002,V::UpVector);
+                }
+            };
+            TrafficSection(true,Graphite,0.,3.,21.,20.,4);
+            TrafficSection(false,Vermilion,3.,18.,12.5,8.75,14);
+            TrafficSection(false,Chalk,18.,25.,8.75,7.,14);
+            TrafficSection(false,Vermilion,25.,35.,7.,4.5,14);
+            TrafficSection(false,Chalk,35.,41.,4.5,3.,14);
+            TrafficSection(true,Vermilion,41.,45.,3.,2.,14);
+        }
         for(int I=0;I<4;++I){
             const double X=1636.+I*152.;
-            Furnish(25,V(X,783,455.8),0.,.73);
-            if(!Visual || More[25])Block(X,783,492,9,9,36);
+            Block(X,783,492,9,9,36);
+            if(!Visual)continue;
+            auto Collar=[&](int Finish,double Lo,double Hi,double R){
+                Rod(Finish,V(X,783,455.8+Lo),V(X,783,455.8+Hi),R,16);
+            };
+            Collar(Graphite,0.,3.5,9.);
+            Collar(PowderSteel,3.5,58.,6.2);
+            Collar(Chalk,58.,61.5,6.25);
+            Collar(Vermilion,61.5,65.,6.25);
+            Collar(PowderSteel,65.,69.,6.2);
+            Collar(Zinc,69.,71.8,6.6);
         }
         for(int I=0;I<3;++I)Place(MugMesh,V(2739+I*36,-2289,118),Along.Rotation().Yaw,.98);
         Furnish(13,V(2973,-2289,118));
@@ -8549,8 +8565,7 @@ struct FBuilder
         int32 Shared=0,Batches=0,Singles=0;
         for(auto& Bucket:Fitout){
             UStaticMesh* Model=Bucket.Key.Key;
-            bool Multiple=Bucket.Value.Num()>1 && !Model->GetName().StartsWith(TEXT("Traffic_Cone_")) &&
-                !Model->GetName().StartsWith(TEXT("Metal_Bollard_"));
+            bool Multiple=Bucket.Value.Num()>1;
             if(Multiple)for(const FStaticMaterial& Slot:Model->GetStaticMaterials()){
                 UMaterialInterface* Material=Slot.MaterialInterface;
                 if(!Material || !Material->GetUsageByFlag(MATUSAGE_InstancedStaticMeshes)){

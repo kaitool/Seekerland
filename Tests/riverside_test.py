@@ -3390,7 +3390,7 @@ class Station(unittest.TestCase):
     def test_fab_station_models(self):
         block=self.station.split('UStaticMesh* More[]={',1)[1].split('};',1)[0]
         names=re.findall(r'Prop\(TEXT\("(/Game/[^."]+)\.([^"]+)"',block)
-        self.assertEqual(len(set(names)),26)
+        self.assertEqual(len(set(names)),24)
         config=(ROOT/'Config'/'DefaultEditor.ini').read_text().splitlines()
         for package,asset in names:
             self.assertEqual(package.rsplit('/',1)[1],asset)
@@ -3399,6 +3399,23 @@ class Station(unittest.TestCase):
                 self.assertTrue((ROOT/'Content'/(package[6:]+'.uasset')).is_file(),package)
         for index in re.findall(r'Furnish\((\d+),',self.station):
             self.assertLess(int(index),len(names))
+
+    def test_metal_safe_station_props(self):
+        h=(SRC/'SLBernStreet.h').read_text()
+        cfg=(ROOT/'Config'/'DefaultEditor.ini').read_text()
+        for folder in ('Traffic_Cone','Metal_Bollard'):
+            self.assertNotIn('/Game/UnrealDrive_CitySample/Meshes/'+folder+'/',h+cfg)
+        self.assertIn('Block(X,783,492,9,9,36);',h)
+        self.assertIn('const V Foot(239.+I*67.,759,455.6);',h)
+        for pattern,count,height in ((r'TrafficSection\(\w+,\w+,([\d.]+),([\d.]+),',6,45.),
+                                     (r'Collar\(\w+,([\d.]+),([\d.]+),',6,71.8)):
+            pieces=[(float(a),float(b)) for a,b in re.findall(pattern,h)]
+            self.assertEqual(len(pieces),count)
+            self.assertEqual(pieces[0][0],0.)
+            self.assertEqual(pieces[-1][1],height)
+            self.assertTrue(all(lo<hi for lo,hi in pieces))
+            for a,b in zip(pieces,pieces[1:]):
+                self.assertEqual(a[1],b[0])
 
     def test_platform_labels(self):
         self.assertIn('(S>0?11:12)-2*I+(I==0?1:0)',self.station)
