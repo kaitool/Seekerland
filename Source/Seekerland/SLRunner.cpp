@@ -404,6 +404,11 @@ void ASLRunner::UpdateRiver(float Dt)
     const FVector Foot=GetActorLocation()-FVector(0,0,GetCapsuleComponent()->GetScaledCapsuleHalfHeight());
     double SurfaceZ=RiverZ;
     const bool Wet=!bSeated && Motor->IsMovingOnGround() && SLRegion::Aare::Surface(Foot,bInRiver,SurfaceZ);
+    // A map jump can finish on dry pavement after a fall or slide. Discard its stale impulse.
+    if(Motor->bJustTeleported && Motor->bForceNextFloorCheck && Motor->IsMovingOnGround() && Motor->Velocity.IsNearlyZero()){
+        BufferedJump=0.f; SlideDuration=0.; PreviousZSpeed=0.; Landing=0.;
+        GroundedAt=-20.; FallRate=0.; bAirClip=false;
+    }
     if(Wet!=bInRiver){
         bInRiver=Wet;
         Motor->MaxWalkSpeed=Wet?388.f:828.f;
