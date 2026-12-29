@@ -146,6 +146,10 @@ def road_surface(x,y,z,axis,heights):
     kd=.976129607*(x+29631.)+.217188837*(y+31080.)
     if abs(ku)<=255 and abs(kd)<=790:return 3971.+.047*ku
     if -46000<=x<=-42000 and 17600<=y<=22400 and 58<z<=63:return 58.
+    if (x,y,z)==(-53400,59400,151):return 193.
+    if (x,y,z)==(-53400,60000,162):return 198.
+    if (x,y,z)==(-53400,60600,98):return 188.
+    if (x,y,z)==(-54600,61800,169):return 260.
     if (x,y,z)==(-57600,172800,4111):return 4795.
     if (x,y,z)==(-57600,173400,4055):return 4812.
     if -84200<=x<=-83600 and -29000<=y<=-28400 and z<4010:return 4023+.008*(y+28700)
@@ -513,7 +517,8 @@ class Survey(unittest.TestCase):
                'Bärenplatz Ost','Thunplatz','Depot Eigerplatz','Obergericht','Le Pavillon','Schauplatzgasse',
                'Altes Tramdepot','Hotel City','Marzilibahn',
                'Stadttheater','Kommunikation','Naturmuseum','Wöschhüsi','Felsenburg','Nationalbank',
-               'Kantonalbank','WKS','Hochschule 6','Blumenmarkt','Talstation','Bollwerk','Bauschacht','Neuengasse','Schönausteg','Aarbergergasse','Schönauufer','Passerelle','Pumpwerk','UniS','Alpines Museum'}
+               'Kantonalbank','WKS','Hochschule 6','Blumenmarkt','Talstation','Bollwerk','Bauschacht','Neuengasse','Schönausteg','Aarbergergasse','Schönauufer','Passerelle','Pumpwerk','UniS','Alpines Museum',
+               'Weissenbühl','Bahnhofinsel','Südbahnhofstr.','Dampfzentrale','Haupteingang','Marziliufer','Kiesufer','Schulwarte','Maschinenhalle'}
         for x,y,z,name in rows:
             if name not in names:continue
             h,n=self.floor(float(x),float(y))
@@ -1067,6 +1072,77 @@ class Survey(unittest.TestCase):
                 h=self.floor(x+c*u-s*depth,y+s*u+c*depth)[0]
                 self.assertLess(abs((3177 if x==-23212 else 2999 if x==-29243 else 6187)-h),27,(x,u,h))
 
+    def test_weissenplatz_island(self):
+        ring=points('SLBernStreet.h','InselRand')
+        src=(SRC/'SLBernStreet.h').read_text()
+        hub=tuple(map(float,src.split('InselMitte=V(')[1].split(')')[0].split(',')))
+        self.assertIn('HouseWB.WeissenInsel();',src)
+        self.assertIn('Face(Slate,A,B,Mid,Hub,V::UpVector);',src)
+        loop=points('BernPreview.h','Weissenplatz')
+        self.assertEqual(loop[0],loop[-1])
+        self.assertEqual(loop[0],points('BernPreview.h','Suedbahnhof')[0])
+        self.assertIn(('Weissenplatz','41','215'),district_roads())
+        q=math.hypot(1419,1869)
+        def world(u,d,h):
+            return -164909+(-1419*u+1869*d)/q,120926+(-1869*u-1419*d)/q,h
+        # Foot of the line 28 timetable and pedestrian gap between case and building.
+        self.assertIn('Block(2030,1410,5148,33,7,45);',src)
+        x,y,_=world(2030,1410,0)
+        self.assertAlmostEqual(self.floor(x,y)[0],5003,delta=1.)
+        self.assertGreater(1410-7-(994+27),300)
+        self.assertGreater(min(math.hypot(x-a,y-b) for a,b,_ in samples(loop,10))-215,90)
+        for a,b in segments(ring+ring[:1]):
+            u,d,h=(n-m for m,n in zip(hub,a))
+            x,y,z=(n-m for m,n in zip(hub,b))
+            self.assertLess(u*y-d*x,0)
+            self.assertLess(math.hypot(h*y-d*z,u*z-h*x)/abs(u*y-d*x),.14)
+        for p in samples(ring+ring[:1],10):
+            x,y,z=world(*p)
+            for a,b in segments(loop):
+                dx,dy=b[0]-a[0],b[1]-a[1]
+                t=min(1.,max(0.,((x-a[0])*dx+(y-a[1])*dy)/(dx*dx+dy*dy)))
+                self.assertGreater(math.hypot(x-a[0]-t*dx,y-a[1]-t*dy)-215,160.)
+            for i in range(21):
+                a,b,c=world(*(t+(u-t)*i/20 for t,u in zip(p,hub)))
+                self.assertTrue(3<c-self.floor(a,b)[0]<36)
+
+    def test_perron_camera(self):
+        src=(SRC/'SLField.cpp').read_text()
+        x,y,z,yaw=map(float,re.search(r'\{\{([-\d.]+),([-\d.]+),([-\d.]+)\},([-\d.]+),TEXT\("Perron 2"\)',src).groups())
+        self.assertEqual(z,5055)
+        q=math.hypot(1419,1869)
+        self.assertLess(self.floor(x,y)[0],z)
+        for dist in range(0,361,5):
+            a=x+166328-dist*math.cos(math.radians(yaw))
+            b=y-119057-dist*math.sin(math.radians(yaw))
+            u,d=(1419*a+1869*b)/q,(1419*b-1869*a)/q
+            self.assertTrue(-4300<u<3100 and 1355+55<d<1935-55)
+            for i in range(10):
+                post=-2180+594*i
+                self.assertGreater(math.hypot(u-post,d-(1742+.00747*post)),126)
+
+    def test_dampfzentrale_river_side(self):
+        src=(SRC/'SLBernStreet.h').read_text().split('void Dampfzentrale(){')[1].split('void Marzilibad(){')[0]
+        self.assertIn('Panel(FactoryGlass',src)
+        self.assertIn('PlasterSkin(WornPlaster',src)
+        self.assertEqual(src.count('Frame(V('),4)
+        # Follow the whole approach past the projecting sills and corner drainpipes.
+        route=points('BernPreview.h','MarziliUfer')
+        self.assertTrue(39500<sum(math.dist(a,b) for a,b in segments(route))<40500)
+        self.assertIn(('MarziliUfer','22','108'),district_roads())
+        for x,y,_ in samples(route,15):
+            if not 63000<y<69000:continue
+            for row in re.findall(r'Frame\(V\(([-\d]+),([-\d]+),0\),V\(([-\d]+),([-\d]+),0\)\)',src):
+                a,b,c,d=map(float,row)
+                dx,dy=c-a,d-b
+                t=min(1.,max(0.,((x-a)*dx+(y-b)*dy)/(dx*dx+dy*dy)))
+                self.assertGreater(math.hypot(x-a-dx*t,y-b-dy*t),108+100)
+        stops=(SRC/'SLField.cpp').read_text()
+        x,y,z,yaw=map(float,re.search(r'\{\{([-\d.]+),([-\d.]+),([-\d.]+)\},([-\d.]+),TEXT\("Maschinenhalle"\)',stops).groups())
+        self.assertAlmostEqual(self.floor(x,y)[0],z,delta=1.)
+        distance=abs((-56000-x)*math.sin(math.radians(yaw))- (67600-y)*math.cos(math.radians(yaw)))
+        self.assertGreater(distance,250.)
+
     def test_matte_exits(self):
         flights,_,world=matte()
         for x,y,z in (flights[0][0],flights[-1][1]):
@@ -1426,7 +1502,7 @@ class Survey(unittest.TestCase):
                 self.assertGreater(nz,.75,(name,x,y))
                 previous=x,y,h
                 probes+=1
-        self.assertEqual(probes,25811)
+        self.assertEqual(probes,27086)
 
     def test_belp_car_clearance(self):
         rail=points('SLBernStreet.h','Stops')
@@ -1801,7 +1877,7 @@ class BernDetails(unittest.TestCase):
     def test_district_geometry(self):
         table=self.region.split('static const FDistrictRoad Roads[]={',1)[1].split('};',1)[0]
         roads=re.findall(r'\{(\w+),(\d+),(\d+)\}',table)
-        self.assertEqual(len(roads),45)
+        self.assertEqual(len(roads),47)
         length=0
         for name,mode,outer in roads:
             line=points('BernPreview.h',name)
@@ -1814,7 +1890,7 @@ class BernDetails(unittest.TestCase):
             for i,(a,b) in enumerate(segments(line)):
                 self.assertLess(abs(mitres[i])*int(outer),120.,name)
                 self.assertGreater(math.dist(a,b)-abs(mitres[i]+mitres[i+1])*int(outer),0.,name)
-        self.assertAlmostEqual(length/100,11476.55,delta=.05)
+        self.assertAlmostEqual(length/100,12040.41,delta=.05)
         self.assertEqual(points('BernPreview.h','KramLine')[-1][:2],points('BernPreview.h','NydeggGasse')[0][:2])
         self.assertEqual(points('BernPreview.h','TramRoute')[-1][:2],points('BernPreview.h','Effinger')[0][:2])
         self.assertIn(points('BernPreview.h','EichZugang')[0],points('BernPreview.h','EichUfer'))
@@ -1828,9 +1904,9 @@ class BernDetails(unittest.TestCase):
         stops=code.split('static const FStop Stops[]={',1)[1].split('};',1)[0]
         labels=code.split('static const TCHAR* const Codes[]={',1)[1].split('};',1)[0]
         keys=code.split('static const FKey Keys[]={',1)[1].split('};',1)[0]
-        self.assertEqual(stops.count('TEXT('),96)
-        self.assertEqual(labels.count('TEXT('),96)
-        self.assertEqual(keys.count('EKeys::'),96)
+        self.assertEqual(stops.count('TEXT('),106)
+        self.assertEqual(labels.count('TEXT('),106)
+        self.assertEqual(keys.count('EKeys::'),106)
         self.assertEqual(re.findall(r'Shift\+(\d)',labels),list('1234567890'))
         self.assertIn('PageSize=24',code)
         self.assertEqual(re.findall(r'Shift\+([A-Z])"',labels),list('NITYBV'))
@@ -1842,7 +1918,12 @@ class BernDetails(unittest.TestCase):
         for i in range(0,len(parts),24):
             self.assertEqual(len(parts[i:i+24]),len(set(parts[i:i+24])))
         self.assertEqual(parts[48:72],parts[24:48])
-        self.assertEqual(parts[72:],parts[24:24+len(parts)-72])
+        self.assertEqual(parts[72:96],parts[24:48])
+        self.assertEqual(parts[96:],parts[24:24+len(parts)-96])
+        self.assertIn('if(PC->IsInputKeyDown(EKeys::Z))return 4;',code)
+        self.assertIn('Browsing=(Page(PC)+PageCount+Step)%PageCount;',code)
+        self.assertIn('if(!Player->bMap || PagingOwner.Get()!=PC)',code)
+        self.assertEqual(re.findall(r'Z\+([0-9])"',labels),list('1234567890'))
         self.assertEqual(re.findall(r'S\+A\+([A-Z0-9]+)"',labels),
                          re.findall(r'Shift\+([A-Z0-9]+)"',labels)[:len(parts)-72])
         self.assertIn('return (Alt?2:0)+(Shift?1:0)',code)
@@ -1867,7 +1948,8 @@ class BernDetails(unittest.TestCase):
                  'MI_Bldg_PaintedStone_White','MI_MetallMat_Inst1','MI_Bldg_PaintedMetal_Grey',
                  'SM_Fence_ChainLink_A03_N1','SM_StandingSignAd_A04_N1','MI_Bldg_PaintedMetal_Red',
                  'ground_05_05',
-                 'M_Ground_Gravel_Inst','SM_AC_Pipes_3m','SM_AC_Exaust','SM_Cables_3m')
+                 'M_Ground_Gravel_Inst','SM_AC_Pipes_3m','SM_AC_Exaust','SM_Cables_3m',
+                 'MI_Bldg_glass_opaque')
         paths={(p,n) for p,n in names if n.endswith(markers)}
         self.assertEqual(len(paths),len(markers))
         for path,name in paths:
