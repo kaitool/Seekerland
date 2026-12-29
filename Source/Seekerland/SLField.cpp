@@ -749,7 +749,7 @@ void ASLGameMode::Logout(AController* Exiting)
 namespace SLPlaces
 {
     struct FStop { FVector Ground; double Yaw; const TCHAR* Name; double Pitch=0.; };
-    inline constexpr int ShiftStops=10;
+    inline constexpr int ShiftStops=16;
     static const FStop Stops[]={
         {{2500,-10000,3389},-179.,TEXT("Münstergasse")},
         {{574,-2594,3383},-82.,TEXT("Münsterplattform")},
@@ -784,9 +784,15 @@ namespace SLPlaces
         {{-51070,39566,216.09},-43.,TEXT("Marzili"),-11.},
         {{44650,-17850,-103},-62.,TEXT("Mattenenge"),12.},
         {{33050,-23030,2237.65},22.,TEXT("Nydeggasse"),3.},
-        {{54430,-11800,-8},-118.,TEXT("Bärenpark"),5.}
+        {{54430,-11800,-8},-118.,TEXT("Bärenpark"),5.},
+        {{-156870,60760,2460.3},-83,TEXT("Eigerplatz"),5},
+        {{66280,-46420,6552.8},-84,TEXT("Rosengarten"),7},
+        {{-21950,145210,403.58},-75,TEXT("Dählhölzli"),3},
+        {{34800,142390,560.33},-111,TEXT("Eichholz"),-9},
+        {{-58508,75281,1928.6},-10,TEXT("Monbijoubrücke"),-3},
+        {{-47513,21767,422.6},25.5,TEXT("Dalmazibrücke"),-3}
     };
-    static const TCHAR* const Codes[]={TEXT("1"),TEXT("2"),TEXT("3"),TEXT("4"),TEXT("5"),TEXT("6"),TEXT("7"),TEXT("8"),TEXT("9"),TEXT("0"),TEXT("N"),TEXT("I"),TEXT("T"),TEXT("Y"),TEXT("F6"),TEXT("F7"),TEXT("F3"),TEXT("F4"),TEXT("F5"),TEXT("F8"),TEXT("F1"),TEXT("F2"),TEXT("B"),TEXT("V"),TEXT("Shift+1"),TEXT("Shift+2"),TEXT("Shift+3"),TEXT("Shift+4"),TEXT("Shift+5"),TEXT("Shift+6"),TEXT("Shift+7"),TEXT("Shift+8"),TEXT("Shift+9"),TEXT("Shift+0")};
+    static const TCHAR* const Codes[]={TEXT("1"),TEXT("2"),TEXT("3"),TEXT("4"),TEXT("5"),TEXT("6"),TEXT("7"),TEXT("8"),TEXT("9"),TEXT("0"),TEXT("N"),TEXT("I"),TEXT("T"),TEXT("Y"),TEXT("F6"),TEXT("F7"),TEXT("F3"),TEXT("F4"),TEXT("F5"),TEXT("F8"),TEXT("F1"),TEXT("F2"),TEXT("B"),TEXT("V"),TEXT("Shift+1"),TEXT("Shift+2"),TEXT("Shift+3"),TEXT("Shift+4"),TEXT("Shift+5"),TEXT("Shift+6"),TEXT("Shift+7"),TEXT("Shift+8"),TEXT("Shift+9"),TEXT("Shift+0"),TEXT("Shift+N"),TEXT("Shift+I"),TEXT("Shift+T"),TEXT("Shift+Y"),TEXT("Shift+B"),TEXT("Shift+V")};
     static_assert(UE_ARRAY_COUNT(Codes)==UE_ARRAY_COUNT(Stops));
     int32 Nearby(const FVector& P)
     {
@@ -853,7 +859,7 @@ namespace SLPlaces
             return;
         }
         if(Player->bPhone && !Player->bMap) return;
-        static const FKey Keys[]={EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,EKeys::Five,EKeys::Six,EKeys::Seven,EKeys::Eight,EKeys::Nine,EKeys::Zero,EKeys::N,EKeys::I,EKeys::T,EKeys::Y,EKeys::F6,EKeys::F7,EKeys::F3,EKeys::F4,EKeys::F5,EKeys::F8,EKeys::F1,EKeys::F2,EKeys::B,EKeys::V,EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,EKeys::Five,EKeys::Six,EKeys::Seven,EKeys::Eight,EKeys::Nine,EKeys::Zero};
+        static const FKey Keys[]={EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,EKeys::Five,EKeys::Six,EKeys::Seven,EKeys::Eight,EKeys::Nine,EKeys::Zero,EKeys::N,EKeys::I,EKeys::T,EKeys::Y,EKeys::F6,EKeys::F7,EKeys::F3,EKeys::F4,EKeys::F5,EKeys::F8,EKeys::F1,EKeys::F2,EKeys::B,EKeys::V,EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,EKeys::Five,EKeys::Six,EKeys::Seven,EKeys::Eight,EKeys::Nine,EKeys::Zero,EKeys::N,EKeys::I,EKeys::T,EKeys::Y,EKeys::B,EKeys::V};
         static_assert(UE_ARRAY_COUNT(Keys)==UE_ARRAY_COUNT(Stops));
         // Shift selects the second page of destinations while the exploration map is open.
         const bool Extra=Player->bMap && (PC->IsInputKeyDown(EKeys::LeftShift) || PC->IsInputKeyDown(EKeys::RightShift));
@@ -1328,6 +1334,18 @@ void ASLHud::DrawHUD()
                     DrawLine(A.X,A.Y,B.X,B.Y,FLinearColor(.47f,.86f,.86f,.72f),1.1f*S);
                 }
             }
+            if(Explore){
+                auto Crossing=[&](FVector2D P0,FVector2D P1){
+                    const auto A=Project(P0*.01),B=Project(P1*.01);
+                    DrawLine(A.X,A.Y,B.X,B.Y,Ink,3.5f*S);
+                    DrawLine(A.X,A.Y,B.X,B.Y,White,1.7f*S);
+                };
+                Crossing({41000,-22095},{58000,-20327});
+                Crossing({46667,-30377},{54167,-31777});
+                Crossing({-26050,500},{-21528,25200});
+                Crossing({-49000,21400},{-42300,24600});
+                Crossing({-84576,75615},{-45580,73568});
+            }
             for(int I=1;I<int(UE_ARRAY_COUNT(SLRegion::AarePath));++I){
                 auto Mark=[&](FVector V){return Project(FVector2D(.01*V.X,.01*V.Y));};
                 const auto A=Mark(SLRegion::AarePath[I-1]),B=Mark(SLRegion::AarePath[I]);
@@ -1344,7 +1362,7 @@ void ASLHud::DrawHUD()
                 const FVector2D Centre=Project(FVector2D(Stop.Ground.X*.01,Stop.Ground.Y*.01));
                 const FLinearColor C=NearestPlace==I?FLinearColor(.1f,1.f,.64f):White;
                 DrawRect(Red,Centre.X-2*S,Centre.Y-2*S,4*S,4*S);
-                const float Y=453+float(Entry%Rows)*(Explore && !SecondPage?11.25f:21.f);
+                const float Y=453+float(Entry%Rows)*(Explore?(SecondPage?17.f:11.25f):21.f);
                 Label(FString::Printf(TEXT("%s   %s"),SLPlaces::Codes[I],Stop.Name),X+22+(Entry/Rows)*164,Y,Explore?.78f:.83f,C);
             }
         }
@@ -1390,7 +1408,7 @@ void ASLHud::DrawHUD()
         }
         if(Regional)
         {
-            Label(Explore?(SecondPage?TEXT("Ziffer wählen    ·    Shift loslassen für Seite 1"):TEXT("Shift halten für weitere Orte    ·    M zurück")):TEXT("1–9   Fahrt CHF 10   ·   75 s Pause"),X+22,Explore?593:568,.91f,White);
+            Label(Explore?(SecondPage?TEXT("Taste wählen    ·    Shift loslassen für Seite 1"):TEXT("Shift halten für weitere Orte    ·    M zurück")):TEXT("1–9   Fahrt CHF 10   ·   75 s Pause"),X+22,Explore?593:568,.91f,White);
             Label(Live ? TEXT("Rot   Live-Standort    ·    © swisstopo") : TEXT("3 × 3 km    ·    Nord oben    ·    © swisstopo"),X+22,Explore?610:594,.82f,Quiet);
             return;
         }
