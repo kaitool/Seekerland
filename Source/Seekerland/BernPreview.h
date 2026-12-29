@@ -233,7 +233,7 @@ struct FGrid
             return Ground->ProcVertexBuffer[X+Y*Side].Position.Z;
         };
         // Spend a fixed quad budget on street fronts before filling the back courts.
-        constexpr int32 Budget=8600;
+        constexpr int32 Budget=10400;
         int32 Total=0;
         TSet<FIntVector> Done;
         const FVector Plazas[]={{-89000,-13400,0},{-106500,-1050,0},{-57300,-6100,0},{39800,-22200,0},{-20700,205000,0},{-37000,-10300,0}};
@@ -270,7 +270,7 @@ struct FGrid
             const int Levels=FMath::Clamp(FMath::RoundToInt32((Height-15.)/328.),1,11);
             const int Bays=FMath::Clamp(FMath::RoundToInt32(Len/275.),1,20);
             const double Rise=(Height-15.)/Levels,Pitch=Len/Bays;
-            const bool Rich=Front && Total<4850;
+            const bool Rich=Front && Total<6350;
             auto P=[&](double X,double Y,double Z){return A+T*X+N*Y+FVector(0.,0.,Z-A.Z);};
             auto Quad=[&](int Id,FVector Q0,FVector Q1,FVector Q2,FVector Q3){
                 auto& R=Panels[Id];const int H=R.P.Num();
@@ -289,6 +289,60 @@ struct FGrid
             Quad(1,P(0,1,Eaves-40),P(Len,1,Eaves-40),P(Len,12,Eaves-29),P(0,12,Eaves-29));
             if(Levels>1)Strip(1,11,0,Len,Base+Rise-12,Base+Rise+4);
             if(Rich)Strip(2,7,6,13,Base-30,Eaves-40);
+            // Chamfered bays, projecting cornices and balcony rails interrupt the flat survey walls.
+            // These layers are purely visual and stay above the walkable street clearance.
+            if((Rich || (Pass==1 && Len>940. && Style%4==0)) && Levels>=2 && Pitch>=202. && Total+190<Budget){
+                auto ReturnBand=[&](int Mat,double L,double R,double H,double Y,double Thick){
+                    Strip(Mat,Y,L,R,H-Thick,H);
+                    Quad(Mat,P(L,1,H),P(R,1,H),P(R,Y,H),P(L,Y,H));
+                    Quad(Mat,P(L,Y,H-Thick),P(R,Y,H-Thick),P(R,1,H-Thick),P(L,1,H-Thick));
+                    for(double E:{L,R}){
+                        const double A0=E==L?1.:Y,A1=E==L?Y:1.;
+                        Quad(Mat,P(E,A0,H-Thick),P(E,A1,H-Thick),P(E,A1,H),P(E,A0,H));
+                    }
+                };
+                ReturnBand(1,2.,Len-2.,Eaves-4.,34.+Style%17,15.);
+                if(Height>990.)for(int Q=0;Q<Bays;++Q){
+                    const double C0=Pitch*(Q+.5);
+                    Strip(1,27,C0-12,C0+12,Eaves-68,Eaves-19);
+                    Quad(1,P(C0-12,4,Eaves-84),P(C0+12,4,Eaves-84),P(C0+12,27,Eaves-68),P(C0-12,27,Eaves-68));
+                }
+                const int First=Bays>4?1:0;
+                for(int Q=First;Q<Bays && Total+130<Budget;Q+=FMath::Max(3,Bays-3)){
+                    const double X0=Pitch*(Q+.5),W=FMath::Min(115.,Pitch*.438);
+                    if((Style+Q)%3==0 && Height>840.){
+                        const double Bottom=Base+Rise+18,TopZ=Base+Rise*FMath::Min(Levels,4)-47;
+                        if(Bottom<Grade(P(X0,121,Base))+288.)continue;
+                        auto Bay=[&](double H,int I){return P(X0+W*(I==0?-1.:I==1?-.58:I==2?.58:1.),I==0||I==3?16.:92.,H);};
+                        for(int K0=0;K0<3;++K0){
+                            auto Plane=[&](int Mat,double Z0,double Z1){Quad(Mat,Bay(Z0,K0),Bay(Z0,K0+1),Bay(Z1,K0+1),Bay(Z1,K0));};
+                            for(double H=Bottom;H<TopZ-40.;H+=Rise){
+                                Plane(1,H,H+Rise*.19);Plane(0,H+Rise*.19,H+Rise*.70);Plane(1,H+Rise*.70,FMath::Min(H+Rise,TopZ));
+                            }
+                            Quad(1,Bay(TopZ,K0),Bay(TopZ,K0+1),P(X0+W*.22,6,TopZ+85),P(X0-W*.22,6,TopZ+85));
+                            Quad(1,Bay(Bottom,K0+1),Bay(Bottom,K0),P(X0-W*.32,8,Bottom-45),P(X0+W*.32,8,Bottom-45));
+                        }
+                        for(int K0=0;K0<4;++K0)Quad(1,Bay(Bottom,K0)-T*6.,Bay(Bottom,K0)+T*6.,Bay(TopZ,K0)+T*6.,Bay(TopZ,K0)-T*6.);
+                    }else if((Style+Q)%3==1){
+                        for(int F0=1;F0<FMath::Min(4,Levels);++F0){
+                            const double H=Base+F0*Rise+34;
+                            if(H<Grade(P(X0,121,Base))+292.)continue;
+                            ReturnBand(1,X0-W,X0+W,H,106.,18.);
+                            Strip(2,102.,X0-W,X0+W,H+93,H+100);
+                            Strip(2,102.,X0-W,X0+W,H+11,H+15);
+                            for(int I0=0;I0<=14;++I0){
+                                const double U=X0-W+2.*W*I0/14.;
+                                Strip(2,101.,U-1.6,U+1.6,H,H+96);
+                            }
+                            for(double E:{X0-W,X0+W}){
+                                const double D0=E<X0?10.:104.,D1=E<X0?104.:10.;
+                                Quad(2,P(E,D0,H+93),P(E,D1,H+93),P(E,D1,H+100),P(E,D0,H+100));
+                                for(double D2:{20.,41.,62.,83.})Quad(2,P(E,D2,H),P(E,D2+3.,H),P(E,D2+3.,H+96.),P(E,D2,H+96.));
+                            }
+                        }
+                    }
+                }
+            }
             for(int I=0;I<Bays && Total+16<=Budget;++I){
                 const double C=Pitch*(I+.5),GroundZ=Grade(P(C,121,Base));
                 for(int F=0;F<Levels && Total+16<=Budget;++F){
@@ -631,6 +685,27 @@ struct FGrid
                         if(U>2680 && U<4300 && L>6800 && L<8580 && P.Last().Z<4203.){
                             P.Last().Z=4203.+(L-6800.)*.008;
                             Normals.Last()=FVector::UpVector;
+                        }
+                    }
+                    // Local pavement grades in the surveyed station frame, before road skins and collision.
+                    if(East>-94800. && East<-81000. && South>-30200. && South<-11900.){
+                        const double U=.971014*(East+92110.)-.239022*(South+21346.);
+                        const double L=.239022*(East+92110.)+.971014*(South+21346.);
+                        auto Apron=[&](double Across,double Depth,double H,double Du,double Dl){
+                            const double W=FMath::Min3(1.,Across,Depth);
+                            if(W<=0.)return;
+                            P.Last().Z=FMath::Lerp(P.Last().Z,H,W);
+                            const FVector GradeNormal(-.971014*Du-.239022*Dl,.239022*Du-.971014*Dl,1.);
+                            Normals.Last()=FMath::Lerp(Normals.Last(),GradeNormal,W).GetSafeNormal();
+                        };
+                        Apron(FMath::Min((U+340.)/700.,(6350.-U)/750.),FMath::Min((L+1620.)/340.,(1610.-L)/580.),
+                            4095.+FMath::Max(0.,L)*.010+1.5*FMath::Clamp((-L-200.)/550.,0.,1.),0.,L>0.?.010:0.);
+                        const double T=FMath::Clamp((L-4300.)/4400.,0.,1.),Crossfall=.004-.012*T;
+                        Apron(FMath::Min((U-4210.)/790.,(8670.-U)/710.),FMath::Min((L-3530.)/700.,(9680.-L)/580.),
+                            4148.+67.*T+(U-5200.)*Crossfall,Crossfall,T>0. && T<1.?(67.-.012*(U-5200.))/4400.:0.);
+                        // This recess is entirely under the building, covered by the two station slabs.
+                        if(U>=1080. && U<=5260. && L>=-6360. && L<=-735.){
+                            P.Last().Z=3505.; Normals.Last()=FVector::UpVector;
                         }
                     }
                     UV.Emplace(East*.01,South*.01);

@@ -368,11 +368,11 @@ namespace SLLanes
             const double Scatter=Session.FRandRange(-.045f,.045f);
             // Opposite walkers share a lap time so nobody catches the person ahead.
             const double Speed=Platform?117.:Hall?123.:Avenue?128.:Riverside?122.:I<4?(I%2?133.:116.):111.+((I*7)%35);
-            const FVector Centre=Hall?FVector(-90100,-25200,4097):Platform?FVector(-115764,-21138,4090):Avenue?FVector(-107061,1426,3986):Riverside?FVector(-27950,14650,170):Bridge?FVector(49500,-21050,1995):WestEnd?FVector(-11930,-9880,3620):AtRail?FVector(-88845,-20269,4106):Palace?FVector(-57500,-5600,4250):FVector(0,I<4?-10100.:I>=13?-4170.:-2050.,3390);
+            const FVector Centre=Hall?FVector(-90100,-25200,3654):Platform?FVector(-115764,-21138,4090):Avenue?FVector(-107061,1426,3986):Riverside?FVector(-27950,14650,170):Bridge?FVector(49500,-21050,1995):WestEnd?FVector(-11930,-9880,3620):AtRail?FVector(-88845,-20269,4106):Palace?FVector(-57500,-5600,4250):FVector(0,I<4?-10100.:I>=13?-4170.:-2050.,3390);
             auto Road=[W,Speed,I,AtRail,Palace,Social,Bridge,WestEnd,Riverside,Avenue,StartOffset,Scatter,GroupRail,GroupSquare,Platform,Hall](double Time, FVector& Pos,FRotator& Rotation)
             {
                 // Rounded ends keep the torso facing into each turn.
-                const double Run=I>=39?2570.:Hall?4040.:Platform?5360.:Avenue?9600.:Riverside?Walk.D[FFootway::Count-1]:Bridge?7860.:WestEnd?4010.:AtRail?4790.:Palace?3460.:I>=4?5200.:6420.;
+                const double Run=I>=39?2250.:Hall?(I>=37?3750.:1200.):Platform?5360.:Avenue?9600.:Riverside?Walk.D[FFootway::Count-1]:Bridge?7860.:WestEnd?4010.:AtRail?4790.:Palace?3460.:I>=4?5200.:6420.;
                 const double TrailPhase[]={.094,.394,.682,1.109,1.351,1.742};
                 const double Phase=2.+StartOffset+Scatter+(Avenue?.12+.5*(I-27):Riverside?TrailPhase[I-21]:.175+I*.327);
                 const double U=FMath::Fmod(Phase*Run+Time*Speed,2.*Run);
@@ -394,14 +394,17 @@ namespace SLLanes
                     X=-115764.+.963460613*L+.267850046*D;Y=-21138.-.267850046*L+.963460613*D;
                     Z=4090.; Heading=-15.536+FMath::RadiansToDegrees(FMath::Atan2(East[K]-South[K],6000.));
                 }else if(Hall){
-                    double D=-1490.-Dist;
-                    const double Merge=FMath::SmoothStep(1120.,2200.,Dist);
-                    double L=FMath::Lerp(2310.+(I-35)*397.,2596.+(I-35)*212.,Merge)+Offset+Drift;
-                    Heading=-103.83;Z=4097.;
-                    if(I>=39){
-                        L=1810.+Dist;
-                        D=-5090.+Offset+Drift;
-                        Z=4090.+(I==39?450.:881.); Heading=-13.83;
+                    // The new stairs occupy both ends of the lower atrium. Keep through traffic
+                    // in the east shopping aisle and cross-traffic in front of the meeting point.
+                    double L=2240.+Dist,D=(I==35?-2900.:-3460.)+Offset+Drift;
+                    Heading=-13.83;Z=3654.;
+                    if(I==37 || I==38){
+                        L=(I==37?4090.:4333.)+Offset+Drift;
+                        D=-1620.-Dist;Heading=-103.83;
+                    }else if(I>=39){
+                        L=1880.+Dist;
+                        D=(I==39?-5855.:-5150.)+Offset+Drift;
+                        Z=3647.+(I==39?450.:881.);
                     }
                     X=-92110.+L*.971014+D*.239022;Y=-21346.-L*.239022+D*.971014;
                 }else if(Avenue){
@@ -741,7 +744,7 @@ namespace SLPlaces
         {{574,-2594,3383},-82.,TEXT("Münsterplattform")},
         {{-14200,-9880,3740},1.,TEXT("Altstadt West")},
         {{-57100,-8200,4237},97.4,TEXT("Bundesplatz")},
-        {{-88265,-17916,4158.2},-103.83,TEXT("Bahnhofplatz")},
+        {{-88013,-17978,4158.2},-103.83,TEXT("Bahnhofplatz")},
         {{39800,-22200,2050},5.7,TEXT("Nydegg")},
         {{-25400,11300,165.5},-37.23,TEXT("Aare · Münsterblick")},
         {{3000,155400,546},-63.,TEXT("Aare · Wabern")},
@@ -759,7 +762,7 @@ namespace SLPlaces
         {{-89585,-12133,4223},14.5,TEXT("Tramperron")},
         {{-105417,-4863,4168},102.95,TEXT("Bubenbergdenkmal")},
         {{-108081,5345,3886},104.60,TEXT("Widmannbrunnen")},
-        {{-89745,-23938,4097},-103.83,TEXT("Bahnhofhalle")},
+        {{-89941,-24733,3654},-103.83,TEXT("Bahnhofhalle")},
         {{-118251,-16510,4090},-16.4,TEXT("Perron 1 / 2")}
     };
     static const TCHAR* const Codes[]={TEXT("1"),TEXT("2"),TEXT("3"),TEXT("4"),TEXT("5"),TEXT("6"),TEXT("7"),TEXT("8"),TEXT("9"),TEXT("0"),TEXT("N"),TEXT("I"),TEXT("T"),TEXT("Y"),TEXT("F6"),TEXT("F7"),TEXT("F3"),TEXT("F4"),TEXT("F5"),TEXT("F8"),TEXT("F1"),TEXT("F2"),TEXT("B"),TEXT("V")};
