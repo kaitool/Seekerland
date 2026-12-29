@@ -75,6 +75,18 @@ def district_roads():
     return re.findall(r'\{(\w+),(\d+),(\d+)\}',table)
 
 
+def valley_bridges():
+    code=(SRC/'SLBernStreet.h').read_text().split('void ValleyBridge(bool High){',1)[1]
+    frames=re.findall(r'Frame\(V\((-?\d+),(-?\d+),0\),V\((-?\d+),(-?\d+),0\)\)',code.split('const V* Profile=')[0])
+    if len(frames)!=2:
+        raise ValueError('Expected two bridge frames')
+    for frame,name,label,kerb,rise in zip(frames, ('MonbijouDeck','DalmaziDeck'),
+                                             ('Monbijoubrücke','Dalmazibrücke'),(700,240),(14,8)):
+        x,y,ex,ey=map(float,frame)
+        length=math.hypot(ex-x,ey-y)
+        yield label,points('SLBernStreet.h',name),kerb,rise,x,y,(ex-x)/length,(ey-y)/length
+
+
 def terrain():
     """Index the surveyed terrain at both resolutions, preserving each triangle diagonal."""
     needed=set()
@@ -83,6 +95,12 @@ def terrain():
             for dx in (-250.,0.,250.):
                 for dy in (-250.,0.,250.):
                     needed.add(((x+dx)//12600*12600,(y+dy)//12600*12600))
+    for _,profile,_,_,x,y,c,s in valley_bridges():
+        for u,w,z in (profile[0],profile[-1]):
+            for i in range(-20,21):
+                v=w*i/20
+                needed.add(((x+c*u-s*v)//12600*12600,(y+s*u+c*v)//12600*12600))
+    needed.update({(-163800,50400),(63000,-50400),(-25200,138600),(25200,138600)})
     cells = defaultdict(list)
     with REGION.open('rb') as stream:
         magic, count = struct.unpack('<4sI', stream.read(8))
@@ -212,11 +230,35 @@ class Survey(unittest.TestCase):
                 self.assertGreater(nz,.75,(name,x,y))
                 previous=x,y,h
                 probes+=1
-        self.assertGreater(probes,9200)
+        self.assertEqual(probes,11323)
+
+    def test_bridge_approaches(self):
+        for name,profile,_,_,x,y,c,s in valley_bridges():
+            for u,w,z in (profile[0],profile[-1]):
+                for i in range(-20,21):
+                    v=w*i/20
+                    ground,_=self.floor(x+c*u-s*v,y+s*u+c*v)
+                    self.assertLess(abs(ground-z),18.,(name,u,v,z,ground))
+
+    def test_eiger_supports(self):
+        street=(SRC/'SLBernStreet.h').read_text().split('void Eigerplatz(){',1)[1]
+        beams=points('SLBernStreet.h','Beams')
+        heights=list(map(float,re.findall(r'\d+',street.split('Paving[3][5]=')[1].split(';')[0])))
+        self.assertEqual(len(beams),6)
+        self.assertEqual(len(heights),15)
+        for i,(a,b) in enumerate(zip(beams[::2],beams[1::2])):
+            for j in range(5):
+                if i==2 and j%2:
+                    continue
+                x,y,h=(p+(q-p)*(.1+j*.2) for p,q in zip(a,b))
+                z,_=self.floor(x,y)
+                self.assertAlmostEqual(heights[i*5+j],z,delta=2.,msg=(i,j))
+                self.assertGreater(h-z-21,300.)
 
     def test_quarter_viewpoints(self):
         code=(SRC/'SLField.cpp').read_text()
-        for name in ('Grosse Schanze','Helvetiaplatz','Marzili','Mattenenge','Nydeggasse','Bärenpark'):
+        for name in ('Grosse Schanze','Helvetiaplatz','Marzili','Mattenenge','Nydeggasse','Bärenpark',
+                     'Eigerplatz','Dählhölzli','Eichholz','Rosengarten'):
             match=re.search(r'\{\{(-?\d+),(-?\d+),([-\d.]+)\},[-.\d]+,TEXT\("'+name+r'"\),([-.\d]+)\}',code)
             self.assertIsNotNone(match,name)
             x,y,z,pitch=map(float,match.groups())
@@ -371,10 +413,55 @@ class BernDetails(unittest.TestCase):
         self.assertEqual([b-a-400 for a,b in segments(piers)],[7800.,7800.])
         self.assertTrue(piers[0]+225<8345<11076<piers[1]-225)
 
+    def test_bridge_destinations(self):
+        for name,profile,kerb,rise,x,y,c,s in valley_bridges():
+            hit=re.search(r'\{\{(-?\d+),(-?\d+),([\d.]+)\},[-.\d]+,TEXT\("'+name+r'"\)',self.field)
+            self.assertIsNotNone(hit,name)
+            px,py,pz=map(float,hit.groups())
+            u,v=(px-x)*c+(py-y)*s,(py-y)*c-(px-x)*s
+            for a,b in segments(profile):
+                self.assertGreater(b[0],a[0])
+                self.assertLess(abs(b[2]-a[2])/(b[0]-a[0]),.05)
+            a,b=next((a,b) for a,b in segments(profile) if a[0]<=u<=b[0])
+            h=a[2]+(b[2]-a[2])*(u-a[0])/(b[0]-a[0])
+            self.assertAlmostEqual(h+rise,pz,delta=.3,msg=name)
+            self.assertGreater(abs(v)-kerb,42,name)
+            self.assertGreater(min(a[1],b[1])-abs(v),52,name)
+
+    def test_roundabout(self):
+        ring=points('BernPreview.h','MarziliKreis')
+        self.assertEqual(ring[0],ring[-1])
+        for x,y,z in ring:
+            self.assertAlmostEqual(math.hypot(x+52200,y-20000),633.,delta=1.)
+        for name,at in (('Brueckenstrasse',0),('Aarstrasse',-1),('DalmaziWest',0),('MarziliSued',0)):
+            x,y,_=points('BernPreview.h',name)[at]
+            self.assertAlmostEqual(math.hypot(x+52200,y-20000),800.,delta=2.)
+        self.assertEqual(points('BernPreview.h','DalmaziWest')[-1],(-49000,21400,0))
+
+    def test_marzili_swim_ribbon(self):
+        path=points('BernPreview.h','Upper')
+        source=self.region.split('inline double SectionWidth(',1)[1].split('}',1)[0]
+        widths={int(y):int(w) for y,w in re.findall(r'Y==(\d+)\.\?(\d+)\.',source)}
+        self.assertEqual(len(widths),5)
+        self.assertIn('SectionWidth(Path[I].Y,Width)',self.region)
+        self.assertIn('SectionWidth(Path[K].Y,Width)',self.street)
+        rows=[]
+        for i,(x,y,z) in enumerate(path):
+            if not 11000<=y<=50000 or x>0:
+                continue
+            a,b=path[i-1],path[i+1]
+            dx,dy=b[0]-a[0],b[1]-a[1]
+            r=widths.get(y,2920)/math.hypot(dx,dy)
+            rows.append([(x-dy*r*t,y+dx*r*t) for t in (-1,1)])
+        self.assertGreaterEqual(len(rows),7)
+        for (a,b),(c,d) in segments(rows):
+            for p,q,r in ((a,b,c),(b,d,c)):
+                self.assertGreater((q[0]-p[0])*(r[1]-p[1])-(q[1]-p[1])*(r[0]-p[0]),0.)
+
     def test_district_geometry(self):
         table=self.region.split('static const FDistrictRoad Roads[]={',1)[1].split('};',1)[0]
         roads=re.findall(r'\{(\w+),(\d+),(\d+)\}',table)
-        self.assertEqual(len(roads),17)
+        self.assertEqual(len(roads),26)
         length=0
         for name,mode,outer in roads:
             line=points('BernPreview.h',name)
@@ -387,7 +474,7 @@ class BernDetails(unittest.TestCase):
             for i,(a,b) in enumerate(segments(line)):
                 self.assertLess(abs(mitres[i])*int(outer),120.,name)
                 self.assertGreater(math.dist(a,b)-abs(mitres[i]+mitres[i+1])*int(outer),0.,name)
-        self.assertAlmostEqual(length/100,4153.19,delta=.05)
+        self.assertAlmostEqual(length/100,5035.26,delta=.05)
         self.assertEqual(points('BernPreview.h','KramLine')[-1][:2],points('BernPreview.h','NydeggGasse')[0][:2])
         self.assertEqual(points('BernPreview.h','TramRoute')[-1][:2],points('BernPreview.h','Effinger')[0][:2])
         self.assertIn(points('BernPreview.h','EichZugang')[0],points('BernPreview.h','EichUfer'))
@@ -398,18 +485,20 @@ class BernDetails(unittest.TestCase):
         stops=code.split('static const FStop Stops[]={',1)[1].split('};',1)[0]
         labels=code.split('static const TCHAR* const Codes[]={',1)[1].split('};',1)[0]
         keys=code.split('static const FKey Keys[]={',1)[1].split('};',1)[0]
-        self.assertEqual(stops.count('TEXT('),34)
-        self.assertEqual(labels.count('TEXT('),34)
-        self.assertEqual(keys.count('EKeys::'),34)
+        self.assertEqual(stops.count('TEXT('),40)
+        self.assertEqual(labels.count('TEXT('),40)
+        self.assertEqual(keys.count('EKeys::'),40)
         self.assertEqual(re.findall(r'Shift\+(\d)',labels),list('1234567890'))
-        self.assertIn('ShiftStops=10',code)
+        self.assertIn('ShiftStops=16',code)
+        self.assertEqual(re.findall(r'Shift\+([A-Z])',labels),list('NITYBV'))
         self.assertIn('((I>=FirstExtra)==Extra)',code)
 
     def test_cook_and_fallbacks(self):
         config=(ROOT/'Config'/'DefaultEditor.ini').read_text().splitlines()
         names=re.findall(r'TEXT\("(/Game/[^.\"]+)\.([^\"]+)"\)',self.street+self.region)
         markers=('Wall_A02_N1','Wall_C02_N1','ground_05_04','lowGrass_04_03_SM',
-                 'Chiselled_Smooth_Damaged','MetallMat_Inst8','MetallMat_Inst4','Bldg_Concrete_Dirty','Asphalt_Raw','Fence_Post_A01_N1')
+                 'Chiselled_Smooth_Damaged','MetallMat_Inst8','MetallMat_Inst4','Bldg_Concrete_Dirty','Asphalt_Raw','Fence_Post_A01_N1',
+                 'Lamp_Wall_B01_N1','flower_01_04','flower_04_03')
         paths={(p,n) for p,n in names if n.endswith(markers)}
         self.assertEqual(len(paths),len(markers))
         for path,name in paths:
