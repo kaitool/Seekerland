@@ -138,6 +138,24 @@ struct FGrid
             if(InAllee(X,Y))continue;
             const bool InTrail=(X==-27400 && Y==11600)||(X==-32400 && Y==14400)||(X==-33400 && Y==15200);
             const int PlotY=Y+(InTrail?500:0);
+            // Move stems clear of the track and its footways before bucketing.
+            if(X>=-160000 && X<=-136000 && Y>=6900 && Y<=57120){
+                const FVector Test(X,Y,0);
+                FVector Stem=Test;
+                double Best=570.*570.;
+                for(int K=1;K<int(UE_ARRAY_COUNT(Belp));++K){
+                    const FVector P=FMath::ClosestPointOnSegment(Test,Belp[K-1],Belp[K]);
+                    const double R=FVector::DistSquared2D(P,Test);
+                    if(R>=Best)continue;
+                    Best=R;
+                    const FVector T=(Belp[K]-Belp[K-1]).GetSafeNormal2D();
+                    Stem=P+(R>.01?(Test-P).GetSafeNormal2D():FVector(-T.Y,T.X,0))*626.;
+                }
+                if(Best<570.*570.){
+                    Crowns.FindOrAdd(FIntPoint(FMath::FloorToInt(Stem.X/12600.),FMath::FloorToInt(Stem.Y/12600.))).Emplace(Stem.X,Stem.Y,D[4]*20.);
+                    continue;
+                }
+            }
             Crowns.FindOrAdd(FIntPoint(FMath::FloorToInt(X/12600.),FMath::FloorToInt(PlotY/12600.))).Emplace(X,PlotY,D[4]*20.);
         }
         // Crown local maxima from swissSURFACE3D less the terrain surface. Exclude the pavilion.
@@ -184,6 +202,8 @@ struct FGrid
             // The survey gives canopy centres on a 2 m grid. Keep both mature trunks;
             // offset the small hazel behind the shared bench and clear the sight line.
             if(InRoad(FVector(Q.X,Q.Y,0.),40.))continue;
+            // The small crown here falls on the paved cafe forecourt, outside the beds.
+            if(Q.X==2400. && Q.Y==-5600. && Q.Z<300.)continue;
             const bool BySeat=Q.X==-400. && Q.Y==-2800.;
             const bool OverSeat=(Q.X==200. && Q.Y==-2600.) || (Q.X==800. && Q.Y==-2800.);
             const FVector Top(Q.X,Q.Y-(BySeat?205.:0.),21200.);
@@ -284,7 +304,10 @@ struct FGrid
             Actor->AddInstanceComponent(Cluster); Cluster->SetupAttachment(Mesh);
             Cluster->SetStaticMesh(Trees[K]); Cluster->SetCollisionEnabled(ECollisionEnabled::NoCollision);
             Cluster->SetCanEverAffectNavigation(false); Cluster->SetCastShadow(K<8 && K%3!=2);
-            if(K>=8)Cluster->SetCullDistances(3000,5000);
+            // Keep the near canopy animated. Distant leaf motion costs several passes on Metal.
+            Cluster->SetWorldPositionOffsetDisableDistance(K>=8?1850:K%3==2?3500:7800);
+            if(K>=8)Cluster->SetCullDistances(2400,3800);
+            else if((K==6 || K==7) && O.Y>=126000.)Cluster->SetCullDistances(12900,16400);
             else Cluster->SetCullDistances(K>=6 || K%3==0?17600:K%3==1?9400:5100,K>=6 || K%3==0?21700:K%3==1?12400:7350);
             if(K>=6)UE_LOG(LogTemp,Display,TEXT("SL_GROVE mesh=%s count=%d"),*Trees[K]->GetName(),Beds[K].Num());
             Cluster->AddInstances(Beds[K],false,false,false); Cluster->RegisterComponent();
@@ -334,6 +357,7 @@ struct FGrid
             const double Len=FVector::Dist2D(A,B);
             if(Len<188. || Len>7350.)continue;
             const FVector T=(B-A).GetSafeNormal2D(),N(-T.Y,T.X,0.),Mid=(A+B)*.5,Site=Mid+Origin;
+            if(Site.X>-27500. && Site.X< -26700. && Site.Y>-4950. && Site.Y< -1900. && N.X<-.7)continue;
             const double FacadeU=.9071*(Site.X+157367.)+.4209*(Site.Y-56921.);
             const double FacadeV=.9071*(Site.Y-56921.)-.4209*(Site.X+157367.);
             if(FacadeU>=-590. && FacadeU<=2856. && FacadeV>=-12. && FacadeV<78.)continue;
@@ -604,7 +628,7 @@ struct FGrid
         Trim->SetCollisionEnabled(ECollisionEnabled::NoCollision);
         Trim->SetGenerateOverlapEvents(false);
         Trim->SetCanEverAffectNavigation(false);
-        Trim->SetCullDistance(47800.f);
+        Trim->SetCullDistance(30200.f);
         const TCHAR* Names[]={TEXT("Shop"),TEXT("Lime"),TEXT("Pine"),TEXT("Grey"),TEXT("DeepGlass"),TEXT("Bronze"),TEXT("Grey"),TEXT("Oak")};
         static_assert(UE_ARRAY_COUNT(Names)==UE_ARRAY_COUNT(Panels));
         for(int I=0;I<int(UE_ARRAY_COUNT(Names));++I)
@@ -823,6 +847,19 @@ struct FGrid
     inline static const FVector MarziliKreis[]={
         {-51567,20000,0},{-51579,20123,0},{-51615,20242,0},{-51674,20352,0},{-51752,20448,0},{-51848,20526,0},{-51958,20585,0},{-52077,20621,0},{-52200,20633,0},{-52323,20621,0},{-52442,20585,0},{-52552,20526,0},{-52648,20448,0},{-52726,20352,0},{-52785,20242,0},{-52821,20123,0},{-52833,20000,0},{-52821,19877,0},{-52785,19758,0},{-52726,19648,0},{-52648,19552,0},{-52552,19474,0},{-52442,19415,0},{-52323,19379,0},{-52200,19367,0},{-52077,19379,0},{-51958,19415,0},{-51848,19474,0},{-51752,19552,0},{-51674,19648,0},{-51615,19758,0},{-51579,19877,0},{-51567,20000,0}
     };
+    inline static const FVector CasinoTram[]={
+        {-32950,-15100,0},{-32950,-12400,0},{-32950,-11500,0},{-32891,-10712,0},{-32766,-10035,0},
+        {-32576,-9449,0},{-32324,-8937,0},{-32011,-8478,0},{-31640,-8054,0},{-31166,-7464,0},
+        {-30771,-6813,0},{-30436,-6122,0},{-30142,-5412,0},{-29870,-4704,0},{-29600,-4020,0},
+        {-29365,-3478,0},{-29094,-3030,0},{-28790,-2656,0},{-28465,-2307,0},{-28155,-1985,0},
+        {-27880,-1675,0},{-27620,-1396,0},{-27385,-1115,0},{-27156,-854,0},{-26952,-594,0},
+        {-26699,-369,0},{-26440,-150,0},{-26229,21,0},{-26121,171,0},{-26082,323,0}};
+    inline static const FVector Belp[]={
+        {-137462,7673,0},{-137780,7679,0},{-138095,7732,0},{-138398,7829,0},{-138684,7969,0},
+        {-138947,8149,0},{-139181,8365,0},{-139381,8612,0},{-139544,8886,0},{-140651,11101,0},
+        {-142480,15324,0},{-146160,24084,0},{-148413,29645,0},{-149170,31497,0},{-151432,37054,0},
+        {-155242,46301,0},{-158088,53240,0},{-158596,54653,0},{-158725,55247,0},{-158770,55767,0},
+        {-158739,56210,0},{-158680,56664,0},{-158565,57120,0}};
     struct FDistrictRoad {
         TConstArrayView<FVector> Route;
         int Mode;
@@ -837,6 +874,7 @@ struct FGrid
         }
         double Carriage(double Easting) const {
             switch(Mode){
+            case 33:return 420.;
             case 12:return 450.; // Nydeggasse
             case 13:return Easting<34000.?180.:300.;
             case 14:return 211.; // Gerberngasse
@@ -856,6 +894,8 @@ struct FGrid
     };
     static TConstArrayView<FDistrictRoad> DistrictRoads(){
         static const FDistrictRoad Roads[]={
+            {Belp,28,530},
+            {CasinoTram,33,490},
             {NydeggGasse,12,650},
             {NydeggStalden,13,300},
             {Matte,14,275},
@@ -920,7 +960,7 @@ struct FGrid
             auto Paint=[&](int Ink,double MinX,double MaxX,double MinY,double MaxY,double Slope=0.){
                 const bool Joined=Mode==1 || Mode==2 || Mode>=4;
                 const double Pad=Road?120.:Joined?490.:0.;
-                if(R<MinX-Pad || L>MaxX+Pad || Hi+Slope*R<MinY || Lo+Slope*L>MaxY) return;
+                if(R<MinX-Pad || L>MaxX+Pad || Hi+Slope*(Slope<0.?L:R)<MinY || Lo+Slope*(Slope<0.?R:L)>MaxY) return;
                 TArray<FVector,TInlineAllocator<10>> Polygon={A,B,C},Clipped;
                 auto Cut=[&](int Axis,double Limit,double Sign){
                     if(Polygon.Num()<3) return;
@@ -943,14 +983,14 @@ struct FGrid
                 auto& Batch=Marks[Ink]; const int32 Base=Batch.Points.Num();
                 const double Levels[]={2.9,1.7,2.65,.78,1.05,1.55,1.10,1.70,.98,1.21};
                 // Side streets pass underneath the continuous tram surface at a junction.
-                const double Bias=Mode==31?.45:Mode==15 || Mode==17 || Mode==25 || Mode==28?.64:Mode==18?.27:Mode==20 || Mode==22?-.26:Mode==13?.34:0.;
+                const double Bias=Mode==32?-.31:(Mode==28 && Start.Y<9000.)?.32:Mode==31?.45:Mode==15 || Mode==17 || Mode==25 || Mode==28 || Mode==33?.64:Mode==18?.27:Mode==20 || Mode==22?-.26:Mode==13?.34:0.;
                 for(const auto& Q:Polygon) Batch.Points.Add(BasePoint+Dir*Q.X+Across*Q.Y+FVector(0,0,Q.Z+Levels[Ink]+Bias));
                 for(int32 K=2;K<Polygon.Num();++K) Batch.Triangles.Append({Base,Base+K-1,Base+K});
             };
             if(Road){
                 const double W=Road->Carriage(Start.X);
                 const bool Stop=Mode==15 && Start.X==-18537.;
-                const bool Rails=Mode==15 || Mode==17 || Mode==25 || Mode==28;
+                const bool Rails=Mode==15 || Mode==17 || Mode==25 || Mode==28 || Mode==33;
                 const bool Foot=Mode==20 || Mode==22 || Mode==24 || Mode==27;
                 if(Foot){
                     Paint(Mode==27?3:9,0,Len,-W,W);
@@ -959,11 +999,12 @@ struct FGrid
                 }
                 Paint(Mode<=13?6:3,0,Len,-W,W);
                 if(Rails){
-                    const double Offset=Mode==25?200.:(Mode==15 || Mode==28)?170.:195.;
+                    const double Offset=(Mode==25 || (Mode==28 && Start.Y<9000.))?200.:(Mode==15 || Mode==28 || Mode==33)?170.:195.;
                     for(double D:{-Offset,Offset})for(double S:{-50.,50.}){
                         const double T=D+S;
-                        Paint(7,0,Len,T-8,T+8);
-                        Paint(2,0,Len,T-3,T+3);
+                        const double Taper=Mode==28 && Start.X==-139544.?(D>0.?30.:-30.)/Len:0.;
+                        Paint(7,0,Len,T-8,T+8,Taper);
+                        Paint(2,0,Len,T-3,T+3,Taper);
                     }
                 }
                 if(Mode==15 && Start.X==0.)for(double T:{-410.,-310.,-50.,50.,310.,410.})Paint(0,95.,495.,T-24.,T+24.);
@@ -980,7 +1021,7 @@ struct FGrid
                         for(double D:{-294.,294.})Paint(0,U,U+157.,D-6.,D+6.);
                     }
                 }
-                if(Mode==28)for(double D:{-421.,421.})for(double T:{-7.,0.,7.})Paint(5,290.,Len-310.,D+T-2.,D+T+2.);
+                if(Mode==28 && (Start.X==-148413. || Start.X==-158565.))for(double D:{-421.,421.})for(double T:{-7.,0.,7.})Paint(5,290.,Len-310.,D+T-2.,D+T+2.);
                 if(Mode==23 || Stop){
                     for(double D:{-21.,21.})Paint(5,0,Len,D-5,D+5);
                 }
@@ -988,6 +1029,11 @@ struct FGrid
                     const double Outward=Mode==15?(Stop?(Sign>0.?810.:590.):Start.X< -18537.?660.:790.):Mode==13?W:Road->Outer;
                     // Leave the pavement open at the three side streets.
                     double Begin=0.,EndU=Len;
+                    if(Mode==25 && Sign<0. && End.X==-138900.)EndU-=535.;
+                    if(Mode==25 && Sign<0. && Start.X==-138900.)Begin=880.;
+                    if(Mode==28 && Start.Y<(Sign<0.?7969.:8612.))continue;
+                    if(Mode==28 && Start.X==-155242.)
+                        for(double U=95.;U<Len-225.;U+=410.)Paint(0,U,U+208.,Sign*304.-6.,Sign*304.+6.);
                     if(Mode==25 && Sign<0. && Start.X<=-110232. && Start.X> -110880.)continue;
                     if(Mode==26 && Start.X==-110880.)Begin=Sign<0.?1470.:275.;
                     if((Mode==17 && Start.X==-28150. && Sign>0.) || (Mode==19 && Start.X==-32250. && Sign<0.))Begin=435.;
@@ -1026,6 +1072,17 @@ struct FGrid
                         for(int Bar=0;Bar<9;++Bar)Paint(2,U+5.+Bar*6.,U+7.+Bar*6.,V-12,V+12);
                     }
                 }
+                continue;
+            }
+            if(Mode==32){
+                Paint(6,0,1880,-1340,1370);
+                Paint(6,1880,2825,-1045,1090);
+                Paint(6,2825,Len,472,1072);
+                for(double T:{499.,1045.}){
+                    Paint(5,2825,5700,T-10,T+10);
+                    Paint(1,2825,5700,T-2,T+2);
+                }
+                for(double T:{-848.,925.})Paint(5,1050,2810,T-9,T+9);
                 continue;
             }
             if(Mode==11){
@@ -1124,6 +1181,7 @@ struct FGrid
             };
             Corridor(SpitalLine,4);Corridor(MarktLine,5);Corridor(KramLine,6);
             Corridor(Alley1,7);Corridor(Alley2,7);Corridor(Alley3,7);Corridor(Alley4,7);
+            Segment(FVector(4205,-22671,0),FVector(4955,-16758,0),32);
             Corridor(Alley5,8);Corridor(Alley6,9);Corridor(Alley7,10);
             Corridor(TramRoute,1); Corridor(RoadRoute,2);
             for(const auto& Road:DistrictRoads())if(Road.Near(X+6300.,Y+6300.,6790.))Corridor(Road.Route,Road.Mode,&Road);
@@ -1615,9 +1673,17 @@ struct FGrid
             { C.Owner->Destroy(); C.Owner.Reset(); C.Planted=false; Dropped=true; }
         }
         // Give preceding frames time to release stale physics bodies after teleport.
-        if(Next && Best<FMath::Square(22600.))Load(*Next);
-        else if(Grove)PlantCell(*Grove);
-        else if(Next)Load(*Next);
+        if(!Next && !Grove)return;
+        const bool Trees=Grove && (!Next || Best>=FMath::Square(22600.));
+        FCell& Work=Trees?*Grove:*Next;
+#if !UE_BUILD_SHIPPING
+        const double Before=FPlatformTime::Seconds();
+#endif
+        if(Trees)PlantCell(Work); else Load(Work);
+#if !UE_BUILD_SHIPPING
+        const double Ms=(FPlatformTime::Seconds()-Before)*1000.;
+        if(Ms>4.) UE_LOG(LogTemp,Display,TEXT("SL_CELL kind=%s x=%.0f y=%.0f ms=%.2f"),Trees?TEXT("canopy"):TEXT("district"),Work.Centre.X,Work.Centre.Y,Ms);
+#endif
     }
 };
 #if WITH_EDITOR

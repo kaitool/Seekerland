@@ -621,11 +621,21 @@ void ASLRunner::Tick(float Dt)
             }
         }
 #if !WITH_EDITOR && !UE_BUILD_SHIPPING
-        // One wall-clock sample of the first standalone walk per process.
+        // Avoid mixed samples across fast travel, changing levels or focus loss.
         static int32 Frames = 0;
         static double StartTime = 0.;
         static double Previous = 0.;
         static TArray<double> Durations;
+        static FVector SampleOrigin=FVector::ZeroVector;
+        static TWeakObjectPtr<ASLRunner> Tracked;
+        static double NextSample=0.;
+        const FVector Here=GetActorLocation();
+        if(Tracked.Get()!=this || FVector::DistSquared2D(Here,SampleOrigin)>FMath::Square(8500.)){
+            Tracked=this; SampleOrigin=Here; Frames=0; Durations.Reset(); NextSample=0.;
+        }
+        if(Frames>240 && GetWorld()->GetTimeSeconds()>=NextSample){
+            Frames=0; SampleOrigin=Here;
+        }
         if (Frames <= 240 && !FApp::HasFocus()) { Frames=0; Durations.Reset(); }
         if (Frames <= 240 && FApp::HasFocus() && GetWorld()->GetTimeSeconds() > 8.)
         {
@@ -636,9 +646,9 @@ void ASLRunner::Tick(float Dt)
             if (Frames == 240)
             {
                 Durations.Sort();
-                UE_LOG(LogTemp, Display, TEXT("SL_BERN_TIMING frames=240 mean_fps=%.2f median_ms=%.2f p95_ms=%.2f max_ms=%.2f"),
-                    240. / (Now - StartTime), (Durations[119] + Durations[120]) * .5, Durations[227], Durations.Last());
-                Durations.Empty();
+                UE_LOG(LogTemp, Display, TEXT("SL_BERN_TIMING frames=240 mean_fps=%.2f median_ms=%.2f p95_ms=%.2f max_ms=%.2f x=%.0f y=%.0f"),
+                    240. / (Now - StartTime), (Durations[119] + Durations[120]) * .5, Durations[227], Durations.Last(),Here.X,Here.Y);
+                Durations.Reset(); NextSample=GetWorld()->GetTimeSeconds()+30.;
             }
             ++Frames;
         }
