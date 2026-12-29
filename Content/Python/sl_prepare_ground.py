@@ -1,4 +1,5 @@
-"""Create one new terrain material in a fresh editor. Never save a map."""
+"""Create missing versioned Bern materials in a fresh editor. Never save a map."""
+import os
 import sys
 from pathlib import Path
 
@@ -14,4 +15,14 @@ from sl_art import material
 terrain = material("M_BernUfer", family="commons")
 if terrain.get_name() != "M_BernUfer_V3":
     raise RuntimeError("Unexpected Bern material")
+for finish, kind in [("Aare","aare"), ("Vorplatz","forecourt"), ("Hallenboden","hallfloor")]:
+    surface = material("M_Bern" + finish, family=kind)
+    if surface.get_name() != "M_Bern" + finish + "_V3":
+        raise RuntimeError("Missing material " + finish)
+if os.environ.get("SL_CITY_PROPS") == "1":
+    try:
+        import sl_import_city_props
+        sl_import_city_props.run()
+    except Exception as problem:
+        ue.log_warning("SL_CITY_SKIP " + str(problem))
 ue.log("SL_UFER_READY")

@@ -143,18 +143,24 @@ def create_level():
 
 
 def prepare_ground():
-    # Existing levels are never regenerated. Only a new versioned material
-    # is saved. A later launch does not reopen the editor to create it.
-    ground = ROOT / "Content/Seekerland/Materials/M_BernUfer_V3.uasset"
-    if ground.is_file() and ground.stat().st_size > 0:
+    # Keep existing levels intact and only prepare missing finishes.
+    targets = [ROOT / ("Content/Seekerland/Materials/M_Bern" + part + "_V3.uasset")
+               for part in ("Ufer","Aare","Vorplatz","Hallenboden")]
+    def ready():
+        return all(p.is_file() and p.stat().st_size > 0 for p in targets)
+    if ready() and os.environ.get("SL_CITY_PROPS") != "1":
         return
     script = ROOT / "Content/Python/sl_prepare_ground.py"
     LOGS.mkdir(parents=True, exist_ok=True)
     log = LOGS / ("BernGround-" + str(time.time_ns()) + ".log")
     command(EDITOR, PROJECT, "-ExecutePythonScript=" + str(script),
             "-unattended", "-nop4", "-nosplash", "-abslog=" + str(log))
-    if not ground.is_file() or not log.is_file() or "SL_UFER_READY" not in log.read_text(errors="replace"):
+    if not ready() or not log.is_file() or "SL_UFER_READY" not in log.read_text(errors="replace"):
         raise RuntimeError("Ground preparation failed. Check " + str(log))
+    if os.environ.get("SL_CITY_PROPS") == "1":
+        for line in log.read_text(errors="replace").splitlines():
+            if "SL_CITY_" in line or "SL_PROPS" in line:
+                print(line, flush=True)
 
 
 def test():

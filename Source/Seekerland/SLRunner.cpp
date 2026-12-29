@@ -755,6 +755,7 @@ void ASLRunner::UpdateStreetMotion()
 void ASLRunner::Tick(float Dt)
 {
     Super::Tick(Dt);
+    if(ActorHasTag(FName(TEXT("SLMounted"))))return;
     UpdateRiver(Dt);
     if(SlideDuration>0. && (!IsSliding() || GetVelocity().Size2D()<110. || !AllowsMovement())) SlideDuration=0.;
     if (StreetLook && bHasAvatar) UpdateStreetMotion();

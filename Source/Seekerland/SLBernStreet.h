@@ -19,6 +19,7 @@
 #include "TimerManager.h"
 #include "SeekerAtmosphere.h"
 #include "BernPreview.h"
+namespace SLLanes{void ObserveTraffic(AActor* Unit,double X,double Y,double Z);}
 
 namespace SLBernStreet
 {
@@ -46,10 +47,13 @@ struct FBuilder
     // Scoped to one world build. Components own the MIDs after the builder goes away.
     struct FPalette {
         TWeakObjectPtr<UMaterialInterface> Swatches[Count];
-        TWeakObjectPtr<UMaterialInstanceDynamic> Bedroom,LivingRoom;
+        TWeakObjectPtr<UMaterialInstanceDynamic> Bedroom,LivingRoom,SchuetzenmatteWet;
     };
     FPalette* Palette=nullptr;
+    int32 LocalFloor=INDEX_NONE;
 #include "SLReitschule.inl"
+#include "SLQuartiere.inl"
+#include "SLReitProps.inl"
     void Share(const FBuilder& Base){Host=Base.Host;Palette=Base.Palette;}
     V Origin = V::ZeroVector, Along = V::ForwardVector, Out = V::RightVector;
     double Span = 0.;
@@ -83,7 +87,7 @@ struct FBuilder
             K.P.Add(At(Q)); K.N.Add(Axis(Normal));
             if(Id==PaintedPlaster || Id==WornPlaster || Id==AgedLime)K.Paint.Emplace(0,255,255,255);
             K.T.Emplace(Axis(Tangent),Flip);
-            const double Unit=Id==Asphalt?1./625.:Id==Concrete?1./260.:Id==GraniteBase || Id==WarmAshlar?1./210.:Id==KilnRed || Id==OchreBrick?1./200.:Id==ConcourseGranite || Id==HonedLimestone?1./184.:Id==PolishedSill?1./135.:Id==WalnutSeat?1./155.:Id==CutStone || Id==AgedLime?1./215.:Id==PowderSteel?1./110.:Id==Lamella?1./240.:Id==PaintedPlaster || Id==WornPlaster?1./200.:.01;
+            const double Unit=Id==LocalFloor?.01:Id==Asphalt?1./625.:Id==Concrete?1./260.:Id==GraniteBase || Id==WarmAshlar?1./210.:Id==KilnRed || Id==OchreBrick?1./200.:Id==ConcourseGranite || Id==HonedLimestone?1./184.:Id==PolishedSill?1./135.:Id==WalnutSeat?1./155.:Id==CutStone || Id==AgedLime?1./215.:Id==PowderSteel?1./110.:Id==Lamella?1./240.:Id==PaintedPlaster || Id==WornPlaster?1./200.:.01;
             K.UV.Emplace(Unit*V::DotProduct(Q,U),Unit*V::DotProduct(Q,W));
         }
         K.I.Append({Base,Base+1,Base+2,Base,Base+2,Base+3});
@@ -3910,6 +3914,7 @@ struct FBuilder
         {
             const int32 Steps=16;
             V Prev[17];
+            double Run=0.;
             for(int J=0;J<N-1;++J)
             {
                 const V A=Path[J],B=Path[J+1];
@@ -3936,10 +3941,26 @@ struct FBuilder
                             if(P.X> -16500. && P.X<20200.)Courses.Add(P.X);
                         }
                         Row[I]=P;
-                        if(I && (J||K)) Face(Ridge,Prev[I-1],Prev[I],P,Row[I-1],V::UpVector);
+                        if(I && (J||K)){
+                            auto& Channel=Parts[Ridge];
+                            const int32 Before=Channel.P.Num();
+                            Face(Ridge,Prev[I-1],Prev[I],P,Row[I-1],V::UpVector);
+                            const double Seg=V::Dist2D(A,B)/L;
+                            const double V1=-.01*(Run+Seg*K),V0=V1+.01*Seg;
+                            const double U1=(I-8)*4.,U0=U1-4.;
+                            // Face may swap B/D to orient the polygon. Match actual positions.
+                            for(int32 M=Before;M<Channel.P.Num();++M){
+                                const V Here=Channel.P[M];
+                                const bool Right=Here==Prev[I] || Here==P;
+                                const bool NewRow=Here==P || Here==Row[I-1];
+                                Channel.UV[M]=FVector2D(Right?U1:U0,NewRow?V1:V0);
+                                Channel.T[M]=FProcMeshTangent((NewRow?Row[I]-Row[I-1]:Prev[I]-Prev[I-1]).GetSafeNormal2D(),false);
+                            }
+                        }
                     }
                     for(int I=0;I<=Steps;++I) Prev[I]=Row[I];
                 }
+                Run+=V::Dist2D(A,B);
             }
         };
         Reach(Main,UE_ARRAY_COUNT(Main),MainWidth); Reach(Upper,UE_ARRAY_COUNT(Upper),UpperWidth);
@@ -3977,12 +3998,12 @@ struct FBuilder
         for(int32 J=0;J<Sheet.P.Num();++J)
         {
             const V P=Sheet.P[J];
-            Sheet.UV[J]=FVector2D(P.X*.0031+.42*FMath::Sin(P.Y*.0021+P.X*.0009),
-                                  P.Y*.0082+.68*FMath::Sin(P.X*.0011-P.Y*.00092));
+            if(J>=WeirStart)Sheet.UV[J]=FVector2D(256.+P.X*.0031,-P.Z*.01);
             const V Wave(.022*FMath::Sin(P.X*.006+P.Y*.003),.017*FMath::Cos(P.Y*.005-P.X*.004),0.);
             const V N=((J>=WeirStart?Sheet.N[J]:V::UpVector)+Wave).GetSafeNormal();
             Sheet.N[J]=N;
-            Sheet.T[J]=FProcMeshTangent((V::ForwardVector-N*N.X).GetSafeNormal(),false);
+            const V U=J>=WeirStart?V::ForwardVector:Sheet.T[J].TangentX;
+            Sheet.T[J]=FProcMeshTangent((U-N*V::DotProduct(U,N)).GetSafeNormal(),false);
         }
     }
     // West tower, site frame and profile stations from the LV95 survey (cm).
@@ -4936,6 +4957,16 @@ struct FBuilder
                 Block(T,80,319,180,28,262);
             }
         }
+        // Public bench, kept clear of the church entrance.
+        Block(2890,123,134,122,24,25);
+        for(double X:{2800.,2980.}){
+            Box(PowderSteel,X-3,X+3,101,144,103,153);
+            Box(PowderSteel,X-3,X+3,96,102,126,197);
+        }
+        for(int K=0;K<5;++K)Box(WalnutSeat,2768,3012,100+K*9,108+K*9,151,157);
+        for(int K=0;K<3;++K)Box(WalnutSeat,2768,3012,102,108,168+K*10,176+K*10);
+        Rod(Graphite,V(2968,121,158),V(2968,121,180),4.2,10);
+        Rod(Zinc,V(2968,121,180),V(2968,121,184),4.6,10);
         for(int I=0;I<80;++I)Rod(Cap,V(25+50*I,30,1393),V(25+50*I,30,1526),9.,6);
     }
     int TramUnit=0; // Each shell uses its own bogie frame.
@@ -13419,6 +13450,21 @@ struct FBuilder
             Mesh->CreateMeshSection(Id,B.P,B.I,B.N,B.UV,{},{},{},B.Paint,B.T,false);
             Triangles+=B.I.Num()/3;
             if(!FApp::CanEverRender())continue;
+            // Area-specific finishes must not enter the global swatch cache.
+            if(Id==LocalFloor || (Id==Ridge && bRiver)){
+                const TCHAR* LocalName=Id==Ridge?TEXT("Aare"):Id==WalnutSeat?TEXT("Hallenboden"):TEXT("Vorplatz");
+                const FString LocalPath=FString::Printf(TEXT("/Game/Seekerland/Materials/M_Bern%s_V3.M_Bern%s_V3"),LocalName,LocalName);
+                auto* LocalMat=LoadObject<UMaterialInterface>(nullptr,*LocalPath,nullptr,LOAD_NoWarn|LOAD_Quiet);
+                if(SLRegion::Usable(LocalMat)){
+                    if(Palette && Id!=WalnutSeat && Id!=Ridge){
+                        if(!Palette->SchuetzenmatteWet.IsValid())
+                            Palette->SchuetzenmatteWet=UMaterialInstanceDynamic::Create(LocalMat,Host);
+                        if(Palette->SchuetzenmatteWet.IsValid())LocalMat=Palette->SchuetzenmatteWet.Get();
+                    }
+                    Mesh->SetMaterial(Id,LocalMat);
+                    continue;
+                }
+            }
             // The wet river piers use a different stone material. Never share those two finishes.
             const bool Cache=Palette && Id!=Stone && Id!=Masonry && Id<Lamella;
             if(Cache && Palette->Swatches[Id].IsValid()){
@@ -13666,6 +13712,7 @@ inline void CityTram(AGameStateBase* Clock,UMaterialInterface* StoneMat,UMateria
         Base->SetMobility(EComponentMobility::Movable);Base->RegisterComponent();
         FBuilder Shell; Shell.Host=Car;Shell.Route3=South;Shell.TramUnit=K;Shell.Tram();Shell.Commit(StoneMat,Master,43000.f);
         Units.Add(Car);
+        SLLanes::ObserveTraffic(Car,269.,124.,155.);
     }
     auto Place=[Units,&Track](double Centre){
         for(int K=0;K<Units.Num();++K)if(auto* Car=Units[K].Get()){
@@ -13701,10 +13748,11 @@ inline void CityTram(AGameStateBase* Clock,UMaterialInterface* StoneMat,UMateria
             auto* PC=W->GetFirstPlayerController();const APawn* Pawn=PC?PC->GetPawn():nullptr;
             if(Pawn){
                 const V Player=Pawn->GetActorLocation();
+                const double Buffer=Pawn->ActorHasTag(FName(TEXT("SLMounted")))?235.:0.;
                 for(double S=1860.;S<4050.;S+=72.){
                     const V Q=Track.At(D+S*Dir);
-                    if(V::DistSquared2D(Q,Player)<FMath::Square(182.) && FMath::Abs(Player.Z-Q.Z)<314.){
-                        Free=FMath::Min(Free,FMath::Max(0.,S-2000.));break;
+                    if(V::DistSquared2D(Q,Player)<FMath::Square(182.+Buffer) && FMath::Abs(Player.Z-Q.Z)<314.){
+                        Free=FMath::Min(Free,FMath::Max(0.,S-2000.-Buffer));break;
                     }
                 }
             }
@@ -13761,7 +13809,7 @@ inline void Build(AGameStateBase* Clock, UMaterialInterface* Paving)
         FBuilder Apron; Apron.Share(B); Apron.Schuetzenmatte(); Apron.Commit(Paving?Paving:StoneMat,Master);
         FBuilder Rail; Rail.Share(B); Rail.SchuetzenViadukt(); Rail.Commit(StoneMat,Master,44800.f);
         FBuilder Kultur; Kultur.Share(B); Kultur.ReitHall(); Kultur.ReitRanges(); Kultur.Commit(StoneMat,Master,38700.f);
-        FBuilder Hof; Hof.Share(B); Hof.ReitCourt(); Hof.Commit(StoneMat,Master,14800.f);
+        FBuilder Hof; Hof.Share(B); Hof.ReitCourt(); Hof.ReitDressing(); Hof.Commit(StoneMat,Master,14800.f);
         FBuilder Sommer; Sommer.Share(B); Sommer.ReitGrove(); Sommer.Commit(StoneMat,Master,28700.f);
     }
     FBuilder North; North.Share(B); North.Waisenhaus(); North.Hollaender(); North.Commit(StoneMat,Master,27200.f);
@@ -13817,6 +13865,10 @@ inline void Build(AGameStateBase* Clock, UMaterialInterface* Paving)
         FBuilder Schoenau; Schoenau.Share(B); Schoenau.Schoenausteg(); Schoenau.SchoenauBrunnen(); Schoenau.Commit(StoneMat,Master,44000.f);
         FBuilder Grove; Grove.Share(B); Grove.Eichholz(); Grove.Commit(StoneMat,Master,21000.f);
         FBuilder Park; Park.Share(B); Park.Baerenpark(); Park.AltesDepot(); Park.Commit(StoneMat,Master,42500.f);
+        {FBuilder Q;Q.Share(B);Q.SchweizerhofLounge();Q.Commit(StoneMat,Master,33500.f);}
+        {FBuilder Q;Q.Share(B);Q.Landolt24();Q.Commit(StoneMat,Master,18500.f);}
+        {FBuilder Q;Q.Share(B);Q.SulgenauFront();Q.Commit(StoneMat,Master,21000.f);}
+        {FBuilder Q;Q.Share(B);Q.BaerenDetails();Q.Commit(StoneMat,Master,16000.f);}
         FBuilder Post; Post.Share(B); Post.BollwerkSteg(); Post.Aarbergertor(); Post.Commit(StoneMat,Master,24800.f);
         FBuilder Korntal; Korntal.Share(B); Korntal.Kornbruecke(); Korntal.Commit(StoneMat,Master,42500.f);
         FBuilder Steel; Steel.Share(B); Steel.Kirchenfeld(); Steel.Commit(StoneMat,Master,41400.f);
@@ -13877,13 +13929,14 @@ inline void Build(AGameStateBase* Clock, UMaterialInterface* Paving)
     if(Wet && Paved && World->GetNetMode()!=NM_DedicatedServer)
     {
         TWeakObjectPtr<UMaterialInstanceDynamic> Weak=Wet;
-        auto Refresh=[Clock,Weak,Bedroom=Palette.Bedroom,Living=Palette.LivingRoom]()
+        auto Refresh=[Clock,Weak,Bedroom=Palette.Bedroom,Living=Palette.LivingRoom,Yard=Palette.SchuetzenmatteWet]()
         {
             const double Time=FMath::Max(0.,double(Clock->GetServerWorldTimeSeconds()));
             const float Phase=static_cast<float>(FMath::Fmod(Time+232.,420.));
             const bool Dusk=Clock->ActorHasTag(TEXT("SL_Dusk"));
             if(auto* M=Bedroom.Get()) M->SetScalarParameterValue(TEXT("Wetness"),Dusk?18.f:0.f);
             if(auto* M=Living.Get()) M->SetScalarParameterValue(TEXT("Wetness"),Dusk?46.f:0.f);
+            if(auto* M=Yard.Get()) M->SetScalarParameterValue(TEXT("Wetness"),SLWeather::AtPhase(Phase).Soil);
             if(auto* M=Weak.Get()) M->SetScalarParameterValue(TEXT("Wetness"),SLWeather::AtPhase(Phase).Soil);
         };
         Refresh();

@@ -48,6 +48,67 @@ float {key};
     slRelief -= (slAxis*slGrad.x + slCross*slGrad.y)*({bump}*slBand);
 }}
 """
+    if family == 'forecourt':
+        return field + """
+// Metres in the hall frame. Repaired asphalt, exposed aggregate and runoff.
+// Let the low patches catch rain rather than turning the full yard glossy.
+float2 slRoad = StoneUV + .09*float2(slPatch,slMacro)+.026*slChip;
+float slScar = abs(frac(slRoad.x*.104 + slRoad.y*.043+.019*slMacro)-.5);
+float slSeam = (1.-smoothstep(.0006,.0035+slPx*.12,slScar))*(1.-smoothstep(.025,.16,slPx));
+float slRepair = smoothstep(.065,.135,slMacro-.31*slPatch+.08*slChip);
+float slFines = saturate(.44+1.37*slSand+slGrit);
+float slLow = .45+.88*slMacro-.43*slPatch-.17*slChip+.18*slSeam;
+float slPond = smoothstep(.65,.81,slLow*slRain);
+float slDamp = saturate((slLow+.21)*slRain);
+float3 slMix = lerp(float3(.115,.105,.094),float3(.061,.063,.066),slRepair);
+slMix *= (1.+.42*slPatch+.27*slChip+.38*slGrit+.4*slSand-.39*slSeam);
+slMix += float3(.04,.038,.036)*slFines*slFines;
+StoneNormal=normalize(float3(slRelief*(1.18-.99*slPond),1.));
+StoneRough=lerp(.855-.29*slDamp+.082*slChip,.158+.04*slPatch,slPond);
+StoneAO=saturate(.96-.23*slSeam+.11*slGrit);
+return slMix*(1.-.39*slDamp);
+"""
+    if family == 'hallfloor':
+        return field + """
+// Slab joints, scuffs, mineral dust and dark margins by the two walls.
+float2 slSlab = frac((StoneUV+slGrit*.004)/float2(4.75,5.)+.5);
+float2 slCut = abs(slSlab-.5)*float2(4.75,5.);
+float slJoint = (1.-smoothstep(.003,.011+slPx,min(slCut.x,slCut.y)))*(1.-smoothstep(.012,.12,slPx));
+float slEdge = smoothstep(11.95,14.35,abs(StoneUV.x)+.73*slMacro);
+float slTraffic = smoothstep(.04,.28,slMacro+.39*slPatch+.071*slChip);
+float slHeel = smoothstep(.2,.4,slGrit+.26*slChip)*slTraffic;
+float3 slBed = lerp(float3(.13,.114,.095),float3(.074,.071,.067),slTraffic);
+StoneAO=saturate(.97-.32*slJoint-.14*slEdge);
+StoneRough=clamp(.72-.16*slTraffic+.076*slPatch+.15*slHeel,.44,.9);
+StoneNormal=normalize(float3(slRelief*.38,1.));
+return slBed*(1.-.35*slJoint-.28*slEdge+.31*slPatch+.21*slSand+.19*slChip-.23*slHeel);
+"""
+    if family == 'aare':
+        return field + """
+// +Y follows the surveyed centreline downstream. X is a signed bank station.
+// A separate strip parameterises the overflow, preserving continuous tile UVs.
+float slFall = step(140., StoneUV.x);
+float2 slQ = StoneUV-float2(256.*slFall,0.);
+float slBank = smoothstep(25.1,32.,abs(slQ.x))*(1.-slFall);
+float slFine = 1.-smoothstep(.035,.22,slPx);
+float slMid = 1.-smoothstep(.12,.52,slPx);
+float slT = fmod(FlowTime,628.31853);
+float slRoll = sin(.91*slQ.x+.46*slQ.y-.5*slT+1.7*slMacro);
+float slA = sin(slQ.x*1.86+slQ.y*3.1-4.1*slT+1.34*slRoll+.6*slPatch);
+float slB = sin(-slQ.x*5.3+slQ.y*5.8-6.9*slT+1.1*slA);
+float slC = sin(slQ.x*13.5+slQ.y*11.-10.2*slT+1.9*slB+.65*slChip);
+float slFleck = smoothstep(.62,1.16,.49*slB+.46*slC+.61*slPatch+.3*slRoll);
+float slFoam = saturate(slFall*(.53+.51*slPatch+.18*slB)+slFleck*(.045+.55*slBank)*slFine);
+float2 slSlope = float2(.024*slRoll+.022*slA,.033*slA-.016*slRoll)*slMid;
+slSlope+=slFine*float2(.034*slB+.016*slC,.021*slB-.026*slC);
+StoneNormal=normalize(float3(slSlope*(1.+slFall*1.22)+slRelief*(.031+.25*slFoam),1.));
+StoneAO = 1.;
+StoneRough=clamp(.131+.027*slB*slFine+.083*slBank+.27*slFoam,.085,.56);
+float slDeep=saturate(.52+.27*slRoll+.43*slMacro+.12*slA*slMid);
+float3 slRiver=lerp(float3(.006,.074,.089),float3(.018,.216,.195),slDeep);
+slRiver=lerp(slRiver,float3(.082,.166,.113)*(1.+.44*slPatch),slBank*.62);
+return lerp(slRiver,float3(.49,.65,.62),slFoam);
+"""
     if family == 'river':
         return field + """
 float2 q = StoneUV;
@@ -289,7 +350,7 @@ def material(name, paving=False, family="stone"):
     rain = prop(node(u.MaterialExpressionScalarParameter, -960, 120),
                 parameter_name="Wetness", default_value=.84)
     inputs = [("StoneUV", uv), ("RainAmount", rain)]
-    if family == 'river':
+    if family in ('river', 'aare'):
         inputs.append(('FlowTime', node(u.MaterialExpressionTime, -960, 380)))
     if family == 'commons':
         inputs.append(('Canopy', prop(node(u.MaterialExpressionTextureCoordinate, -960, 380), coordinate_index=1)))
@@ -351,6 +412,9 @@ def surfaces():
     material('M_BernCommons', family='commons')
     material('M_BernUfer', family='commons')
     material('M_BernFlow', family='river')
+    material('M_BernAare', family='aare')
+    material('M_BernVorplatz', family='forecourt')
+    material('M_BernHallenboden', family='hallfloor')
     material('M_BernShop', family='shop')
     return roof, ground
 

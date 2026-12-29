@@ -11,11 +11,15 @@ struct FReitWalk
     FVector Previous=FVector::ZeroVector;
     int FrameCount=0,ViewIndex=0,Waypoint=0,Images=0,Frames=0;
     bool WasHidden=false,Passed=false;
+    int LastPlace=INDEX_NONE;
+    TArray<float> DeltaMS;
+    double SampleTime=0.;
     struct FFrame
     {
         const TCHAR* Label;
         FVector Eye,Target;
         float Fov;
+        int Place=INDEX_NONE;
     };
 
     static int Destination(){
@@ -39,8 +43,9 @@ struct FReitWalk
     }
     bool SetCamera(UWorld* W,APlayerController* PC,const FFrame& ShotView)
     {
-        const FVector Origin=FromHall(ShotView.Eye);
-        const FRotator Look=(FromHall(ShotView.Target)-Origin).Rotation();
+        const bool Local=ShotView.Place==INDEX_NONE;
+        const FVector Origin=Local?FromHall(ShotView.Eye):ShotView.Eye;
+        const FRotator Look=((Local?FromHall(ShotView.Target):ShotView.Target)-Origin).Rotation();
         if(!Tripod.IsValid()){
             FActorSpawnParameters Params;
             Params.ObjectFlags|=RF_Transient;
@@ -60,6 +65,14 @@ struct FReitWalk
     void Result(ASLRunner* P,const TCHAR* Why,bool Success,double Now)
     {
         Passed=Success;
+        if(DeltaMS.Num()>0){
+            DeltaMS.Sort();
+            int LongFrames=0;
+            for(float Millis:DeltaMS)if(Millis>50.f)++LongFrames;
+            UE_LOG(LogTemp,Display,TEXT("SL_WALK_TIME n=%d median_ms=%.2f p95_ms=%.2f max_ms=%.2f over_50ms=%d"),
+                DeltaMS.Num(),DeltaMS[(DeltaMS.Num()-1)/2],DeltaMS[FMath::CeilToInt32(.95*DeltaMS.Num())-1],
+                DeltaMS.Last(),LongFrames);
+        }
         UE_LOG(LogTemp,Display,TEXT("SL_REIT_ROUTE result=%s reason=%s waypoint=%d distance_m=%.2f seconds=%.2f frames=%d position=%s images=%d"),
             Success?TEXT("PASS"):TEXT("FAIL"),Why,Waypoint,Travel*.01,Now-Start,Frames,*P->GetActorLocation().ToString(),Images);
         P->GetCharacterMovement()->StopMovementImmediately();
@@ -80,6 +93,9 @@ struct FReitWalk
         };
         const FVector Pos=P->GetActorLocation();
         const double Dt=FMath::Max(0.,Now-LastTime),Delta=FVector::Dist2D(Pos,Previous);
+        const double TickTime=FPlatformTime::Seconds();
+        if(SampleTime>0.)DeltaMS.Add(float((TickTime-SampleTime)*1000.));
+        SampleTime=TickTime;
         LastTime=Now;Previous=Pos;++Frames;
         if(Delta>FMath::Max(145.,Dt*920.+65.) || Pos.Z<3200. || Pos.Y< -68900. || P->bInRiver){
             Result(P,TEXT("unexpected-position"),false,Now);return;
@@ -136,10 +152,17 @@ struct FReitWalk
             UE_LOG(LogTemp,Display,TEXT("SL_REIT_CANCEL manual input"));
             return false;
         }
+        // World-frame stops request a real cell focus before the camera is set.
         static const FFrame Views[]={
-            {TEXT("Vorplatz"),{-1120,4310,186},{-961,2070,648},111.f},
-            {TEXT("Innenhof"),{-1760,-362,162},{-1980,-2680,283},86.f},
-            {TEXT("GrosseHalle"),{276,2014,176},{-70,-862,776},92.f}};
+            {TEXT("Vorplatz"),{-2030,3860,187},{-1520,2110,553},112.f},
+            {TEXT("Innenhof"),{-1771,86,164},{-1990,-2280,274},91.f},
+            {TEXT("GrosseHalle"),{357,965,167},{-76,-1430,528},88.f},
+            {TEXT("Schweizerhof"),{-84545,-23778,4297},{-83261,-24238,4756},95.f,113},
+            {TEXT("Hotelhalle"),{-82745,-24376,4268},{-81976,-24564,4276},96.f,113},
+            {TEXT("Landoltstrasse24"),{-90419,113287,2113},{-91508,113465,2226},91.f,114},
+            {TEXT("Sulgenau"),{-121877,65830,2214},{-120678,66346,2472},97.f,107},
+            {TEXT("Baerengraben"),{59612,-18104,2220},{60201,-16048,1714},95.f,47},
+            {TEXT("Aare"),{54502,-12231,180},{49600,-11033,-312},87.f,33}};
         ++FrameCount;
         const double Elapsed=Now-Since;
         switch(Step){
@@ -167,7 +190,19 @@ struct FReitWalk
             P->bHideFieldHud=true;Change(EStep::Camera,Now);
             break;
         case EStep::Camera:
-            if(ViewIndex==int(UE_ARRAY_COUNT(Views)) || !SetCamera(W,PC,Views[ViewIndex])){
+            if(ViewIndex==int(UE_ARRAY_COUNT(Views))){
+                Restore(P,PC);Change(EStep::Station,Now);break;
+            }
+            if(LastPlace!=Views[ViewIndex].Place){
+                if(!Visit(W,PC,P,Views[ViewIndex].Place)){
+                    if(Elapsed<9.)break;
+                    UE_LOG(LogTemp,Warning,TEXT("SL_REIT_PHOTO focus-failed %s"),Views[ViewIndex].Label);
+                    ++ViewIndex;Change(EStep::Camera,Now);break;
+                }
+                LastPlace=Views[ViewIndex].Place;
+                P->bHideFieldHud=true;
+            }
+            if(!SetCamera(W,PC,Views[ViewIndex])){
                 Restore(P,PC);Change(EStep::Station,Now);break;
             }
             Shot=FPaths::Combine(Directory,FString(Views[ViewIndex].Label)+TEXT(".png"));
@@ -201,7 +236,7 @@ struct FReitWalk
             if(!Passed && !Visit(W,PC,P,Destination()) && Elapsed<8.)break;
             PC->SetControlRotation(FRotator(6.,-133.,0));
             P->SetActorRotation(FRotator(0.,-133.,0));
-            P->ClientNotice(FString::Printf(TEXT("Reitschule  ·  %d/3 Fotos  ·  Weg %s"),Images,Passed?TEXT("geprüft"):TEXT("blockiert")));
+            P->ClientNotice(FString::Printf(TEXT("Reitschule  ·  %d/%d Fotos  ·  Weg %s"),Images,int(UE_ARRAY_COUNT(Views)),Passed?TEXT("geprüft"):TEXT("blockiert")));
             UE_LOG(LogTemp,Display,TEXT("SL_REIT_END location=%s"),*P->GetActorLocation().ToString());
             Change(EStep::Done,Now);break;
         case EStep::Done:break;

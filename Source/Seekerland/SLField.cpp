@@ -40,6 +40,7 @@
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/PlayerInput.h"
 #include "Net/UnrealNetwork.h"
+#include "SLRide.inl"
 
 namespace
 {
@@ -93,7 +94,7 @@ namespace SLLanes
         }
     };
     // The seated visitor uses the mannequin source and retarget graph, not a walk-only crowd skeleton.
-    void Reader(UWorld* W)
+    void Reader(UWorld* W,FVector Seat=FVector(-455.,-2709.,3386.),double Yaw=-5.143)
     {
         auto* Driver=LoadObject<USkeletalMesh>(nullptr,TEXT("/Game/Characters/UEFN_Mannequin/Meshes/SKM_UEFN_Mannequin.SKM_UEFN_Mannequin"));
         auto* Clip=LoadObject<UAnimSequence>(nullptr,TEXT("/Game/Characters/UEFN_Mannequin/Animations/Interactions/Bench/M_interaction_bench_idle_loop.M_interaction_bench_idle_loop"));
@@ -103,8 +104,7 @@ namespace SLLanes
         auto* Owner=W->SpawnActor<AActor>(); if(!Owner) return;
         auto* Pose=NewObject<USkeletalMeshComponent>(Owner);
         Owner->AddInstanceComponent(Pose); Owner->SetRootComponent(Pose);
-        const FVector Seat(-455.,-2709.,3386.);
-        Pose->SetWorldLocationAndRotation(Seat,FRotator(0,-5.143,0));
+        Pose->SetWorldLocationAndRotation(Seat,FRotator(0,Yaw,0));
         Pose->SetSkeletalMeshAsset(Driver); Pose->SetCollisionEnabled(ECollisionEnabled::NoCollision);
         Pose->SetCastShadow(false); Pose->SetHiddenInGame(true,false);
         Pose->VisibilityBasedAnimTickOption=EVisibilityBasedAnimTickOption::AlwaysTickPoseAndRefreshBones;
@@ -220,8 +220,10 @@ namespace SLLanes
         UWorld* W=Field->GetWorld();
         auto* Master=LoadObject<UMaterialInterface>(nullptr,TEXT("/Engine/TemplateResources/M_Template_Master.M_Template_Master"));
         if(!Master)return;
-        for(int Number=0;Number<4;++Number){
-            const bool Bike=Number>=2;
+        const int Fleet=4+(W->GetNetMode()==NM_Standalone?int(UE_ARRAY_COUNT(Ride::Bays)):0);
+        for(int Number=0;Number<Fleet;++Number){
+            const bool Parked=Number>=4;
+            const bool Bike=Parked?!Ride::Bays[Number-4].Asset:Number>=2;
             const double Dir=Number%2?-1.:1., Side=2750.-Dir*(Bike?451.:179.);
             auto* Vehicle=W->SpawnActor<AActor>();if(!Vehicle)continue;
             auto* Base=NewObject<USceneComponent>(Vehicle);
@@ -282,11 +284,13 @@ namespace SLLanes
                     Pivot->SetRelativeLocation(K==0?Hub:K==1?Fork:Crank); Wheels.Add(Pivot);
                 }
             }else{
-                const TCHAR* Path=Number?TEXT("/Game/VehicleVarietyPack/Meshes/SM_SUV.SM_SUV"):TEXT("/Game/VehicleVarietyPack/Meshes/SM_Hatchback.SM_Hatchback");
+                const TCHAR* Path=Parked?Ride::Bays[Number-4].Asset:Number?TEXT("/Game/VehicleVarietyPack/Meshes/SM_SUV.SM_SUV"):TEXT("/Game/VehicleVarietyPack/Meshes/SM_Hatchback.SM_Hatchback");
                 auto* Asset=LoadObject<UStaticMesh>(nullptr,Path);if(!Asset){ Vehicle->Destroy();continue; }
                 auto* Car=NewObject<UStaticMeshComponent>(Vehicle);Vehicle->AddInstanceComponent(Car);Car->SetupAttachment(Base);
                 Car->SetStaticMesh(Asset);Car->SetCollisionEnabled(ECollisionEnabled::NoCollision);Car->SetRelativeLocation(V(0,0,-Asset->GetBoundingBox().Min.Z)); Car->RegisterComponent();
             }
+            if(Parked){Ride::Park(Vehicle,Number-4,Wheels);continue;}
+            ObserveTraffic(Vehicle,Bike?92.:210.,Bike?29.:96.,86.);
             Passenger(W,Vehicle,Bike,Number);
             auto* Body=Vehicle->FindComponentByClass<USLStrokeMesh>();
             auto Position=[Side](double D){
@@ -334,8 +338,9 @@ namespace SLLanes
                     }
                     for(TActorIterator<ASLRunner> It(W);It;++It){
                         const V Delta=It->GetActorLocation()-P; const double Ahead=V::DotProduct(Tangent,Delta);
-                        if(Ahead>0. && FMath::Abs(Delta.Z)<270. && FMath::Abs(Delta.X*Tangent.Y-Delta.Y*Tangent.X)<(Bike?85.:158.))
-                            Free=FMath::Min(Free,FMath::Max(0.,Ahead-(Bike?165.:323.)));
+                        const double Buffer=It->ActorHasTag(FName(TEXT("SLMounted")))?235.:0.;
+                        if(Ahead>0. && FMath::Abs(Delta.Z)<270. && FMath::Abs(Delta.X*Tangent.Y-Delta.Y*Tangent.X)<Buffer+(Bike?85.:158.))
+                            Free=FMath::Min(Free,FMath::Max(0.,Ahead-Buffer-(Bike?165.:323.)));
                     }
                     const double Brake=Bike?203.:345.;
                     const double Wanted=FMath::Min(Cruise,FMath::Sqrt(2.*Brake*FMath::Max(0.,Free)));
@@ -354,6 +359,7 @@ namespace SLLanes
     // reload a gesture on a cue after the last actor stopped playing it.
     struct FResidentMotion
     {
+        TArray<TWeakObjectPtr<AActor>> Pedestrians;
         TStrongObjectPtr<UAnimSequence> Walk, Idle;
         TSharedPtr<FStreamableHandle> Open, Thumbs;
         TWeakObjectPtr<UAnimSequence> OpenSequence, ThumbSequence;
@@ -377,6 +383,8 @@ namespace SLLanes
             return Sequence.Get();
         }
     };
+
+#include "SLTownLife.inl"
 
     // Population on measured paths. Tree batches now belong to streamed survey cells.
     void Residents(ASLFieldState* Field)
@@ -532,46 +540,15 @@ namespace SLLanes
             };
             FVector P; FRotator R;
             Road(0.,P,R);
-            // Build the cosmetic child before BeginPlay so its standalone simulation never
-            // registers a parallel walking controller in a network world.
-            const FTransform Site(R,P+FVector(0,0,90));
-            auto* Holder=W->SpawnActorDeferred<AActor>(AActor::StaticClass(),Site,Field,nullptr,ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
-            if(!Holder) continue;
-            auto* Child=NewObject<UChildActorComponent>(Holder);
-            Holder->AddInstanceComponent(Child);
-            Holder->SetRootComponent(Child);
-            Child->SetWorldTransform(Site);
-            Child->SetChildActorClass(Type);
-            Child->RegisterComponent();
-            AActor* A=Child->GetChildActor();
-            if(A)
-            {
-                if(A->HasAuthority() && A->GetIsReplicated()) A->SetReplicates(false);
-                A->SetActorEnableCollision(false);
-                A->SetActorHiddenInGame(true);
-                TInlineComponentArray<UActorComponent*> Motion(A);
-                for(auto* C:Motion)
-                {
-                    const FString Kind=C->GetClass()->GetName();
-                    if(Kind.Contains(TEXT("Mover")) || Kind==TEXT("MassAgentComponent"))
-                    {
-                        C->Deactivate();
-                        if(C->IsRegistered()) C->UnregisterComponent();
-                    }
-                }
-            }
-            Holder->FinishSpawning(Site);
-            if(!IsValid(A) || A!=Child->GetChildActor()) { Holder->Destroy(); continue; }
-            A->SetActorTickEnabled(false);
-            UFunction* Set=A->FindFunction(TEXT("SetMetaHumanInstance"));
-            if (!Set || Set->ParmsSize!=sizeof(UObject*)) { Holder->Destroy(); continue; }
-            struct FLook { UObject* Instance; } Choice{Outfit};
-            A->ProcessEvent(Set,&Choice);
+            AActor* Holder=nullptr;
+            auto* A=MakeResident(Field,Type,Outfit,FTransform(R,P+FVector(0,0,90)),Holder,*CrowdClips);
+            if(!A) continue;
             const double Start=W->GetTimeSeconds();
             FTimerHandle Timer;
-            FTimerDelegate Move=FTimerDelegate::CreateWeakLambda(A,[A,Holder,CrowdClips,Road,Speed,Start,W,I,Centre,Social,StartOffset,Visual=TWeakObjectPtr<USkeletalMeshComponent>(),Ready=false,Reported=false,Gesturing=false,Height=90.,LastTime=-1.]() mutable
+            FTimerDelegate Move=FTimerDelegate::CreateWeakLambda(A,[A,Holder,CrowdClips,Road,Speed,Start,W,I,Centre,Social,StartOffset,Visual=TWeakObjectPtr<USkeletalMeshComponent>(),Ready=false,Reported=false,Gesturing=false,Height=90.,LastTime=-1.,WalkClock=FTownClock()]() mutable
             {
-                const double Age=W->GetTimeSeconds()-Start;
+                if(WalkClock.Held(A,W->GetTimeSeconds())) return;
+                const double Age=W->GetTimeSeconds()-Start-WalkClock.Paused;
                 if (!Ready)
                 {
                     TInlineComponentArray<USkeletalMeshComponent*> Parts(A);
@@ -693,6 +670,7 @@ namespace SLLanes
             W->GetTimerManager().SetTimer(Timer,Move,1.f/120.f,FTimerManagerTimerParameters{true,true,.35f});
         }
         CrowdClips->QueueGestures();
+        TownLife(Field,Type,CrowdClips,CachedLooks,Session);
     }
 }
 
@@ -965,13 +943,15 @@ namespace SLPlaces
         {{-58882.83,67745.04,298.32},-1.,TEXT("Dampf · Garten"),4.},
         {{3500,-7790,3386.3},-174.02,TEXT("Münsterchor"),41.},
         {{-88204.73,-21998.35,3672.62},51.,TEXT("Confiserie"),-3.},
-        {{-81997,-67590,3390},-133.,TEXT("Reitschule"),6.}
+        {{-81997,-67590,3390},-133.,TEXT("Reitschule"),6.},
+        {{-83712.22,-24279.89,4068.41},-13.87,TEXT("Schweizerhof"),0.},
+        {{-90698.49,113095.24,1913.26},155.51,TEXT("Landoltstrasse 24"),0.}
     };
     static const TCHAR* const Codes[]={TEXT("1"),TEXT("2"),TEXT("3"),TEXT("4"),TEXT("5"),TEXT("6"),TEXT("7"),TEXT("8"),TEXT("9"),TEXT("0"),TEXT("N"),TEXT("I"),TEXT("T"),TEXT("Y"),TEXT("F6"),TEXT("F7"),TEXT("F3"),TEXT("F4"),TEXT("F5"),TEXT("F8"),TEXT("F1"),TEXT("F2"),TEXT("B"),TEXT("V"),TEXT("Shift+1"),TEXT("Shift+2"),TEXT("Shift+3"),TEXT("Shift+4"),TEXT("Shift+5"),TEXT("Shift+6"),TEXT("Shift+7"),TEXT("Shift+8"),TEXT("Shift+9"),TEXT("Shift+0"),TEXT("Shift+N"),TEXT("Shift+I"),TEXT("Shift+T"),TEXT("Shift+Y"),TEXT("Shift+B"),TEXT("Shift+V"),TEXT("Shift+F1"),TEXT("Shift+F2"),TEXT("Shift+F3"),TEXT("Shift+F4"),TEXT("Shift+F5"),TEXT("Shift+F6"),TEXT("Shift+F7"),TEXT("Shift+F8"),
         TEXT("Alt+1"),TEXT("Alt+2"),TEXT("Alt+3"),TEXT("Alt+4"),TEXT("Alt+5"),TEXT("Alt+6"),TEXT("Alt+7"),TEXT("Alt+8"),TEXT("Alt+9"),TEXT("Alt+0"),TEXT("Alt+N"),TEXT("Alt+I"),TEXT("Alt+T"),TEXT("Alt+Y"),TEXT("Alt+B"),TEXT("Alt+V"),TEXT("Alt+F1"),TEXT("Alt+F2"),TEXT("Alt+F3"),TEXT("Alt+F4"),TEXT("Alt+F5"),TEXT("Alt+F6"),TEXT("Alt+F7"),TEXT("Alt+F8"),
         TEXT("S+A+1"),TEXT("S+A+2"),TEXT("S+A+3"),TEXT("S+A+4"),TEXT("S+A+5"),TEXT("S+A+6"),TEXT("S+A+7"),TEXT("S+A+8"),TEXT("S+A+9"),TEXT("S+A+0"),TEXT("S+A+N"),TEXT("S+A+I"),TEXT("S+A+T"),TEXT("S+A+Y"),TEXT("S+A+B"),TEXT("S+A+V"),TEXT("S+A+F1"),TEXT("S+A+F2"),TEXT("S+A+F3"),TEXT("S+A+F4"),TEXT("S+A+F5"),TEXT("S+A+F6"),TEXT("S+A+F7"),TEXT("S+A+F8"),
         TEXT("Z+1"),TEXT("Z+2"),TEXT("Z+3"),TEXT("Z+4"),TEXT("Z+5"),TEXT("Z+6"),TEXT("Z+7"),TEXT("Z+8"),TEXT("Z+9"),TEXT("Z+0"),
-        TEXT("Z+N"),TEXT("Z+I"),TEXT("Z+T"),TEXT("Z+Y"),TEXT("Z+B"),TEXT("Z+V"),TEXT("Z+F1")};
+        TEXT("Z+N"),TEXT("Z+I"),TEXT("Z+T"),TEXT("Z+Y"),TEXT("Z+B"),TEXT("Z+V"),TEXT("Z+F1"),TEXT("Z+F2"),TEXT("Z+F3")};
     static_assert(UE_ARRAY_COUNT(Codes)==UE_ARRAY_COUNT(Stops));
     inline constexpr int PageCount=(UE_ARRAY_COUNT(Stops)+PageSize-1)/PageSize;
     static_assert(PageCount==5);
@@ -1064,9 +1044,13 @@ namespace SLPlaces
         if(ReitRun && World->WorldType==EWorldType::Game && World->GetNetMode()==NM_Standalone &&
            Field->Phase==ESLRound::Explore && World->GetMapName().EndsWith(TEXT("Bern"))){
             static FReitWalk Trial;
-            if(Trial.Tick(Player,PC,World))return;
+            if(Trial.Tick(Player,PC,World)){
+                SLLanes::Ride::Nearest(SLLanes::Ride::Session(World),World,Player);
+                return;
+            }
         }
 #endif
+        if(World->GetNetMode()==NM_Standalone && Field->Phase==ESLRound::Explore && SLLanes::Ride::Update(Player,PC,World))return;
         // Development builds inherit view-mode shortcuts from BaseInput.ini. Reserve
         // our local exploration keys on the live input object, including after travel.
         static TWeakObjectPtr<UPlayerInput> CheckedInput;
@@ -1100,7 +1084,7 @@ namespace SLPlaces
         // Local exploration only. Advance once per key press, including after
         // walking away from the last viewpoint. A failed landing skips no steps.
         if(!Player->bMap && Field->Phase==ESLRound::Explore && PC->WasInputKeyJustPressed(EKeys::U)){
-            static constexpr int Tour[]={4,111,17,106,107,108,109,110,112};
+            static constexpr int Tour[]={4,111,17,106,107,108,109,110,112,113,114};
             static TWeakObjectPtr<ASLRunner> TourOwner;
             static int Next=0;
             if(TourOwner.Get()!=Player){TourOwner=Player;Next=0;}
@@ -1118,7 +1102,7 @@ namespace SLPlaces
             EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,EKeys::Five,EKeys::Six,EKeys::Seven,EKeys::Eight,EKeys::Nine,EKeys::Zero,EKeys::N,EKeys::I,EKeys::T,EKeys::Y,EKeys::B,EKeys::V,EKeys::F1,EKeys::F2,EKeys::F3,EKeys::F4,EKeys::F5,EKeys::F6,EKeys::F7,EKeys::F8,
             EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,EKeys::Five,EKeys::Six,EKeys::Seven,EKeys::Eight,EKeys::Nine,EKeys::Zero,EKeys::N,EKeys::I,EKeys::T,EKeys::Y,EKeys::B,EKeys::V,EKeys::F1,EKeys::F2,EKeys::F3,EKeys::F4,EKeys::F5,EKeys::F6,EKeys::F7,EKeys::F8,
             EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,EKeys::Five,EKeys::Six,EKeys::Seven,EKeys::Eight,EKeys::Nine,EKeys::Zero,
-            EKeys::N,EKeys::I,EKeys::T,EKeys::Y,EKeys::B,EKeys::V,EKeys::F1};
+            EKeys::N,EKeys::I,EKeys::T,EKeys::Y,EKeys::B,EKeys::V,EKeys::F1,EKeys::F2,EKeys::F3};
         static_assert(UE_ARRAY_COUNT(Keys)==UE_ARRAY_COUNT(Stops));
         // Travel and the on-screen map must select the same range, including on macOS Option.
         const int First=Player->bMap?Page(PC)*PageSize:0;
@@ -1437,6 +1421,18 @@ void ASLHud::DrawHUD()
     if (Explore)
     {
 
+        if(!P->bPhone && !P->bJoinAddress && GetWorld()->GetNetMode()==NM_Standalone){
+            bool Driving=false;
+            const FString Tip=SLLanes::Ride::Prompt(GetWorld(),Driving);
+            if(!Tip.IsEmpty()){
+                DrawRect(Ink,18*S,76*S,(Driving?512:315)*S,34*S);
+                Label(Tip,30,85,.96f,White);
+            }
+            if(Driving){
+                if(P->NoticeUntil>GetWorld()->GetRealTimeSeconds())Label(P->Notice,30,119,.94f,White);
+                return;
+            }
+        }
         if(!P->bPhone && (P->bJoinAddress || P->GetVelocity().Size2D()<5. || GetWorld()->GetTimeSeconds()<10.))
         {
             const float Left=W-327.f;

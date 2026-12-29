@@ -26,6 +26,7 @@ inline static const V BollwerkNord[]={
 
 void Schuetzenmatte()
 {
+    LocalFloor=Stone;
     Frame(V::ZeroVector,V::ForwardVector);
     constexpr int EdgeZ[]={5226,5207,5185,5165,5138,5106,5074,5040,5016,4989,4962,4931,4896,4860,4825,4790,4754,4720,4688,4690,4692,4701,
         4000,3995,3991,3986,3972,3980,3982,3977,3995,3988,3992,3999,3995,3997,3990,3996,3999,3997,4000,3996,3991,4003,
@@ -243,7 +244,27 @@ void ReitPrint(int I,V P,double Width,double Height)
         TEXT("/Game/Graffiti_Street_Art/Decals/M_T_0018_Inst.M_T_0018_Inst"),
         TEXT("/Game/Graffiti_Street_Art/Decals/M_T_0021_Inst.M_T_0021_Inst"),
         TEXT("/Game/Graffiti_Street_Art/Decals/M_T_0027_Inst.M_T_0027_Inst"),
-        TEXT("/Game/Graffiti_Street_Art/Decals/M_T_0032_Inst.M_T_0032_Inst")};
+        TEXT("/Game/Graffiti_Street_Art/Decals/M_T_0032_Inst.M_T_0032_Inst"),
+        TEXT("/Game/Graffiti_Street_Art/Decals/M_T_0012_Inst.M_T_0012_Inst"),
+        TEXT("/Game/Graffiti_Street_Art/Decals/M_T_0013_Inst.M_T_0013_Inst"),
+        TEXT("/Game/Graffiti_Street_Art/Decals/M_T_0014_Inst.M_T_0014_Inst"),
+        TEXT("/Game/Graffiti_Street_Art/Decals/M_T_0015_Inst.M_T_0015_Inst"),
+        TEXT("/Game/Graffiti_Street_Art/Decals/M_T_0016_Inst.M_T_0016_Inst"),
+        TEXT("/Game/Graffiti_Street_Art/Decals/M_T_0017_Inst.M_T_0017_Inst"),
+        TEXT("/Game/Graffiti_Street_Art/Decals/M_T_0019_Inst.M_T_0019_Inst"),
+        TEXT("/Game/Graffiti_Street_Art/Decals/M_T_0020_Inst.M_T_0020_Inst"),
+        TEXT("/Game/Graffiti_Street_Art/Decals/M_T_0022_Inst.M_T_0022_Inst"),
+        TEXT("/Game/Graffiti_Street_Art/Decals/M_T_0023_Inst.M_T_0023_Inst"),
+        TEXT("/Game/Graffiti_Street_Art/Decals/M_T_0024_Inst.M_T_0024_Inst"),
+        TEXT("/Game/Graffiti_Street_Art/Decals/M_T_0025_Inst.M_T_0025_Inst"),
+        TEXT("/Game/Graffiti_Street_Art/Decals/M_T_0026_Inst.M_T_0026_Inst"),
+        TEXT("/Game/Graffiti_Street_Art/Decals/M_T_0028_Inst.M_T_0028_Inst"),
+        TEXT("/Game/Graffiti_Street_Art/Decals/M_T_0029_Inst.M_T_0029_Inst"),
+        TEXT("/Game/Graffiti_Street_Art/Decals/M_T_0030_Inst.M_T_0030_Inst"),
+        TEXT("/Game/Graffiti_Street_Art/Decals/M_T_0031_Inst.M_T_0031_Inst"),
+        TEXT("/Game/Graffiti_Street_Art/Decals/M_T_0007_Inst.M_T_0007_Inst"),
+        TEXT("/Game/Graffiti_Street_Art/Decals/M_T_0008_Inst.M_T_0008_Inst"),
+        TEXT("/Game/Graffiti_Street_Art/Decals/M_T_0009_Inst.M_T_0009_Inst")};
     auto* Source=LoadObject<UMaterialInterface>(nullptr,Art[I%UE_ARRAY_COUNT(Art)],nullptr,LOAD_NoWarn | LOAD_Quiet);
     if(!Source)return;
     auto* Film=NewObject<UDecalComponent>(Host);
@@ -252,10 +273,105 @@ void ReitPrint(int I,V P,double Width,double Height)
     Film->SetRelativeLocationAndRotation(At(P)-Host->GetActorLocation(),
         FRotationMatrix::MakeFromXY(-Out,-V::UpVector).Rotator());
     Film->DecalSize=V(4.,Height*.5,Width*.5);
-    Film->SetFadeScreenSize(.019f);
+    Film->SetFadeScreenSize(.015f);
+    Film->SetSortOrder(1+I%3);
     Film->SetDecalMaterial(Source);
     Film->RegisterComponent();
 }
+// A layered paint pass in the facade frame. Scraped backing, wet runs and
+// interrupted stencil strokes are mesh sections, not hundreds of decal actors.
+void ReitPaint(double X,double Y,double Z,double W,double H,int Seed)
+{
+    FRandomStream Ink(9041+Seed*67);
+    const int Base[]={Oxblood,GreenCedar,DeepGlass,KilnRed,RailBlue,WornPlaster};
+    const int Pigment[]={Canvas,RedMetal,CopperShade,Linen,TrafficYellow,Pine};
+    const V N=V::RightVector;
+    const int F=Base[Seed%6];
+    for(int J=0;J<12;++J){
+        const double L=X+W*(J/12.-.5),R=L+W/12.+.1;
+        const double B=Z+Ink.FRandRange(0,7),T=Z+H-Ink.FRandRange(0,12);
+        Face(F,V(L,Y,B),V(R,Y,B+3),V(R,Y,T-7),V(L,Y,T),N);
+    }
+    for(int J=0;J<27;++J){
+        const double A=X+W*Ink.FRandRange(-.47,.44);
+        const double B=Z+H*Ink.FRandRange(.12,.91);
+        const double Stop=FMath::Max(Z,B-Ink.FRandRange(4,42));
+        const double D=Ink.FRandRange(.8,3.7);
+        const double Front=Y+.16+J*.008;
+        Face(J%4==0?Pigment[Seed%6]:Recess,V(A,Front,B),V(A+D,Front,B+3),
+             V(A+.6*D,Front,Stop),V(A,Front,Stop-.7),N);
+    }
+    ReitPrint(6+(Seed%20),V(X,Y+.4,Z+.51*H),W*1.09,H*1.12);
+    if(Seed%2==0)ReitPrint(12+(Seed*7)%14,V(X-.31*W,Y+.45,Z+.24*H),W*.38,H*.41);
+}
+
+void ReitMarquee()
+{
+    // The wide red folding shutters belong to the stepped frontage. The
+    // adjoining public passage is offset and must never be closed by this set.
+    constexpr double Mid=-2945.;
+    ReitPaint(Mid-653,2056.7,48,427,107,14);
+    ReitPaint(Mid+653,2056.7,48,427,107,11);
+    for(int J=-4;J<=4;++J){
+        const double X=Mid+J*88.;
+        Box(J%3==0?Oxblood:RedMetal,X-43.5,X+43.5,2073,2079,46,341);
+        for(double Z:{63.,313.})Box(Graphite,X-45,X-34,2079,2081,Z,Z+9);
+    }
+    // Original outlined silver piece spanning the seams. Slant each stroke
+    // independently and clip the lower tips at the shutter threshold.
+    auto Stroke=[&](double A,double B,double C,double D,int Hue){
+        const V Delta(C-A,0,D-B),Side=V(-Delta.Z,0,Delta.X).GetSafeNormal();
+        for(int K=0;K<4;++K){
+            const double Size=K==0?27.:K==1?22.:K==2?15.:2.;
+            const V P(Mid+A+(K?0:11),2082+K*.48+A*.0006+B*.0003,B-(K?0:12));
+            const V R=Side*Size,U=K==3?Side*10.:V::ZeroVector;
+            Face(K==0?TrafficYellow:K==1?Recess:K==2?Hue:Canvas,P-R+U,P+Delta-R+U,
+                 P+Delta+R+U,P+R+U,V::RightVector);
+        }
+    };
+    for(int J=0;J<5;++J){
+        const double X=-315+122*J,Z=96+14.*(J%2);
+        Stroke(X,Z,X+67,Z+171,Linen);
+        Stroke(X+49,Z+163,X+122,Z+149,Canvas);
+        if(J==1 || J==4){
+            Stroke(X+119,Z+156,X+97,Z+78,Linen);
+            Stroke(X+100,Z+78,X+38,Z+71,Canvas);
+        }
+        if(J!=2)Stroke(X+43,Z+83,X+107,Z+5,Linen);
+        if(J==2)Stroke(X+1,Z-1,X+102,Z+17,Canvas);
+    }
+    ReitPrint(21,V(Mid+333,2079,133),144,157);
+    ReitPrint(19,V(Mid-346,2079,118),118,134);
+    // Sheet metal over the steps, fascia, struts, patched banner and sockets.
+    for(int J=0;J<20;++J){
+        const double X=Mid-768+J*76.8;
+        const V A(X,2080,371),B(X+76.8,2080,371),D(X,2340,344),C(X+76.8,2340,344);
+        Face(Lead,A,B,C,D,V::UpVector);
+        Face(Forged,A,B,C,D,-V::UpVector);
+        Rod(PowderSteel,A,D,2.7,5);
+    }
+    Rod(Graphite,V(Mid-774,2340,344),V(Mid+774,2340,344),7.,7);
+    for(double S:{-1.,1.}){
+        const double X=Mid+S*575;
+        Rod(Zinc,V(X,2331,16),V(X,2331,346),3.8,7);
+        Rod(PowderSteel,V(X,2329,263),V(X,2204,360),4.,6);
+        for(int J=0;J<7;++J)Rod(J%2?Chalk:RedMetal,V(X,2331,83+21*J),V(X,2331,88+21*J),4.2,6);
+        ReitPosters(Mid+S*430,2082,196,S>0?3:11);
+        Wear(V(Mid+S*712,2057,411),true,147.);
+    }
+    for(int J=0;J<10;++J){
+        const double A=Mid-121.+24.2*J;
+        const double Y=2353.+5.*FMath::Sin(.84*J),R=2353.+5.*FMath::Sin(.84*(J+1));
+        Face(Linen,V(A,Y,311),V(A+24.2,R,308+4*(J%2)),V(A+24.2,R,469),V(A,Y,469),V::RightVector);
+    }
+    Letter(TEXT("FREIRAUM"),V(Mid,2361,412),35,FColor(34,33,32));
+    Letter(TEXT("BLEIBT"),V(Mid,2361,361),40,FColor(180,42,30));
+    for(double X:{-3640.,-3210.,-2700.,-2256.}){
+        Rod(Amber,V(X,2271,347),V(X,2271,338),7.,7);
+    }
+    Glow(V(Mid,2265,310),1130.f,535.f,3250.f,2450.f);
+}
+
 void ReitPosters(double X,double Y,double Z,int Seed)
 {
     // Stagger the torn paper edges. Use one batched quad for each printed area.
@@ -307,6 +423,123 @@ void ReitTurret(double X,double Y,double Z,double D,double H,bool Crown)
     }
     Rod(Forged,Top,Top+V(0,0,Crown?395.:81.),3.,6);
 }
+// Hall in sound-check configuration. All stage props share the existing
+// static mesh sections. The centre of the deck and the two fire lanes stay free.
+void ReitSoundcheck()
+{
+    HallFrame();
+    for(double S:{-1.,1.}){
+        Block(S*1190,98,51,107,415,51);
+        Block(S*1190,1162,42,92,217,42);
+    }
+    if(!FApp::CanEverRender())return;
+    const int Drapes[]={Oxblood,RedCedar,Oxblood,Recess};
+    for(int I=0;I<96;++I){
+        const double X=-919.+I*19.;
+        auto Hem=[&](int K,double Z){
+            return V(-919.+K*19.,-2437.+14.*FMath::Cos(K*PI*.5),Z+5.*FMath::Sin(.33*K));
+        };
+        Face(Drapes[I%4],Hem(I,97),Hem(I+1,97),Hem(I+1,635),Hem(I,635),V::RightVector);
+        if(I%4==0)Rod(Brass,V(X,-2437,636),V(X,-2437,652),2.,5);
+    }
+    Rod(Graphite,V(-919,-2437,653),V(919,-2437,653),6.,8);
+    Box(Recess,-386,386,-2411,-2406,301,579);
+    Letter(TEXT("GROSSE HALLE"),V(0,-2403,465),91,FColor(246,223,175));
+    Letter(TEXT("R E I T S C H U L E    /    B E R N"),V(0,-2403,371),31,FColor(239,123,74));
+    // Triangular truss with alternating diagonal webbing and safety drops.
+    for(double Z:{546.,587.})Rod(PowderSteel,V(-816,-1840,Z),V(816,-1840,Z),3.,6);
+    for(int J=0;J<32;++J){
+        const double X=-816.+51*J;
+        Rod(Zinc,V(X,-1840,J%2?546.:587.),V(X+51,-1840,J%2?587.:546.),1.7,5);
+    }
+    auto Dish=[&](V P,double R){
+        Rod(Forged,P,P+V(0,4,0),R,14);
+        Rod(Recess,P+V(0,4,0),P+V(0,6,0),R*.83,14);
+        Rod(Lead,P+V(0,6,0),P+V(0,8,0),R*.27,9);
+    };
+    for(double S:{-1.,1.}){
+        Rod(PowderSteel,V(S*697,-1840,585),V(S*697,-1840,846),2.,6);
+        for(int I=0;I<5;++I){
+            const double X=S*838,Z=131+57*I;
+            Dish(V(X,-1874,Z),23.);
+            Box(PowderSteel,X-43,X+43,-1877,-1870,Z+26,Z+29);
+            Box(Amber,X+31,X+35,-1870,-1869,Z-21,Z-19);
+        }
+        // Two wedge monitors facing the musicians.
+        for(double X:{S*218.,S*501.}){
+            Box(Recess,X-46,X+46,-1803,-1723,96,121);
+            Rod(Lead,V(X-48,-1723,121),V(X+48,-1723,121),2.3,6);
+            for(int J=0;J<5;++J)Box(Forged,X-37,X+37,-1724,-1721,99+J*4,100+J*4);
+            for(int K=0;K<8;++K){
+                auto Cord=[&](int I){return V(X+(S*725.-X)*I/8.,-1755.-39.*FMath::Sin(I*.85),97.7);};
+                Rod(Recess,Cord(K),Cord(K+1),1.3,5);
+            }
+        }
+        // Flight cases and bar service on the long sides, away from both doors.
+        const double X=S*1190;
+        Box(Graphite,X-105,X+105,-315,511,2,95);
+        Box(WornWood,X-111,X+111,-323,519,95,104);
+        for(int J=-3;J<=3;++J){
+            const double Y=96.+J*110;
+            Box(Oak,X-102,X+102,Y-52,Y+52,15,92);
+            for(int K=0;K<4;++K){
+                const V B(X+S*(29.+7.*(J%2)),Y-30+K*14.,104.);
+                const int Tint=K==1?Pine:K==2?CopperShade:Bronze;
+                Rod(Tint,B,B+V(0,0,20),4.4,7);
+                Rod(Tint,B+V(0,0,20),B+V(0,0,29),2.1,7);
+                Rod(K%2?Canvas:RedMetal,B+V(0,0,6),B+V(0,0,14),4.6,7);
+            }
+            if(J%2)Rod(Linen,V(X-S*56,Y,104),V(X-S*56,Y,116),5.,9);
+        }
+        for(int J=0;J<3;++J){
+            const double Y=1021.+142.*J;
+            Box(Graphite,X-88,X+88,Y-66,Y+66,13,83);
+            for(double Z:{14.,66.,82.})Box(Zinc,X-90,X+90,Y-67,Y+67,Z,Z+2);
+            for(double D:{-1.,1.}){
+                Rod(PowderSteel,V(X-89,Y+D*65,14),V(X-89,Y+D*65,83),2.,6);
+                Rod(PowderSteel,V(X+89,Y+D*65,14),V(X+89,Y+D*65,83),2.,6);
+                Rod(Recess,V(X-77,Y+D*49,8),V(X-72,Y+D*49,8),7.,7);
+                Rod(Recess,V(X+72,Y+D*49,8),V(X+77,Y+D*49,8),7.,7);
+            }
+            Box(Canvas,X-22,X+23,Y+66,Y+67,37,58);
+        }
+        // Inside wall base, masonry courses, ribbed window aprons.
+        const double W=S*1417.;
+        Box(KilnRed,W-3,W+3,-2494,2494,2,129);
+        Box(WornWood,W-7,W+7,-2495,2495,128,139);
+        for(int J=0;J<9;++J){
+            const double Y=-2190.+J*(4920./9.);
+            for(double Z:{331.,482.,622.})Box(WornWood,W-6,W+6,Y-157,Y+157,Z,Z+9);
+            Box(GraniteBase,W-8,W+8,Y-149,Y+149,315,331);
+            for(double K:{-146.,146.})Box(WornWood,W-5,W+5,Y+K-5,Y+K+5,341,622);
+            if(J%2==1){
+                Rod(Graphite,V(S*1392,Y,341),V(S*1311,Y,341),4.,6);
+                Rod(LitShade,V(S*1311,Y,317),V(S*1311,Y,339),13.,10);
+            }
+        }
+        Glow(V(X-S*86,113,267),1250.f,576.f,S>0?2700.f:4800.f,2750.f);
+        Glow(V(S*506,-2121,412),2860.f,701.f,S>0?2650.f:7850.f,4450.f);
+    }
+    // Kick, snare, cymbals and mic. Keep the central rehearsal marks clear.
+    const V Kick(490,-2204,142);
+    Rod(Graphite,Kick-V(0,63,0),Kick,46.,18);
+    Dish(Kick,45.);
+    for(double X:{421.,559.}){
+        const V Stand(X,-2251,97);
+        Rod(Zinc,Stand,Stand+V(0,0,166),1.6,6);
+        Rod(Brass,Stand+V(0,0,157),Stand+V(0,0,160),30.,14);
+        Rod(Oxblood,Stand+V(0,0,68),Stand+V(0,0,103),21.,10);
+        Rod(Canvas,Stand+V(0,0,103),Stand+V(0,0,104),22.,10);
+    }
+    for(double X:{-380.,73.}){
+        const V P(X,-1904,97);
+        Rod(Forged,P,P+V(0,0,151),1.8,6);
+        for(int J=0;J<3;++J)Rod(Graphite,P+V(0,0,17),P+V(34*FMath::Cos(J*2.094),34*FMath::Sin(J*2.094),1),1.6,5);
+        Rod(Graphite,P+V(0,14,143),P+V(0,-47,159),1.4,6);
+        Rod(PowderSteel,P+V(0,-37,157),P+V(0,-56,161),3.7,8);
+    }
+}
+
 void ReitHall()
 {
     HallFrame();
@@ -323,6 +556,7 @@ void ReitHall()
     Arch(0,2538,494,Door,162,38,730);
     Box(Slate,-887,887,-2440,-1700,0,95);
     for(int I=0;I<5;++I)Box(Slate,-887,-666,-1700+I*32,-1668+I*32,0,95-I*19);
+    ReitSoundcheck();
     if(!FApp::CanEverRender())return;
     // Reverse faces line the inside, the lantern continues all the way to the gables.
     auto Roof=[&](V A,V B,V C,V D,int Finish){
@@ -330,6 +564,7 @@ void ReitHall()
         const V H(0,0,9);
         Face(WornWood,A-H,B-H,C-H,D-H,-V::UpVector);
     };
+    LocalFloor=WalnutSeat;
     Box(WalnutSeat,-Half+1,Half-1,-End+1,End-1,.2,1.6);
     Box(WornWood,-888,888,-2441,-1701,94,96.2);
     Box(Recess,-922,922,-2475,-2450,95,669);
@@ -368,7 +603,8 @@ void ReitHall()
             Box(GraniteBase,A-35,A+35,2538,2584,0,74);
         }
         Box(WarmAshlar,S<0?-1037:270,S<0?-270:1037,2538,2541,0,274);
-        ReitPrint(S<0?0:1,V(S*671,2541,142),636,245);
+        ReitPaint(S*615,2541.6,7,656,252,S<0?6:9);
+        Wear(V(X+67,2581,289),true,221.);
         ReitPrint(S<0?5:3,V(X,2581,162),345,257);
         ReitPosters(S*239,2579,139,S<0?2:5);
         // Park the hinged leaves against the inside reveals.
@@ -424,7 +660,8 @@ void ReitHall()
             ReitWindow(X,4,347,295,270,4);
             Box(CutStone,X-280,X-246,0,31,0,713);
             Box(GraniteBase,X-246,X+266,4,8,0,38);
-            if(S<0 || J%2==0)ReitPrint(J+2,V(X,4,157),448,238);
+            if(S<0 || J%2==0)ReitPaint(X+9,4.6,39,486,254,J+(S<0?3:13));
+            if(S<0 && J%3==0)ReitPosters(X-262,31.4,166,J+17);
             if(J%3==1)Wear(V(X+164,5,313),true,176.);
         }
     }
@@ -524,11 +761,8 @@ void ReitRanges()
     Box(WornWood,Mid-294,Mid+294,2056,2153,405,612);
     Box(WornWood,Mid-22,Mid+22,2153,2173,583,1114);
     ReitPrint(3,V(Mid,2154,507),440,180);
-    Box(Recess,Mid-154,Mid+154,2056,2061,45,372);
-    for(int I=-1;I<=1;++I)Box(RedCedar,Mid+142*I-9,Mid+142*I+9,2061,2072,45,353);
-    for(double S:{-1.,1.})Box(Glass,Mid+S*70-55,Mid+S*70+55,2061,2068,109,318);
-    Letter(TEXT("DACHSTOCK"),V(Mid,2079,386),38,FColor(252,231,195));
-    ReitPosters(Mid-222,2061,214,8);ReitPosters(Mid+227,2061,201,6);
+    ReitMarquee();
+    Letter(TEXT("DACHSTOCK"),V(Mid-447,2083,396),30,FColor(252,231,195));
     for(double X:{-3768.,-2132.}){
         Box(RedCedar,X-64,X+64,1938,2071,605,827);
         Box(Canvas,X-47,X+47,2071,2076,680,811);
@@ -588,7 +822,11 @@ void ReitRanges()
                 Box(Glass,X-60,X+60,13,16,95,226);
                 ReitPosters(X-151,4,156,J+K);
                 Letter(K?(J?TEXT("KINO"):TEXT("DRUCKEREI")):(J?TEXT("SOUS LE PONT"):TEXT("RÖSSLI")),V(X,18,296),28,FColor(255,235,191));
-            }else ReitPrint(J+K,V(X,2,164),364,226);
+            }else{
+                ReitPaint(X,2.75,12,446,273,J+7*K);
+                if(J%2)ReitPosters(X+138,4,117,J+K*6);
+                if(!(J%2))Wear(V(X-49,3.2,312),true,169.);
+            }
         }
     }
     HallFrame();
@@ -597,7 +835,10 @@ void ReitRanges()
     ReitWindow(-1660,-3516,304,309,214,4);
     Box(RedCedar,-2111,-1844,-3516,-3508,0,249);
     Letter(TEXT("TOJO THEATER"),V(-1977,-3505,271),36,FColor(250,225,185));
-    ReitPrint(5,V(-2324,-3516,140),264,233);
+    ReitPaint(-2324,-3515.5,6,392,267,18);
+    ReitPaint(-1611,-3515.5,7,427,268,19);
+    ReitPosters(-2139,-3506,126,12);
+    ReitPrint(17,V(-1977,-3508,101),262,185);
 }
 
 void ReitCourt()
@@ -608,7 +849,7 @@ void ReitCourt()
     Box(Slate,-3437,-3163,3074,3226,67,76);
     for(double X:{-3380.,-3220.})Box(Slate,X-10,X+10,3097,3203,0,68);
     for(double Y:{-3120.,-2060.,-1210.})Box(Stone,-2504,-2345,Y-141,Y+141,0,49);
-    for(double X:{-2680.,-2175.})Box(Stone,X-76,X+76,2738,2804,0,46);
+    for(double X:{-2680.,-2175.})Block(X,2771,23,63,33,23);
     // A shallow asymmetric concrete transition, keep the north half open as an exit.
     const V Bowl(-3748,5853,0);
     auto Rim=[&](int K,int J){
@@ -630,9 +871,12 @@ void ReitCourt()
         if(FApp::CanEverRender())Rod(Zinc,P,Q,3.,5);
     }
     if(!FApp::CanEverRender())return;
-    Face(Asphalt,V(-4170,2053,.63),V(1465,2053,.63),V(1465,4800,.63),V(-4170,4950,.63),V::UpVector);
+    LocalFloor=Asphalt;
+    Face(Asphalt,V(-2540,-3516,.71),V(-1463,-3516,.71),V(-1463,-798,.71),V(-2540,-798,.71),V::UpVector);
+    Face(Asphalt,V(-2050,-798,.71),V(-1463,-798,.71),V(-1463,2053,.71),V(-2050,2053,.71),V::UpVector);
+    // The yard shares the base asphalt. Only the recessed lane is resurfaced.
     for(double X:{-1852.,-1660.}){
-        Box(CutStone,X-34,X+34,-3460,2110,.12,1.1);
+        Box(GraniteBase,X-34,X+34,-3460,2110,.12,1.1);
         Box(GraniteBase,X-2,X+2,-3460,2110,1.1,1.27);
         for(double Y=-3330;Y<2100;Y+=119)Box(Grey,X-34,X+34,Y,Y+1.6,1.1,1.36);
     }
@@ -640,6 +884,25 @@ void ReitCourt()
         Rod(Graphite,V(-1756,Y,1),V(-1756,Y,2),30,16);
         Rod(Zinc,V(-1756,Y,2),V(-1756,Y,2.3),23,14);
         for(int J=-2;J<=2;++J)Box(Forged,-1770,-1742,Y+6*J-1,Y+6*J+1,2.3,2.6);
+    }
+    // A block of storm drains leads to the downpipes. Thin chips, paper and
+    // spent leaves collect along the walls instead of filling the walking line.
+    FRandomStream Sweep(6187);
+    for(int J=0;J<9;++J){
+        const double X=J<4?-1490.:J<7?-2499.:-1990.;
+        const double Y=J<4?1510.-J*1184.:J<7?-1152.-(J-4)*832.:416.-(J-7)*795.;
+        for(int K=0;K<21;++K){
+            const double A=Sweep.FRandRange(-PI,PI),R=Sweep.FRandRange(2.,12.);
+            const V P(X+Sweep.FRandRange(-15,20),Y+Sweep.FRandRange(-123,127),1.55+.051*K);
+            const V D(R*FMath::Cos(A),R*FMath::Sin(A),.65),Side(-D.Y*.44,D.X*.44,.95);
+            const int Tint=K%7?K%3?Oak:Thyme:K%2?Canvas:Oxblood;
+            Face(Tint,P-D,P+Side,P+D,P-Side,V::UpVector);
+        }
+        if(J%2==0)Wear(V(X,Y,.94),false,93.);
+    }
+    for(double Y:{-820.,-1810.,-2530.,-3360.}){
+        Box(Recess,-1541,-1498,Y-27,Y+27,.8,1.7);
+        for(int K=0;K<9;++K)Box(Forged,-1541,-1498,Y-26.+K*6,Y-23.+K*6,1.7,2.18);
     }
     // Weathered outdoor table, painted centre line and perforated metal net.
     Box(CopperShade,-3437,-3163,3074,3226,75.5,77);
@@ -650,7 +913,9 @@ void ReitCourt()
     Wear(V(-3355,3167,77),false,61.);
     Cycle(-3760,2510,RedMetal,1);Cycle(-3553,2511,Pine,1);
     Cycle(480,2664,Copper,1);Cycle(701,2664,Graphite,1);
-    for(double X:{-2680.,-2175.})Box(Concrete,X-77,X+77,2737,2805,1,47);
+    if(!FPackageName::DoesPackageExist(TEXT("/Game/Seekerland/CityProps/SM_Bench"))){
+        for(double X:{-2680.,-2175.})Box(Concrete,X-64,X+64,2737,2805,1,47);
+    }
     // Small outdoor tables against the long wall. The clear aisle is 3.4 m wide.
     for(int J=0;J<4;++J){
         const double Y=-1380.-J*511.,X=-1644.;
@@ -682,6 +947,24 @@ void ReitCourt()
             }
         }
         Rod(Forged,V(-2352,Y-139,116),V(-2352,Y+139,116),3.,6);
+    }
+    // String lights with sag between the masonry anchors. The forecourt
+    // has daylight openings; the bulbs are emissive, not individual lights.
+    for(int J=0;J<4;++J){
+        const double Y=-968.-J*682.;
+        auto Cable=[&](int I){
+            const double T=I/19.;
+            return V(-2538.+1071.*T,Y-(J%2?251.:-116.)*T,540.-345.*T*(1.-T));
+        };
+        for(int I=0;I<19;++I){
+            const V P=Cable(I);
+            Rod(Recess,P,Cable(I+1),.96,4);
+            if(I%2){
+                Rod(Forged,P,P-V(0,0,9),2.2,5);
+                Rod((I+J)%3?LitShade:Amber,P-V(0,0,9),P-V(0,0,18),5.,8);
+            }
+        }
+        if(J%2)Glow(Cable(9)-V(0,0,39),750.f,612.f,2650.f,2650.f);
     }
     // Additional rear arcade and street elevation on the west ranges.
     const V Start=At(V(-3840,-800,0)),Side=Out;

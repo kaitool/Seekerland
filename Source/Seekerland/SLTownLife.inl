@@ -1,0 +1,558 @@
+// Shared cosmetic factory for street pedestrians and the neighbourhood shift.
+// Keep Mass and Mover from attaching a second controller to the visual child.
+static AActor* MakeResident(ASLFieldState* Field,UClass* Type,UObject* Outfit,const FTransform& Site,AActor*& Holder,FResidentMotion& Crowd)
+{
+    UWorld* W=Field->GetWorld();
+    Holder=W->SpawnActorDeferred<AActor>(AActor::StaticClass(),Site,Field,nullptr,ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+    if(!Holder) return nullptr;
+    auto* Child=NewObject<UChildActorComponent>(Holder);
+    Holder->AddInstanceComponent(Child);
+    Holder->SetRootComponent(Child);
+    Child->SetWorldTransform(Site);
+    Child->SetChildActorClass(Type);
+    Child->RegisterComponent();
+    AActor* A=Child->GetChildActor();
+    if(A)
+    {
+        if(A->HasAuthority() && A->GetIsReplicated()) A->SetReplicates(false);
+        A->SetActorEnableCollision(false);
+        A->SetActorHiddenInGame(true);
+        TInlineComponentArray<UActorComponent*> Motion(A);
+        for(auto* C:Motion)
+        {
+            const FString Kind=C->GetClass()->GetName();
+            if(Kind.Contains(TEXT("Mover")) || Kind==TEXT("MassAgentComponent"))
+            {
+                C->Deactivate();
+                if(C->IsRegistered()) C->UnregisterComponent();
+            }
+        }
+    }
+    Holder->FinishSpawning(Site);
+    if(!IsValid(A) || A!=Child->GetChildActor()) { Holder->Destroy(); return nullptr; }
+    A->SetActorTickEnabled(false);
+    UFunction* Set=A->FindFunction(TEXT("SetMetaHumanInstance"));
+    if (!Set || Set->ParmsSize!=sizeof(UObject*)) { Holder->Destroy(); return nullptr; }
+    struct FLook { UObject* Instance; } Choice{Outfit};
+    A->ProcessEvent(Set,&Choice);
+    Crowd.Pedestrians.Add(A);
+    return A;
+}
+
+// Pause the pedestrian route while reacting. Returning to the route restores
+// the same point in the walk instead of catching up five seconds in one frame.
+struct FTownClock
+{
+    double Since=-1., Paused=0.;
+    static FName Tag(){ static const FName Name(TEXT("SL.React")); return Name; }
+    bool Held(AActor* Actor,double Now){
+        if(Actor->ActorHasTag(Tag())){ if(Since<0.) Since=Now; return true; }
+        if(Since>=0.){ Paused+=Now-Since; Since=-1.; }
+        return false;
+    }
+};
+
+struct FTownAction
+{
+    enum class EMove : uint8 { Swing, Stagger, Down };
+    struct FLayer {
+        TWeakObjectPtr<USkeletalMeshComponent> Mesh;
+        FDelegateHandle Handle;
+        EMove Move;
+        double End;
+    };
+    TArray<FLayer> Layers;
+    TWeakObjectPtr<ASLRunner> Attacker;
+    TMap<TWeakObjectPtr<AActor>,double> Recent;
+    double Next=0., Impact=-1.;
+
+    // Both rigs expose the same major joints but use different animation
+    // skeletons. Work in component space and leave the original clip installed.
+    static void Pose(USkeletalMeshComponent* Mesh,EMove Move,FVector Push,double T)
+    {
+        const auto* Asset=Mesh->GetSkeletalMeshAsset();
+        if(!Asset) return;
+        const auto& Ref=Asset->GetRefSkeleton();
+        const auto& Source=Mesh->GetComponentSpaceTransforms();
+        const int32 N=FMath::Min(Ref.GetNum(),Source.Num());
+        const int32 Hip=Ref.FindBoneIndex(TEXT("pelvis"));
+        if(Hip<0 || Hip>=N) return;
+        const auto& Frame=Mesh->GetComponentTransform();
+        const FVector Up=Frame.InverseTransformVectorNoScale(FVector::UpVector);
+        const FVector Front=Frame.InverseTransformVectorNoScale(Mesh->GetOwner()->GetActorForwardVector());
+        const FVector Side=Up^Front;
+        const FVector Away=Frame.InverseTransformVectorNoScale(Push);
+        // Called on the game thread after animation evaluation. Edit only the
+        // finalized pose, restoring ordinary double buffering before returning.
+        Mesh->SetComponentSpaceTransformsDoubleBuffering(false);
+        auto& P=Mesh->GetEditableComponentSpaceTransforms();
+        if(&P!=&Source) P=Source;
+        auto Turn=[&](int32 I,FQuat Q,double Weight){
+            if(I<0 || I>=N || Weight<=0.) return;
+            Q=FQuat::Slerp(FQuat::Identity,Q,Weight).GetNormalized();
+            const FVector Pivot=P[I].GetLocation();
+            for(int32 K=I;K<N;++K){
+                if(K!=I && !Ref.BoneIsChildOf(K,I)) continue;
+                P[K].SetLocation(Pivot+Q.RotateVector(P[K].GetLocation()-Pivot));
+                P[K].SetRotation((Q*P[K].GetRotation()).GetNormalized());
+            }
+        };
+        auto Joint=[&](const TCHAR* Name){return Ref.FindBoneIndex(FName(Name));};
+        auto Aim=[&](int32 I,int32 J,FVector Goal,double Weight){
+            if(I<0 || J<0 || I>=N || J>=N) return;
+            const FVector D=(P[J].GetLocation()-P[I].GetLocation()).GetSafeNormal();
+            if(!D.IsNearlyZero()) Turn(I,FQuat::FindBetweenNormals(D,Goal.GetSafeNormal()),Weight);
+        };
+        auto Ramp=[T](double Begin,double End){return FMath::SmoothStep(Begin,End,T);};
+        if(Move==EMove::Swing){
+            const double Guard=Ramp(0.,.10)*(1.-Ramp(.30,.56));
+            const double Reach=Ramp(.05,.19)*(1.-Ramp(.20,.43));
+            Turn(Joint(TEXT("spine_01")),FQuat(Up,-.41),Reach);
+            Turn(Joint(TEXT("spine_04")),FQuat(Side,.15),Reach);
+            Aim(Joint(TEXT("upperarm_r")),Joint(TEXT("lowerarm_r")),Front+Side*.16-Up*(1.-Reach),Guard);
+            Aim(Joint(TEXT("lowerarm_r")),Joint(TEXT("hand_r")),Front-Side*.22+Up*(1.2-Reach),Guard);
+            Aim(Joint(TEXT("upperarm_l")),Joint(TEXT("lowerarm_l")),Front*.46-Up,Guard);
+            Aim(Joint(TEXT("lowerarm_l")),Joint(TEXT("hand_l")),Front*.5+Up,Guard);
+            for(const TCHAR* Finger:{TEXT("index_01_r"),TEXT("middle_01_r"),TEXT("ring_01_r"),TEXT("pinky_01_r")}){
+                const int32 J=Joint(Finger);
+                if(J>=0 && J<N) Turn(J,FQuat(P[J].GetRotation().GetAxisZ(),1.13),Guard);
+            }
+        }else{
+            const bool Falling=Move==EMove::Down;
+            const double Brace=Ramp(0.,.14)*(1.-Ramp(.18,.62));
+            const double Down=Falling?Ramp(.1,.73)*(1.-Ramp(3.85,4.95)):0.;
+            const double Rise=Falling?Ramp(3.82,4.45)*(1.-Ramp(4.50,5.30)):0.;
+            Turn(Joint(TEXT("spine_01")),FQuat(Up^Away,.47),Brace);
+            Turn(Joint(TEXT("neck_01")),FQuat(Up^Away,.28),Brace);
+            Turn(Joint(TEXT("spine_04")),FQuat(Side,.55),Rise);
+            const double Weight=FMath::Max3(Brace,Down,Rise);
+            for(int K=0;K<2;++K){
+                const double S=K?1.:-1.;
+                const int32 Elbow=Joint(K?TEXT("lowerarm_r"):TEXT("lowerarm_l"));
+                Aim(Joint(K?TEXT("upperarm_r"):TEXT("upperarm_l")),Elbow,Front*.4+Side*S*.54-Up,Weight);
+                Aim(Elbow,Joint(K?TEXT("hand_r"):TEXT("hand_l")),Front*.66-Side*S*.21+Up*(.92-Down*1.3),Weight);
+                if(Falling){
+                    const int32 Knee=Joint(K?TEXT("calf_r"):TEXT("calf_l"));
+                    Aim(Joint(K?TEXT("thigh_r"):TEXT("thigh_l")),Knee,-Away*(.44+S*.18)-Up,Weight);
+                    Aim(Knee,Joint(K?TEXT("foot_r"):TEXT("foot_l")),Away*.51-Up,Weight);
+                }
+            }
+            if(Down>0.){
+                Turn(Hip,FQuat(Up^Away,1.49),Down);
+                const FVector Shift=(Away*57.-Up*73.)*Down;
+                for(int32 K=Hip;K<N;++K)
+                    if(K==Hip || Ref.BoneIsChildOf(K,Hip)) P[K].AddToTranslation(Shift);
+            }
+        }
+        Mesh->SetComponentSpaceTransformsDoubleBuffering(true);
+    }
+
+    void Start(USkeletalMeshComponent* Mesh,EMove Move,FVector Push,double Now)
+    {
+        if(!Mesh || !Mesh->GetSkeletalMeshAsset()) return;
+        const bool Swing=Move==EMove::Swing;
+        if(!Swing){
+            Mesh->GetOwner()->Tags.AddUnique(FTownClock::Tag());
+            if(auto* Clip=Mesh->GetSingleNodeInstance()) Clip->SetPlaying(false);
+        }
+        const auto Call=FOnBoneTransformsFinalizedMultiCast::FDelegate::CreateWeakLambda(Mesh,[Mesh,Move,Push,Now](){
+            if(Mesh->GetOwner() && Mesh->GetWorld()) Pose(Mesh,Move,Push,Mesh->GetWorld()->GetTimeSeconds()-Now);
+        });
+        Layers.Add({Mesh,Mesh->RegisterOnBoneTransformsFinalizedDelegate(Call),Move,
+                    Now+(Swing?.56:Move==EMove::Stagger?.62:5.3)});
+    }
+
+    void Update(ASLFieldState* Field,FResidentMotion& Crowd,double Now)
+    {
+        for(int32 I=Layers.Num()-1;I>=0;--I){
+            const FLayer& Layer=Layers[I];
+            if(Now<Layer.End) continue;
+            if(auto* Mesh=Layer.Mesh.Get()){
+                Mesh->UnregisterOnBoneTransformsFinalizedDelegate(Layer.Handle);
+                if(Layer.Move!=EMove::Swing){
+                    if(auto* Actor=Mesh->GetOwner()) Actor->Tags.Remove(FTownClock::Tag());
+                    if(auto* Clip=Mesh->GetSingleNodeInstance()) Clip->SetPlaying(true);
+                }
+            }
+            Layers.RemoveAtSwap(I);
+        }
+        UWorld* W=Field->GetWorld();
+        auto* PC=W->GetFirstPlayerController();
+        auto* Player=PC?Cast<ASLRunner>(PC->GetPawn()):nullptr;
+        if(!Player || Field->Phase!=ESLRound::Explore || Player->bPhone || Player->bMap ||
+           Player->bJoinAddress || Player->bSeated || Player->bInRiver || Player->bIsCrouched ||
+           Player->Pocket.bOut || !Player->GetCharacterMovement()->IsMovingOnGround() ||
+           Player->GetVelocity().Size2D()>310. || Player->IsHidden()){
+            Impact=-1.; return;
+        }
+        if(Now>=Next && PC->WasInputKeyJustPressed(EKeys::LeftMouseButton)){
+            Start(Player->GetMesh(),EMove::Swing,FVector::ZeroVector,Now);
+            Attacker=Player; Impact=Now+.18; Next=Now+.68;
+        }
+        if(Impact<0. || Now<Impact) return;
+        Impact=-1.;
+        if(Attacker.Get()!=Player) return;
+
+        const FVector From=Player->GetActorLocation(),Chest=From+FVector(0,0,33);
+        const FVector Facing=Player->GetActorForwardVector().GetSafeNormal2D();
+        FCollisionQueryParams Trace(NAME_None,false,Player);
+        USkeletalMeshComponent* Body=nullptr;
+        FVector Centre=From;
+        double Closest=131.;
+        FVector Direction=Facing;
+        for(const auto& Candidate:Crowd.Pedestrians){
+            auto* Person=Candidate.Get();
+            if(!Person || Person->IsHidden() || Person->ActorHasTag(FTownClock::Tag())) continue;
+            const FVector Offset=Person->GetActorLocation()-From;
+            const double Range=Offset.Size2D();
+            if(Range>=Closest || (Offset|Facing)<.70*Range) continue;
+            TInlineComponentArray<USkeletalMeshComponent*> Parts(Person);
+            for(auto* M:Parts){
+                if(!M->GetSkeletalMeshAsset() || !M->GetName().StartsWith(TEXT("VisualMesh"))) continue;
+                // Different crowd blueprints place their origin at the floor or capsule centre.
+                const FVector Point=M->GetComponentLocation()+FVector(0,0,90);
+                if(FMath::Abs(Point.Z-From.Z)>65. ||
+                   W->LineTraceTestByChannel(Chest,Point+FVector(0,0,33),ECC_Visibility,Trace)) continue;
+                Body=M; Centre=Point; Closest=Range;
+                Direction=Range>1.?Offset.GetSafeNormal2D():Facing; break;
+            }
+        }
+        if(!Body) return;
+        auto* Person=Body->GetOwner();
+        // Leave space for the recovery. At walls, rails and drops use a shorter stagger.
+        const FVector End=Centre+Direction*159.;
+        const bool Repeated=Recent.FindRef(Person)>Now;
+        FHitResult Floor;
+        const bool Down=Repeated && !W->SweepTestByChannel(Centre,End,FQuat::Identity,ECC_Visibility,
+                FCollisionShape::MakeSphere(34.f),Trace) &&
+            W->LineTraceSingleByChannel(Floor,End,End-FVector(0,0,135),ECC_Visibility,Trace) &&
+            Floor.ImpactNormal.Z>.82 && FMath::Abs(Centre.Z-Floor.ImpactPoint.Z-90.)<23.;
+        Recent.Add(Person,Down?0.:Now+2.6);
+        Start(Body,Down?EMove::Down:EMove::Stagger,Direction,Now);
+    }
+};
+
+// Inactive districts share these eight visual actors. The server's search game
+// and witness simulation are independent of these client-side background roles.
+struct FTownLife
+{
+    static constexpr int32 Capacity=10;
+    enum class ECue : uint8 { Quiet, Greeting, Reply, Rehearsal };
+    struct FRoute
+    {
+        FName Job;
+        FVector A, B;
+        double YawA, YawB, WaitA, WaitB, Speed, Offset;
+        ECue Cue;
+    };
+    struct FSlot
+    {
+        TWeakObjectPtr<AActor> Owner, Person;
+        TWeakObjectPtr<USkeletalMeshComponent> Body;
+        TWeakObjectPtr<UAnimSequence> Playing;
+        FTownClock Clock;
+        int32 Route=INDEX_NONE, Attempts=0;
+        double Created=0., Height=90., Last=-1., TraceAt=-1., Floor=0.;
+        bool Grounded=false;
+        void Park()
+        {
+            if(AActor* A=Person.Get(); A && !A->IsHidden()){
+                A->SetActorHiddenInGame(true);
+                TInlineComponentArray<USkeletalMeshComponent*> Parts(A);
+                for(auto* M:Parts) M->SetComponentTickEnabled(false);
+            }
+            Last=-1.; Playing.Reset();
+        }
+    };
+    TArray<FRoute> Routes;
+    FSlot Slots[Capacity];
+    TStrongObjectPtr<UClass> Class;
+    TStrongObjectPtr<UObject> Base[4];
+    TSharedPtr<FStreamableHandle> Extras[3];
+    TSharedPtr<FResidentMotion> Clips;
+    int32 Style[Capacity]={0,4,1,5,2,6,3,0};
+    double PollAt=0., SpawnAt=0., NextTick=0.;
+    bool Active=false;
+    FTownAction Action;
+
+    void Plan(UWorld* W,FRandomStream& Rng)
+    {
+        const FVector Up=FVector::UpVector;
+        const FVector East=FVector(5659,-1393,0).GetSafeNormal(),South=Up^East;
+        auto Station=[&](double U,double D,double Z){return FVector(-92110,-21346,Z)+U*East+D*South;};
+        const FVector Nave=(4000.*South-16.*East).GetSafeNormal();
+        auto Church=[&](double U,double D,double Z){return Station(5287,4890,Z)+Nave*U+(Up^Nave)*D;};
+        Reader(W,Church(2832,123,4201),Nave.Rotation().Yaw);
+        const FVector Across=FVector(731,-682,0).GetSafeNormal();
+        auto Hall=[&](double U,double D,double Z=1.8){
+            return SLBernStreet::FBuilder::HallOrigin()+Across*U+(Up^Across)*D+Up*Z;
+        };
+        const double H=Across.Rotation().Yaw;
+        auto Job=[&](const TCHAR* Name,FVector A,FVector B,double YawA,double YawB,
+                     double WaitA,double WaitB,ECue Cue=ECue::Quiet){
+            Routes.Add(FRoute{FName(Name),A,B,YawA,YawB,WaitA+Rng.FRand()*3.,WaitB+Rng.FRand()*4.,
+                97.+Rng.FRand()*33.,Rng.FRand()*89.,Cue});
+        };
+        auto Pair=[&](const TCHAR* First,const TCHAR* Second,FVector A,FVector B){
+            const double Clock=Rng.FRand()*27.,Yaw=(B-A).Rotation().Yaw;
+            Job(First,A,A,Yaw,Yaw,0,0,ECue::Greeting); Routes.Last().Offset=Clock;
+            Job(Second,B,B,Yaw+180.,Yaw+180.,0,0,ECue::Reply); Routes.Last().Offset=Clock;
+        };
+        // A rehearsal and a sound check. The wide centre line stays clear to the stage.
+        Job(TEXT("SL.Rehearsal"),Hall(-260,-2100,96.6),Hall(350,-2100,96.6),H+83,H+108,7,15,ECue::Rehearsal);
+        Job(TEXT("SL.SoundCheck"),Hall(-550,720),Hall(-550,-1190),H-78,H-41,12,8);
+        Job(TEXT("SL.HallVisitor"),Hall(580,500),Hall(580,-1370),H+58,H-121,5,22);
+        const double Court=Rng.FRandRange(-38.f,38.f);
+        Job(TEXT("SL.TableService"),Hall(-2100+Court,-1380),Hall(-2100+Court,-2913),H,H,3,4);
+        Pair(TEXT("SL.TojoGuest"),TEXT("SL.TojoHost"),Hall(-2210,-3270+Court),Hall(-2062,-3300+Court));
+        Pair(TEXT("SL.TableSpectator"),TEXT("SL.TableGuest"),Hall(-3518,3150+Court),Hall(-3075,3150+Court));
+
+        // Church bench, taxi shelter and departure board. Keep the crossing clear.
+        const double C=Nave.Rotation().Yaw;
+        Job(TEXT("SL.BenchVisitor"),Church(3460,285,4212),Church(2945,240,4203),C+87,C-133,8,14);
+        Job(TEXT("SL.ChurchVisitor"),Church(560,245,4165),Church(1500,237,4181),C+82,C-49,7,6);
+        Job(TEXT("SL.TaxiQueue"),Station(1520,3565,4137),Station(1915,3680,4141),77,-78,17,6);
+        Job(TEXT("SL.Departures"),Station(1070,9640,4226),Station(1403,9649,4226),157,-111,7,12);
+        Pair(TEXT("SL.MeetGuide"),TEXT("SL.MeetGuest"),Station(2500,6020,4175),Station(2600,6130,4175));
+
+        const FVector Desk(-81907.39,-24579.43,4103.60);
+        Job(TEXT("SL.Concierge"),Desk,Desk,166.12,166.12,0,0,ECue::Greeting);
+
+        // Local ticket sales, posted timetable and waiting edge at two different stops.
+        for(bool Southbound:{false,true}){
+            const FVector Anchor=Southbound?FVector(-116227,109000,2996):FVector(-121620.9,67850,2056);
+            const FVector T=FVector(Southbound?.178:.122,1,0).GetSafeNormal();
+            auto Stop=[&](double U,double D){
+                const FVector Delta=T*(U+(Southbound?1000.:0.))+(Up^T)*D;
+                return Anchor+Delta+Up*((Southbound?.046:-.005)*Delta.Y);
+            };
+            const double Angle=T.Rotation().Yaw;
+            Job(TEXT("SL.TicketBuyer"),Stop(244,-436),Stop(633,-489),Angle+94,Angle-90,13,10);
+            Job(TEXT("SL.Timetable"),Stop(-52,-458),Stop(-345,-516),Angle+87,Angle-90,7,6);
+        }
+
+        // Restrict each visitor to a single level, including the two separate stair landings.
+        Job(TEXT("SL.RimWatch"),{59097,-17955,2029},{59710,-17990,2028},75,97,10,21);
+        Job(TEXT("SL.ArchWatch"),{54944,-19443,910},{55572,-19423,910},88,97,14,11);
+        Job(TEXT("SL.RiverWatch"),{54031,-16707,-8},{54320,-16705,-8},70,109,6,15);
+        Job(TEXT("SL.BearTrail"),{54424,-12730,-8},{54495,-11355,-8},18,125,8,6);
+        // The pickup bay is south-east of the concrete bowl. Keep the service lane
+        // behind the parked vehicles clear of the through route to the hall.
+        if(W->GetNetMode()==NM_Standalone){
+            Job(TEXT("SL.LoadCrew"),Hall(-2380,5445),Hall(-2376,4757),H+177,H+221,14,9);
+            Job(TEXT("SL.EventDriver"),Hall(-2305,6750),Hall(-2220,6095),H+181,H+241,12,17);
+        }
+        // Keep adjacent speakers distinct.
+        for(int32 I=0;I<7;++I) Swap(Style[I],Style[Rng.RandRange(I,6)]);
+        Style[7]=Style[0]; Style[8]=Style[3]; Style[9]=Style[5];
+    }
+
+    void Nearby(const FVector& P)
+    {
+        Active=false;
+        for(FSlot& S:Slots){
+            if(S.Route==INDEX_NONE) continue;
+            if(AActor* Actor=S.Person.Get(); Actor && Actor->ActorHasTag(FTownClock::Tag())){ Active=true; continue; }
+            const FRoute& R=Routes[S.Route];
+            if(FVector::DistSquared2D(P,(R.A+R.B)*.5)>FMath::Square(9600.)){
+                if(AActor* A=S.Person.Get()) A->Tags.Remove(R.Job);
+                S.Park(); S.Route=INDEX_NONE;
+            }else Active=true;
+        }
+        for(int32 Id=0;Id<Routes.Num();++Id){
+            const FRoute& R=Routes[Id];
+            if(FVector::DistSquared2D(P,(R.A+R.B)*.5)>FMath::Square(8300.)) continue;
+            FSlot* Free=nullptr; bool Occupied=false;
+            for(FSlot& S:Slots){
+                if(S.Route==Id){Occupied=true; break;}
+                if(S.Route==INDEX_NONE && !Free) Free=&S;
+            }
+            if(!Occupied && Free){
+                Free->Route=Id; Free->Grounded=false; Free->TraceAt=-1.; Active=true;
+            }
+        }
+    }
+    // At most one actor per interval. Never wait for a costume from a timer.
+    USkeletalMeshComponent* Prepare(ASLFieldState* Field,int32 Id,double Now)
+    {
+        FSlot& S=Slots[Id];
+        if(USkeletalMeshComponent* Body=S.Body.Get(); Body && S.Person.IsValid()) return Body;
+        if(!S.Person.IsValid()){
+            if(Now<SpawnAt || S.Attempts>=3 || !Class.IsValid()) return nullptr;
+            const int32 Look=Style[Id];
+            UObject* Choice=nullptr;
+            if(!S.Attempts && Look>=4){
+                const auto& Request=Extras[Look-4];
+                if(Request && !Request->HasLoadCompleted() && Now<4.) return nullptr;
+                if(Request && Request->HasLoadCompleted()) Choice=Request->GetLoadedAsset();
+            }
+            if(!Choice) Choice=Base[(Look+S.Attempts)%4].Get();
+            SpawnAt=Now+.16; ++S.Attempts;
+            if(!Choice) return nullptr;
+            AActor* Holder=nullptr;
+            const FTransform Site(FRotator::ZeroRotator,Routes[S.Route].A+FVector(0,0,90));
+            if(AActor* A=MakeResident(Field,Class.Get(),Choice,Site,Holder,*Clips)){
+                S.Owner=Holder; S.Person=A; S.Created=Now;
+            }
+            return nullptr;
+        }
+        if(Now-S.Created<.32) return nullptr;
+        AActor* A=S.Person.Get();
+        TInlineComponentArray<USkeletalMeshComponent*> Parts(A);
+        USkeletalMeshComponent* Mesh=nullptr; int32 Dressed=0;
+        for(auto* M:Parts){
+            if(!M->GetSkeletalMeshAsset()) continue;
+            const FString Name=M->GetName();
+            if(Name.StartsWith(TEXT("VisualMesh"))) Mesh=M;
+            if(Name.StartsWith(TEXT("Outfit"))) ++Dressed;
+        }
+        if(!Mesh || Dressed<2){
+            if(Now-S.Created>14.){
+                if(AActor* Holder=S.Owner.Get()) Holder->Destroy();
+                S.Person.Reset();
+            }
+            return nullptr;
+        }
+        if(auto* Sync=A->FindComponentByClass<ULODSyncComponent>()) Sync->MinLOD=FMath::Max(2,Sync->MinLOD);
+        S.Body=Mesh;
+        S.Height=FMath::Clamp(A->GetActorLocation().Z-Mesh->GetComponentLocation().Z,0.,120.);
+        Mesh->VisibilityBasedAnimTickOption=EVisibilityBasedAnimTickOption::AlwaysTickPoseAndRefreshBones;
+        Mesh->bEnableUpdateRateOptimizations=false;
+        return Mesh;
+    }
+
+    void Update(ASLFieldState* Field)
+    {
+        UWorld* W=Field->GetWorld();
+        const double Now=W->GetTimeSeconds();
+        if(W->GetNetMode()==NM_Standalone) Action.Update(Field,*Clips,Now);
+        if(Now<NextTick) return;
+        NextTick=Now+.014;
+        if(Now>=PollAt){
+            PollAt=Now+.3;
+            auto* PC=W->GetFirstPlayerController();
+            const APawn* Pawn=PC?PC->GetPawn():nullptr;
+            Nearby(Pawn?Pawn->GetActorLocation():FVector(0,0,0));
+        }
+        if(!Active) return;
+        for(int32 Id=0;Id<Capacity;++Id){
+            FSlot& S=Slots[Id];
+            if(S.Route==INDEX_NONE) continue;
+            auto* Body=Prepare(Field,Id,Now);
+            AActor* A=S.Person.Get();
+            if(!Body || !A || S.Clock.Held(A,Now)) continue;
+            const FRoute& R=Routes[S.Route];
+            const double Clock=Now-S.Clock.Paused+R.Offset;
+            FVector Feet=R.A;
+            double Yaw=R.YawA,Rate=0.,Cue=-1.;
+            if(R.Cue==ECue::Greeting || R.Cue==ECue::Reply){
+                const double Beat=FMath::Fmod(Clock,27.);
+                Cue=Beat-(R.Cue==ECue::Reply?13.:0.);
+                Yaw+=4.*FMath::Sin(Clock*.66+Id);
+            }else{
+                // Analytical acceleration and braking. The clip rate follows the derivative
+                // of travel, including after a long absence from the area.
+                constexpr double Ramp=.42;
+                const double Length=FVector::Dist2D(R.A,R.B),Leg=Length/R.Speed+Ramp;
+                const double Phase=FMath::Fmod(Clock,2.*Leg+R.WaitA+R.WaitB);
+                const bool Back=Phase>=Leg+R.WaitA;
+                const double T=Back?Phase-Leg-R.WaitA:Phase;
+                const double Hold=Back?R.WaitB:R.WaitA;
+                const FVector From=Back?R.B:R.A,To=Back?R.A:R.B;
+                Feet=From; Yaw=Back?R.YawB:R.YawA;
+                if(T>=Hold-.48) Yaw=(To-From).Rotation().Yaw;
+                if(T>=Hold){
+                    const double U=T-Hold,Left=Leg-U;
+                    Rate=FMath::Clamp(FMath::Min(U,Left)/Ramp,0.,1.);
+                    const double D=U<Ramp?.5*U*U/Ramp:Left<Ramp?Leg-Ramp-.5*Left*Left/Ramp:U-.5*Ramp;
+                    Feet=FMath::Lerp(From,To,FMath::Clamp(D/(Leg-Ramp),0.,1.));
+                }else if(Back && R.Cue==ECue::Rehearsal) Cue=T-2.;
+            }
+            if(W->GetNetMode()==NM_Standalone){
+                auto& Fleet=Ride::Session(W);
+                for(auto& Vehicle:Fleet.Vehicles){
+                    const auto& Bay=Ride::Bays[Vehicle.BayIndex];
+                    if(R.Job!=FName(Bay.Keeper))continue;
+                    Vehicle.Keeper=A;
+                    if(Rate>.12 || !Vehicle.Object.IsValid()) break;
+                    const FVector Relative=Vehicle.Object->GetActorLocation()-Feet;
+                    if(Relative.SizeSquared2D()<FMath::Square(536.)){
+                        Yaw=Relative.Rotation().Yaw;
+                        if(Fleet.Active!=INDEX_NONE && &Vehicle==&Fleet.Vehicles[Fleet.Active])
+                            Cue=FMath::Fmod(Clock,13.);
+                    }
+                    break;
+                }
+            }
+            if(Now>=S.TraceAt){
+                S.TraceAt=Now+(Rate>.01?.09:.36);
+                FCollisionQueryParams Params(NAME_None,false,A);
+                for(TActorIterator<ASLRunner> It(W);It;++It) Params.AddIgnoredActor(*It);
+                FHitResult Hit;
+                const FVector Lift(0,0,58);
+                S.Grounded=W->LineTraceSingleByChannel(Hit,Feet+Lift,Feet-Lift,ECC_Visibility,Params) &&
+                           Hit.ImpactNormal.Z>.78 && FMath::Abs(Hit.ImpactPoint.Z-Feet.Z)<40.;
+                if(S.Grounded) S.Floor=Hit.ImpactPoint.Z+FMath::Clamp(Feet.Z-Hit.ImpactPoint.Z,0.,1.8);
+            }
+            if(!S.Grounded){ S.Park(); continue; }
+            if(A->IsHidden()){
+                TInlineComponentArray<USkeletalMeshComponent*> Parts(A);
+                for(auto* M:Parts) if(M->GetSkeletalMeshAsset()) M->SetComponentTickEnabled(true);
+                A->Tags.AddUnique(R.Job);
+            }
+            const bool Show=R.Cue==ECue::Rehearsal, Walking=Rate>.12;
+            auto* Gesture=Cue>=0. && Cue<(Show?8.:7.) ? Clips->Gesture(Show) : nullptr;
+            auto* Clip=Gesture?Gesture:Walking?Clips->Walk.Get():Clips->Idle.Get();
+            if(Clip!=S.Playing.Get()){
+                Body->PlayAnimation(Clip,!Gesture); S.Playing=Clip;
+                if(auto* Node=Body->GetSingleNodeInstance()){
+                    Node->SetRootMotionMode(ERootMotionMode::IgnoreRootMotion);
+                    const double Start=Gesture?(Show?0.:5.7)+Cue:Clip->GetPlayLength()*FMath::Fmod(.237*Id+R.Offset,1.);
+                    Node->SetPosition(float(Start),false);
+                }
+            }
+            if(auto* Node=Body->GetSingleNodeInstance())
+                Node->SetPlayRate(Gesture?1.f:Walking?float(Rate*R.Speed/142.):.83f+.039f*(Id%6));
+            FRotator Facing(0,Yaw,0);
+            const double Dt=Now-S.Last;
+            if(S.Last>=0. && Dt<.2){
+                static const FName L(TEXT("foot_l")), Right(TEXT("foot_r"));
+                if(Body->DoesSocketExist(L) && Body->DoesSocketExist(Right)){
+                    const double Sole=FMath::Min(Body->GetSocketLocation(L).Z,Body->GetSocketLocation(Right).Z)-9.;
+                    const double Offset=A->GetActorLocation().Z-Sole;
+                    if(Offset>10. && Offset<170. && FMath::Abs(Offset-S.Height)>4.)
+                        S.Height=FMath::FInterpTo(S.Height,Offset,Dt,5.);
+                }
+                Facing=FMath::RInterpConstantTo(A->GetActorRotation(),Facing,float(Dt),255.f);
+            }
+            Feet.Z=S.Floor+S.Height+1.;
+            if(S.Last>=0. && Dt<.2) Feet.Z=FMath::FInterpTo(A->GetActorLocation().Z,Feet.Z,Dt,19.);
+            A->SetActorLocationAndRotation(Feet,Facing,false);
+            if(A->IsHidden()) A->SetActorHiddenInGame(false);
+            S.Last=Now;
+        }
+    }
+};
+
+static void TownLife(ASLFieldState* Field,UClass* Type,const TSharedRef<FResidentMotion>& Clips,
+                     UObject* const (&Looks)[4],FRandomStream& Rng)
+{
+    if(!Clips->Idle.IsValid() || !Clips->Walk.IsValid()) return;
+    UWorld* W=Field->GetWorld();
+    const auto Crew=MakeShared<FTownLife>();
+    Crew->Clips=Clips; Crew->Class.Reset(Type);
+    for(int Index=0;Index<4;++Index) Crew->Base[Index].Reset(Looks[Index]);
+    Crew->Plan(W,Rng);
+    if(UAssetManager::IsInitialized()){
+        const TCHAR* Extra[]={TEXT("MHI_g1_bbody_8_fface_44_v1"),TEXT("MHI_g2_bbody_3_fface_17_v2"),
+                              TEXT("MHI_g11_bbody_6_fface_32_v11")};
+        for(int I=0;I<3;++I){
+            const FString Path=FString::Printf(TEXT("/MetaHumanCrowdContent/Instances/%s.%s"),Extra[I],Extra[I]);
+            Crew->Extras[I]=UAssetManager::GetStreamableManager().RequestAsyncLoad(FSoftObjectPath(Path));
+        }
+    }
+    FTimerHandle Update;
+    W->GetTimerManager().SetTimer(Update,FTimerDelegate::CreateWeakLambda(Field,[Field,Crew](){
+        Crew->Update(Field);
+    }),1.f/240.f,FTimerManagerTimerParameters{true,true,.2f});
+}

@@ -1,0 +1,603 @@
+// Bern survey, cm relative to LV95 2601001 / 1199499, heights relative to LN02 500.
+// Included at three sites so the base mesh, automatic trim and custom geometry agree.
+#if defined(SL_QUARTIER_TRIM)
+            // Only the street sides of the surveyed segments have bespoke trim.
+            if(Site.X>-83850. && Site.X<-82650. && Site.Y>-26631. && Site.Y<-21860. &&
+               FMath::Abs(.239799849*(Site.Y+26628.)-.970822348*(Site.X+83839.)+10.)<13.)continue;
+            if(Site.Y>112897. && Site.Y<114416. &&
+               FMath::Abs(.910017369*(Site.X+91077.)-.414570125*(Site.Y-114416.))<2.)continue;
+            if(Site.Y>65414. && Site.Y<67371. &&
+               FMath::Abs(Site.X+120647.-.1218*(Site.Y-66325.))<2.)continue;
+#elif defined(SL_QUARTIER_PORTAL)
+            // Schweizerhof. Only open the 2.2 dm-deep street wall, not the interior or roofs.
+            if(S==2 && X==-88200 && Y==-25200){
+                auto OnFront=[&](FVector Q){
+                    const double E=Q.X+X+83839.,D=Q.Y+Y+26628.;
+                    const double U=.239799849*E+.970822348*D,H=.239799849*D-.970822348*E;
+                    return U>=-1. && U<4906. && H>=-23. && H<=1.;
+                };
+                TArray<int32> Kept;
+                Kept.Reserve(Indices.Num()+96);
+                for(int32 K=0;K<Indices.Num();K+=3){
+                    const int32* T=Indices.GetData()+K;
+                    if(!OnFront(P[T[0]]) || !OnFront(P[T[1]]) || !OnFront(P[T[2]]) ||
+                        FMath::Min3(P[T[0]].Z,P[T[1]].Z,P[T[2]].Z)>=4520.){
+                        Kept.Append(T,3);continue;
+                    }
+                    WellFragments(T,Kept,[](FVector Q,int Edge){
+                        return Edge==0?Q.Z-3900.:Edge==1?4520.-Q.Z:1.;
+                    });
+                }
+                Indices=MoveTemp(Kept);
+            }
+#else
+    // Fit local pack objects to their bounds, independently of the imported pivot.
+    // The same meshes and materials are already used in the city or its foliage stream.
+    void QuartierProp(const TCHAR* Path,V Ground,double Height,double Turn,double WidthLimit=0.){
+        if(!FApp::CanEverRender() || Host->GetNetMode()==NM_DedicatedServer)return;
+        // FBuilder lives only during construction. No callback may retain it.
+        AActor* Owner=Host;
+        const V Point=At(Ground);
+        const FRotator Rot(0,Along.Rotation().Yaw+Turn,0);
+        const FSoftObjectPath Ref(Path);
+        auto Spawn=[Owner,Point,Height,WidthLimit,Rot,Ref](){
+            auto* M=Cast<UStaticMesh>(Ref.ResolveObject());
+            if(!M || !M->GetRenderData())return;
+            const auto B=M->GetBounds();
+            const V R=B.BoxExtent;
+            if(R.Z<.1)return;
+            double Scale=Height/(2.*R.Z);
+            if(WidthLimit>0.)Scale=FMath::Min(Scale,WidthLimit/(2.*FMath::Max(.1,FMath::Max(R.X,R.Y))));
+            const V Base=V(B.Origin)-V(0,0,R.Z);
+            auto* Item=NewObject<UStaticMeshComponent>(Owner);
+            Owner->AddInstanceComponent(Item);
+            Item->SetupAttachment(Owner->GetRootComponent());
+            Item->SetMobility(EComponentMobility::Static);
+            Item->SetStaticMesh(M);
+            Item->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+            Item->SetCanEverAffectNavigation(false);
+            Item->SetGenerateOverlapEvents(false);
+            Item->SetRelativeTransform(FTransform(Rot,Point-Owner->GetActorLocation()-Rot.RotateVector(Base*Scale),V(Scale)));
+            Item->SetCullDistance(Height<32.?3650.f:Height<120.?7900.f:18100.f);
+            Item->RegisterComponent();
+        };
+        if(Ref.ResolveObject())Spawn();
+        else if(UAssetManager::IsInitialized() && FPackageName::DoesPackageExist(Ref.GetLongPackageName()))
+            UAssetManager::GetStreamableManager().RequestAsyncLoad(Ref,FStreamableDelegate::CreateWeakLambda(Host,MoveTemp(Spawn)));
+    }
+
+    // Recessed casements with reveal, transom, pigments and a projecting drip edge.
+    void QuartierWindow(double X,double Y,double Z,double W,double H,int Panes,int K,bool Classic=false){
+        ++Windows;
+        const double L=X-W*.5,R=X+W*.5;
+        const int FrameMat=Classic?Bronze:Canvas;
+        const int Colour=K%13==2?LitRoom:K%11==3?LitShade:K%4?DeepGlass:Glass;
+        auto Flat=[&](int Mat,double U,double D,double A,double B,double Depth){
+            Face(Mat,V(U,Y+Depth,A),V(D,Y+Depth,A),V(D,Y+Depth,B),V(U,Y+Depth,B),V::RightVector);
+        };
+        Flat(Recess,L-6,R+6,Z-4,Z+H+5,1.);
+        Flat(Colour,L+3,R-3,Z+3,Z+H-3,2.);
+        for(double U:{L,R}){
+            Box(FrameMat,U-3,U+3,Y+2,Y+8,Z,Z+H);
+            if(Classic)Box(PaleStone,U-7,U+7,Y+9,Y+18,Z-3,Z+H+7);
+        }
+        for(int I=1;I<Panes;++I){
+            const double U=L+I*W/Panes;
+            Flat(FrameMat,U-2.7,U+2.7,Z+2,Z+H-2,5.);
+        }
+        for(double A:{Z+1.,Z+H-2.})Flat(FrameMat,L,R,A-3,A+3,6.);
+        if(Classic || H>162.)Flat(FrameMat,L,R,Z+.72*H,Z+.72*H+5,7.);
+        if(K%5==0)Flat(Classic?Linen:Chalk,L+4,R-4,Z+.78*H,Z+H-6,3.);
+        Box(Classic?WarmAshlar:Concrete,L-10,R+10,Y+1,Y+23,Z-9,Z-1);
+        Box(Classic?PaleStone:Zinc,L-12,R+12,Y+2,Y+26,Z-3,Z);
+        if(Classic)Box(PaleStone,L-11,R+11,Y+2,Y+20,Z+H,Z+H+11);
+    }
+
+    // Playable west-side rooms behind the arcades. The fit-out is original.
+    // North: fictional watch atelier. South: dining room based on Jack's Brasserie.
+    void Laubenladen(bool Dining){
+        const bool Draw=FApp::CanEverRender() && Host->GetNetMode()!=NM_DedicatedServer;
+        const double L=Dining?3280.:110.,R=Dining?4700.:1630.,Back=Dining?-1440.:-1104.;
+        const double C=Dining?4050.:751.,Z=Dining?4147.:4103.;
+        // A flush transition from the arcade to the level shop. The northern shop has
+        // a change of grade at u=1200, matching the exact seam of the pavement.
+        const double Split=Dining?3980.:1200.;
+        auto Ground=[&](double X){return Dining?4103.+(X-3200.)*43./1704.:X<=1200.?4071.+X*.02:4095.+(X-1200.)*.016;};
+        for(int I=0;I<2;++I){
+            const double A=I?Split:L,B=I?R:Split;
+            for(int Layer=0;Layer<(Draw?2:1);++Layer){
+                const double E=Layer*.75;
+                const int Mat=Layer?(Dining?WalnutSeat:ConcourseGranite):Stone;
+                Face(Mat,V(A,-636,Z+E),V(B,-636,Z+E),V(B,-446,Ground(B)+E),V(A,-446,Ground(A)+E),V::UpVector);
+                Face(Mat,V(A,Back,Z+E),V(B,Back,Z+E),V(B,-636,Z+E),V(A,-636,Z+E),V::UpVector);
+            }
+        }
+        Box(Stone,L,R,Back-20,Back,3995,4520);
+        Box(Stone,L,R,Back,-444,4516,4536);
+        for(double X:{L,R})Box(Stone,X-15,X+15,Back,-432,3995,4516);
+        // Block the display glass without putting an opaque survey wall behind it.
+        for(int I=0;I<2;++I){
+            const double A=I?C+129.:L,B=I?R:C-129.;
+            Block((A+B)*.5,-438,4270,(B-A)*.5,8.,205.);
+            if(!Draw)continue;
+            Box(GraniteBase,A,B,-452,-426,4000,4210);
+            Box(ShopPane,A,B,-442,-438,4210,4405);
+            for(int J=0;J<=3;++J){
+                const double X=FMath::Lerp(A,B,double(J)/3.);
+                Box(Bronze,X-4,X+4,-449,-425,4205,4408);
+            }
+            Box(Brass,A,B,-449,-423,4209,4213);
+        }
+        Box(Stone,L,R,-451,-429,4405,4518);
+        if(Dining){
+            for(double X:{3571.,4467.})for(double Y:{-836.,-1210.})Block(X,Y,Z+50,131,66,51);
+        }else{
+            Box(Stone,1005,1440,-1020,-848,Z,Z+94);
+            Box(Stone,245,470,-901,-734,Z,Z+92);
+        }
+        if(!Draw)return;
+        Box(PaleStone,L+14,R-14,Back,-450,4508,4517);
+        Box(Dining?Linen:Bronze,L,R,-429,-421,4405,4490);
+        Letter(Dining?TEXT("JACK'S    BRASSERIE"):TEXT("ATELIER   HORLOGER"),V(C,-419,4449),32,
+            Dining?FColor(36,28,22):FColor(239,219,170));
+        for(double S:{-1.,1.})Box(Brass,C+S*129-4,C+S*129+4,-455,-420,Z-50,4406);
+        Box(WalnutSeat,L+14,R-14,Back,Back+8,Z,4509);
+        for(int J=0;J<8;++J){
+            const double X=FMath::Lerp(L+105.,R-105.,J/7.);
+            Box(Dining?Glass:PolishedSill,X-70,X+70,Back+8,Back+13,Z+119,4450);
+            Box(Brass,X-71,X+71,Back+11,Back+17,4449,4456);
+        }
+        if(Dining){
+            // Pendant lamps, brass screens and linen tablecloths along two sides of a clear aisle.
+            for(double X:{3571.,4467.})for(double Y:{-836.,-1210.}){
+                Box(Bronze,X-49,X+49,Y-49,Y+49,Z+2,Z+74);
+                Box(Canvas,X-63,X+63,Y-61,Y+61,Z+74,Z+79);
+                for(double D:{-59.,59.})Box(Canvas,X-63,X+63,Y+D-1,Y+D+1,Z+41,Z+78);
+                for(double S:{-1.,1.}){
+                    const double U=X+S*103.;
+                    Box(Bronze,U-26,U+26,Y-64,Y+64,Z,Z+46);
+                    Box(Oxblood,U-25,U+25,Y-64,Y+64,Z+46,Z+50);
+                    Box(WalnutSeat,U+S*22-4,U+S*22+4,Y-64,Y+64,Z+47,Z+108);
+                    Box(Brass,U+S*22-5,U+S*22+5,Y-65,Y+65,Z+108,Z+112);
+                    QuartierProp(TEXT("/Game/RestaurantScene/Meshes/SM_Plate.SM_Plate"),V(X+37*S,Y,Z+79),4.,90.,28.);
+                }
+                QuartierProp(TEXT("/Game/RestaurantScene/Meshes/SM_Winebottle_1.SM_Winebottle_1"),V(X,Y-34,Z+79),27.,41.);
+                Rod(Brass,V(X,Y,4412),V(X,Y,4508),2.2,6);
+                for(int K=0;K<5;++K){
+                    const V P(X,Y,4423),Q=P+V(FMath::Sin(K*PI*.4)*48,FMath::Cos(K*PI*.4)*48,13);
+                    Rod(Brass,P,Q,1.7,6);
+                    Rod(Honey,Q,Q+V(0,0,16),8.,14);
+                }
+            }
+        }else{
+            // Wristwatch pads under glass and a large brass clock on the rear wall.
+            for(int I=0;I<2;++I){
+                const double U=I?1222.:358.,Y=I?-934.:-818.,W=I?218.:114.;
+                Box(WalnutSeat,U-W,U+W,Y-86,Y+86,Z,Z+96);
+                Box(PolishedSill,U-W,U+W,Y-86,Y+86,Z+96,Z+99);
+                Box(ShopPane,U-W,U+W,Y-86,Y+86,Z+99,Z+140);
+                for(double S:{-1.,1.})for(double D:{-1.,1.})Box(Brass,U+S*W-2,U+S*W+2,Y+D*85-2,Y+D*85+2,Z+96,Z+142);
+                for(int K=-3;K<=3;++K){
+                    const double X=U+K*W/4.;
+                    Box(K%2?Canvas:Oxblood,X-10,X+10,Y-14,Y+14,Z+99,Z+104);
+                    Box(Bronze,X-2,X+2,Y-10,Y+10,Z+104,Z+106);
+                    Rod(K%2?Zinc:Brass,V(X,Y,Z+106),V(X,Y,Z+108),4.,14);
+                }
+            }
+            Rod(Brass,V(C,Back+10,4310),V(C,Back+22,4310),72.,26);
+            Rod(Canvas,V(C,Back+22,4310),V(C,Back+24,4310),66.,26);
+            for(int K=0;K<12;++K){
+                const V D(FMath::Sin(K*PI/6.),0,FMath::Cos(K*PI/6.)),P(C,Back+26,4310);
+                Rod(Bronze,P+D*56,P+D*64,2.,5);
+            }
+            Rod(Graphite,V(C,Back+28,4310),V(C-28,Back+28,4327),2.,6);
+            Rod(Graphite,V(C,Back+29,4310),V(C+45,Back+29,4335),1.9,6);
+        }
+        Glow(V(C,-847,4445),1140.f,695.f,Dining?3040.f:3580.f,3720.f);
+    }
+
+    // Hotel frontage from the survey, references Schweizerhof photographs (Bahnhofplatz 11).
+    // Reception and seating are a playable interpretation; no guest rooms are modelled.
+    void SchweizerhofLounge(){
+        Frame(V(-83839,-26628,0),V(-82663,-21867,0));
+        const bool Draw=FApp::CanEverRender() && Host->GetNetMode()!=NM_DedicatedServer;
+        // All openings share one continuous arcade floor; slope at the pavement is below 16 degrees.
+        constexpr double U[]={0,1200,1700,3200,4904};
+        constexpr double H[]={4071,4095,4103,4103,4146};
+        auto Floor=[](double X){
+            return X<1200.?4071.+X*.02:X<1700.?4095.+(X-1200.)*.016:X<3200.?4103.:4103.+(X-3200.)*43./1704.;
+        };
+        for(int J=0;J<4;++J){
+            const V A(U[J],-446,H[J]),B(U[J+1],-446,H[J+1]),D(0,456,0),E(0,605,-40);
+            for(int Layer=0;Layer<(Draw?2:1);++Layer){
+                const int Finish=Layer?HonedLimestone:Stone;
+                const V L=A+V(0,0,.52*Layer),R=B+V(0,0,.52*Layer);
+                Face(Finish,L,R,R+D,L+D,V::UpVector);
+                Face(Finish,L+D,R+D,R+E,L+E,V::UpVector);
+            }
+            Face(Stone,A+E,B+E,B+E-V(0,0,56),A+E-V(0,0,56),V::RightVector);
+        }
+        // Central reception clear width 3.12 m; solid walls close every other bay.
+        Box(Stone,0,4904,-446,3,4518,4562);
+        for(double X:{18.,4886.})Box(Stone,X-18,X+18,-446,8,3920,4520);
+        Laubenladen(false);
+        Laubenladen(true);
+        Box(Stone,0,110,-455,-432,3930,4520);
+        Box(Stone,1630,2296,-455,-432,3930,4520);
+        Box(Stone,2608,3280,-455,-432,3930,4520);
+        Box(Stone,4700,4904,-455,-432,3930,4520);
+        Box(Stone,2296,2608,-455,-432,4414,4520);
+        Box(Stone,1700,3200,-1506,-446,3990,4103);
+        Box(Stone,1700,3200,-1510,-442,4516,4540);
+        Box(Stone,1700,3200,-1520,-1490,4030,4520);
+        for(double X:{1715.,3185.})Box(Stone,X-15,X+15,-1490,-448,4040,4520);
+        Box(Stone,2140,2764,-1270,-1160,4103,4205);
+
+        const double AxisU[]={49,517,985,1453,2119,2785,3451,3919,4387,4855};
+        for(int J=0;J<10;++J){
+            const double X=AxisU[J],Z=Floor(X);
+            Box(Stone,X-49,X+49,-78,14,3930,4562);
+            if(Draw){
+                Box(GraniteBase,X-55,X+55,-82,22,Z-12,Z+45);
+                for(int I=0;I<5;++I){
+                    const double P=FMath::Lerp(Z+46.,4372.,.2*I);
+                    Box(WarmAshlar,X-49,X+49,-79,16,P,FMath::Lerp(Z+45.,4371.,.2*(I+1)));
+                }
+                Box(PaleStone,X-58,X+58,-84,27,4372,4383);
+                if(J==2 || J==7)Wear(V(X,16,4270),true,68.);
+            }
+            if(J==9)continue;
+            const double R=AxisU[J+1],C=.5*(X+R);
+            Arch(C,14.,4380.,(R-X)*.5-49.,112.,92.,4562.);
+            if(!Draw)continue;
+            if(J==3 || J==5){
+                const double L0=J==3?1632.:2610.,R0=J==3?2292.:3278.;
+                Box(Graphite,L0,R0,-432,-425,3940,4505);
+                for(int I=0;I<3;++I){
+                    const double A=FMath::Lerp(L0,R0,I/3.),End=FMath::Lerp(L0,R0,(I+1)/3.);
+                    Box((I+J)%3?ShopPane:LitShade,A+2,End-2,-425,-423,Floor(A)+24,4415);
+                    Box(Brass,A-1,A+1,-423,-419,Floor(A),4479);
+                }
+            }
+            // Recessed shopfront, night light and hanging lantern.
+            Box(Brass,X-49,R-49,-422,-417,4415,4421);
+            Rod(Bronze,V(C,-225,4461),V(C,-225,4518),2.1);
+            Rod(Bronze,V(C,-225,4454),V(C,-225,4462),17.,8);
+            Rod(Honey,V(C,-225,4423),V(C,-225,4454),13.,8);
+            Rod(Brass,V(C,-225,4421),V(C,-225,4425),15.,14);
+            for(double S:{-1.,1.})Rod(Bronze,V(C+13*S,-225,4424),V(C+13*S,-225,4455),1.3,5);
+        }
+        for(double X:{1932.,2968.})Block(X,-894,4126,46,158,23);
+        if(!Draw)return;
+        Box(PaleStone,0,4904,-425,-80,4514,4517);
+        for(double X=50.;X<4900.;X+=88.)Rod(GraniteBase,V(X,-422,Floor(X)+.67),V(X,8,Floor(X)+.67),.42,4);
+        for(double D:{-360.,-128.})for(int J=0;J<4;++J)
+            Rod(GraniteBase,V(U[J],D,H[J]+.72),V(U[J+1],D,H[J+1]+.72),1.8,5);
+        // Dark brass framed doors slide clear of the opening.
+        for(double S:{-1.,1.}){
+            const double X=2452.+S*160;
+            Box(Brass,X-5,X+5,-456,-410,4103,4426);
+            Box(ShopPane,X+S*72-65,X+S*72+65,-420,-414,4111,4410);
+            Rod(Brass,V(X,-407,4171),V(X,-407,4260),2.7);
+        }
+        Box(Bronze,2287,2617,-436,-407,4414,4488);
+        Letter(TEXT("HOTEL   SCHWEIZERHOF"),V(2452,-405,4452),19,FColor(235,213,158));
+        Box(ConcourseGranite,1731,3169,-1489,-446,4103.25,4103.6);
+        Box(Oxblood,2304,2600,-1152,-399,4103.7,4104.7);
+        for(double X:{2311.,2592.})Box(Brass,X-1,X+1,-1149,-403,4104.7,4105.1);
+        Box(WalnutSeat,1731,3169,-1490,-1481,4102,4507);
+        for(int K=0;K<21;++K){
+            const double X=1740.+70*K;
+            Box(Bronze,X,X+4,-1481,-1476,4104,4486);
+        }
+        Box(PolishedSill,2129,2775,-1280,-1149,4205,4213);
+        Box(WalnutSeat,2140,2764,-1160,-1155,4102,4205);
+        for(int J=0;J<25;++J)Box(Brass,2150+25*J,2152+25*J,-1155,-1154,4111,4201);
+        Letter(TEXT("RÉCEPTION"),V(2452,-1474,4354),43,FColor(240,213,160));
+        for(double X:{2250.,2654.}){
+            Box(Graphite,X-31,X+31,-1220,-1215,4213,4251);
+            Rod(Brass,V(X,-1206,4213),V(X,-1206,4238),3.,8);
+        }
+        for(double X:{1932.,2968.}){
+            QuartierProp(TEXT("/Game/SDG/Packs/Exec_Office/Furniture_Starter/Meshes/SM_Table_Coffee_Exec_03.SM_Table_Coffee_Exec_03"),V(X,-894,4104),43.,9.,116.);
+            for(double S:{-1.,1.})QuartierProp(TEXT("/Game/SDG/Packs/Exec_Office/Furniture_Starter/Meshes/SM_Ottoman_Exec_01.SM_Ottoman_Exec_01"),V(X,-894+124*S,4104),48.,S*11.,82.);
+        }
+        for(double X:{2179.,2725.})QuartierProp(TEXT("/Game/RestaurantScene/Meshes/SM_PlantPot.SM_PlantPot"),V(X,-339,4103),128.,37.,91.);
+        Glow(V(2452,-895,4438),1180.f,745.f,3240.f,4190.f);
+        Glow(V(2452,-241,4410),310.f,437.f,3150.f,3940.f);
+        Box(Masonry,0,4904,-23,6,4558,6168);
+        for(double Z:{4565.,4994.,5770.,6136.}){
+            Box(WarmAshlar,-14,4918,6,48,Z,Z+22);
+            Box(PaleStone,-21,4925,7,53,Z+22,Z+31);
+        }
+        for(int Wing=0;Wing<3;++Wing){
+            const double Left=Wing==0?0.:Wing==1?1453.:3451.,W=Wing==1?1998.:1453.;
+            const int N=Wing==1?8:6;
+            for(int J=0;J<N;++J){
+                const double X=Left+(J+.5)*W/N;
+                for(int Row=0;Row<4;++Row){
+                    const double Z=Row==0?4663.:Row==1?5067.:Row==2?5447.:5854.;
+                    QuartierWindow(X,7.,Z,Row==3?93.:111.,Row==3?202.:Row==0?263.:221.,2,21*Wing+5*J+3*Row,true);
+                    if(Row==0){
+                        // Shallow basket arch over the main floor casements.
+                        for(int K=0;K<10;++K){
+                            auto Curve=[&](int I){return V(X+64.*FMath::Cos(I*PI/10.),31,Z+255.+30.*FMath::Sin(I*PI/10.));};
+                            const V A=Curve(K),D=Curve(K+1);
+                            Face(DeepGlass,A,D,V(D.X,31,Z+238),V(A.X,31,Z+238),V::RightVector);
+                            Rod(PaleStone,A,D,6.,5);
+                        }
+                        Box(Bronze,X-71,X+71,28,42,Z+70,Z+75);
+                        for(int K=-4;K<=4;++K)Box(Forged,X+15*K-1,X+15*K+1,34,37,Z,Z+71);
+                    }
+                }
+            }
+        }
+        for(double X:{27.,1440.,3464.,4877.})Box(WarmAshlar,X-22,X+22,6,36,4610,6135);
+        Box(Bronze,1820,3084,44,58,5730,5804);
+        Letter(TEXT("HOTEL   SCHWEIZERHOF"),V(2452,60,5767),67,FColor(240,221,171));
+        // Braced porte-cochere & copper lantern above the central bay.
+        Box(ShopPane,2098,2806,14,328,4519,4537);
+        for(int K=0;K<=8;++K){
+            const double X=2098+88.5*K;
+            Box(Forged,X-2,X+2,12,333,4514,4543);
+        }
+        Box(Bronze,2094,2810,324,333,4514,4542);
+        Box(Brass,2094,2810,327,335,4515,4524);
+        for(double X:{2120.,2784.})Rod(Bronze,V(X,15,4678),V(X,321,4543),3.);
+        Rod(CopperShade,V(2452,-322,6110),V(2452,-322,6660),73.,16);
+        Rod(Copper,V(2452,-322,6657),V(2452,-322,6676),89.,16);
+        for(int J=0;J<8;++J){
+            const V D(FMath::Cos(J*PI*.25),FMath::Sin(J*PI*.25),0);
+            Rod(Copper,D*51+V(2452,-322,6676),D*51+V(2452,-322,6792),7.,6);
+            Rod(Copper,D*72+V(2452,-322,6790),V(2452,-322,6940),13.,8);
+        }
+        Rod(CopperShade,V(2452,-322,6786),V(2452,-322,6801),86.,16);
+        Rod(Brass,V(2452,-322,6910),V(2452,-322,7156),3.);
+        Box(Vermilion,2454,2596,-324,-320,7012,7154);
+        Box(Canvas,2510,2540,-326,-318,7041,7125);
+        Box(Canvas,2483,2567,-326,-318,7068,7098);
+    }
+
+    // Public street facade only. Survey wall length 16.692 m, eaves at 529.72 m.
+    // The May 2024 street-facing view projects onto this plane at ~10.45 m along the wall.
+    void Landolt24(){
+        Frame(V(-91077,114416,1930),V(-91769,112897,1930));
+        const bool Draw=FApp::CanEverRender() && Host->GetNetMode()!=NM_DedicatedServer;
+        constexpr double Door=1045.;
+        // Keep the garden path open from the pavement. The ground drops almost 30 cm.
+        for(double S:{-1.,1.}){
+            const double X=Door+116.*S;
+            Box(Stone,X-11,X+11,128,529,-41,54);
+            const double L=S<0?14.:X+11.,R=S<0?X-11.:1658.;
+            Box(Stone,L,R,505,528,-42,7);
+            Block((L+R)*.5,517,43.,(R-L)*.5,4.,39.);
+            if(!Draw)continue;
+            Box(Concrete,X-12,X+12,128,530,-41,55);
+            Box(GraniteBase,X-14,X+14,125,532,55,61);
+            Box(Concrete,L,R,504,529,-39,10);
+            for(double Z:{24.,53.,82.})Rod(Forged,V(L,517,Z),V(R,517,Z),1.8,6);
+            const int N=FMath::CeilToInt32((R-L)/140.);
+            for(int J=0;J<=N;++J){
+                const double U=FMath::Lerp(L,R,double(J)/N);
+                Rod(PowderSteel,V(U,517,10),V(U,517,84),2.1,6);
+            }
+            // Broken moss seam and freehand paint strokes. No copied tags.
+            FRandomStream Random(S<0?71:92);
+            for(int K=0;K<24;++K){
+                const double W=Random.FRandRange(2,9),D=Random.FRandRange(139,518);
+                Box(K%4?Myrtle:Thyme,X-W,X+W,D-9,D+8,61.,61.+Random.FRandRange(.4,2.3));
+            }
+            const double SideX=X-12.6*S;
+            const double Paint[]={22.,34.,16.,41.,31.,34.,19.,27.,23.,11.,36.,32.,24.};
+            for(int K=0;K<12;++K){
+                const double Y=281.+K*10.;
+                Rod(S<0?SbbBlue:Vermilion,V(SideX,Y,Paint[K]),V(SideX,Y+10,Paint[K+1]),1.45,5);
+            }
+        }
+        Box(Stone,Door-103,Door+103,0,130,-25,18);
+        for(int J=0;J<10;++J){
+            const V A(Door-104.,130.+43.*J,15.-2.6*J),B=A+V(208,0,0),D(0,43,-2.6);
+            Face(Stone,A,B,B+D,A+D,V::UpVector);
+            if(!Draw)continue;
+            for(int I=0;I<4;++I){
+                const V L=A+V(52.*I+.65,.45,.44),R=L+V(50.7,0,0),E=D*.977;
+                Face((I+3*J)%7?Concrete:Grey,L,R,R+E,L+E,V::UpVector);
+            }
+        }
+        Block(Door,74,248,154,78,10);
+        Block(1358,87,51,42,38,61);
+        Block(419,345,88,13,13,104);
+        if(!Draw)return;
+        PlasterSkin(PaintedPlaster,0,Span,3,43,1040,42);
+        Box(GraniteBase,0,Span,1,6,-42,46);
+        Box(PolishedSill,0,Span,3,8,44,48);
+        Box(WornWood,0,Span,3,41,1012,1020);
+        Box(Zinc,0,Span,37,45,1019,1041);
+        for(double X:{37.,1630.}){
+            Rod(Zinc,V(X,14,-18),V(X,14,1002),5.2);
+            Rod(Zinc,V(X,14,1002),V(X,39,1022),5.2);
+            for(int K=0;K<4;++K)Rod(Forged,V(X,14,54+K*260),V(X,14,59+K*260),6.3,6);
+            Wear(V(X+12,3,76),true,78.);
+        }
+        for(int J=0;J<4;++J){
+            const double Z=87.+247.*J;
+            for(double X:{208.,524.,1436.})QuartierWindow(X,4,Z,209,142,3,int(X)+J);
+            for(double X:{788.,1201.})QuartierWindow(X,4,Z-17,75,166,1,J+int(X));
+            if(J<3)QuartierWindow(Door,4,296+J*247,152,162,2,J+7);
+        }
+        for(double X:{Door-82.,Door+82.})Box(Concrete,X-10,X+10,3,24,16,231);
+        Box(Concrete,Door-92,Door+92,3,24,225,239);
+        Box(Bronze,Door-72,Door+72,4,11,18,225);
+        for(int J=0;J<4;++J){
+            const double Z=61.+39.*J;
+            Box(Oak,Door-60,Door+60,11,14,Z-3,Z+26);
+            Box(FactoryGlass,Door-55,Door+55,14,15,Z,Z+23);
+        }
+        Rod(Zinc,V(Door+63,20,89),V(Door+63,20,155),1.7);
+        Box(Concrete,Door-152,Door+152,-1,155,239,257);
+        Box(Thyme,Door-152,Door+152,2,155,257,258);
+        Box(PowderSteel,Door-19,Door+19,155,157,238,257);
+        Letter(TEXT("24"),V(Door,158,247.5),16,FColor::White);
+        Herbs(948,92,258,29,52);
+        Herbs(1156,66,258,25,31);
+        Wear(V(Door,154,247),true,28.);
+        Box(Graphite,1271,1405,5,22,81,167);
+        for(int J=0;J<4;++J)for(int K=0;K<3;++K){
+            const double X=1273.+44*K,Z=83.+21*J;
+            Box(Zinc,X,X+42,22,24,Z,Z+19);
+            Box(Forged,X+4,X+38,24,25,Z+13,Z+16);
+            Box(Chalk,X+5,X+21,24,25,Z+4,Z+9);
+        }
+        // Wheelie bin, moulded rim, wheels, handles.
+        Box(Myrtle,1318,1398,53,121,14,109);
+        Box(Thyme,1314,1402,50,124,107,113);
+        Rod(Forged,V(1311,52,112),V(1405,52,112),2.);
+        for(double X:{1320.,1396.}){
+            Rod(Recess,V(X-4,69,12),V(X+4,69,12),10.,14);
+            Box(Thyme,X-2,X+2,121,122,27,105);
+        }
+        Cycle(167,125,Forged,.8,4.);
+        Cycle(442,163,RedMetal,9.,-.7);
+        QuartierProp(TEXT("/Game/NorwayMaple/Geometry/SimpleWind/SM_NorwayMaple_Field_02.SM_NorwayMaple_Field_02"),V(419,345,-9),483,36,485);
+        // Use the available regional shrubs as an approximation for a clipped yew.
+        for(int K=0;K<3;++K)QuartierProp(TEXT("/Game/CommonHazel/Geometry/SimpleWind/SM_CommonHazel_Field_02.SM_CommonHazel_Field_02"),V(1446,346,-11+60*K),272.-K*34.,K*136.,305.-K*62.);
+        for(int K=0;K<6;++K)QuartierProp(TEXT("/Game/PN_FoliageCollection/Meshes/groundPlantMesh/ground_05_04.ground_05_04"),V(82+138*K,461-13*(K%3),-15),44.,K*137.,106.);
+    }
+
+    // Two actual west-facing Monbijoustrasse frontage segments east of the tram stop.
+    // The shop display is fictional. Leave the ticket machine and boarding strip untouched.
+    void SulgenauFront(){
+        Frame(V(-120759,65414,2040),V(-120520,67371,2040));
+        if(!FApp::CanEverRender() || Host->GetNetMode()==NM_DedicatedServer)return;
+        for(int Bay=0;Bay<2;++Bay){
+            const double L=Bay?918.:0.,R=Bay?Span:918.,W=(R-L)*.25;
+            PlasterSkin(Bay?PaintedPlaster:AgedLime,L,R,3,387,1701,388);
+            Box(WarmAshlar,L,R,1,6,-28,389);
+            for(double Z:{379.,713.,1345.,1669.}){
+                Box(WarmAshlar,L,R,4,20,Z,Z+15);
+                Box(Zinc,L,R,5,25,Z+14,Z+18);
+            }
+            for(int J=0;J<4;++J){
+                const double X=L+(J+.5)*W;
+                for(int K=0;K<4;++K){
+                    const double Z=458.+318*K;
+                    QuartierWindow(X,4,Z,124,196,2,Bay*5+K+J,true);
+                    if((J+3*K+Bay)%7==4)Herbs(X,32,Z-1,48,J*8+K);
+                    if(J==2 && K==1){
+                        Box(PaleStone,X-105,X+105,5,129,Z-26,Z-9);
+                        for(int I=-6;I<=6;++I)Rod(Forged,V(X+16*I,124,Z-10),V(X+16*I,124,Z+91),1.6,5);
+                        Rod(Forged,V(X-96,124,Z+91),V(X+96,124,Z+91),2.5);
+                        for(double D:{-96.,96.}){
+                            Rod(Forged,V(X+D,5,Z+91),V(X+D,124,Z+91),2.4);
+                            Rod(PowderSteel,V(X+D,12,Z-98),V(X+D,110,Z-26),4.);
+                        }
+                    }
+                }
+                const bool Door=J==(Bay?0:3);
+                const double Bottom=Door?Bay?12.:2.:64.,Half=W*.424;
+                Box(Bay?Pine:Bronze,X-Half,X+Half,6,13,Bottom-15,297);
+                Box(Door?DeepGlass:J%2?LitRoom:ShopPane,X-Half+7,X+Half-7,13,15,Bottom+8,284);
+                Box(Forged,X-3,X+3,15,19,Bottom,286);
+                Box(Forged,X-Half,X+Half,15,19,244,250);
+                if(Door){
+                    for(double S:{-1.,1.})Rod(Brass,V(X+16*S,23,96),V(X+16*S,23,142),1.7);
+                }else{
+                    // Projected striped shop awning and scalloped edge.
+                    for(int K=0;K<6;++K){
+                        const double A=X-Half+K*Half/3.,B=A+Half/3.;
+                        const int Cloth=K%2?Canvas:Bay?Pine:Oxblood;
+                        const V P(A,12,312),Q(B,12,312),D(0,148,-49);
+                        Face(Cloth,P,Q,Q+D,P+D,V::UpVector);
+                        Face(Cloth,P+D,Q+D,Q+D-V(0,0,15),P+D-V(0,0,15),V::RightVector);
+                    }
+                    for(double S:{-1.,1.})Rod(Forged,V(X+Half*S,18,209),V(X+Half*S,159,264),2.1,6);
+                    Box(GraniteBase,X-Half,X+Half,6,27,-21,Bottom);
+                }
+            }
+            Box(Bay?Pine:Bronze,L+35,R-35,6,23,310,368);
+            Letter(Bay?TEXT("BLUMEN   &   PFLANZEN"):TEXT("CAFÉ    •    SULGENAU"),V((L+R)*.5,24,339),35,FColor(238,224,198));
+        }
+        for(double X:{16.,914.,1957.}){
+            Rod(Zinc,V(X,15,-15),V(X,15,1699),5.);
+            for(int K=0;K<6;++K)Rod(Lead,V(X,15,136+K*268),V(X,15,141+K*268),6.);
+            Wear(V(X+15,5,47),true,59.);
+        }
+        for(int K=0;K<4;++K){
+            const double X=1263.+151*K;
+            Rod(Terracotta,V(X,68,15),V(X,68,64-K*4),31.-K,14);
+            QuartierProp(TEXT("/Game/PN_FoliageCollection/Meshes/groundPlantMesh/ground_08_02.ground_08_02"),V(X,68,61-K*4),67+7*K,115*K,105.);
+        }
+        Cycle(232,68,GreenCedar,-1.,.8);
+    }
+
+    // Bärengraben. Reuse the original rim, climbing tree and stepped stone coordinates.
+    void BaerenDetails(){
+        const bool Draw=FApp::CanEverRender() && Host->GetNetMode()!=NM_DedicatedServer;
+        Frame(V::ZeroVector,V::ForwardVector);
+        // A low trough on the flat eastern floor. Measured terrain under this strip < 517.01 m.
+        Box(Stone,60418,60658,-17032,-15763,1641,1703);
+        for(double X:{60418.,60658.})Box(Stone,X-12,X+12,-17042,-15753,1638,1718);
+        for(double Y:{-17032.,-15763.})Box(Stone,60429,60647,Y-10,Y+10,1638,1718);
+        if(Draw){
+            Box(Ridge,60430,60646,-17021,-15774,1703,1706);
+            for(double X:{60418.,60658.}){
+                for(int K=0;K<10;++K){
+                    const double Y=-17042.+128.9*K;
+                    Box(K%3?Concrete:GraniteBase,X-13,X+13,Y+1,Y+128,1652,1719);
+                }
+            }
+            // Slightly skewed reflections and separate broken ripple arcs.
+            for(int K=0;K<12;++K){
+                const double X=60539.+FMath::Sin(K*2.81)*49,Y=-16962.+97.*K;
+                for(int J=0;J<6;++J){
+                    auto Arc=[&](int I){return V(X+41.*FMath::Cos(.46*I),Y+11.*FMath::Sin(.46*I),1706.41);};
+                    Rod(K%3?Copper:Glass,Arc(J),Arc(J+1),.39,4);
+                }
+            }
+            constexpr int Last=UE_ARRAY_COUNT(BearRim)-1;
+            for(int I=0;I<Last;++I){
+                const V A=BearRim[I],B=BearRim[I+1],T=(B-A).GetSafeNormal2D();
+                const V Inside(-T.Y,T.X,0),D=Inside*42.;
+                const V L(A.X,A.Y,2136.8),R(B.X,B.Y,2136.8);
+                Face(GraniteBase,L,R,R+D,L+D,V::UpVector);
+                Face(WarmAshlar,L+D,R+D,R+D-V(0,0,433),L+D-V(0,0,433),Inside);
+                for(double Z:{41.,129.,217.,305.}){
+                    const V Offset=D+Inside*.72-V(0,0,Z);
+                    Rod(I%5?Grey:Thyme,L+Offset,R+Offset,1.,5);
+                }
+                const V P=FMath::Lerp(L,R,I%2?.61:.41)+D+Inside;
+                const double Depth=36.+(I*43)%93;
+                Rod(I%4?GraniteBase:Myrtle,P-V(0,0,8),P-V(0,0,Depth),2.+I%3,5);
+            }
+            Frame(V(60113,-15292,0),V(59069,-15647,0));
+            for(int J=0;J<4;++J)for(int K=0;K<5;++K){
+                const double X=243.+212.*K+(J%2)*48.,Y=902.+165.*J;
+                const double Z=1798.+47.*FMath::Min(J,3-J)+41.*FMath::Min(K,4-K)+8.*((K+J)%3);
+                Box((K+J)%4?GraniteBase:Concrete,X-.45,X+210.45,Y-.52,Y+163.52,1671,Z+.6);
+                if((J+2*K)%4==0){
+                    QuartierProp(TEXT("/Game/PN_FoliageCollection/Meshes/groundPlantMesh/ground_05_01.ground_05_01"),V(X+32,Y+37,Z-2),28+K*6.,K*109.,111.);
+                    Wear(V(X+128,Y+103,Z+1),false,58.);
+                }
+            }
+        }
+        // Altes Tramdepot. Set tables on the existing level terrace, not the slope below it.
+        Frame(V(60879,-12444,2150),V(59744,-12751,2150));
+        for(int I=0;I<5;++I){
+            const double X=I<2?1485.:I<4?1308.:1153.,Y=-1290.-I*622.;
+            Block(X,Y,74,85,34,38);
+            if(!Draw)continue;
+            Rod(Forged,V(X,Y,38),V(X,Y,44),33.,14);
+            Rod(PowderSteel,V(X,Y,44),V(X,Y,109),5.1,8);
+            Rod(WalnutSeat,V(X,Y,109),V(X,Y,114),42.,22);
+            for(double S:{-1.,1.}){
+                const double K=X+64*S;
+                for(double E:{-16.,16.})for(double F:{-16.,16.})Rod(Forged,V(K+E*1.17,Y+F*1.17,38),V(K+E,Y+F,81),1.8,6);
+                for(int J=0;J<4;++J)Box(WalnutSeat,K-21,K+21,Y-19+10*J,Y-10+10*J,81,85);
+                for(double F:{-17.,17.})Rod(Forged,V(K+S*16,Y+F,81),V(K+S*23,Y+F,124),1.65,6);
+                Box(WalnutSeat,K+21*S-2,K+21*S+2,Y-20,Y+20,107,122);
+            }
+            QuartierProp(TEXT("/Game/RestaurantScene/Meshes/SM_CoffeMug.SM_CoffeMug"),V(X+21,Y-8,114),11.,I*52.);
+            if(I%2==0)QuartierProp(TEXT("/Game/RestaurantScene/Meshes/SM_Plate.SM_Plate"),V(X-16,Y,114),4.,I*7.,27.);
+        }
+    }
+#endif

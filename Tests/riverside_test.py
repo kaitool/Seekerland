@@ -451,6 +451,33 @@ def terrain():
 
 @unittest.skipUnless(REGION.exists(), 'local Bern region not installed')
 class Survey(unittest.TestCase):
+    def test_schweizerhof_entries(self):
+        h=(SRC/'SLQuartiere.inl').read_text()
+        def row(name):
+            return list(map(float,re.search(name+r'\[\]=\{([^}]+)\}',h).group(1).split(',')))
+        edges=list(zip(row('U'),row('H')))
+        c,s=1176/math.hypot(1176,4761),4761/math.hypot(1176,4761)
+        self.assertIn('Frame(V(-83839,-26628,0),V(-82663,-21867,0))',h)
+        self.assertIn('Q.Z-3900.:Edge==1?4520.-Q.Z',h)
+        for mid,end,top in [(751,-882,4103),(2452,-1048,4103),(4050,-1250,4147)]:
+            self.assertGreater(min(abs(mid-p) for p in row('AxisU')),58+35)
+            for x in (mid-35,mid,mid+35):
+                z=next(a+(b-a)*(x-i)/(j-i) for (i,a),(j,b) in segments(edges) if i<=x<=j)
+                last=None
+                for y in [*range(310,end,-10),end]:
+                    g,_=self.floor(-83839+c*x-s*y,-26628+s*x+c*y)
+                    walk=z-40*max(0,y-10)/149+(top-z)*min(1,max(0,-446-y)/190)
+                    if y<=10:self.assertGreater(walk,g)
+                    foot=max(g,walk) if y<=159 else g
+                    if last is not None:self.assertLess(abs(foot-last),5)
+                    self.assertLess(foot+180,4380)
+                    last=foot
+            for cy in (-37800,-25200):
+                for tri in survey_section((-88200,cy),2):
+                    u,v,w=zip(*[((a+83839)*c+(b+26628)*s,(b+26628)*c-(a+83839)*s,d) for a,b,d in tri])
+                    if cy==-25200 and min(u)>=-1 and max(u)<4906 and min(v)>=-23 and max(v)<=1:continue
+                    self.assertTrue(max(u)<mid-35 or min(u)>mid+35 or max(v)<end-35 or min(v)>345 or max(w)<4030 or min(w)>4340,tri)
+
     def test_cold_start_and_movement_budget(self):
         runner=(SRC/'SLRunner.cpp').read_text()
         grid=(SRC/'BernPreview.h').read_text()
@@ -2691,13 +2718,13 @@ class BernDetails(unittest.TestCase):
         stops=code.split('static const FStop Stops[]={',1)[1].split('};',1)[0]
         labels=code.split('static const TCHAR* const Codes[]={',1)[1].split('};',1)[0]
         keys=code.split('static const FKey Keys[]={',1)[1].split('};',1)[0]
-        self.assertEqual(stops.count('TEXT('),113)
-        self.assertEqual(labels.count('TEXT('),113)
-        self.assertEqual(keys.count('EKeys::'),113)
+        self.assertEqual(stops.count('TEXT('),115)
+        self.assertEqual(labels.count('TEXT('),115)
+        self.assertEqual(keys.count('EKeys::'),115)
         titles=re.findall(r'TEXT\("([^"]+)"\)',stops)
         tour=list(map(int,code.split('int Tour[]={',1)[1].split('}',1)[0].split(',')))
         self.assertEqual([titles[i] for i in tour],['Bahnhofplatz','Confiserie','Welle Bern',
-            'Hirschengraben','Sulgenau','Wander','Dampf · Garten','Münsterchor','Reitschule'])
+            'Hirschengraben','Sulgenau','Wander','Dampf · Garten','Münsterchor','Reitschule','Schweizerhof','Landoltstrasse 24'])
         self.assertIn('GetNetMode() == NM_Standalone',code.split('SLPlaces::Update(Field,GetWorld());')[0])
         self.assertIn('!Player->bMap && Field->Phase==ESLRound::Explore && PC->WasInputKeyJustPressed(EKeys::U)',code)
         self.assertIn('Next=(Next+1)%N;',code)
@@ -3648,10 +3675,80 @@ class Reitschule(unittest.TestCase):
         along=(402*dx-916*dy)/math.hypot(402,916)
         self.assertGreater(min(abs(along-p)-235 for p in piers),717*1.092)
 
+    def test_town_life(self):
+        c=(SRC/'SLTownLife.inl').read_text()
+        self.assertIn('Capacity=10',c)
+        self.assertIn('GetNetMode()==NM_Standalone',c)
+        self.assertIn('LineTraceTestByChannel',c)
+        self.assertNotIn('LoadObject<',c)
+        entries=(ROOT/'Config/DefaultEditor.ini').read_text().splitlines()
+        outfits=set(re.findall(r'MHI_g\w+',c))
+        self.assertEqual(len(outfits),3)
+        for name in outfits:
+            self.assertIn('+Map=/MetaHumanCrowdContent/Instances/'+name,entries)
+        route=next(s for s in c.splitlines() if 'SL.TableService' in s)
+        ends=[tuple(map(float,p)) for p in re.findall(r'Hall\((-?\d+)\+Court,(-?\d+)\)',route)]
+        self.assertEqual(len(ends),2)
+        for x,y in samples(ends,5):
+            self.assertGreater(x-38-(-2343),35)
+            self.assertGreater(-1688-x-38,35)
+        self.assertGreater(math.dist(ends[0],ends[1]),1400)
+
+    def test_bays_clear_of_test_walk(self):
+        ride=(SRC/'SLRide.inl').read_text()
+        bays=ride.split('const FBay Bays[]={')[1].split('};')[0]
+        cells=[tuple(map(float,v)) for v in re.findall(r'\{\{(-?\d+),(-?\d+),\d+\}',bays)]
+        self.assertEqual(len(cells),4)
+        crew=(SRC/'SLTownLife.inl').read_text()
+        keepers=set(re.findall(r'TEXT\("(SL\.\w+)"\)',bays))
+        self.assertEqual(len(keepers),4)
+        for job in keepers:
+            self.assertIn('TEXT("'+job+'")',crew)
+        for x,y in cells[:3]:
+            u,v=self.local(x,y)
+            self.assertGreater(math.hypot(u+3748,v-5853),1060)
+        route=(SRC/'SLReitRoute.inl').read_text().split('void Drive(')[1].split('bool Tick(')[0]
+        path=[tuple(map(float,v)) for v in re.findall(r'\{(-\d+),(-\d+)\}',route)]
+        self.assertGreater(len(path),15)
+        for spot in cells:
+            self.assertGreater(min(math.dist(spot,p) for p in samples(path,10)),320)
+        self.assertIn('SweepSingleByChannel',ride)
+        self.assertIn('SLRegion::Aare::Surface',ride)
+        self.assertIn('P->EnableInput(PC)',ride)
+        self.assertIn('P->SetActorEnableCollision(true)',ride)
+        self.assertIn('S.Active!=INDEX_NONE',ride)
+        cfg=(ROOT/'Config/DefaultEditor.ini').read_text().splitlines()
+        for path in re.findall(r'TEXT\("(/Game/[^.]+)\.',bays):
+            self.assertIn('+Map='+path,cfg)
+
+    def test_expanded_surfaces_and_placements(self):
+        import ast
+        art=(ROOT/'Content/Python/sl_art.py').read_text()
+        shader=next(n for n in ast.parse(art).body if isinstance(n,ast.FunctionDef) and n.name=='shader')
+        env={}
+        exec(compile(ast.Module(body=[shader],type_ignores=[]),'sl_art.py','exec'),env)
+        cfg=(ROOT/'Config/DefaultEditor.ini').read_text().splitlines()
+        for name,family in [('Aare','aare'),('Vorplatz','forecourt'),('Hallenboden','hallfloor')]:
+            self.assertEqual(cfg.count('+Map=/Game/Seekerland/Materials/M_Bern'+name+'_V3'),1)
+            text=env['shader'](False,family)
+            self.assertEqual(text.count('{'),text.count('}'))
+            for value in ('StoneNormal','StoneRough','StoneAO','return '):
+                self.assertIn(value,text)
+            if family=='aare':
+                self.assertIn('FlowTime',text)
+                self.assertIn('slBank',text)
+        for filename in ('SLQuartiere.inl','SLReitProps.inl'):
+            code=(SRC/filename).read_text()
+            for path in re.findall(r'TEXT\("(/Game/[^".]+)',code):
+                if not path.startswith('/Game/Seekerland/CityProps/'):
+                    self.assertIn('+Map='+path,cfg)
+        self.assertIn('ReitSoundcheck();',self.model)
+        self.assertIn('ReitMarquee();',self.model)
+
     def test_local_art_and_cook(self):
         config=(ROOT/'Config'/'DefaultEditor.ini').read_text().splitlines()
         paths=re.findall(r'TEXT\("(/Game/[^."]+)\.([^"]+)"\)',self.model)
-        self.assertEqual(len(set(paths)),9)
+        self.assertEqual(len(set(paths)),29)
         for path,name in paths:
             self.assertEqual(path.rsplit('/',1)[1],name)
             self.assertEqual(config.count('+Map='+path),1,path)
@@ -3688,7 +3785,14 @@ class ReitDevelopmentWalk(unittest.TestCase):
         self.assertIn('FScreenshotRequest::RequestScreenshot(Shot,false,false,false,FIntRect(),true)',code)
         self.assertIn('FileSize(*Shot)>0',code)
         views=code.split('FFrame Views[]={')[1].split('};',1)[0]
-        self.assertEqual(re.findall(r'TEXT\("(\w+)"\)',views),['Vorplatz','Innenhof','GrosseHalle'])
+        self.assertEqual(re.findall(r'TEXT\("(\w+)"\)',views),['Vorplatz','Innenhof','GrosseHalle',
+                         'Schweizerhof','Hotelhalle','Landoltstrasse24','Sulgenau','Baerengraben','Aare'])
+        for label,idx in re.findall(r'TEXT\("(\w+)"\).*?\.f,(\d+)\}',views):
+            shown={'Hotelhalle':'Schweizerhof','Landoltstrasse24':'Landoltstrasse 24',
+                'Aare':'Bärenpark','Baerengraben':'Bärengraben'}.get(label,label)
+            self.assertEqual(entries[int(idx)][2],shown)
+        self.assertIn('FPlatformTime::Seconds()',walk)
+        self.assertIn('SL_WALK_TIME',code)
         self.assertIn('PC->SetViewTarget(P)',code)
 
 

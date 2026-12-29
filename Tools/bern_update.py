@@ -1,4 +1,4 @@
-"""Apply the Bern source update to a local project at the 05e6f183 baseline.
+"""Apply the Bern source update to a local project at the 0320f9a2 baseline.
 
 Run with Python 3 from the installed Seekerland project root. No binary assets, maps,
 Fab packages or saved games are replaced. Use --check for a read-only preflight.
@@ -18,28 +18,28 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory, mkdtemp
 
-# Each entry describes a single file in the public 05e6f183 source tree
+# Each entry describes a single file in the public 0320f9a2 source tree
 # and the corresponding file in this update. None denotes a new file.
 FILES = {
     "Source/Seekerland/SLBernStreet.h": [
         "bcf7daa5693899f1edb3050c9b38e718d1e34698ac58ede20a4a23eb03a00305",
-        "bcf7daa5693899f1edb3050c9b38e718d1e34698ac58ede20a4a23eb03a00305"
+        "6ad913e3bddc3b509bc7c5e3624a4ecfdf32c9de550c599a252b565d5daab06e"
     ],
     "Source/Seekerland/BernPreview.h": [
         "ef58923e802fc0b562a0e3ff0559d11ca3ffd57dc1b61c4b0cb5833b2a0e627f",
-        "ef58923e802fc0b562a0e3ff0559d11ca3ffd57dc1b61c4b0cb5833b2a0e627f"
+        "912c74f07ff483007609a099b17be51e0fc2b12d462e3ce882ab758980cc726a"
     ],
     "Source/Seekerland/SLField.cpp": [
-        "d4daa04b5d0b95505b093e9f570774cf8d2a3bd5bf13dba494ac04416d37c9ba",
-        "3339187c0b51c483af033924a056f76c4b8308e6f59893cb2c5e8f3078af6e18"
+        "3339187c0b51c483af033924a056f76c4b8308e6f59893cb2c5e8f3078af6e18",
+        "0fef59fc70fb7275bdcf61a4bd57d91dfbba2855e92f5ff87c9ba21516ae63d7"
     ],
     "Source/Seekerland/SLRunner.cpp": [
         "dce9d3e0170dea1060df3e1619d5a225373469d1c85e0b71fc6f62f044126d91",
-        "dce9d3e0170dea1060df3e1619d5a225373469d1c85e0b71fc6f62f044126d91"
+        "8662b7d5712afa23ae2182b4ee64fe014065c664ad4c7747e23261c3d8c93e0f"
     ],
     "Tests/riverside_test.py": [
-        "1abdc161e935681b8063b504043663b40c11ce5fb9a3cbf6e625ed49e586aa29",
-        "6578d3f288ecc74add39bf19041389eb2ffc866afd1e002a8dc128d0aa18c9c5"
+        "6578d3f288ecc74add39bf19041389eb2ffc866afd1e002a8dc128d0aa18c9c5",
+        "2756eb5633a087788da4a8910ac09f70bef2a8c745e108a75436cfbfc344553b"
     ],
     "Source/Seekerland/SLBernMesh.h": [
         "d64a84392c1c53c8b06199fe411ad981e12559ae53c336247efad02aee1f8bbc",
@@ -47,7 +47,7 @@ FILES = {
     ],
     "Config/DefaultEditor.ini": [
         "f485cb9779cd650b1829de3835447c182baf0d9e9718a709615bb3cfd61ee6ad",
-        "f485cb9779cd650b1829de3835447c182baf0d9e9718a709615bb3cfd61ee6ad"
+        "6c0d674de824b904fbe116561e81f9e8821c03d6d392ddffc6d7b8ef42c16b0b"
     ],
     "Source/Seekerland/SLRunner.h": [
         "e9bfa6fc7a7b0eca42e46fb103b67e782eaae1977e9439118debbcb0b9912547",
@@ -63,11 +63,11 @@ FILES = {
     ],
     "Content/Python/sl_art.py": [
         "70086e3bc354281c3c88b7e8ec39bae82566802d0e0d7f411164f0e8470b64dc",
-        "70086e3bc354281c3c88b7e8ec39bae82566802d0e0d7f411164f0e8470b64dc"
+        "7ecf60fa15dccfe1a92312ee58ab57c9259f8c3c8c6d4d32102739a857770bfc"
     ],
     "Tools/studio.py": [
         "652ad8c1a42e055d68ac3e3688ba5e7649aeae692e4868e4b12a8c89892dcc36",
-        "652ad8c1a42e055d68ac3e3688ba5e7649aeae692e4868e4b12a8c89892dcc36"
+        "ea45603ca8ae3052b940762cb90c8c9acd8b59cc6fc100cb78705d207f7c5031"
     ],
     "Source/Seekerland/SLBahnhofFassade.inl": [
         "2a65797ea6b63b0d992d6f9e2838b191f75e0e305507caab96577bbc89ef5af5",
@@ -83,7 +83,7 @@ FILES = {
     ],
     "Content/Python/sl_prepare_ground.py": [
         "84671659551c7160a70ee17570b0497f604ce7742fa68633347509116252ad68",
-        "84671659551c7160a70ee17570b0497f604ce7742fa68633347509116252ad68"
+        "070bc0cfa6cc7f40eb3b147eb4a08314fd9bf078d3dab73176c48655057b89ed"
     ],
     "Source/Seekerland/SLWelleDetail.inl": [
         "e669606755c6274b541d3203e7d63e3d7d051266ede890e8372ab26cb60660f4",
@@ -111,11 +111,31 @@ FILES = {
     ],
     "Source/Seekerland/SLReitschule.inl": [
         "56758ebbdede62402b8be587badac06b13c027a67c7e198d04138e22ba5bd0c6",
-        "56758ebbdede62402b8be587badac06b13c027a67c7e198d04138e22ba5bd0c6"
+        "26e31f6440f7e0c0bc398725892ec759910196e0750e06dff3254ff4b3f664ad"
     ],
     "Source/Seekerland/SLReitRoute.inl": [
+        "caa06236a974c41de1f6d6403a55fb264ee9b574210460b7bb12b6f024e6ef3e",
+        "980856635ac86409fc86e90739870d012401bedb8cfef3c1b996a1b0cf8a2021"
+    ],
+    "Source/Seekerland/SLRide.inl": [
         None,
-        "caa06236a974c41de1f6d6403a55fb264ee9b574210460b7bb12b6f024e6ef3e"
+        "de2fcfb0e3664fab0c143738e95b7f8c5d83aa2e619e91bcc2660af2d3412d34"
+    ],
+    "Content/Python/sl_import_city_props.py": [
+        None,
+        "2ceb1277529d4c502abd8039bdc459e9d5b2bd5c288613e344cc632dde7254a7"
+    ],
+    "Source/Seekerland/SLTownLife.inl": [
+        None,
+        "05b540a14148930dbfb28cbb16d401dfc562fbc850b9431d9a395268ca4d6aa4"
+    ],
+    "Source/Seekerland/SLReitProps.inl": [
+        None,
+        "c6c7b8c972246881ad16f64905c168d3790bc18fbcc7c262cf34a7fc286cffb3"
+    ],
+    "Source/Seekerland/SLQuartiere.inl": [
+        None,
+        "7bf16df7c6bf4a0302b14d9fb4aa1386380b7177acc727861c01735ba3efda25"
     ]
 }
 
@@ -190,6 +210,8 @@ def cook_targets(folder):
     cfg = (folder/"Config/DefaultEditor.ini").read_text(encoding="utf-8-sig")
     targets = {line[5:].strip() for line in cfg.splitlines() if line.startswith("+Map=")}
     targets.add("/Game/Seekerland/Generated/Bern")
+    for mesh in (folder/"Content/Seekerland/CityProps").glob("SM_*.uasset"):
+        targets.add("/Game/Seekerland/CityProps/"+mesh.stem)
     return targets
 
 
@@ -201,7 +223,8 @@ def check_inputs(root, source, engine):
     missing = []
     for name in sorted(cook_targets(source)):
         mount, path = name.lstrip("/").split("/", 1)
-        if name == "/Game/Seekerland/Materials/M_BernUfer_V3":
+        if name in {"/Game/Seekerland/Materials/M_Bern"+k+"_V3"
+                    for k in ("Ufer","Aare","Vorplatz","Hallenboden")}:
             continue  # prepare-ground creates this before cooking.
         if mount not in bases or not any((bases[mount]/(path+ext)).is_file()
                                          for ext in (".uasset", ".umap")):
@@ -294,7 +317,7 @@ def launch_mac(app, reit_test=False):
     args=["/usr/bin/open", "-n", str(app)]
     if reit_test:
         args += ["--args", "-SLReitTest", "-windowed", "-ResX=1600", "-ResY=900", "-NoSplash"]
-        print("Reitschule · 3 Fotos, dann Testlauf vom Bahnhof. WASD bricht den Test ab.",flush=True)
+        print("Reitschule und Quartiere · 9 Fotos, dann Testlauf vom Bahnhof. WASD bricht den Test ab.",flush=True)
     subprocess.run(args, check=True)
 
 
@@ -423,7 +446,11 @@ def main():
     parser.add_argument("--mac", action="store_true", help="Eigenständige Mac-App erstellen und öffnen")
     parser.add_argument("--finish-mac", action="store_true", help="Nach Platzmangel nur Xcode abschliessen")
     parser.add_argument("--reit-test",action="store_true",help="Nach dem Mac-Build Reitschule testen und fotografieren")
+    parser.add_argument("--city-props", action="store_true",
+                        help="Lokale Little-Arts-Modelle aus dem geprüften Gratispaket importieren")
     args = parser.parse_args()
+    if args.city_props:
+        os.environ["SL_CITY_PROPS"] = "1"
     if args.reit_test and not args.mac:
         parser.error("--reit-test benötigt --mac.")
     if args.finish_mac and (args.install_only or args.mac):
@@ -460,7 +487,7 @@ def main():
     if args.install_only:
         print("Quellcode und Tests aktuell. Kein Build gestartet.", flush=True)
         return
-    if args.reit_test:
+    if args.reit_test or args.mac:
         # GitHub ZIP modification times can predate the last successful compilation.
         # Force both dependent translation units through UBT without clearing caches.
         for name in ("SLField.cpp", "SLRunner.cpp"):

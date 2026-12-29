@@ -739,6 +739,9 @@ struct FGrid
             const double Len=FVector::Dist2D(A,B);
             if(Len<188. || Len>7350.)continue;
             const FVector T=(B-A).GetSafeNormal2D(),N(-T.Y,T.X,0.),Mid=(A+B)*.5,Site=Mid+Origin;
+#define SL_QUARTIER_TRIM
+#include "SLQuartiere.inl"
+#undef SL_QUARTIER_TRIM
             if((Foot==2331. || Foot==2913.) && Site.X> -161500. && Site.X< -158180. && Site.Y>=23300. &&
                Site.Y<24700. && (N.Y<-.96 || N.X<-.96))continue;
             if(Site.X> -116145. && Site.X< -109300. && N.Y>.92 &&
@@ -2955,6 +2958,9 @@ struct FGrid
                             Kept.Append({First,First+K-1,First+K});
                 }
             };
+#define SL_QUARTIER_PORTAL
+#include "SLQuartiere.inl"
+#undef SL_QUARTIER_PORTAL
             // Weissenbuehl. The coarse ground samples cross both rail heads.
             // Replace just the four-sided footprint with the station's profiled base.
             if(S==0 && X==-176400 && Y==113400){
