@@ -23,6 +23,7 @@
 #include "Engine/Canvas.h"
 #include "Engine/Texture2D.h"
 #include "Engine/World.h"
+#include "Camera/PlayerCameraManager.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/PlayerInput.h"
@@ -644,15 +645,31 @@ namespace SLLanes
     }
 }
 
+// Use the same landing for local exploration, authority and the owning client.
+static void FinishBernTravel(ASLRunner* P,APlayerController* PC,const FRotator& Facing)
+{
+    auto* Motor=P->GetCharacterMovement();
+    P->StopJumping();
+    Motor->StopMovementImmediately();
+    if(!P->bSeated){
+        Motor->SetMovementMode(MOVE_Walking);
+        Motor->bJustTeleported=true;
+        Motor->bForceNextFloorCheck=true;
+        P->UpdateRiver(.95f);
+    }
+    if(PC){
+        PC->SetControlRotation(Facing);
+        if(PC->PlayerCameraManager)PC->PlayerCameraManager->SetGameCameraCutThisFrame();
+    }
+}
+
 void ASLRunner::ClientArrive_Implementation(FVector Destination,FRotator Facing)
 {
     if(HasAuthority() || !IsLocallyControlled()) return;
     if(!SLRegion::Focus(GetWorld(),Destination)) { ClientNotice_Implementation(TEXT("Ziel wird geladen")); return; }
     SetBase(static_cast<FMovementBaseInterfaceData*>(nullptr));
-    GetCharacterMovement()->StopMovementImmediately();
     SetActorLocationAndRotation(Destination,FRotator(0,Facing.Yaw,0),false,nullptr,ETeleportType::TeleportPhysics);
-    if(!bSeated){GetCharacterMovement()->SetMovementMode(MOVE_Walking);UpdateRiver(.95f);}
-    if(auto* PC=Cast<APlayerController>(GetController())) PC->SetControlRotation(Facing);
+    FinishBernTravel(this,Cast<APlayerController>(GetController()),Facing);
     bPhone=false;
     bMap=false;
     UE_LOG(LogTemp,Display,TEXT("SL_ARRIVE x=%.0f y=%.0f"),Destination.X,Destination.Y);
@@ -765,38 +782,39 @@ namespace SLPlaces
     inline constexpr int PageSize=24;
     inline int Page(APlayerController* PC){
         if(!PC)return 0;
-        if(PC->IsInputKeyDown(EKeys::LeftAlt) || PC->IsInputKeyDown(EKeys::RightAlt))return 2;
-        return (PC->IsInputKeyDown(EKeys::LeftShift) || PC->IsInputKeyDown(EKeys::RightShift))?1:0;
+        const bool Alt=PC->IsInputKeyDown(EKeys::LeftAlt) || PC->IsInputKeyDown(EKeys::RightAlt);
+        const bool Shift=PC->IsInputKeyDown(EKeys::LeftShift) || PC->IsInputKeyDown(EKeys::RightShift);
+        return (Alt?2:0)+(Shift?1:0);
     }
     static const FStop Stops[]={
-        {{2500,-10000,3389},-179.,TEXT("Münstergasse")},
-        {{574,-2594,3383},-82.,TEXT("Münsterplattform")},
-        {{-14200,-9880,3740},1.,TEXT("Altstadt West")},
-        {{-57100,-8200,4237},97.4,TEXT("Bundesplatz")},
-        {{-88013,-17978,4158.2},-103.83,TEXT("Bahnhofplatz")},
-        {{39800,-22200,2050},5.7,TEXT("Nydegg")},
-        {{-25400,11300,165.5},-37.23,TEXT("Aare · Münsterblick")},
-        {{3000,155400,546},-63.,TEXT("Aare · Wabern")},
-        {{-20400,205200,5504},-37.,TEXT("Wabern")},
-        {{-39100,18800,222},-35.,TEXT("Aareweg West")},
-        {{-7970,-7870,3577.7},-139.,TEXT("Mosesbrunnen")},
-        {{-8380,-6870,3598.85},-6.82,TEXT("Münsterplatz")},
-        {{-6260,-7860,3522.8},139.,TEXT("Westfassade")},
-        {{-9340,-8870,3641.15},-2.,TEXT("Brunnenblick")},
-        {{-22200,11300,140},-90.,TEXT("Aaretreppe")},
-        {{-22200,8750,21},-28.,TEXT("Aareschwimmen")},
+        {{2500,-10000,3389},-179.,TEXT("Münstergasse"),-6},
+        {{574,-2594,3383},-82.,TEXT("Münsterplattform"),5},
+        {{-14200,-9880,3740},1.,TEXT("Altstadt West"),-6},
+        {{-57100,-8200,4237},97.4,TEXT("Bundesplatz"),13.3},
+        {{-88013,-17978,4158.2},-103.83,TEXT("Bahnhofplatz"),6.3},
+        {{39800,-22200,2050},5.7,TEXT("Nydegg"),2},
+        {{-25400,11300,165.5},-37.23,TEXT("Aare · Münsterblick"),1.8},
+        {{3000,155400,546},-63.,TEXT("Aare · Wabern"),-8},
+        {{-20400,205200,5504},-37.,TEXT("Wabern"),2},
+        {{-39100,18800,222},-35.,TEXT("Aareweg West"),-6},
+        {{-7970,-7870,3577.7},-139.,TEXT("Mosesbrunnen"),3},
+        {{-8380,-6870,3598.85},-6.82,TEXT("Münsterplatz"),7.5},
+        {{-6260,-7860,3522.8},139.,TEXT("Westfassade"),8},
+        {{-9340,-8870,3641.15},-2.,TEXT("Brunnenblick"),5},
+        {{-22200,11300,140},-90.,TEXT("Aaretreppe"),0},
+        {{-22200,8750,21},-28.,TEXT("Aareschwimmen"),-7},
         {{-111293,-17897,4712},134.,TEXT("Schanzenbrücke"),16},
-        {{-115223,-18071,4748},-105.52,TEXT("Welle Bern")},
-        {{-88364,-18303,4156},76.17,TEXT("Baldachin")},
-        {{-89585,-12133,4223},14.5,TEXT("Tramperron")},
-        {{-105417,-4863,4168},102.95,TEXT("Bubenbergdenkmal")},
-        {{-108081,5345,3886},104.60,TEXT("Widmannbrunnen")},
-        {{-89941,-24733,3654},-103.83,TEXT("Bahnhofhalle")},
-        {{-118251,-16510,4090},-16.4,TEXT("Perron 1 / 2")},
-        {{-26100,-15340,3946.1},179.8,TEXT("Zytglogge")},
-        {{-18200,-15545,3759.45},178.,TEXT("Kramgasse")},
-        {{-61480,-11100,4204.8},-99.,TEXT("Bärenplatz")},
-        {{50500,-30900,410},87.,TEXT("Untertorbrücke")},
+        {{-115223,-18071,4748},-105.52,TEXT("Welle Bern"),7.5},
+        {{-88364,-18303,4156},76.17,TEXT("Baldachin"),5.2},
+        {{-89585,-12133,4223},14.5,TEXT("Tramperron"),4},
+        {{-105417,-4863,4168},102.95,TEXT("Bubenbergdenkmal"),9},
+        {{-108081,5345,3886},104.60,TEXT("Widmannbrunnen"),3},
+        {{-89941,-24733,3654},-103.83,TEXT("Bahnhofhalle"),10},
+        {{-118251,-16510,4090},-16.4,TEXT("Perron 1 / 2"),2},
+        {{-26100,-15340,3946.1},179.8,TEXT("Zytglogge"),2},
+        {{-18200,-15545,3759.45},178.,TEXT("Kramgasse"),2},
+        {{-61480,-11100,4204.8},-99.,TEXT("Bärenplatz"),2},
+        {{50500,-30900,410},87.,TEXT("Untertorbrücke"),2},
         {{-101370,-38900,6008.35},-123.,TEXT("Grosse Schanze"),13.},
         {{-15472,31479,3000.65},92.,TEXT("Helvetiaplatz"),7.},
         {{-51070,39566,216.09},-43.,TEXT("Marzili"),-11.},
@@ -804,7 +822,7 @@ namespace SLPlaces
         {{33050,-23030,2237.65},22.,TEXT("Nydeggasse"),3.},
         {{54430,-11800,-8},-118.,TEXT("Bärenpark"),5.},
         {{-156870,60760,2460.3},-83,TEXT("Eigerplatz"),5},
-        {{66280,-46420,6552.8},-84,TEXT("Rosengarten"),7},
+        {{66733,-46469,6611.68},-104.9,TEXT("Rosengarten"),11.1},
         {{-21950,145210,403.58},-75,TEXT("Dählhölzli"),3},
         {{34800,142390,560.33},-111,TEXT("Eichholz"),-9},
         {{-58508,75281,1928.6},-10,TEXT("Monbijoubrücke"),-3},
@@ -816,7 +834,7 @@ namespace SLPlaces
         {{-85900,12950,4574.25},57.,TEXT("Kleine Schanze"),4.},
         {{-53319,48418,274},-129.,TEXT("Marzilibad"),3.},
         {{31125,-5299,-55.63},56.11,TEXT("Mühlenplatz"),-3.},
-        {{59948,-18033,2030},100.,TEXT("Bärengraben"),5.},
+        {{59930,-17937,2029.64},109.,TEXT("Bärengraben"),-16.},
         {{-182620,-17670,4435.45},102.5,TEXT("Inselplatz"),9.},
         {{3329,-5842,3411.05},-7.7,TEXT("Mattentreppe"),-15.},
         {{-30300,-22720,3817},-150.,TEXT("Kornhausplatz"),10.},
@@ -840,10 +858,23 @@ namespace SLPlaces
         {{-70912,-8505,4230},-84.4,TEXT("Schauplatzgasse"),14},
         {{61095,-14447,2125},105.14,TEXT("Altes Tramdepot"),8},
         {{-161520,49480,2458},-127,TEXT("Hotel City"),11},
-        {{-70063,12335,1458.56},-67,TEXT("Marzilibahn"),23}
+        {{-70063,12335,1458.56},-67,TEXT("Marzilibahn"),23},
+        {{-29119,-29852,3937.11},-167.73,TEXT("Stadttheater"),18},
+        {{-29555,-31422,3989.45},-77.46,TEXT("Kornhausbrücke"),4},
+        {{-12556,49228,3032.84},115,TEXT("Kommunikation"),2},
+        {{-25439,48511,2797},52,TEXT("Naturmuseum"),7},
+        {{35908,-8206,-65.74},-36,TEXT("Wöschhüsi"),3},
+        {{56437,-33166,471.63},121.8,TEXT("Felsenburg"),21},
+        {{-56700,-5650,4251},0,TEXT("Nationalbank"),14},
+        {{-57700,-6400,4236.5},180,TEXT("Kantonalbank"),10},
+        {{-166960,21990,2656.25},26,TEXT("WKS"),18},
+        {{-110358,-36398,6077.33},-132.7,TEXT("Hochschule 6"),11},
+        {{-61400,-13600,4208},14,TEXT("Blumenmarkt"),-4},
+        {{-65638,16059,578.135},-131.5,TEXT("Talstation"),0}
     };
     static const TCHAR* const Codes[]={TEXT("1"),TEXT("2"),TEXT("3"),TEXT("4"),TEXT("5"),TEXT("6"),TEXT("7"),TEXT("8"),TEXT("9"),TEXT("0"),TEXT("N"),TEXT("I"),TEXT("T"),TEXT("Y"),TEXT("F6"),TEXT("F7"),TEXT("F3"),TEXT("F4"),TEXT("F5"),TEXT("F8"),TEXT("F1"),TEXT("F2"),TEXT("B"),TEXT("V"),TEXT("Shift+1"),TEXT("Shift+2"),TEXT("Shift+3"),TEXT("Shift+4"),TEXT("Shift+5"),TEXT("Shift+6"),TEXT("Shift+7"),TEXT("Shift+8"),TEXT("Shift+9"),TEXT("Shift+0"),TEXT("Shift+N"),TEXT("Shift+I"),TEXT("Shift+T"),TEXT("Shift+Y"),TEXT("Shift+B"),TEXT("Shift+V"),TEXT("Shift+F1"),TEXT("Shift+F2"),TEXT("Shift+F3"),TEXT("Shift+F4"),TEXT("Shift+F5"),TEXT("Shift+F6"),TEXT("Shift+F7"),TEXT("Shift+F8"),
-        TEXT("Alt+1"),TEXT("Alt+2"),TEXT("Alt+3"),TEXT("Alt+4"),TEXT("Alt+5"),TEXT("Alt+6"),TEXT("Alt+7"),TEXT("Alt+8"),TEXT("Alt+9"),TEXT("Alt+0"),TEXT("Alt+N"),TEXT("Alt+I"),TEXT("Alt+T"),TEXT("Alt+Y"),TEXT("Alt+B"),TEXT("Alt+V"),TEXT("Alt+F1"),TEXT("Alt+F2"),TEXT("Alt+F3"),TEXT("Alt+F4"),TEXT("Alt+F5"),TEXT("Alt+F6"),TEXT("Alt+F7"),TEXT("Alt+F8")};
+        TEXT("Alt+1"),TEXT("Alt+2"),TEXT("Alt+3"),TEXT("Alt+4"),TEXT("Alt+5"),TEXT("Alt+6"),TEXT("Alt+7"),TEXT("Alt+8"),TEXT("Alt+9"),TEXT("Alt+0"),TEXT("Alt+N"),TEXT("Alt+I"),TEXT("Alt+T"),TEXT("Alt+Y"),TEXT("Alt+B"),TEXT("Alt+V"),TEXT("Alt+F1"),TEXT("Alt+F2"),TEXT("Alt+F3"),TEXT("Alt+F4"),TEXT("Alt+F5"),TEXT("Alt+F6"),TEXT("Alt+F7"),TEXT("Alt+F8"),
+        TEXT("S+A+1"),TEXT("S+A+2"),TEXT("S+A+3"),TEXT("S+A+4"),TEXT("S+A+5"),TEXT("S+A+6"),TEXT("S+A+7"),TEXT("S+A+8"),TEXT("S+A+9"),TEXT("S+A+0"),TEXT("S+A+N"),TEXT("S+A+I")};
     static_assert(UE_ARRAY_COUNT(Codes)==UE_ARRAY_COUNT(Stops));
     int32 Nearby(const FVector& P)
     {
@@ -865,17 +896,15 @@ namespace SLPlaces
         FCollisionQueryParams Params(NAME_None,false,P);
         if(!W->LineTraceSingleByChannel(Hit,D+FVector(0,0,155),D-FVector(0,0,185),ECC_Visibility,Params) || Hit.ImpactNormal.Z<.69) return false;
         const FRotator R(0,Stop.Yaw,0);
-        double Sheet=0.;
-        const bool ArriveWet=SLRegion::Aare::Surface(Hit.ImpactPoint+FVector(0,0,2.15),false,Sheet);
-        const double Lift=ArriveWet?P->GetCapsuleComponent()->GetScaledCapsuleHalfHeight()+2.15:102.;
-        if(!P->TeleportTo(Hit.ImpactPoint+FVector(0,0,Lift),R)) return false;
-        P->GetCharacterMovement()->StopMovementImmediately();
-        if(ArriveWet || P->bInRiver){
-            P->GetCharacterMovement()->SetMovementMode(MOVE_Walking);
-            P->UpdateRiver(.95f);
-        }
-        const FRotator Look(I==3?13.3:I==4?6.3:I==7?-8.:I==1?5.:I==6?1.8:I==9?-6.:I==10?3.:I==11?7.5:I==12?8.:I==13?5.:I==14?Stop.Pitch:I==15?-7.:I==16?3.:I==17?7.5:I==18?5.2:I==19?4.:I==20?9.:I==21?3.:I==22?10.:Stop.Pitch!=0.?Stop.Pitch:I>=3?2.:-6.,Stop.Yaw,0);
-        PC->SetControlRotation(Look);
+        // Align the lower hemisphere with the tangent plane, including the crouched capsule.
+        const auto* Cap=P->GetCapsuleComponent();
+        const double Gap=.5*(UCharacterMovementComponent::MIN_FLOOR_DIST+UCharacterMovementComponent::MAX_FLOOR_DIST);
+        const double Slope=Cap->GetScaledCapsuleRadius()*(1./FMath::Min(1.,Hit.ImpactNormal.Z)-1.);
+        const double Lift=Cap->GetScaledCapsuleHalfHeight()+Gap+Slope;
+        if(!P->TeleportTo(Hit.ImpactPoint+FVector(0,0,Lift),R) &&
+           !P->TeleportTo(Hit.ImpactPoint+FVector(0,0,Lift+10.),R))return false;
+        const FRotator Look(Stop.Pitch,Stop.Yaw,0);
+        FinishBernTravel(P,PC,Look);
         if(P->HasAuthority() && !PC->IsLocalController())
         {
             P->SetBase(static_cast<FMovementBaseInterfaceData*>(nullptr));
@@ -913,7 +942,8 @@ namespace SLPlaces
         }
         if(Player->bPhone && !Player->bMap) return;
         static const FKey Keys[]={EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,EKeys::Five,EKeys::Six,EKeys::Seven,EKeys::Eight,EKeys::Nine,EKeys::Zero,EKeys::N,EKeys::I,EKeys::T,EKeys::Y,EKeys::F6,EKeys::F7,EKeys::F3,EKeys::F4,EKeys::F5,EKeys::F8,EKeys::F1,EKeys::F2,EKeys::B,EKeys::V,EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,EKeys::Five,EKeys::Six,EKeys::Seven,EKeys::Eight,EKeys::Nine,EKeys::Zero,EKeys::N,EKeys::I,EKeys::T,EKeys::Y,EKeys::B,EKeys::V,EKeys::F1,EKeys::F2,EKeys::F3,EKeys::F4,EKeys::F5,EKeys::F6,EKeys::F7,EKeys::F8,
-            EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,EKeys::Five,EKeys::Six,EKeys::Seven,EKeys::Eight,EKeys::Nine,EKeys::Zero,EKeys::N,EKeys::I,EKeys::T,EKeys::Y,EKeys::B,EKeys::V,EKeys::F1,EKeys::F2,EKeys::F3,EKeys::F4,EKeys::F5,EKeys::F6,EKeys::F7,EKeys::F8};
+            EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,EKeys::Five,EKeys::Six,EKeys::Seven,EKeys::Eight,EKeys::Nine,EKeys::Zero,EKeys::N,EKeys::I,EKeys::T,EKeys::Y,EKeys::B,EKeys::V,EKeys::F1,EKeys::F2,EKeys::F3,EKeys::F4,EKeys::F5,EKeys::F6,EKeys::F7,EKeys::F8,
+            EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,EKeys::Five,EKeys::Six,EKeys::Seven,EKeys::Eight,EKeys::Nine,EKeys::Zero,EKeys::N,EKeys::I};
         static_assert(UE_ARRAY_COUNT(Keys)==UE_ARRAY_COUNT(Stops));
         // Travel and the on-screen map must select the same range, including on macOS Option.
         const int First=Player->bMap?Page(PC)*PageSize:0;
@@ -1461,7 +1491,10 @@ void ASLHud::DrawHUD()
         }
         if(Regional)
         {
-            Label(Explore?(MapPage==2?TEXT("3/3   ·   Alt loslassen für Seite 1"):MapPage?TEXT("2/3   ·   Alt für Seite 3    ·    M zurück"):TEXT("1/3   ·   Shift für 2    ·    Alt für 3    ·    M zurück")):TEXT("1–9   Fahrt CHF 10   ·   75 s Pause"),X+22,Explore?593:568,.85f,White);
+            Label(Explore?(MapPage==3?TEXT("4/4   ·   S+A = Shift + Alt   ·   M zurück"):
+                MapPage==2?TEXT("3/4   ·   Shift dazu für 4   ·   M zurück"):
+                MapPage?TEXT("2/4   ·   Alt dazu für 4   ·   M zurück"):
+                TEXT("1/4   ·   Shift   /   Alt   /   Shift + Alt   ·   M zurück")):TEXT("1–9   Fahrt CHF 10   ·   75 s Pause"),X+22,Explore?593:568,.85f,White);
             Label(Live ? TEXT("Rot   Live-Standort    ·    © swisstopo") : TEXT("3 × 3 km    ·    Nord oben    ·    © swisstopo"),X+22,Explore?610:594,.82f,Quiet);
             return;
         }
