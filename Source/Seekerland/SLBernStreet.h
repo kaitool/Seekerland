@@ -25,7 +25,7 @@ using V = FVector;
 enum EFinish : int32
 {
     Stone, Cap, Slate, Bronze, Pine, Oxblood, Chalk, Glass, DeepGlass, Oak, Brass,
-    Vermilion, Canvas, Recess, Honey, Lead, Myrtle, Thyme, Lime, Grey, Ridge, Hill, Haze, Linen, Amber, Copper, CopperShade, RailBlue, RailShade, Alloy, Masonry, ClearPane, SbbBlue, Terracotta, WornWood, Forged, Zinc, Asphalt, Concrete, Count
+    Vermilion, Canvas, Recess, Honey, Lead, Myrtle, Thyme, Lime, Grey, Ridge, Hill, Haze, Linen, Amber, Copper, CopperShade, RailBlue, RailShade, Alloy, Masonry, ClearPane, SbbBlue, Terracotta, TrafficYellow, WornWood, Forged, Zinc, Asphalt, Concrete, Count
 };
 struct FBatch
 {
@@ -1328,19 +1328,20 @@ struct FBuilder
                 Rod(Recess,V(X+185,Back,Z+90),V(X+185,Back,Z+91),14,16);
             }
             if(Side<2){
-                const V Base=At(V(Span*.80,0,Paving[Side][4]-6.)),Dir=Along*Y;
-                Frame(Base,Base+Dir*100.);TicketMachine(TEXT("Eigerplatz"),TEXT("6"));
+                const V Base=At(V(Span*.80,0,Side==0?2447.:2431.)),Dir=Along*Y;
+                Frame(Base,Base+Dir*100.);TicketMachine(TEXT("Eigerplatz"),TEXT("3"));
             }
         }
         Frame(V(-158565,57120,0),V(-157273,61847,0));
         for(double U:{-170.,170.})Rod(Forged,V(0,U,2984),V(Span,U,3012),1.6,6);
         for(double D:{285.,Span-181.}){
-            const double Z=D<500?2408.:2450.;
+            const double Z=D<500?2408.:2482.;
             for(double S:{-1.,1.}){
                 const double Y=S*588.;
                 Rod(Forged,V(D,Y,Z-20),V(D,Y,Z+792),8.,10);Block(D,Y,Z+361,8,8,392);
                 Rod(Lead,V(D,Y,Z+741),V(D,0,Z+644),2.,6);
                 Rod(Forged,V(D,S*170,2984+28.*D/Span),V(D,S*170,Z+672),1.5,5);
+                Rod(Forged,V(D,S*286,Z+659),V(D,S*286,Z+692),2.,6);
                 Rod(Linen,V(D,S*286,Z+651),V(D,S*286,Z+659),22,14);
             }
         }
@@ -1348,11 +1349,31 @@ struct FBuilder
     void Rosengarten(){
         // South-west frontage and the restaurant's existing eaves in the survey.
         Frame(V(66123,-48593,0),V(67167,-46738,0));
+        // Extend over the shallow dip in the north. Ten treads drop to the lower garden.
+        Box(Stone,-335,0,15,165,6720,6810);
+        for(int I=0;I<10;++I){
+            const double X=2128.+32.*I,H=6794.-16.*I;
+            Box(Stone,X,X+32,15,223,6550,H);
+            Box(Grey,X+27,X+32,18,220,H+.05,H+.38);
+        }
+        for(double Y:{21.,218.}){
+            const V A(2128,Y,6898),B(2448,Y,6738),Mid=(A+B)*.5;
+            Rod(Zinc,A,B,3.6);Rod(Forged,A-V(0,0,38),B-V(0,0,38),2.3);
+            Block(Mid.X,Mid.Y,Mid.Z-51,V::Dist(A,B)*.5,4,46,B-A);
+            for(int I=0;I<=5;++I){
+                const V Top=FMath::Lerp(A,B,I*.2);
+                Rod(Forged,Top-V(0,0,114),Top,3.2,7);
+            }
+        }
+        // Clearance between the first row of chair legs and the wall stays above 120 cm.
+        for(int I=0;I<6;++I)Block(177.+354.66*I,176,6847,89,37,37);
+        for(int I=0;I<=6;++I)Block(I*354.66,289,6969,5,7,112);
         Block(1064,150,6620,1064,150,190);Block(1064,292,6834,1064,9,24);
         if(!FApp::CanEverRender() || Host->GetNetMode()==NM_DedicatedServer)return;
         Box(Masonry,0,2128,-3,300,6430,6810);
         Box(Concrete,0,2128,282,301,6809,6853);Box(Cap,-2,2130,278,305,6853,6858);
-        Box(Canvas,-365,2487,313,339,7064,7086);
+        Box(Canvas,-365,2487,313,339,7064,7087.5);
+        Box(Concrete,-365,2487,1,335,7081,7086.5);
         Box(DeepGlass,0,2128,2,7,6810,7067);
         for(int I=0;I<=12;++I){
             const double X=I*177.33;
@@ -1376,12 +1397,12 @@ struct FBuilder
             Rod(Forged,V(X,176,6810),V(X,176,6813),21,14);
             for(double S:{-1.,1.}){
                 const double U=X+68*S;
-                Box(Amber,U-19,U+19,153,198,6852,6856);
+                Box(Terracotta,U-19,U+19,153,198,6852,6856);
                 for(double Y:{156.,195.}){
                     Rod(Forged,V(U+18*S,Y,6810),V(U+22*S,Y,6898),1.6,5);
                     Rod(Forged,V(U-16*S,Y,6810),V(U-16*S,Y,6852),1.6,5);
                 }
-                for(double Z:{6868.,6879.,6890.})Box(Amber,U+21*S-2,U+21*S+2,152,199,Z,Z+7);
+                for(double Z:{6868.,6879.,6890.})Box(Terracotta,U+21*S-2,U+21*S+2,152,199,Z,Z+7);
             }
             if(I%2==0)Herbs(X,291,6858,54,I+1);
             Rod(Zinc,V(X,203,7084),V(X,203,7043),1.4,5);
@@ -1503,7 +1524,7 @@ struct FBuilder
                     const double P=FMath::Max(X,U),Q=FMath::Min(E,U+205.);
                     if(Q<=P || !High)continue;
                     Paint(P,Q,S*350.-6,S*350.+6,.85,Chalk);
-                    if(P>=-1800 && Q<=33750.)Paint(P,Q,S*920.-6,S*920.+6,Rise+1.,Amber);
+                    if(P>=-1800 && Q<=33750.)Paint(P,Q,S*920.-6,S*920.+6,Rise+1.,TrafficYellow);
                 }
                 // A continuous sloped guard collider per run, with a galvanised top rail and flat bars.
                 const double Start=FMath::Max(X,High?First+80.:200.),Stop=FMath::Min(E,High?Last-80.:7180.);
@@ -1599,7 +1620,7 @@ struct FBuilder
                 Rod(Linen,Post+V(0,0,350),Post+V(0,0,390),15,16);
                 Rod(Zinc,Post+V(0,0,389),Post+V(0,0,398),21,16);
             }
-            for(int I=-3;I<=3;++I)Paint(6500,6800,I*63.-18,I*63.+18,1.22,Amber);
+            for(int I=-3;I<=3;++I)Paint(6500,6800,I*63.-18,I*63.+18,1.22,TrafficYellow);
             const double H=Section(1210.).Z;
             Box(SbbBlue,1140,1280,-390,-384,H+35,H+98);
             Letter(TEXT("Aare"),V(1210,-382,H+67),28,FColor::White);
@@ -6084,7 +6105,7 @@ struct FBuilder
         Mesh->bUseComplexAsSimpleCollision=true;
         Mesh->bUseAsyncCooking=false;
         struct FPaint { float R,G,B,Roughness,Metal; };
-        const FPaint Finishes[Count]={
+        const FPaint Finishes[]={
             {.19,.16,.108,.76,0},{.31,.286,.225,.71,0},{.115,.119,.102,.68,0},
             {.041,.034,.026,.47,.65},{.035,.088,.075,.42,.02},{.162,.037,.019,.46,0},
             {.63,.595,.483,.44,0},{.056,.096,.129,.115,.26},{.018,.031,.043,.16,.19},
@@ -6094,7 +6115,8 @@ struct FBuilder
             {.018,.235,.214,.145,.27},{.16,.228,.249,.97,0},{.31,.38,.42,.99,0},{.42,.32,.21,.55,0},{.55,.41,.25,.5,0},
             {.082,.278,.206,.54,.24},{.041,.177,.144,.47,.32},
             {.112,.239,.345,.125,.22},{.258,.411,.525,.145,.19},{.42,.513,.55,.315,.35},{.315,.289,.234,.9,0},
-            {.087,.176,.245,.10,.12},{.014,.047,.285,.63,.025},{.44,.153,.092,.82,0},{.09,.14,.15,.78,0},{.055,.056,.052,.51,.76},{.21,.22,.23,.61,.64},{.085,.081,.075,.78,0},{.24,.238,.21,.84,0}};
+            {.087,.176,.245,.10,.12},{.014,.047,.285,.63,.025},{.44,.153,.092,.82,0},{.94,.58,.03,.68,0},{.09,.14,.15,.78,0},{.055,.056,.052,.51,.76},{.21,.22,.23,.61,.64},{.085,.081,.075,.78,0},{.24,.238,.21,.84,0}};
+        static_assert(UE_ARRAY_COUNT(Finishes)==Count);
         int32 Triangles=0;
         // CreateMeshSection updates physics even on decorative sections. Defer both collision sections.
         for(int32 Pass=0;Pass<2;++Pass)for(int32 Id=0;Id<Count;++Id)
