@@ -1,7 +1,7 @@
 # Seekerland · Verstecken in Bern
 
 **Mac-Entwicklungsversion für zwei Personen im selben lokalen Netz**  
-Stand 28. Dezember 2026 · Unreal Engine 5.9 · Region Bern–Wabern
+Stand 29. Dezember 2026 · Unreal Engine 5.9 · Region Bern–Wabern
 
 Du bist gleichzeitig auf der Suche und auf der Flucht. Willst du für eine Fahrt deinen Standort verraten? Ein Selfie bringt dir das erste Billett. Vielleicht erkennt dein Gegenüber im Hintergrund das Münster.
 
@@ -68,11 +68,13 @@ Für den Bau werden die lokal lizenzierten Inhalte aus City Sample Buildings, Fr
 
 Mit **5** blickst du zum Bahnhofseingang, mit **F5** zum Glasdach und mit **F8** zum Tramhalt. Das siebenteilige Tram pendelt auf rund 282 Metern zwischen Bahnhofplatz und Hirschengraben. Warte am Halt, wenn das Tram gerade unterwegs ist. In der freien Erkundung bremst es bei Hindernissen auf dem Gleis. Im Netz folgen Tram und Strassenverkehr der Serverzeit und blockieren den Weg nicht. Mitfahren ist noch nicht möglich.
 
-Drücke **B** für die Bahnhofhalle. Unter der blauen Tafel kannst du geradeaus zu den Gleisen gehen. Die vier Treppen links und rechts führen zur ersten Galerie. Sie sehen wie Rolltreppen aus und stehen still. Oben gelangst du im Ostflügel über eine weitere Treppe zur zweiten Galerie. Die rechte und die linke Galerie sind an beiden Enden verbunden.
+Vom Platz gelangst du durch die Glastüren ins Erdgeschoss. Auf beiden Seiten des mittleren Podests führen je eine feste Treppe und zwei nachgebildete Rolltreppen in die tiefere Halle. Die Rolltreppen stehen still. Dreh dich unten um, um die Kaffeebar unter dem Podest zu sehen. **B** bringt dich direkt in die Halle. Folge der blauen Tafel und gehe rechts am ovalen Informationsschalter vorbei die hintere Treppe hinauf. Die Seitengalerien sind auf dieser Höhe verbunden. Im Ostflügel führt eine weitere Treppe ins Obergeschoss.
 
-Die Passage hinter den Läden führt auf der Südseite zum Perron 1/2. **V** bringt dich direkt zum Perron. Sechs Inselperrons sind über Treppen mit der Welle verbunden. **F4** führt auf die Passerelle und **F3** aufs Trottoir der Schanzenbrücke. Die Lenker und Velofahrer bewegen sich mit ihren Fahrzeugen. Die neun Reiseziele im Duell bleiben unverändert.
+Hinter den Läden führt die südliche Verbindung zum Perron 1/2. **V** bringt dich direkt dorthin. Sechs Inselperrons sind über Treppen mit der Welle verbunden. **F4** führt auf die Passerelle und **F3** aufs Trottoir der Schanzenbrücke. Die Lenker und Velofahrer bewegen sich mit ihren Fahrzeugen. Die neun Reiseziele im Duell bleiben unverändert.
 
-Als Orientierung dient der [Bahnhofsbeschrieb der SBB](https://www.sbb.ch/de/reiseinformationen/bahnhoefe/bahnhof-finden/bahnhof-bern/bahnhofsbeschrieb.html). Der ausgebaute Abschnitt umfasst je rund 110 Meter der zwölf Gleise. Die südliche Verbindung, das Innere der Halle, Läden, Signale und Anzeigen sind gestalterische Annäherungen. Der östliche Gleisbereich, die RBS-Ebene, betriebsfähige Lifte und der Zugverkehr fehlen.
+Grundlage sind der [SBB-Bahnhofplan](https://cdnsource.sbb.ch/content/dam/infrastruktur/trafimage/bahnhofplaene/plan-bern-a4.pdf.sbbdownload.pdf), der [Bahnhofsbeschrieb](https://www.sbb.ch/de/reiseinformationen/bahnhoefe/bahnhof-finden/bahnhof-bern/bahnhofsbeschrieb.html) und die [Fassadenfotos von Atelier 5](https://atelier5.ch/arbeiten/2005-bahnhof-bern). Die Verglasung, die Verteilung der Treppen und der Treffpunkt orientieren sich am Vorbild. Geschosshöhen, Ladengrössen, die südliche Verbindung und die Anzeigen sind angenähert. Das Modell umfasst je rund 110 Meter der Gleise 1 bis 10, 12 und 13. Die durchgehende Personenunterführung, die RBS-Ebene, Gleis 49/50, der östliche Gleisbereich, betriebsfähige Lifte und der Zugverkehr fehlen noch.
+
+Die Bodenanpassung greift vor dem Anlegen der Kollisionen. Sie gleicht die Senke vor dem Eingang und Unebenheiten bei der Heiliggeistkirche aus. Unter der Halle ist das Gelände abgesenkt. Erker, Gesimse und Balkone ergänzen geeignete Fassaden. Ihre Form ist eine gestalterische Ergänzung. Für die Ausstattung der Halle und der Terrasse verwendet das Spiel zusätzlich 26 Modelle aus den lokal installierten Fab-Paketen. Die Pfade stehen in **Config/DefaultEditor.ini**. Mit **python3 -B Tests/riverside_test.py** prüfst du Treppen, Freiräume, Modellpfade und mit installierter Region auch das Höhenmodell.
 
 Die Dachprofile folgen dem lokalen swisstopo-Modell. Für die Konstruktion dienten Fotos und Pläne der [Welle](https://www.holzbaukultur.ch/de/bauten/welle-von-bern-bern.php), des [Baldachins](https://beeldbank-nl.bouwenmetstaal.nl/pdf/CH970_1.pdf) und des [Burgerspitals](https://www.bgbern.ch/standort-burgerspital) als Vorbild. Das Fugenraster der 528 Glasfelder, die Brückenfahrbahn und die Fassade am Bollwerk sind von Hand an die Vermessung angepasst. Die Fab-Modelle von Tauben und Steinplatten kommen auch am Bahnhof zum Einsatz. Das Spiel verteilt die zusätzlichen Varianten von Spitzahorn und Hasel anhand der Kronenhöhen.
 
