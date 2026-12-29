@@ -627,6 +627,8 @@ void ASLRunner::Tick(float Dt)
         static double Previous = 0.;
         static TArray<double> Durations;
         static FVector SampleOrigin=FVector::ZeroVector;
+        static FVector FirstLocation=FVector::ZeroVector, PreviousLocation=FVector::ZeroVector;
+        static double Travel=0.;
         static TWeakObjectPtr<ASLRunner> Tracked;
         static double NextSample=0.;
         const FVector Here=GetActorLocation();
@@ -640,14 +642,22 @@ void ASLRunner::Tick(float Dt)
         if (Frames <= 240 && FApp::HasFocus() && GetWorld()->GetTimeSeconds() > 8.)
         {
             const double Now = FPlatformTime::Seconds();
-            if (Frames == 0) StartTime = Now;
-            else Durations.Add((Now - Previous) * 1000.);
+            if (Frames == 0) {
+                StartTime=Now; FirstLocation=Here; Travel=0.;
+            } else {
+                Durations.Add((Now - Previous) * 1000.);
+                Travel+=FVector::Dist(Here,PreviousLocation);
+            }
+            PreviousLocation=Here;
             Previous = Now;
             if (Frames == 240)
             {
                 Durations.Sort();
-                UE_LOG(LogTemp, Display, TEXT("SL_BERN_TIMING frames=240 mean_fps=%.2f median_ms=%.2f p95_ms=%.2f max_ms=%.2f x=%.0f y=%.0f"),
-                    240. / (Now - StartTime), (Durations[119] + Durations[120]) * .5, Durations[227], Durations.Last(),Here.X,Here.Y);
+                int32 Over50=0,Over100=0;
+                for(double Ms:Durations){Over50+=Ms>50.; Over100+=Ms>100.;}
+                UE_LOG(LogTemp, Display, TEXT("SL_BERN_TIMING frames=240 mean_fps=%.2f median_ms=%.2f p95_ms=%.2f max_ms=%.2f x=%.0f y=%.0f p99_ms=%.2f over50=%d over100=%d start_x=%.0f start_y=%.0f metres=%.1f"),
+                    240. / (Now - StartTime), (Durations[119] + Durations[120]) * .5, Durations[227], Durations.Last(),Here.X,Here.Y,
+                    Durations[237],Over50,Over100,FirstLocation.X,FirstLocation.Y,Travel*.01);
                 Durations.Reset(); NextSample=GetWorld()->GetTimeSeconds()+30.;
             }
             ++Frames;
