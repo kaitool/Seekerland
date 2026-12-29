@@ -770,6 +770,15 @@ void ASLRunner::CalcCamera(float DeltaTime, FMinimalViewInfo& OutResult)
     auto* PC = Cast<APlayerController>(GetController());
     if (!PC || !PC->IsLocalController()) return;
     if(bInRiver) OutResult.Location.Z=FMath::Max(OutResult.Location.Z,RiverZ+22.);
+    else if(OutResult.Location.Z<431. && OutResult.Location.Z> -540.){
+        // On sloping beaches the pawn can already be on dry ground while the
+        // boom is still over the river. Use water under the lens, not under the feet.
+        FVector Probe=OutResult.Location;
+        Probe.Z-=22.;
+        double LensWater=0.;
+        if(SLRegion::Aare::Surface(Probe,false,LensWater))
+            OutResult.Location.Z=FMath::Max(OutResult.Location.Z,LensWater+22.);
+    }
     const FVector Offset = OutResult.Location - GetActorLocation();
     const double Half = GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
     const double Radius = OccludedView.IsValid() ? 52. : 43.;
