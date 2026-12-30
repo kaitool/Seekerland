@@ -23,15 +23,15 @@ from tempfile import TemporaryDirectory, mkdtemp
 FILES = {
     "Source/Seekerland/SLBernStreet.h": [
         "6ad913e3bddc3b509bc7c5e3624a4ecfdf32c9de550c599a252b565d5daab06e",
-        "784abca6c778c30cf50eab5028042cd5546f1d624119ed1e2278c32cca28a566"
+        "facada3782fd35a3e90677d482e1e2f9d4a0103b026770249404a3a31960d2d1"
     ],
     "Source/Seekerland/BernPreview.h": [
         "912c74f07ff483007609a099b17be51e0fc2b12d462e3ce882ab758980cc726a",
-        "38a9c283c3e18ce364d4719640a6fd8c17f74fbc44338ecf73cf80204bdd5ad1"
+        "c9f48f85cce7a4d7cbd428aa5d7b7865ffff4f257948c6aa9b32161a7315cb88"
     ],
     "Source/Seekerland/SLField.cpp": [
         "0fef59fc70fb7275bdcf61a4bd57d91dfbba2855e92f5ff87c9ba21516ae63d7",
-        "7651334d002500e32870710ce2070cc403d662a4de1ce6b2de196889f24a8147"
+        "2a082eb31f5e7e75fb3b357e05fe52279f2019e38b4752e40f3dd49c9a9d3f14"
     ],
     "Source/Seekerland/SLRunner.cpp": [
         "8662b7d5712afa23ae2182b4ee64fe014065c664ad4c7747e23261c3d8c93e0f",
@@ -39,7 +39,7 @@ FILES = {
     ],
     "Tests/riverside_test.py": [
         "2756eb5633a087788da4a8910ac09f70bef2a8c745e108a75436cfbfc344553b",
-        "e1ebac05825ff90b5345406c591c06e7d8863e3a6b769774d03d5c8254eec0f4"
+        "e1b33b2263919b0a17b0707316303ae3b0631e969b058c3d75f9973e15a5f872"
     ],
     "Source/Seekerland/SLBernMesh.h": [
         "d64a84392c1c53c8b06199fe411ad981e12559ae53c336247efad02aee1f8bbc",
@@ -115,7 +115,7 @@ FILES = {
     ],
     "Source/Seekerland/SLReitRoute.inl": [
         "980856635ac86409fc86e90739870d012401bedb8cfef3c1b996a1b0cf8a2021",
-        "c8e59fa637efa5589c84df0de97624ae36faf84203fec3bd4ada68afba7ffb2e"
+        "af5d7e8d7b1563059092378d495023424271abaecfed1313a88b823f8fe0046d"
     ],
     "Source/Seekerland/SLRide.inl": [
         "de2fcfb0e3664fab0c143738e95b7f8c5d83aa2e619e91bcc2660af2d3412d34",
@@ -408,6 +408,22 @@ FILES = {
     "Source/Seekerland/SLWerdt.inl": [
         None,
         "b4dd5c5605418a4ea03932d497a3e00dfb17d37702dc65bcaa1856737f8ff03e"
+    ],
+    "Source/Seekerland/SLSuedOrtskern.inl": [
+        None,
+        "924ac31e91142283e2eddb71601102aa4d5d751c4171653e5c8a0fe779fe2dae"
+    ],
+    "Source/Seekerland/SLPassageLokal.inl": [
+        None,
+        "144edb2f3707d30e7257971ee3eb7edb2ad586829c871ea1ae14631a648a91cd"
+    ],
+    "Source/Seekerland/SLKornhausFoyer.inl": [
+        None,
+        "2535adb5d832e4697d027412278d0c62a6ae8828e3a7d733ad6e459aac01a6c0"
+    ],
+    "Source/Seekerland/SLMatteGasse.inl": [
+        None,
+        "3779390bc1cbede3c15a2fd05b193e2a015576b2b27dce3daf2d61fe14e52685"
     ]
 }
 # Also accept each previous published digest so upgrades can skip releases.
@@ -425,7 +441,8 @@ INTERMEDIATE = {
         "76b4575145e479c84fda09eff090f1828287f4cbc187fb7b3334104fffc7ebce",
         "09e9ccafb04f394a71a59d0663ee60a79cbf6c7c50e63fde7ba7e7d7d50de3ab",
         "b71a540ba6cf6072439bf95efb515ad1d24fea1f761959f5eedbb7bd9452c675",
-        "2ecceed37fbfb327eae729120bf69394289c382e9becfbfb9eff94bb17f7340a"
+        "2ecceed37fbfb327eae729120bf69394289c382e9becfbfb9eff94bb17f7340a",
+        "784abca6c778c30cf50eab5028042cd5546f1d624119ed1e2278c32cca28a566"
     ],
     "Source/Seekerland/SLField.cpp": [
         "19049306de0a026963463798287c33689f338728db1f6f52c748713b34acf969",
@@ -440,7 +457,8 @@ INTERMEDIATE = {
         "1b228357e5bc12572073384557796c530e69f5e18e62dad2b5ab0d85bf8dbfe2",
         "629e0e90215ccb813a0f2c2f710f00b60fbe220139ec64075611b52252271e09",
         "ae90c07cf7a4802e3c269b44800466ecee2e776f9c9fb4c66d8354d8f8b73234",
-        "803e209bb27517c89d9d04ec63d3ad4de4f4f727e6f00bdae8e94b93812a3fe9"
+        "803e209bb27517c89d9d04ec63d3ad4de4f4f727e6f00bdae8e94b93812a3fe9",
+        "7651334d002500e32870710ce2070cc403d662a4de1ce6b2de196889f24a8147"
     ],
     "Tests/riverside_test.py": [
         "0bd8af80129aa5d2c8e57ba5ced1e67e820ed35006cfd509f5af8e59bceadd0f",
@@ -455,7 +473,8 @@ INTERMEDIATE = {
         "9da1a78ee38c5d114df06928bfe0d51c37161d9605ffd3bcab6d8c8b3f283cf0",
         "a55ef8340b65371138e883f35566d5e39467cea1f040d059acf17dfbca28a4e8",
         "07fe2b15c42dce4f642a137ebc3819da4d62093f9f1404456a7938f11592cc1d",
-        "d266c4317eac3383f11e3421a0d8a4dfafafc912324eb6345037fae2f7ec3918"
+        "d266c4317eac3383f11e3421a0d8a4dfafafc912324eb6345037fae2f7ec3918",
+        "e1ebac05825ff90b5345406c591c06e7d8863e3a6b769774d03d5c8254eec0f4"
     ],
     "Source/Seekerland/SLReitschule.inl": [
         "8eeba8a8d0651eba58cf3a4b5e75e6c12257aa328ff6b9eefd97da74a3eef29b",
@@ -481,7 +500,8 @@ INTERMEDIATE = {
         "4fb2fbefd382b01f653737c9e1e90df8958750b2c8d791f6c773d39df0743310",
         "66173ac99a9269a23ada664dacd3ae8f271b16b29c70b37a038b816c011a3073",
         "a086d1a70c7dffba97bacf926c8fb774ed887e3ce47c7b340cc63ffaea04c00b",
-        "3bec2bb9aaffb4e147f6175b3641e3684d251ea115bc680771a9fed9930e7a73"
+        "3bec2bb9aaffb4e147f6175b3641e3684d251ea115bc680771a9fed9930e7a73",
+        "c8e59fa637efa5589c84df0de97624ae36faf84203fec3bd4ada68afba7ffb2e"
     ],
     "Content/Python/sl_art.py": [
         "d719448d7a7b6706606626da9581bb984c0de0ca1aaabbf206e46592f25a60de",
@@ -538,7 +558,8 @@ INTERMEDIATE = {
         "8fdcec895ce4bc9a974c07d3bd44cfdeb9e0d2dce3cc09019de071efefd88556",
         "7349bf914553c42e6b7fa2239f30a9ddec52eec8739cb733e843bbcaef96152d",
         "c06766983f5ba17d6fc940116793ed4886df3d3233bb905c13c9948c3d839801",
-        "c576d87101b26f28961f035449d83ab03db74c0eedee07ae495a7ad815a5ecb8"
+        "c576d87101b26f28961f035449d83ab03db74c0eedee07ae495a7ad815a5ecb8",
+        "38a9c283c3e18ce364d4719640a6fd8c17f74fbc44338ecf73cf80204bdd5ad1"
     ],
     "Source/Seekerland/SLRide.inl": [
         "2b3a83f64b4ebf92d91d5639d140a9465883ab05e955d32a79a192abbcc2f54c"

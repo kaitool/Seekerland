@@ -71,6 +71,10 @@ struct FBuilder
 #include "SLPeleMele.inl"
 #include "SLDampfNord.inl"
 #include "SLBuchhandlung.inl"
+#include "SLMatteGasse.inl"
+#include "SLPassageLokal.inl"
+#include "SLSuedOrtskern.inl"
+#include "SLKornhausFoyer.inl"
 #include "SLKinoRex.inl"
 #include "SLGymKirchenfeld.inl"
 #include "SLBrunngasse.inl"
@@ -2026,18 +2030,19 @@ struct FBuilder
                 const double Y=MainK?66.:42.;
                 Box(Stone,LastK,X-220,-54,Y,3830,4450);
                 LastK=X+220;
-                Box(Recess,X-220,X+220,-53,6,3830,4447);
-                Arch(X,Y,4184,220,214,Y-4,4450);
-                for(int32 J=-2;J<=2;++J){
-                    const double A=X+80.*J;
-                    Box((K+J+4)%3?DeepGlass:Glass,A-37,A+37,7,10,3916,4168);
-                    Box(WornWood,A-40,A-36,7,15,3890,4178);
-                    Box(Bronze,A-36,A+37,11,14,4114,4119);
+                Arch(X,Y,4184,220,214,Y+55,4450);
+                if(SideK){
+                    Box(Recess,X-220,X+220,-53,6,3830,4447);
+                    for(int32 J=-2;J<=2;++J){
+                        const double A=X+80.*J;
+                        Box((K+J+4)%3?DeepGlass:Glass,A-37,A+37,7,10,3916,4168);
+                        Box(WornWood,A-40,A-36,7,15,3890,4178);
+                        Box(Bronze,A-36,A+37,11,14,4114,4119);
+                    }
+                    Box(Forged,X-208,X+208,7,15,4172,4179);
+                    Box(Brass,X-8,X+8,14,18,3985,3990);
                 }
-                Box(Forged,X-208,X+208,7,15,4172,4179);
-                Box(Brass,X-8,X+8,14,18,3985,3990);
                 Box(Cap,X-25,X+25,Y+3,Y+13,4387,4441);
-                if(!SideK && (K==0 || K==4))Letter(K?TEXT("Kornhauskeller"):TEXT("Kornhausbibliothek"),V(X,18,4236),30,FColor(239,225,188));
                 for(int32 J=0;J<3;++J){
                     const double Z=4530.+J*344.;
                     Sash(X,MainK?12.:4.,Z,128,212,K+J,false);
@@ -2074,19 +2079,7 @@ struct FBuilder
         }
         Box(Cap,C-167,C+167,23,61,5865,5893);
         Rod(Cap,V(C-86,42,5820),V(C+89,42,5711),22,8);
-        for(V TableK:{V(-33105,-22709,3863),V(-32935,-23493,3863),V(-32425,-25841,3872)}){
-            Bistro(TableK+V(-17,77,0),-78,false);
-            Bistro(TableK+V(17,-77,0),102,false);
-            Bistro(TableK,12,true);
-            if(!FApp::CanEverRender())continue;
-            Rod(Zinc,V(0,0,72),V(0,0,269),2.4);
-            auto RimK=[](int32 J,double R,double H){return V(R*FMath::Cos(J*PI/6.),R*FMath::Sin(J*PI/6.),H);};
-            for(int32 J=0;J<12;++J){
-                const V A=RimK(J,167,220),D=RimK(J+1,167,220),P=RimK(J,2,268),Q=RimK(J+1,2,268);
-                Face(RailBlue,A,D,Q,P,V::UpVector); Face(SbbBlue,A-V(0,0,1),D-V(0,0,1),Q-V(0,0,1),P-V(0,0,1),-V::UpVector);
-                Rod(Grey,A,P,1.4,5);
-            }
-        }
+        KornhausTerrasse();
     }
     void CasinoBern(){
         // Surveyed west portico. Leave the three passages and both side exits walkable.
@@ -8039,6 +8032,22 @@ struct FBuilder
             const auto Bounds=M->GetBoundingBox();V Q=Bounds.GetCenter();Q.Z=Bounds.Min.Z;
             Install(M,At(P)-FRotator(0,Yaw,0).RotateVector(Q*Scale),Yaw,Scale);
         };
+        if(Visual){
+            UStaticMesh* ServiceKH[]={
+                Prop(TEXT("/Game/RestaurantScene/Meshes/SM_Winebottle_1.SM_Winebottle_1")),
+                Prop(TEXT("/Game/RestaurantScene/Meshes/SM_Winebottle_2.SM_Winebottle_2")),
+                Prop(TEXT("/Game/RestaurantScene/Meshes/SM_Winebottle_3.SM_Winebottle_3")),
+                Prop(TEXT("/Game/RestaurantScene/Meshes/SM_Plate.SM_Plate")),
+                MugMesh,Prop(TEXT("/Game/RestaurantScene/Meshes/SM_NapkinDispenser.SM_NapkinDispenser")),Press,PlantMesh};
+            KornhausService([&](int Kind,V Foot,double Yaw,double Size){
+                UStaticMesh* M=ServiceKH[Kind];
+                if(!M)return;
+                const V Ext=M->GetBoundingBox().GetSize();
+                const double SpanKH=(Kind==3 || Kind==6)?FMath::Max(Ext.X,Ext.Y):Ext.Z;
+                if(SpanKH>.01)Place(M,Foot,Yaw,Size/SpanKH);
+            });
+            Frame(V(-92110,-21346,4090),V(-86451,-22739,4090));
+        }
         for(const auto& K:Kanten){
             const V F=V(1.,-.0859652,0).GetSafeNormal()*K.View;
             Place(ClockMesh,V(K.X,K.W-.0859652*K.X,K.H+272.)-F*17.,(-Axis(F)).Rotation().Yaw,.64);
@@ -14318,6 +14327,10 @@ inline void Build(AGameStateBase* Clock, UMaterialInterface* Paving)
         { FBuilder Zone; Zone.Share(B); Zone.PeleMele(); Zone.Commit(StoneMat,Master,22100.f); }
         { FBuilder Zone; Zone.Share(B); Zone.DampfNord(); Zone.Commit(StoneMat,Master,23300.f); }
         { FBuilder Zone; Zone.Share(B); Zone.Buchhandlung(); Zone.Commit(StoneMat,Master,17700.f); }
+        { FBuilder Zone; Zone.Share(B); Zone.MatteGasse(); Zone.Commit(StoneMat,Master,17800.f); }
+        { FBuilder Zone; Zone.Share(B); Zone.Aarbergerhof(); Zone.Commit(StoneMat,Master,18500.f); }
+        { FBuilder Zone; Zone.Share(B); Zone.SuedOrtskern(); Zone.Commit(StoneMat,Master,18600.f); }
+        { FBuilder Zone; Zone.Share(B); Zone.KornhausFoyer(); Zone.Commit(StoneMat,Master,21200.f); }
         { FBuilder Zone; Zone.Share(B); Zone.KinoRex(); Zone.Commit(StoneMat,Master,22700.f); }
         { FBuilder Zone; Zone.Share(B); Zone.GymKirchenfeld(); Zone.Commit(StoneMat,Master,29900.f); }
         { FBuilder Zone; Zone.Share(B); Zone.Brunngasse(); Zone.Commit(StoneMat,Master,20300.f); }

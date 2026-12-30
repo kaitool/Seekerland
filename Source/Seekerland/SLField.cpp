@@ -1100,14 +1100,18 @@ namespace SLPlaces
         {{-133767,74730,2138.4},-101.7,TEXT("Schulhaus Sulgenbach"),13.6},
         {{16546,24027,1442.07},74,TEXT("Waldbrunnen"),-9},
         {{-135034,69641,2125.45},-23.7,TEXT("Eigerstrasse"),10.3},
-        {{-77406,-22024,4115.7},166.43,TEXT("Von-Werdt-Passage"),4.5}
+        {{-77406,-22024,4115.7},166.43,TEXT("Von-Werdt-Passage"),4.5},
+        {{-32893,-23378,3860.28},-167.75,TEXT("Kornhaus Foyer"),5.},
+        {{-70872,-35692,4037.3},-72.05,TEXT("Café Aarbergerhof"),5.},
+        {{40046,-9825,-61.3},-53.7,TEXT("Matte-Lade"),11.2},
+        {{-17265,199185,5430},123.75,TEXT("Kirchplatz Wabern"),8.}
     };
     static const TCHAR* const Codes[]={TEXT("1"),TEXT("2"),TEXT("3"),TEXT("4"),TEXT("5"),TEXT("6"),TEXT("7"),TEXT("8"),TEXT("9"),TEXT("0"),TEXT("N"),TEXT("I"),TEXT("T"),TEXT("Y"),TEXT("F6"),TEXT("F7"),TEXT("F3"),TEXT("F4"),TEXT("F5"),TEXT("F8"),TEXT("F1"),TEXT("F2"),TEXT("B"),TEXT("V"),TEXT("Shift+1"),TEXT("Shift+2"),TEXT("Shift+3"),TEXT("Shift+4"),TEXT("Shift+5"),TEXT("Shift+6"),TEXT("Shift+7"),TEXT("Shift+8"),TEXT("Shift+9"),TEXT("Shift+0"),TEXT("Shift+N"),TEXT("Shift+I"),TEXT("Shift+T"),TEXT("Shift+Y"),TEXT("Shift+B"),TEXT("Shift+V"),TEXT("Shift+F1"),TEXT("Shift+F2"),TEXT("Shift+F3"),TEXT("Shift+F4"),TEXT("Shift+F5"),TEXT("Shift+F6"),TEXT("Shift+F7"),TEXT("Shift+F8"),
         TEXT("Alt+1"),TEXT("Alt+2"),TEXT("Alt+3"),TEXT("Alt+4"),TEXT("Alt+5"),TEXT("Alt+6"),TEXT("Alt+7"),TEXT("Alt+8"),TEXT("Alt+9"),TEXT("Alt+0"),TEXT("Alt+N"),TEXT("Alt+I"),TEXT("Alt+T"),TEXT("Alt+Y"),TEXT("Alt+B"),TEXT("Alt+V"),TEXT("Alt+F1"),TEXT("Alt+F2"),TEXT("Alt+F3"),TEXT("Alt+F4"),TEXT("Alt+F5"),TEXT("Alt+F6"),TEXT("Alt+F7"),TEXT("Alt+F8"),
         TEXT("S+A+1"),TEXT("S+A+2"),TEXT("S+A+3"),TEXT("S+A+4"),TEXT("S+A+5"),TEXT("S+A+6"),TEXT("S+A+7"),TEXT("S+A+8"),TEXT("S+A+9"),TEXT("S+A+0"),TEXT("S+A+N"),TEXT("S+A+I"),TEXT("S+A+T"),TEXT("S+A+Y"),TEXT("S+A+B"),TEXT("S+A+V"),TEXT("S+A+F1"),TEXT("S+A+F2"),TEXT("S+A+F3"),TEXT("S+A+F4"),TEXT("S+A+F5"),TEXT("S+A+F6"),TEXT("S+A+F7"),TEXT("S+A+F8"),
         TEXT("Z+1"),TEXT("Z+2"),TEXT("Z+3"),TEXT("Z+4"),TEXT("Z+5"),TEXT("Z+6"),TEXT("Z+7"),TEXT("Z+8"),TEXT("Z+9"),TEXT("Z+0"),
         TEXT("Z+N"),TEXT("Z+I"),TEXT("Z+T"),TEXT("Z+Y"),TEXT("Z+B"),TEXT("Z+V"),TEXT("Z+F1"),TEXT("Z+F2"),TEXT("Z+F3"),TEXT("Z+F4"),TEXT("Z+F5"),TEXT("Z+F6"),TEXT("Z+F7"),TEXT("Z+F8"),
-        TEXT("S+Z+1"),TEXT("S+Z+2"),TEXT("S+Z+3"),TEXT("S+Z+4"),TEXT("S+Z+5"),TEXT("S+Z+6"),TEXT("S+Z+7"),TEXT("S+Z+8"),TEXT("S+Z+9"),TEXT("S+Z+0"),TEXT("S+Z+N"),TEXT("S+Z+I"),TEXT("S+Z+T"),TEXT("S+Z+Y"),TEXT("S+Z+B"),TEXT("S+Z+V"),TEXT("S+Z+F1"),TEXT("S+Z+F2"),TEXT("S+Z+F3"),TEXT("S+Z+F4"),TEXT("S+Z+F5"),TEXT("S+Z+F6"),TEXT("S+Z+F7"),TEXT("S+Z+F8"),TEXT("A+Z+1"),TEXT("A+Z+2"),TEXT("A+Z+3"),TEXT("A+Z+4"),TEXT("A+Z+5"),TEXT("A+Z+6"),TEXT("A+Z+7"),TEXT("A+Z+8"),TEXT("A+Z+9"),TEXT("A+Z+0"),TEXT("A+Z+N"),TEXT("A+Z+I"),TEXT("A+Z+T"),TEXT("A+Z+Y"),TEXT("A+Z+B"),TEXT("A+Z+V"),TEXT("A+Z+F1"),TEXT("A+Z+F2"),TEXT("A+Z+F3"),TEXT("A+Z+F4"),TEXT("A+Z+F5"),TEXT("A+Z+F6"),TEXT("A+Z+F7"),TEXT("A+Z+F8"),TEXT("Z+SA+1"),TEXT("Z+SA+2"),TEXT("Z+SA+3"),TEXT("Z+SA+4"),TEXT("Z+SA+5"),TEXT("Z+SA+6"),TEXT("Z+SA+7"),TEXT("Z+SA+8")};
+        TEXT("S+Z+1"),TEXT("S+Z+2"),TEXT("S+Z+3"),TEXT("S+Z+4"),TEXT("S+Z+5"),TEXT("S+Z+6"),TEXT("S+Z+7"),TEXT("S+Z+8"),TEXT("S+Z+9"),TEXT("S+Z+0"),TEXT("S+Z+N"),TEXT("S+Z+I"),TEXT("S+Z+T"),TEXT("S+Z+Y"),TEXT("S+Z+B"),TEXT("S+Z+V"),TEXT("S+Z+F1"),TEXT("S+Z+F2"),TEXT("S+Z+F3"),TEXT("S+Z+F4"),TEXT("S+Z+F5"),TEXT("S+Z+F6"),TEXT("S+Z+F7"),TEXT("S+Z+F8"),TEXT("A+Z+1"),TEXT("A+Z+2"),TEXT("A+Z+3"),TEXT("A+Z+4"),TEXT("A+Z+5"),TEXT("A+Z+6"),TEXT("A+Z+7"),TEXT("A+Z+8"),TEXT("A+Z+9"),TEXT("A+Z+0"),TEXT("A+Z+N"),TEXT("A+Z+I"),TEXT("A+Z+T"),TEXT("A+Z+Y"),TEXT("A+Z+B"),TEXT("A+Z+V"),TEXT("A+Z+F1"),TEXT("A+Z+F2"),TEXT("A+Z+F3"),TEXT("A+Z+F4"),TEXT("A+Z+F5"),TEXT("A+Z+F6"),TEXT("A+Z+F7"),TEXT("A+Z+F8"),TEXT("Z+SA+1"),TEXT("Z+SA+2"),TEXT("Z+SA+3"),TEXT("Z+SA+4"),TEXT("Z+SA+5"),TEXT("Z+SA+6"),TEXT("Z+SA+7"),TEXT("Z+SA+8"),TEXT("Z+SA+9"),TEXT("Z+SA+0"),TEXT("Z+SA+N"),TEXT("Z+SA+I")};
     static_assert(UE_ARRAY_COUNT(Codes)==UE_ARRAY_COUNT(Stops));
     inline constexpr int PageCount=(UE_ARRAY_COUNT(Stops)+PageSize-1)/PageSize;
     static_assert(PageCount==8);
@@ -1378,7 +1382,7 @@ namespace SLPlaces
         // Local exploration only. Advance once per key press, including after
         // walking away from the last viewpoint. A failed landing skips no steps.
         if(!Player->bMap && Field->Phase==ESLRound::Explore && PC->WasInputKeyJustPressed(EKeys::U)){
-            static constexpr int Tour[]={4,111,17,106,107,108,109,110,112,113,114,115,116,117,118,119,120,121,122,123,124,125,126,127,128,129,130,131,132,133,134,135,136,137,138,139,140,141,142,143,144,145,146,147,148,149,150,151,152,153,154,155,156,157,158,159,160,161,162,163,164,165,166,167,168,169,170,171,172,173,174,175};
+            static constexpr int Tour[]={4,111,17,106,107,108,109,110,112,113,114,115,116,117,118,119,120,121,122,123,124,125,126,127,128,129,130,131,132,133,134,135,136,137,138,139,140,141,142,143,144,145,146,147,148,149,150,151,152,153,154,155,156,157,158,159,160,161,162,163,164,165,166,167,168,169,170,171,172,173,174,175,176,177,178,179};
             static TWeakObjectPtr<ASLRunner> TourOwner;
             static int Next=0;
             if(TourOwner.Get()!=Player){TourOwner=Player;Next=0;}
@@ -1397,7 +1401,7 @@ namespace SLPlaces
             EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,EKeys::Five,EKeys::Six,EKeys::Seven,EKeys::Eight,EKeys::Nine,EKeys::Zero,EKeys::N,EKeys::I,EKeys::T,EKeys::Y,EKeys::B,EKeys::V,EKeys::F1,EKeys::F2,EKeys::F3,EKeys::F4,EKeys::F5,EKeys::F6,EKeys::F7,EKeys::F8,
             EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,EKeys::Five,EKeys::Six,EKeys::Seven,EKeys::Eight,EKeys::Nine,EKeys::Zero,
             EKeys::N,EKeys::I,EKeys::T,EKeys::Y,EKeys::B,EKeys::V,EKeys::F1,EKeys::F2,EKeys::F3,EKeys::F4,EKeys::F5,EKeys::F6,EKeys::F7,EKeys::F8,
-            EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,EKeys::Five,EKeys::Six,EKeys::Seven,EKeys::Eight,EKeys::Nine,EKeys::Zero,EKeys::N,EKeys::I,EKeys::T,EKeys::Y,EKeys::B,EKeys::V,EKeys::F1,EKeys::F2,EKeys::F3,EKeys::F4,EKeys::F5,EKeys::F6,EKeys::F7,EKeys::F8,EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,EKeys::Five,EKeys::Six,EKeys::Seven,EKeys::Eight,EKeys::Nine,EKeys::Zero,EKeys::N,EKeys::I,EKeys::T,EKeys::Y,EKeys::B,EKeys::V,EKeys::F1,EKeys::F2,EKeys::F3,EKeys::F4,EKeys::F5,EKeys::F6,EKeys::F7,EKeys::F8,EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,EKeys::Five,EKeys::Six,EKeys::Seven,EKeys::Eight};
+            EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,EKeys::Five,EKeys::Six,EKeys::Seven,EKeys::Eight,EKeys::Nine,EKeys::Zero,EKeys::N,EKeys::I,EKeys::T,EKeys::Y,EKeys::B,EKeys::V,EKeys::F1,EKeys::F2,EKeys::F3,EKeys::F4,EKeys::F5,EKeys::F6,EKeys::F7,EKeys::F8,EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,EKeys::Five,EKeys::Six,EKeys::Seven,EKeys::Eight,EKeys::Nine,EKeys::Zero,EKeys::N,EKeys::I,EKeys::T,EKeys::Y,EKeys::B,EKeys::V,EKeys::F1,EKeys::F2,EKeys::F3,EKeys::F4,EKeys::F5,EKeys::F6,EKeys::F7,EKeys::F8,EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,EKeys::Five,EKeys::Six,EKeys::Seven,EKeys::Eight,EKeys::Nine,EKeys::Zero,EKeys::N,EKeys::I};
         static_assert(UE_ARRAY_COUNT(Keys)==UE_ARRAY_COUNT(Stops));
         // Travel and the on-screen map must select the same range, including on macOS Option.
         const int First=Player->bMap?Page(PC)*PageSize:0;

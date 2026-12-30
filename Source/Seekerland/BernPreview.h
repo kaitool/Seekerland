@@ -925,6 +925,9 @@ struct FGrid
 #include "SLPeleMele.inl"
 #include "SLDampfNord.inl"
 #include "SLBuchhandlung.inl"
+#include "SLMatteGasse.inl"
+#include "SLPassageLokal.inl"
+#include "SLSuedOrtskern.inl"
 #include "SLKinoRex.inl"
 #include "SLGymKirchenfeld.inl"
 #include "SLBrunngasse.inl"
@@ -2278,7 +2281,7 @@ struct FGrid
                 // Side streets pass underneath the continuous tram surface at a junction.
                 // Keep asphalt patches over the existing paving at the west entrance.
                 // The narrow stone quoin and drainage strips need a positive reveal.
-                const double Bias=Mode==720?.11:Mode==719?.21:Mode==718?.27:Mode==717?.16:
+                const double Bias=Mode==741?.09:Mode==720?.11:Mode==719?.21:Mode==718?.27:Mode==717?.16:
                     Mode==716?.17:Mode==715?.12:Mode==714?.25:Mode==713?.05:
                     Mode==712?.08:Mode==711?.22:Mode==710?.36:Mode==709?.12:Mode==707?(Ink==3?.42:.02):Mode==708?.16:
                     (Mode==690 || Mode==691 || Mode==692) && Ink==8?.49:
@@ -2936,6 +2939,9 @@ struct FGrid
 #define SL_WERDT_PAVING
 #include "SLWerdt.inl"
 #undef SL_WERDT_PAVING
+#define SL_MATTE_GASSE_BELAG
+#include "SLMatteGasse.inl"
+#undef SL_MATTE_GASSE_BELAG
             if(Mode==604){
                 // Freiburgstrasse forecourt, cycle lane and tactile guidance under the arcade.
                 Paint(8,0,2320,-350,1360);
@@ -3331,6 +3337,9 @@ struct FGrid
 #define SL_WERDT_COURTS
 #include "SLWerdt.inl"
 #undef SL_WERDT_COURTS
+#define SL_MATTE_GASSE_WEGE
+#include "SLMatteGasse.inl"
+#undef SL_MATTE_GASSE_WEGE
             Segment(FVector(-180087,-14732,0),FVector(-187629,-11328,0),604);
             if(Y==-12600 && (X==-201600 || X==-189000)){
                 Segment(FVector(-188385,-10980,0),FVector(-193304,-8752,0),707);
@@ -3631,6 +3640,13 @@ struct FGrid
                             .065*FMath::Max(0.,-CrossK-255.)-.018*FMath::Max(0.,CrossK-255.);
                         P.Last().Z=FMath::Lerp(P.Last().Z,DeckK,BlendK);
                         Normals.Last()=FMath::Lerp(Normals.Last(),FVector::UpVector,BlendK).GetSafeNormal();
+                    }
+                    // Kornhaus terrace. Both halves of the cell seam share the high sample.
+                    if(East==-32600. && South==-25200. && P.Last().Z==3913.){
+                        P.Last().Z=3870.;Normals.Last()=FVector::UpVector;
+                    }
+                    if(East==-32800. && South==-25400. && P.Last().Z==3894.){
+                        P.Last().Z=3878.;Normals.Last()=FVector::UpVector;
                     }
                     // Four isolated lows on the landward Marzili bend, above the river mesh.
                     if(East==-53400. || East==-54600.){
@@ -3963,6 +3979,10 @@ struct FGrid
 #include "SLEigerPassage.inl"
 #include "SLPeleMele.inl"
 #include "SLBuchhandlung.inl"
+#include "SLMatteGasse.inl"
+#include "SLPassageLokal.inl"
+#include "SLSuedOrtskern.inl"
+#include "SLKornhausFoyer.inl"
 #include "SLKinoRex.inl"
 #include "SLGymKirchenfeld.inl"
 #include "SLBrunngasse.inl"
