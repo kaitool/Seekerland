@@ -741,6 +741,7 @@
                 const double X=L+(J+.5)*W;
                 for(int K=0;K<4;++K){
                     const double Z=458.+318*K;
+                    if(K==0 && J==(Bay?0:3))continue; // shared projecting oriel over the two shops
                     QuartierWindow(X,4,Z,124,196,2,Bay*5+K+J,true);
                     if((J+3*K+Bay)%7==4)Herbs(X,32,Z-1,48,J*8+K);
                     if(J==2 && K==1){
@@ -771,15 +772,62 @@
             Box(Bay?Pine:Bronze,L+35,R-35,6,23,310,368);
             Letter(Bay?TEXT("BLUMEN   &   PFLANZEN"):TEXT("CAFÉ    •    SULGENAU"),V((L+R)*.5,24,339),35,FColor(238,224,198));
         }
+        // Splayed shop-house bay, three glazed faces above both open portals.
+        const V Edge[]={V(683,9,0),V(787,106,0),V(1064,106,0),V(1173,9,0)};
+        for(int I=0;I<3;++I){
+            const V L=Edge[I],R=Edge[I+1],N=V::CrossProduct(V::UpVector,R-L).GetSafeNormal();
+            auto P=[&](double F,double D,double H){return FMath::Lerp(L,R,F)+N*D+V(0,0,H);};
+            auto Band=[&](int Id,double D,double Low,double High){
+                Face(Id,P(0,D,Low),P(1,D,Low),P(1,D,High),P(0,D,High),N);
+            };
+            Band(AgedLime,0,392,459);Band(SageMetal,0,655,714);
+            Band(FactoryGlass,1,459,655);
+            for(double H:{394.,454.,618.,654.,704.}){
+                Band(Chalk,3,H,H+7.);
+                Rod(Zinc,P(0,5,H),P(1,5,H),2.,6);
+            }
+            const int CountX=I==1?4:2;
+            for(int J=0;J<=CountX;++J){
+                const double F=double(J)/CountX;
+                Rod(Chalk,P(F,2,456),P(F,2,659),J && J<CountX?3.:5.,6);
+            }
+        }
+        for(double H:{392.,714.}){
+            const V Lift(0,0,H);
+            Face(H>500.?Zinc:PaintedPlaster,Edge[0]+Lift,Edge[1]+Lift,Edge[2]+Lift,Edge[3]+Lift,H>500.?V::UpVector:-V::UpVector);
+        }
+        // The rainwater stack follows the shared pier around the oriel.
+        for(double H:{383.,725.})Rod(Zinc,V(914,15,H),V(914,119,H),5.,8);
+        Rod(Zinc,V(914,119,383),V(914,119,725),5.,8);
         for(double X:{16.,914.,1957.}){
-            Rod(Zinc,V(X,15,-15),V(X,15,1699),5.);
-            for(int K=0;K<6;++K)Rod(Lead,V(X,15,136+K*268),V(X,15,141+K*268),6.);
+            if(X==914.){
+                Rod(Zinc,V(X,15,-15),V(X,15,383),5.);
+                Rod(Zinc,V(X,15,725),V(X,15,1699),5.);
+            }else Rod(Zinc,V(X,15,-15),V(X,15,1699),5.);
+            for(int K=0;K<6;++K){
+                const double Y=X==914. && (K==1 || K==2)?119.:15.;
+                Rod(Lead,V(X,Y,136+K*268),V(X,Y,141+K*268),6.);
+            }
             Wear(V(X+15,5,47),true,59.);
         }
         for(int K=0;K<4;++K){
             const double X=1263.+151*K;
             Rod(Terracotta,V(X,68,15),V(X,68,64-K*4),31.-K,14);
             QuartierProp(TEXT("/Game/PN_FoliageCollection/Meshes/groundPlantMesh/ground_08_02.ground_08_02"),V(X,68,61-K*4),67+7*K,115*K,105.);
+        }
+        // Bakery trays against the glass, away from the booths and the door swing.
+        for(int I=0;I<3;++I){
+            const double X=114.75+229.5*I;
+            Box(WalnutSeat,X-82,X+82,-37,3,62,83);
+            Box(Canvas,X-76,X+76,-33,2,83,84);
+            for(int J=-3;J<=3;++J){
+                const V A(X+20.*J,-15,90);
+                Rod(I==1?OchreBrick:Honey,A+V(-3,-7,0),A+V(3,7,0),6.5,10);
+                for(double D:{-3.,3.})Rod(Canvas,A+V(-4,D,5),A+V(4,D,6),.85,5);
+            }
+            Box(Brass,X+54,X+75,-3,1,84,96);
+            Box(Chalk,X+56,X+73,1,1.5,86,94);
+            Patina(TEXT("SillDrip_02"),V(X+57,27,39),62,46,11,.28);
         }
         Cycle(232,68,GreenCedar,-4.17,2.40);
     }

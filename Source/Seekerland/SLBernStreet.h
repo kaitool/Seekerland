@@ -32,7 +32,7 @@ using V = FVector;
 enum EFinish : int32
 {
     Stone, Cap, Slate, Bronze, Pine, Oxblood, Chalk, Glass, DeepGlass, Oak, Brass,
-    Vermilion, Canvas, Recess, Honey, Lead, Myrtle, Thyme, Lime, Grey, Ridge, Hill, Haze, Linen, Amber, Copper, CopperShade, RailBlue, RailShade, Alloy, Masonry, ClearPane, SbbBlue, Terracotta, TrafficYellow, WornWood, Forged, Zinc, Asphalt, Concrete, GreenCedar, RedCedar, ShopPane, LitShade, LitRoom, PaintedPlaster, WornPlaster, PaleStone, Louvres, BridgeSteel, RedMetal, FactoryGlass, Lamella, GraniteBase, WarmAshlar, Graphite, PowderSteel, WalnutSeat, CutStone, AgedLime, KilnRed, OchreBrick, PolishedSill, ConcourseGranite, HonedLimestone, BasinWater, Count
+    Vermilion, Canvas, Recess, Honey, Lead, Myrtle, Thyme, Lime, Grey, Ridge, Hill, Haze, Linen, Amber, Copper, CopperShade, RailBlue, RailShade, Alloy, Masonry, ClearPane, SbbBlue, Terracotta, TrafficYellow, WornWood, Forged, Zinc, Asphalt, Concrete, GreenCedar, RedCedar, ShopPane, LitShade, LitRoom, PaintedPlaster, WornPlaster, PaleStone, Louvres, BridgeSteel, RedMetal, FactoryGlass, Lamella, GraniteBase, WarmAshlar, Graphite, PowderSteel, WalnutSeat, CutStone, AgedLime, KilnRed, OchreBrick, PolishedSill, ConcourseGranite, HonedLimestone, SageMetal, BasinWater, Count
 };
 struct FBatch
 {
@@ -167,7 +167,7 @@ struct FBuilder
             K.P.Add(At(Q)); K.N.Add(Axis(Normal));
             if(Id==PaintedPlaster || Id==WornPlaster || Id==AgedLime)K.Paint.Emplace(0,255,255,255);
             K.T.Emplace(Axis(Tangent),Flip);
-            const double Unit=Id==LocalFloor?.01:Id==Asphalt?1./625.:Id==Concrete?1./260.:Id==GraniteBase || Id==WarmAshlar?1./210.:Id==KilnRed || Id==OchreBrick?1./200.:Id==ConcourseGranite || Id==HonedLimestone?1./184.:Id==PolishedSill?1./135.:Id==WalnutSeat?1./155.:Id==CutStone || Id==AgedLime?1./215.:Id==PowderSteel?1./110.:Id==Lamella?1./240.:Id==PaintedPlaster || Id==WornPlaster?1./200.:.01;
+            const double Unit=Id==LocalFloor?.01:Id==Asphalt?1./625.:Id==Concrete?1./260.:Id==GraniteBase || Id==WarmAshlar?1./210.:Id==KilnRed || Id==OchreBrick?1./200.:Id==ConcourseGranite || Id==HonedLimestone?1./184.:Id==PolishedSill?1./135.:Id==WalnutSeat?1./155.:Id==CutStone || Id==AgedLime?1./215.:Id==SageMetal?1./315.:Id==PowderSteel?1./110.:Id==Lamella?1./240.:Id==PaintedPlaster || Id==WornPlaster?1./200.:.01;
             K.UV.Emplace(Unit*V::DotProduct(Q,U),Unit*V::DotProduct(Q,W));
         }
         K.I.Append({Base,Base+1,Base+2,Base,Base+2,Base+3});
@@ -2898,8 +2898,38 @@ struct FBuilder
         Block(0,0,116,428,6,140);
         Block(-424,66,119.-424.*Grade,5,66,121);
         Block(0,80,265,452,104,10);
+        const double BinHeight=G*(-488.*T.Y+46.*West.Y);
+        Block(-488,46,BinHeight+49.,19,19,50);
+        if(!South)Block(-860,20,-860.*Grade+48,31,23,49);
         const bool Draw=FApp::CanEverRender() && Host->GetNetMode()!=NM_DedicatedServer;
         if(Draw){
+            // Brushed bin with a dark aperture, rolled rim and a separate rain hood.
+            auto Bin=[&](double Z){return V(-488,46,BinHeight+Z);};
+            Rod(Graphite,Bin(-3),Bin(28),8,10);
+            Rod(Zinc,Bin(22),Bin(80),18,16);
+            Rod(BridgeSteel,Bin(77),Bin(81),19,16);
+            Rod(Recess,Bin(81),Bin(81.5),16,16);
+            for(double S:{-1.,1.}){
+                const V Stem(S*16,-6,0);
+                Rod(Alloy,Bin(74)+Stem,Bin(96)+Stem,2.,6);
+            }
+            Rod(Alloy,Bin(95),Bin(99),20,16);
+            if(!South){
+                // Two faces of a hinged cafe board north of the timetable.
+                for(double S:{-1.,1.}){
+                    auto Board=[&](double X,double Z){return V(-860+X,20+S*(24.-.225*Z),Z-860.*Grade);};
+                    const V N=V(0,S,.225).GetSafeNormal();
+                    Face(Myrtle,Board(-28,17),Board(28,17),Board(28,94),Board(-28,94),N);
+                    for(double X:{-28.,28.})Rod(Oak,Board(X,-1),Board(X,96),2.6,6);
+                    for(double Z:{17.,94.})Rod(Oak,Board(-28,Z),Board(28,Z),2.5,6);
+                    for(int J=0;J<5;++J){
+                        const double Z=72.-10.*J;
+                        Rod(Chalk,Board(-19,Z)+N,Board(2+(J*7)%12,Z)+N,1.,4);
+                        Rod(Chalk,Board(14,Z)+N,Board(20,Z)+N,.95,4);
+                    }
+                }
+                Letter(TEXT("CAFÉ"),V(-860,28,85-860.*Grade),10,FColor(244,225,198));
+            }
             Box(PowderSteel,-452,452,-24,-12,248,265);
             Box(Vermilion,-452,452,184,187,265,273);
             Box(Lead,-452,452,184,188,248,265);
@@ -2933,8 +2963,16 @@ struct FBuilder
                 if(J==2) Rod(Alloy,Q,Q+D,3.5,6);
                 Box(ClearPane,L,R,-1,1,24.+(X+70.)*Grade,244);
                 for(double Z:{99.,106.})Box(Chalk,L,R,-1.6,1.6,Z,Z+2.2);
+                for(int K=0;K<8;++K){
+                    const double P0=L+6.+K*15.7;
+                    Box(K%2?Chalk:Graphite,P0,P0+8,-1.8,1.8,124,132);
+                }
+                for(double Z:{55.,222.})for(double X0:{L+3.,R-3.})
+                    Rod(Alloy,V(X0,-2.6,Z),V(X0,2.6,Z),2.3,6);
             }
             Box(ClearPane,-425,-422,6,128,22.-424.*Grade,244);
+            for(int K=0;K<8;++K)
+                Box(K%2?Graphite:Chalk,-425.8,-421.2,11+K*15,19+K*15,124,132);
             Box(PowderSteel,-428,-420,128,137,-424.*Grade-12,250);
             Box(Zinc,-412,-299,2,9,68,198);Box(Chalk,-407,-304,9,10,73,193);
             Box(Vermilion,-407,-304,10,11,176,193);
@@ -13807,7 +13845,7 @@ struct FBuilder
             {.33,.139,.046,.56,0},{.129,.133,.127,.84,0},{.36,.315,.23,.79,0},{.043,.045,.047,.43,.55},
             {.055,.053,.051,.61,.38},{.237,.109,.052,.72,0},{.32,.31,.27,.89,0},{.46,.44,.37,.84,0},
             {.34,.113,.062,.83,0},{.48,.306,.146,.87,0},{.065,.069,.066,.44,0},
-            {.34,.31,.27,.53,0},{.26,.25,.23,.64,0},{.021,.054,.059,.13,.01}};
+            {.34,.31,.27,.53,0},{.26,.25,.23,.64,0},{.22,.307,.28,.48,.22},{.021,.054,.059,.13,.01}};
         static_assert(UE_ARRAY_COUNT(Finishes)==Count);
         int32 Triangles=0;
         // CreateMeshSection updates physics even on decorative sections. Defer both collision sections.
@@ -13860,7 +13898,7 @@ struct FBuilder
                 Mesh->SetMaterial(Id,Paint);
             };
             if(Id==Vermilion && BodyFinish){Apply(BodyFinish);continue;}
-            if(Id>=Lamella && Id<=HonedLimestone && FApp::CanEverRender()){
+            if(Id>=Lamella && Id<=SageMetal && FApp::CanEverRender()){
                 // Only use packages already resident after warm-up. Do not stall on a missing library.
                 const TCHAR* const Pal[]={
                     TEXT("/Game/RestaurantScene/Materials/MI_WoodTrim.MI_WoodTrim"),
@@ -13875,8 +13913,9 @@ struct FBuilder
                     TEXT("/Game/CitySampleBuildings/Material/MI/Brick/MI_Bldg_BrickOffset_YellowWorn.MI_Bldg_BrickOffset_YellowWorn"),
                     TEXT("/Game/CitySampleBuildings/Material/MI/Block/MI_Bldg_Block_Granite_Black.MI_Bldg_Block_Granite_Black"),
                     TEXT("/Game/CitySampleBuildings/Material/MI/Block/MI_Bldg_Block_Granite_Beige.MI_Bldg_Block_Granite_Beige"),
-                    TEXT("/Game/CitySampleBuildings/Material/MI/Block/MI_Bldg_Block_Limestone_Grey.MI_Bldg_Block_Limestone_Grey")};
-                static_assert(UE_ARRAY_COUNT(Pal)==HonedLimestone-Lamella+1);
+                    TEXT("/Game/CitySampleBuildings/Material/MI/Block/MI_Bldg_Block_Limestone_Grey.MI_Bldg_Block_Limestone_Grey"),
+                    TEXT("/Game/CitySampleBuildings/Material/MI/Paint/MI_Bldg_PaintedMetal_Green.MI_Bldg_PaintedMetal_Green")};
+                static_assert(UE_ARRAY_COUNT(Pal)==SageMetal-Lamella+1);
                 const FSoftObjectPath LibraryPath(Pal[Id-Lamella]);
                 auto* Finish=Cast<UMaterialInterface>(LibraryPath.ResolveObject());
                 if(CoatingReady(Finish)){Apply(Finish);continue;}
@@ -14258,7 +14297,7 @@ inline void CityTram(AGameStateBase* Clock,UMaterialInterface* StoneMat,UMateria
                 auto* Pivot=NewObject<USceneComponent>(Leaf);Leaf->AddInstanceComponent(Pivot);Leaf->SetRootComponent(Pivot);
                 Pivot->SetMobility(EComponentMobility::Movable);Pivot->RegisterComponent();
                 FBuilder Panel;Panel.Host=Leaf;Panel.BodyFinish=Paint;Panel.TramLeaf(I,Service->Side());Panel.Commit(StoneMat,Master,43000.f);
-                Leaf->AttachToActor(Car,FAttachmentTransformRules::KeepRelativeTransform);
+                if(!Leaf->AttachToActor(Car,FAttachmentTransformRules::KeepRelativeTransform)){Leaf->Destroy();continue;}
                 Service->Leaf[I]=Leaf;
             }
         }else Shell.Tram();
@@ -14297,8 +14336,8 @@ inline void CityTram(AGameStateBase* Clock,UMaterialInterface* StoneMat,UMateria
             return;
         }
         if(Service)Service->Step(D,Wait,Dir,Served,Dt);
-        if(Wait>0.){Wait-=Dt;return;}
         if(!Service)return;
+        if(Wait>0. || Service->Open>.001){Wait=Service->TickDwell(Wait,Dt);return;}
         const int Target=Service->NextStop(D,Dir);
         const bool Approach=Target>0 && Target<Service->End();
         const double Stop=Service->Mark(Target);
@@ -14486,6 +14525,11 @@ inline void Build(AGameStateBase* Clock, UMaterialInterface* Paving)
         }
         for(bool South:{false,true}){
             FBuilder Stop; Stop.Share(B); Stop.MonbijouStop(South); Stop.Commit(StoneMat,Master,16500.f);
+            FBuilder Beds; Beds.Share(B); Beds.MonbijouTrees(South); Beds.Commit(StoneMat,Master,5400.f,true);
+        }
+        for(bool Fine:{false,true}){
+            FBuilder East; East.Share(B); East.WanderOst(Fine);
+            East.Commit(StoneMat,Master,Fine?5700.f:22500.f,Fine);
         }
         FBuilder Eiger; Eiger.Share(B); Eiger.Eigerplatz(); Eiger.HotelEiger(); Eiger.EigerTurm(); Eiger.DepotEiger(); Eiger.IbisCity(); Eiger.Commit(StoneMat,Master,30500.f);
         FBuilder Casino; Casino.Share(B); Casino.CasinoBern(); Casino.Commit(StoneMat,Master,34600.f);

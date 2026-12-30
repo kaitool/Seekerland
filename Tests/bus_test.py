@@ -118,6 +118,56 @@ class Bus(unittest.TestCase):
                 self.assertEqual(entered, not cancel)
                 self.assertLessEqual(probes, 7)
 
+    def test_stop_request_and_bounded_door_hold(self):
+        service=(SRC/'SLTramService.inl').read_text()
+        ride=(SRC/'SLTramRide.inl').read_text()
+        for line in (BUS,(SRC/'SLBernStreet.h').read_text()):
+            self.assertIn('Service->TickDwell(Wait,Dt)',line)
+            self.assertIn('Wait>0. || Service->Open>.001',line)
+        self.assertIn('J.Request && J.ExitStop!=Target',ride)
+        self.assertIn('Run.AtDoor() && J.ExitStop==Run.Here',ride)
+        self.assertIn('ExitBlocked && Requested && AtDoor()',service)
+        self.assertIn('if(Here==INDEX_NONE){ExtraDwell=0.;ExitBlocked=false;}',service)
+        cut,limit=map(float,re.search(r'Left<=([\d.]+) && ExtraDwell<([\d.]+)',service).groups())
+        self.assertEqual(limit,3.)
+        for fps in (10,15,24,30,60,90,144):
+            dt=1./fps
+            for dwell in (6.,9.,12.):
+                for clears in (0.,dwell+1.,float('inf')):
+                    remaining,extra,door,retry=dwell,0.,0.,0.
+                    exited=False
+                    for frame in range(int((dwell+5)*fps)):
+                        now=frame*dt
+                        door=max(0.,min(1.,door+(1. if remaining>.8 else -1.)*dt*1.7))
+                        if remaining<=0. and door<=.001:
+                            break
+                        ready=remaining>.85 and door>.96
+                        if ready and not exited and now>=retry:
+                            exited=now>=clears
+                            retry=now+.22
+                        delay=min(dt,limit-extra) if ready and not exited and remaining<=cut else 0.
+                        extra+=delay
+                        remaining=max(0.,remaining-(dt-delay))
+                    self.assertLessEqual(door,.001)
+                    self.assertLessEqual(abs(now-dwell-extra),dt+.0001)
+                    self.assertEqual(exited,math.isfinite(clears))
+                    if clears==0.:self.assertEqual(extra,0.)
+                    elif exited:self.assertTrue(0.<extra<limit)
+                    else:self.assertAlmostEqual(extra,limit)
+
+    def test_oblique_exits_and_unobstructed_furniture(self):
+        ride=(SRC/'SLTramRide.inl').read_text()
+        lateral,depth=re.search(r'for\(double Shift:\{([^}]+)\}\)for\(double Offset:\{([^}]+)\}',ride).groups()
+        steps=[(91.5+float(ds),195.+float(d)) for ds in lateral.split(',') for d in depth.split(',')]
+        self.assertEqual(len(steps),12)
+        self.assertIn('DoorCrossing(Fleet,Door,Ground,Radius,Half)',ride)
+        # The first two landings at each angle are before the bench.
+        for u,d in steps:
+            if d>500:continue
+            for x,y,w,h in ((-488,564,19,19),(-860,590,31,23),(130,570,123,26),
+                             (-130,570,123,26),(0,610,428,6),(-890,590,36,18)):
+                self.assertGreater(math.hypot(max(0,abs(u-x)-w),max(0,abs(d-y)-h)),35)
+
     def test_shuttle_and_braking(self):
         cap, braking = map(float, re.search(
             r"Goal=FMath::Min\(([\d.]+),FMath::Sqrt\(2\.\*([\d.]+)\*Free", BUS).groups())

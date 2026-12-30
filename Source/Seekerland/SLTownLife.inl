@@ -246,6 +246,12 @@ struct FTownAction
             const double Pull=Ramp(0.,Beat*.36)*(1.-Ramp(Beat*.36,Beat*.87));
             const double Sign=Lead?1.:-1.;
             const double Twist=Take?Take->Twist:Sign*(.15*Pull-.47*Reach);
+            // Only the slower NPC punches signal their lead shoulder before contact.
+            if(Beat>.30){
+                const double Load=Ramp(0.,Beat*.42)*(1.-Ramp(Beat*.42,Beat));
+                Turn(Joint(TEXT("spine_02")),FQuat(Up,Sign*.19)*FQuat(Side,-.095),Load);
+                Turn(Joint(TEXT("neck_01")),FQuat(Up,-Sign*.14),Load);
+            }
             Turn(Joint(TEXT("spine_01")),FQuat(Up,Twist*.71),Guard);
             Turn(Joint(TEXT("spine_03")),FQuat(Up,Twist*.29)*FQuat(Side,Take?Take->Lean:.14*Reach),Guard);
             Turn(Joint(TEXT("neck_01")),FQuat(Up,-Twist*.62),Guard);
@@ -378,7 +384,7 @@ struct FTownAction
            Player->bJoinAddress || Player->bSeated || Player->bInRiver || Player->bIsCrouched ||
            Player->Pocket.bOut || Player->ActorHasTag(FName(TEXT("SLMounted"))) || !Player->GetCharacterMovement()->IsMovingOnGround() ||
            Player->GetVelocity().Size2D()>385. || Player->IsHidden()){
-            Impact=ChainUntil=SwingEnd=ParryAt=-1.; return;
+            RiposteOpen=-1.; Impact=ChainUntil=SwingEnd=ParryAt=-1.; return;
         }
         const bool Pressed=PC->WasInputKeyJustPressed(EKeys::LeftMouseButton);
         if(!Player->ContactRequested()){
@@ -395,12 +401,14 @@ struct FTownAction
             }
             if(Near)Player->RequestContactClips();
         }
-        // Buffer one fresh follow-up during the end of this player's swing only.
-        if(Pressed && Now<Next && Next-Now<=.18 && Attacker.Get()==Player && Now<=SwingEnd)
+        // A fresh click can also queue a counter immediately after a successful guard.
+        if(Pressed && Now<Next && Attacker.Get()==Player &&
+           ((Next-Now<=.18 && Now<=SwingEnd) || Now<=RiposteOpen))
             ChainUntil=Next+.09;
         if(Now>=Next && (Pressed || (Now<=ChainUntil && Attacker.Get()==Player))){
             ChainUntil=-1.;
             const bool Continuing=SwingEnd>0. && Now<=SwingEnd+.44 && Attacker.Get()==Player;
+            RiposteOpen=-1.;
             ComboStep=Continuing?(ComboStep+1)%3:0;
             Hand=Continuing?1-Hand:1;
             const double Beat=Hand?.213:.171;
@@ -540,7 +548,8 @@ struct FTownLife
         double Period=0.,Paused=0.,Welcome=-100.,AlertUntil=-100.,Voice=0.;
         int32 Preferred=INDEX_NONE;
         EDuty Duty=EDuty::Regular;
-        bool Outdoors=false;
+        bool Outdoors=false,Ticket=false;
+        int32 TransitStop=INDEX_NONE;
         void SetUp(const FRoute& R,const TCHAR* Name){
             // Do not consume the placement stream when adding pauses. Duplicate
             // stop jobs (northbound/southbound) have independent seed positions.
@@ -713,8 +722,10 @@ struct FTownLife
             const double Angle=T.Rotation().Yaw;
             Job(TEXT("SL.TicketBuyer"),Stop(244,-436),Stop(633,-489),Angle+94,Angle-90,13,10);
             Diary.Last().Outdoors=true;
+            Diary.Last().TransitStop=Southbound?0:1;Diary.Last().Ticket=true;
             Job(TEXT("SL.Timetable"),Stop(-52,-458),Stop(-345,-516),Angle+87,Angle-90,7,6);
             Diary.Last().Outdoors=true;
+            Diary.Last().TransitStop=Southbound?0:1;
         }
 
         // Restrict each visitor to a single level, including the two separate stair landings.
@@ -929,6 +940,12 @@ struct FTownLife
         if(Now>=PollAt){
             PollAt=Now+.3;
             Action.Companions.Reset();
+            // These four speakers live outside the pool of neighbourhood routes.
+            for(int32 PairId=0;PairId<4;++PairId){
+                const auto& Speaker=Clips->StreetPairs[PairId];
+                const auto& Listener=Clips->StreetPairs[PairId^1];
+                if(Speaker.IsValid() && Listener.IsValid())Action.Companions.Add(Speaker,Listener);
+            }
             auto* PC=W->GetFirstPlayerController();
             const APawn* Pawn=PC?PC->GetPawn():nullptr;
             const FVector Location=Pawn?Pawn->GetActorLocation():FVector::ZeroVector;
@@ -992,7 +1009,9 @@ struct FTownLife
                         Motion Kind=Motion::Survey;
                         bool DoGesture=true;
                         FVector AimAt=Feet+FRotator(0,Yaw,0).Vector()*430.+FVector(0,0,124);
-                        if(Routine.Duty==EDuty::Stock){
+                        if(Routine.TransitStop!=INDEX_NONE){
+                            Kind=Back?(Routine.Ticket?Motion::Browse:Motion::Monitor):Motion::CheckTime;
+                        }else if(Routine.Duty==EDuty::Stock){
                             Kind=Back?Motion::Stock:Motion::Browse;
                         }else if(Routine.Duty==EDuty::Depot){
                             Kind=Back?(Choice<2?Motion::Survey:Motion::CheckTime):Motion::Browse;
@@ -1034,6 +1053,15 @@ struct FTownLife
                         }
                     }
                 }else S.StopAmbient();
+                // Watch the approaching 19 from the waiting edge. Leave the gaze
+                // alone at the ticket machine and during the turn into the next walk.
+                if(!Back && Rest>.5 && Routine.TransitStop!=INDEX_NONE && W->GetNetMode()==NM_Standalone){
+                    const auto& Run=SLBernStreet::TramLines(W).Run[2];
+                    if(Run && Run->Path && (Run->Here==Routine.TransitStop ||
+                       (Run->Next==Routine.TransitStop && Run->MetresTo(Routine.TransitStop)<18))){
+                        if(const auto* Coach=Run->Car.Get())Yaw=(Coach->GetActorLocation()-Feet).Rotation().Yaw;
+                    }
+                }
                 if(T>=Hold-.48) Yaw=(To-From).Rotation().Yaw;
                 if(T>=Hold){
                     const double Ramp=FMath::Min(.42,Leg*.5);

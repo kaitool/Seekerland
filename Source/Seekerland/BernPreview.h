@@ -485,6 +485,7 @@ struct FGrid
         // trees when the newer planting position is already covered by a surveyed stem.
         for(const FVector& P : {FVector(-121177,66617,940),FVector(-120884,69019,914),
                 FVector(-115737,108385,935),FVector(-115276,110974,892),
+                FVector(-115953,107174,575),FVector(-115627,109005,612),
                 FVector(-186512,-12903,564),FVector(-185622,-13322,512),FVector(-184674,-13740,570),
                 FVector(-183784,-14215,610),FVector(-182912,-14558,563),FVector(-178552,-15303,542),
                 FVector(-177736,-15152,520),FVector(-176959,-14926,630),FVector(-176105,-14737,586)}){
@@ -579,6 +580,9 @@ struct FGrid
             if(K==5 && Q.Z>=340. && Q.Y>155000. && !InRoad(Q,320.))K=1;
             if(!BySeat && !OverSeat && BaseType==0 && (Mix==2 || Mix==5 || (Promenade && Mix==1)))
                 K=Promenade || Mix==5?7:6;
+            // Young avenue trees at Wander need a clear stem over the cycle bypass.
+            if(Q.X==-115953. && Q.Y==107174.)K=3;
+            if(Q.X==-115627. && Q.Y==109005.)K=0;
             if(!Trees[K]) Trees[K]=LoadObject<UStaticMesh>(nullptr,Paths[K],nullptr,LOAD_NoWarn | LOAD_Quiet);
             if(!Trees[K] && K>=3){K=BaseType; if(!Trees[K])Trees[K]=LoadObject<UStaticMesh>(nullptr,Paths[K]);}
             if(!Trees[K]) continue;
@@ -2260,7 +2264,8 @@ struct FGrid
                     if(R< -1300 || L>Len+1300 || Hi< -3700 || Lo>3700)continue;
                 }else if(Mode && (R< -520 || L>Len+520 || Hi<(Mode==618?-4420.:-1380.) || Lo>((Mode==690 || Mode==691)?1670.:1380.))) continue;
                 if(Road){
-                    const double Margin=Road->Route.GetData()==MarziliUfer?48.:Mode==34 && Start.X<=-177700.?558.:8.;
+                    const double Margin=Road->Route.GetData()==MarziliUfer?48.:
+                        Mode==42 && Start.Y==106000.?212.:Mode==34 && Start.X<=-177700.?558.:8.;
                     if(R< -120. || L>Len+120. || Hi< -Road->Outer-Margin || Lo>Road->Outer+Margin)continue;
                 }
             auto Paint=[&](int Ink,double MinX,double MaxX,double MinY,double MaxY,double Slope=0.,double Tilt=0.,int Turf=0,bool Blue=false){
@@ -2455,7 +2460,11 @@ struct FGrid
                         const double Far=Platform?840.:Start.Y>=94500.?600.:768.;
                         const bool Shed=SouthStop && Side<0.;
                         Strip(8,0,Len,Edge,Shed?688.:Far);
-                        if(Shed)Strip(8,1400.,Len,688.,Far);
+                        if(Shed){
+                            Strip(8,1400.,Len,688.,Far);
+                            // The annex ends at 13.91 m. The recessed facade is 10.46 m off axis.
+                            Strip(8,1400.,4914.,Far,1045.);
+                        }
                         Strip(6,0,Len,Edge,Edge+21.);
                         if(Platform){
                             Strip(5,626.,Len-626.,Edge+3.,Edge+19.);
@@ -3599,13 +3608,14 @@ struct FGrid
                     if(East>=-72600. && East<=-70800. && South>=94800. && South<=96600. && P.Last().Z>342.){
                         P.Last().Z=342.;Normals.Last()=FVector::UpVector;
                     }
-                    // Match the two stop aprons to a continuous grade. Three terrain
-                    // samples behind the eastern shelter at Wander drop into the basement.
+                    // Match the two stop aprons to a continuous grade. Include the
+                    // triangles supporting the footway up to the east wall at Wander.
                     if(South>=64800. && South<=70800. && FMath::Abs(East+121620.9-.122*(South-67850.))<=1200.){
                         P.Last().Z=2056.-.005*(South-67850.);Normals.Last()=FVector(0,.005,1).GetSafeNormal();
                     }
                     if(South>=106200. && South<=111600. && (FMath::Abs(East+116227.-.178*(South-109000.))<=1080. ||
-                       (East==-115200. && (South==108000. || South==108600.)))){
+                       (East==-115200. && South<=108600.) ||
+                       (East==-114600. && South>=108600. && South<=111000.))){
                         P.Last().Z=2996.+.046*(South-109000.);Normals.Last()=FVector(0,-.046,1).GetSafeNormal();
                     }
                     if(East> -30600. && East< -28600. && South> -31600. && South< -30600.){
@@ -4837,6 +4847,7 @@ inline bool BuildBern(UWorld* World, UMaterialInterface* Terrain = nullptr,
             TEXT("/Game/RestaurantScene/Materials/MI_WoodTrim.MI_WoodTrim"),
             TEXT("/Game/CitySampleBuildings/Material/MI/Block/MI_Bldg_Block_Granite_Grey.MI_Bldg_Block_Granite_Grey"),
             TEXT("/Game/CitySampleBuildings/Material/MI/Block/MI_Bldg_Block_Limestone_Beige.MI_Bldg_Block_Limestone_Beige"),
+            TEXT("/Game/CitySampleBuildings/Material/MI/Paint/MI_Bldg_PaintedMetal_Green.MI_Bldg_PaintedMetal_Green"),
             TEXT("/Game/CitySampleBuildings/Material/MI/Paint/MI_Bldg_PaintedMetal_Black.MI_Bldg_PaintedMetal_Black"),
             TEXT("/Game/SDG/Core/_SDG_Materials/Surfaces/Full/Metal/Steel_PowderCoated/MI_Surface_Full_Metal_Steel_PowderCoated_Black.MI_Surface_Full_Metal_Steel_PowderCoated_Black"),
             TEXT("/Game/SDG/Core/_SDG_Materials/Surfaces/Full/Wood/Walnut/MI_Surface_Full_Wood_AmericanWalnut.MI_Surface_Full_Wood_AmericanWalnut"),

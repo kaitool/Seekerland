@@ -412,6 +412,7 @@ namespace SLLanes
     struct FResidentMotion
     {
         TArray<TWeakObjectPtr<AActor>> Pedestrians;
+        TWeakObjectPtr<AActor> StreetPairs[4];
         TStrongObjectPtr<UAnimSequence> Walk, Idle;
         TSharedPtr<FStreamableHandle> Open, Thumbs;
         TWeakObjectPtr<UAnimSequence> OpenSequence, ThumbSequence;
@@ -442,12 +443,12 @@ namespace SLLanes
     // Time spent giving way is deducted from the route, even after leaving the area.
     struct FFootCourtesy
     {
-        double Delay=0., Probe=0., Pace=1., Want=1.;
+        double Delay=0., Probe=0., Pace=1., Want=1., KeepSide=0.;
         FVector Last=FVector::ZeroVector, Shift=FVector::ZeroVector, Aim=FVector::ZeroVector;
         bool Valid=false;
         void Advance(double Dt,bool Active){
             if(!Active || Dt<=0. || Dt>.25){
-                Valid=false; Probe=0.; Pace=Want=1.; Shift=Aim=FVector::ZeroVector;
+                Valid=false; Probe=KeepSide=0.; Pace=Want=1.; Shift=Aim=FVector::ZeroVector;
                 return;
             }
             if(!Valid)return;
@@ -457,6 +458,9 @@ namespace SLLanes
         void Guide(AActor* A,ASLRunner* Guest,const FResidentMotion& Crowd,double Age,double Dt,
                    double Speed,FVector& Feet,FRotator& Facing,double& Rate){
             if(!Valid){Last=Feet; Valid=true; return;}
+            if(Rate<.01 && Shift.IsNearlyZero()){
+                Last=Feet; Aim=FVector::ZeroVector; Want=1.; Probe=Age; return;
+            }
             const FVector Forward=Facing.Vector(), Right(-Forward.Y,Forward.X,0.);
             auto Free=[&](FVector From,FVector& To){
                 return FTownAction::GroundStep(Crowd,A,Guest,From,To,31.);
@@ -464,7 +468,8 @@ namespace SLLanes
             if(Age>=Probe){
                 Probe=Age+.115;
                 FVector Ahead=Feet+Forward*108., Centre=Feet;
-                if((Shift.IsNearlyZero() || Free(Last,Centre)) && Free(Centre,Ahead)){
+                const bool Clear=FTownAction::LaneFree(Crowd,A,Guest,Feet,Feet+Forward*(Speed*1.52),31.);
+                if(Clear && Age>=KeepSide && (Shift.IsNearlyZero() || Free(Last,Centre)) && Free(Centre,Ahead)){
                     Aim=FVector::ZeroVector; Want=1.;
                 }else{
                     // Keep the chosen side until the route ahead and the return are free.
@@ -474,6 +479,7 @@ namespace SLLanes
                         const FVector Offset=Right*(Sign*90.);
                         FVector Side=Feet+Offset, Pass=Side+Forward*124.;
                         if(!Free(Last,Side) || !Free(Side,Pass))continue;
+                        if(!Clear)KeepSide=Age+.46;
                         Aim=Offset; Want=.56; break;
                     }
                     if(Want==0.)Aim=Shift;
@@ -481,7 +487,9 @@ namespace SLLanes
             }
             const FVector Step=Shift+(Aim-Shift).GetClampedToMaxSize(97.*Dt);
             FVector Next=Feet+Step;
-            if((Want<1. || !Step.IsNearlyZero() || !Shift.IsNearlyZero()) && !Free(Last,Next)){
+            const bool SideStep=Want<1. || !Step.IsNearlyZero() || !Shift.IsNearlyZero();
+            if(SideStep ? !Free(Last,Next) : !FTownAction::LaneFree(Crowd,A,Guest,Last,Next,31.)){
+                Probe=Age;
                 Delay+=Pace*Dt; Pace=0.; Want=0.; Rate=0.; Feet=Last; return;
             }
             const FVector Travel=Next-Last;
@@ -681,6 +689,7 @@ namespace SLLanes
             auto* A=MakeResident(Field,Batch->Kind.Get(),Outfit,FTransform(R,P+FVector(0,0,90)),Holder,*CrowdClips);
             Batch->MaxMillis=FMath::Max(Batch->MaxMillis,1000.*(FPlatformTime::Seconds()-Issued));
             if(!A) return;
+            if(Social)CrowdClips->StreetPairs[I<11?I-9:I-11]=A;
             const double Start=W->GetTimeSeconds();
             FTimerHandle Timer;
             FTimerDelegate Move=FTimerDelegate::CreateWeakLambda(A,[A,HolderWeak=TWeakObjectPtr<AActor>(Holder),AliveWorld,CrowdClips,Road,Speed,Start,Epoch,W,I,Centre,Social,StartOffset,Visual=TWeakObjectPtr<USkeletalMeshComponent>(),Ready=false,Reported=false,Gesturing=false,ProbeAt=.3,Height=90.,LastTime=-1.,WalkClock=FTownClock(),Courtesy=FFootCourtesy()]() mutable
@@ -768,6 +777,7 @@ namespace SLLanes
                      !Courtesy.Shift.IsNearlyZero());
                 Courtesy.Advance(FrameDt,NearbyWalker);
                 double Journey=Age-Courtesy.Delay, Rate=1.;
+                double Glance=0.;
                 if(I>=35 && I<=40){
                     const double Period=I>=39?23.:31., Hold=I>=39?5.:7., Ramp=.5;
                     const double Clock=Journey+(I-34)*3.37, Phase=FMath::Fmod(Clock,Period);
@@ -778,6 +788,22 @@ namespace SLLanes
                     Journey=FMath::FloorToDouble(Clock/Period)*Leg+FMath::Min(Phase,Cruise)
                         +Brake-Brake*Brake/(2.*Ramp)+Resume*Resume/(2.*Ramp);
                 }
+                // Vary both the cadence and the direction of the look. Integrating
+                // the two ramps keeps the walker on the same arc after a long frame.
+                if(W->GetNetMode()==NM_Standalone && !Social && (I<6 || I==11 || I==12 || (I>=15 && I<=30))){
+                    const double Seed=FMath::Fmod(StartOffset*.47+.381966*I,1.);
+                    const double Cruise=27.+19.*Seed, Hold=2.9+2.7*FMath::Fmod(Seed*7.,1.), Ramp=.58;
+                    const double Cycle=Cruise+Hold+2.*Ramp;
+                    const double Clock=Journey+Seed*Cruise, Phase=FMath::Fmod(Clock,Cycle);
+                    const double Brake=FMath::Clamp(Phase-Cruise,0.,Ramp);
+                    const double Resume=FMath::Clamp(Phase-Cycle+Ramp,0.,Ramp);
+                    Rate=1.-Brake/Ramp+Resume/Ramp;
+                    Journey=FMath::FloorToDouble(Clock/Cycle)*(Cruise+Ramp)+FMath::Min(Phase,Cruise)
+                        +Brake+(Resume*Resume-Brake*Brake)/(2.*Ramp)-Seed*Cruise;
+                    const double T=Phase-Cruise-Ramp;
+                    const double Weight=FMath::SmoothStep(0.,.64,T)*(1.-FMath::SmoothStep(Hold-.68,Hold,T));
+                    Glance=Weight*((I%2?1.:-1.)*(31.+22.*Seed)+7.*FMath::Sin(T*2.4));
+                }
                 FVector Feet; FRotator Facing;
                 if(!Road(Journey,Feet,Facing)) {
                     Courtesy.Valid=false;
@@ -786,6 +812,7 @@ namespace SLLanes
                 }
                 if(NearbyWalker && FrameDt>0. && FrameDt<=.25)
                     Courtesy.Guide(A,Guest,*CrowdClips,Age,FrameDt,Speed,Feet,Facing,Rate);
+                if(Rate<.12 && Courtesy.Shift.IsNearlyZero())Facing.Yaw+=Glance;
                 if(!Social){
                     const bool Waiting=Rate<(Gesturing?.22:.12);
                     if(auto* M=Visual.Get()){
@@ -1996,6 +2023,20 @@ void ASLHud::DrawHUD()
                 }
             }
             if(Tram.Run){
+                const auto& Line=*Tram.Run;
+                const FLinearColor Tint=Line.Bus?FLinearColor(.55f,.69f,1.f):Line.South?FLinearColor(.23f,.83f,.77f):FLinearColor(.98f,.48f,.13f);
+                auto RouteX=[&](double D){
+                    const double Fraction=FMath::Clamp((D-Line.Mark(0))/FMath::Max(1.,Line.Mark(Line.End())-Line.Mark(0)),0.,1.);
+                    return 31.f+512.f*float(Line.Outward?Fraction:1.-Fraction);
+                };
+                const float Cursor=RouteX(Line.Distance);
+                DrawRect(Quiet,31*S,105*S,512*S,1.5f*S);
+                DrawRect(Tint,31*S,105*S,(Cursor-31)*S,2*S);
+                for(int K=0;K<=Line.End();++K){
+                    const bool Marked=Tram.Request && Tram.ExitStop==K;
+                    DrawRect(Marked?FLinearColor(1.f,.7f,.05f):K==Line.Next?Tint:Quiet,(RouteX(Line.Mark(K))-3)*S,103*S,6*S,6*S);
+                }
+                DrawRect(White,(Cursor-1.5f)*S,101*S,3*S,9*S);
                 Label(Tram.Sitting?TEXT("E   Aufstehen"):TEXT("E   Hinsetzen"),30,150,.94f,White);
                 if(P->NoticeUntil>GetWorld()->GetRealTimeSeconds())Label(P->Notice,30,119,.94f,White);
                 return;

@@ -2,6 +2,8 @@
 // the May 2024 street view and Blumenkaffee-Wanderer photographs inform
 // the shop, striped shade and folding tables. The interior fit-out is original.
 #if defined(SL_QUARTIER_TRIM)
+            if(Foot==2475. && FMath::Abs(Site.X+115237.5)<.6 &&
+               FMath::Abs(Site.Y-108586.5)<.6 && N.X<-.98)continue;
             if(Site.X>=-117428. && Site.X<=-117109. && Site.Y>=108360. &&
                Site.Y<=110708. && FMath::Abs(N.X)>.96)continue;
 #elif defined(SL_QUARTIER_PORTAL)
@@ -39,6 +41,162 @@
                 if(CafePlanes[0]==2 && CafePlanes[1]==2)Indices=MoveTemp(CafeKept);
             }
 #else
+    // East side of the Wander stop. Surveyed wall and roof, visual reference
+    // May 2024. Sliders, curtains, panel joints and the rail are reconstructed.
+    void WanderOst(bool Fine)
+    {
+        if(!Host)return;
+        Frame(V(-115604,106518,0),V(-114871,110655,0));
+        auto Grade=[&](double U,double D){return 2996.+.046*(At(V(U,D,0)).Y-109000.);};
+        const double RailBegin=697.,RailEnd=Span-15.;
+        if(!Fine){
+            // The existing annex interrupts the light well at the lower end.
+            // Short segments keep the collider within a few cm of the handrail.
+            for(int J=0;J<12;++J){
+                const double Step=(RailEnd-RailBegin)/12., U=RailBegin+Step*(J+.5);
+                Block(U,106,Grade(U,106)+49.,Step*.5,4.,57.);
+            }
+        }
+        if(!FApp::CanEverRender() || Host->GetNetMode()==NM_DedicatedServer)return;
+        auto Sheet=[&](int Id,double L,double R,double D,double B,double H){
+            Face(Id,V(L,D,B),V(R,D,B),V(R,D,H),V(L,D,H),V::RightVector);
+        };
+        if(!Fine){
+            // A continuous basement strip under the level metal fascia. The pavement slopes.
+            Sheet(Recess,0,Span,2.,2870.,4222.);
+            for(int J=0;J<21;++J){
+                const double L=Span*J/21.,R=Span*(J+1)/21.;
+                Sheet(FactoryGlass,L+4,R-4,6,2866,3095);
+                Box(Concrete,L,L+8,1,21,2871,3106);
+                if(J%4==1)Sheet(RedMetal,L+7,R-7,7,3022,3041);
+            }
+            Box(BridgeSteel,0,Span,1,26,3090,3102);
+            Box(BridgeSteel,-5,Span+5,1,32,4213,4230);
+            for(double X:{6.,Span-6.})Box(Alloy,X-5,X+5,1,24,3100,4213);
+        }
+        constexpr int Panels=5;
+        for(int Row=0;Row<4;++Row)for(int Bay=0;Bay<Panels;++Bay){
+            const double Pitch=(Span-28.)/Panels;
+            const double Left=14.+Bay*Pitch,Right=Left+Pitch;
+            const double Z=3102.+Row*278.,Sill=Z+80.,Head=Z+239.;
+            const bool Reverse=(Bay==1 || Bay==4);
+            const double L=Left+(Reverse?32.:345.),R=L+460.;
+            const double A=Left+(Reverse?522.:46.),B=A+230.;
+            const double Low=Z+119.,High=Z+189.;
+            const int Seed=5*Row+Bay;
+            // No glass underneath the cladding, and no repeated bay on the survey mesh.
+            if(!Fine){
+                for(int J=0;J<4;++J){
+                    const double X=Left+J*Pitch/4.;
+                    Sheet(SageMetal,X+1,X+Pitch/4.-1,13,Z+1,Sill);
+                    Sheet(SageMetal,X+1,X+Pitch/4.-1,13,Head,Z+276);
+                }
+                Sheet(SageMetal,Left+1,FMath::Min(A,L),13,Sill,Head);
+                Sheet(SageMetal,Reverse?R:B,Reverse?A:L,13,Sill,Head);
+                Sheet(SageMetal,FMath::Max(B,R),Right-1,13,Sill,Head);
+                Sheet(SageMetal,A,B,13,Sill,Low);
+                Sheet(SageMetal,A,B,13,High,Head);
+                Sheet(FactoryGlass,A,B,6,Low,High);
+                Sheet(Seed%4==0?DeepGlass:FactoryGlass,L,R,5,Sill,Head);
+                Box(BridgeSteel,L,R,3,24,Sill-5,Sill);
+                Box(Alloy,A-3,B+3,5,18,Low-5,Low);
+                for(double X:{L,L+154.,L+307.,R})Box(PowderSteel,X-3,X+3,4,14,Sill,Head);
+                for(double X:{A,A+85.,B})Box(PaleStone,X-3,X+3,4,16,Low,High);
+                if((Seed%5)==2)Sheet(Linen,L+3,L+151.,6,Sill+4,Head-34.);
+                // Wall-mounted tracks keep a real gap behind each sliding blind.
+                for(double H:{Sill+1,Head-2})Box(Alloy,L-30,R+26,12,29,H,H+3.);
+                const double Offset=((Bay*11+Row*7)%9)*28.;
+                for(double X:{L+Offset,L+Offset+200.})Box(BridgeSteel,X-2,X+2,24,30,Sill,Head);
+            }else{
+                const double X=L+((Bay*11+Row*7)%9)*28.;
+                for(int J=0;J<17;++J){
+                    const double H=Sill+5.+J*8.85;
+                    const V A0(X,30,H),A1(X+200.,30,H),Flare(0,5.4,-4.9);
+                    Face(J%4?BridgeSteel:Alloy,A0,A1,A1+Flare,A0+Flare,V::RightVector);
+                }
+                if(Row==0 && Bay%2==1)Patina(TEXT("SillDrip_02"),V(A+105,13,Low-19),155,36,12,.36);
+            }
+        }
+        for(int J=0;J<24;++J){
+            const double X0=FMath::Lerp(RailBegin,RailEnd,J/24.);
+            const double X1=FMath::Lerp(RailBegin,RailEnd,(J+1)/24.);
+            auto Rail=[&](double X,double H){return V(X,106,Grade(X,106)+H);};
+            if(!Fine){
+                Rod(BridgeSteel,Rail(X0,102),Rail(X1,102),2.9,7);
+                Rod(BridgeSteel,Rail(X0,12),Rail(X1,12),1.8,5);
+                Rod(BridgeSteel,Rail(X0,-3),Rail(X0,102),2.45,6);
+                if(J==23)Rod(BridgeSteel,Rail(X1,-3),Rail(X1,102),2.45,6);
+            }else for(int I=1;I<10;++I){
+                const double X=FMath::Lerp(X0,X1,I*.1);
+                Rod(Alloy,Rail(X,12),Rail(X,102),.92,4);
+            }
+        }
+    }
+
+    // Keep the soil, edging and trunks on the same datum as the graded tram corridor.
+    void MonbijouTrees(bool South)
+    {
+        const V T=V(South?.178:.122,1.,0.).GetSafeNormal();
+        const double G=South?.046:-.005;
+        const V Slope=V(0,-G,1).GetSafeNormal();
+        auto Bed=[&](double X,double Y,int Index){
+            const V Centre(X,Y,South?2996.+G*(Y-109000.):2056.+G*(Y-67850.));
+            Frame(Centre,Centre+T*100.);
+            // Only the central stake cluster is solid. The surrounding setts stay walkable.
+            Block(0,0,South?79.:43.,South?36.:31.,South?18.:31.,South?81.:45.);
+            if(!FApp::CanEverRender() || Host->GetNetMode()==NM_DedicatedServer)return;
+            auto P=[&](double U,double D,double H){
+                const double Dy=U*Along.Y+D*Out.Y;
+                // North pit at Sulgenau straddles a survey break. The 66000 row
+                // drops to 2036 cm inside the cafe. Keep the doorstep unchanged.
+                if(!South && Index==0){
+                    const double Dx=U*Along.X+D*Out.X;
+                    const double Drop=FMath::Clamp(FMath::Min(X+Dx+121200.,66600.-Y-Dy),0.,600.);
+                    H-=29.25*Drop/600.;
+                }
+                return V(U,D,H+G*Dy);
+            };
+            auto Tile=[&](int Id,double U,double D,double Size,double H){
+                Face(Id,P(U,D,H),P(U+Size,D,H),P(U+Size,D+Size,H),P(U,D+Size,H),V::UpVector);
+            };
+            for(int I=-4;I<4;++I)for(int J=-4;J<4;++J){
+                const bool Soil=I>=-2 && I<2 && J>=-2 && J<2;
+                Tile(Soil?WornWood:Graphite,16.*I,16.*J,16.,Soil?1.96:1.58);
+                if(Soil)continue;
+                const int Pattern=(79+I*7+J*11+Index*3)%13;
+                Tile(Pattern==1?GraniteBase:Pattern<4?Concrete:ConcourseGranite,
+                     16.*I+.46,16.*J+.46,15.08,2.05+.024*Pattern);
+            }
+            if(South){
+                for(double S:{-1.,1.}){
+                    Rod(Oak,P(S*32,0,-2),P(S*32,0,162),4.,7);
+                    Rod(Graphite,P(S*32,0,132),P(S*32,0,140),4.25,8);
+                    for(double D:{-1.,1.})Rod(Graphite,P(S*32,0,136),P(0,D*10,134),1.5,5);
+                }
+            }else{
+                for(double S:{-29.,29.})for(double D:{-29.,29.}){
+                    Rod(Forged,P(S,D,-1),P(S,D,84),1.75,6);
+                    if(S<0.)Rod(Forged,P(S,D,82),P(-S,D,82),2.,6);
+                    if(D<0.)Rod(Forged,P(S,D,82),P(S,-D,82),2.,6);
+                }
+            }
+            QuartierProp(TEXT("/Game/PN_FoliageCollection/Meshes/grassMesh/lowGrass_04_03_SM.lowGrass_04_03_SM"),
+                P(Index%2?18.:-15.,16.,1.6),17.+Index,81.*Index,29.);
+            QuartierProp(TEXT("/Game/PN_FoliageCollection/Meshes/groundPlantMesh/ground_05_04.ground_05_04"),
+                P(Index%2?-17.:17.,-17.,1.6),14.+Index,113.*Index,23.);
+            const auto Angle=FRotationMatrix::MakeFromXZ(-Slope,Along*(Index%2?1.:-1.)).Rotator();
+            SLRegion::ApplyPatina(Host,Index%2?TEXT("LeafScatter_02"):TEXT("LeafScatter_01"),
+                At(P(Index%2?-66.:69.,-21,2)),Angle,96,117,3.,13,.54f);
+            if(Index==1)SLRegion::ApplyPatina(Host,TEXT("RootHeave_02"),At(P(78,15,1.8)),Angle,94,71,3.,11,.39f);
+        };
+        if(South){
+            Bed(-115953,107174,0); Bed(-115737,108385,1);
+            Bed(-115627,109005,2); Bed(-115276,110974,3);
+        }else{
+            Bed(-121177,66617,0); Bed(-120884,69019,1);
+        }
+    }
+
     void CafeWander()
     {
         if(!Host)return;

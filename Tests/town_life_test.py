@@ -168,6 +168,42 @@ class TownLife(unittest.TestCase):
             self.assertGreater(math.dist((u,d),(1228,49)), 160)  # cycle
             self.assertTrue(800 < u < 1100 and 135 < d < 220)
 
+    def test_street_walk_ramp_integral(self):
+        field=(SRC/'SLField.cpp').read_text()
+        self.assertIn('Brake+(Resume*Resume-Brake*Brake)/(2.*Ramp)',field)
+        self.assertIn('KeepSide=Age+.46',field)
+        self.assertEqual(TOWN.count('Diary.Last().TransitStop=Southbound?0:1'),2)
+        self.assertIn('Run->Next==Routine.TransitStop',TOWN)
+        for seed in (0.,.043,.294,.51,.87,.999):
+            cruise,hold,ramp=27+19*seed,2.9+2.7*(seed*7%1),.58
+            period=cruise+hold+2*ramp
+            def arc(t):
+                cycles,p=divmod(t,period)
+                brake=min(ramp,max(0.,p-cruise))
+                go=min(ramp,max(0.,p-period+ramp))
+                return cycles*(cruise+ramp)+min(p,cruise)+brake+(go*go-brake*brake)/(2*ramp)
+            self.assertAlmostEqual(arc(cruise+ramp),arc(period-ramp))
+            self.assertAlmostEqual(arc(period*4),4*(cruise+ramp))
+            for hz in (15,30,60,144):
+                for boundary in (cruise,cruise+ramp,period-ramp,period):
+                    for n in range(-6,7):
+                        t=boundary+n/hz
+                        self.assertTrue(-1.e-8<=arc(t+1./hz)-arc(t)<=1./hz+1.e-8)
+
+    def test_guard_and_queued_counter_window(self):
+        self.assertIn('Now<=RiposteOpen',TOWN)
+        self.assertIn('R.RecoilLength=FMath::Clamp(123.-Range,0.,16.)',FIGHT)
+        self.assertIn('Layers[J].Subject.Get()!=A',FIGHT)
+        self.assertIn('InView && ClearSight(W,A,Player,Eyes)',FIGHT)
+        for hz in (15,20,24,30,45,60,90,120,144):
+            for ms in range(65,301):
+                unlock=max(.46-ms*.001,.29)
+                first=math.ceil(unlock*hz)/hz
+                self.assertLessEqual(first,unlock+.09)
+                self.assertTrue(.42<first+math.ceil(.213*hz)/hz<1.08)
+        for radius in range(60,131):
+            self.assertLess(radius+min(16,max(0,123-radius)),131)
+
     def test_street_parry_impulse_and_followup(self):
         self.assertIn('Move==EMove::Parry', TOWN)
         self.assertIn('EKeys::N', FIGHT)

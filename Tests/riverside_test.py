@@ -456,7 +456,8 @@ def road_surface(x,y,z,axis,heights):
     if -72600<=x<=-70800 and 94800<=y<=96600:return min(342.,z)
     if 64800<=y<=70800 and abs(x+121620.9-.122*(y-67850))<=1200:return 2056.-.005*(y-67850)
     if 106200<=y<=111600 and (abs(x+116227.-.178*(y-109000))<=1080 or
-                                (x==-115200 and y in (108000,108600))):return 2996.+.046*(y-109000)
+                                (x==-115200 and y<=108600) or
+                                (x==-114600 and 108600<=y<=111000)):return 2996.+.046*(y-109000)
     if (x,y,z)==(-105600,-4200,4178):return 4154.
     if (x,y,z)==(-105600,-3600,4246):return 4141.
     if (x,y,z)==(-108600,6600,3908):return 3854.
@@ -3417,6 +3418,38 @@ class Survey(unittest.TestCase):
                     y=cy+(u+a+d*m)/math.hypot(m,1)
                     self.assertAlmostEqual(self.floor(x,y)[0],h+g*(y-cy),delta=.2)
 
+    def test_wander_facade_and_monbijou_tree_rings(self):
+        cafe=(SRC/'SLCafeWander.inl').read_text()
+        grid=(SRC/'BernPreview.h').read_text()
+        start,end=(-115604,106518),(-114871,110655)
+        wall=[tri for tri in survey_section((-113400,100800),2)
+              if {p[:2] for p in tri}=={start,end}]
+        self.assertEqual(len(wall),2)
+        self.assertEqual({p[2] for tri in wall for p in tri},{2475,4230})
+        self.assertIn('Frame(V(-115604,106518,0),V(-114871,110655,0))',cafe)
+        span=math.dist(start,end)
+        nx,ny=-(end[1]-start[1])/span,(end[0]-start[0])/span
+        self.assertLess(nx,-.98)
+        for i in range(81):
+            for d in (0,13,106):
+                x=start[0]+(end[0]-start[0])*i/80+d*nx
+                y=start[1]+(end[1]-start[1])*i/80+d*ny
+                self.assertAlmostEqual(self.floor(x,y)[0],2996+.046*(y-109000),delta=.2)
+        rings=re.findall(r'Bed\((-\d+),(\d+),\d\)',cafe)
+        self.assertEqual(len(set(rings)),6)
+        for ex,sy in rings:
+            self.assertIn(f'FVector({ex},{sy},',grid)
+            east,south=int(ex),int(sy)
+            wander=south>100000
+            k=.178 if wander else .122
+            for u in range(-64,65,16):
+                for v in range(-64,65,16):
+                    x=east+(k*u-v)/math.hypot(1,k)
+                    y=south+(u+k*v)/math.hypot(1,k)
+                    ref=2996+.046*(y-109000) if wander else 2056-.005*(y-67850)
+                    if east==-121177:ref-=29.25*max(0,min(x+121200,66600-y))/600
+                    self.assertAlmostEqual(self.floor(x,y)[0],ref,delta=.2)
+
     def test_tour_landings(self):
         code=(SRC/'SLField.cpp').read_text()
         rows=re.findall(r'\{\{([-.\d]+),([-.\d]+),([-.\d]+)\},[-.\d]+,TEXT\("([^"]+)"\)',code)
@@ -4461,6 +4494,7 @@ class BernDetails(unittest.TestCase):
             ('PolishedSill','CitySampleBuildings/Material/MI/Block/MI_Bldg_Block_Granite_Black'),
             ('ConcourseGranite','CitySampleBuildings/Material/MI/Block/MI_Bldg_Block_Granite_Beige'),
             ('HonedLimestone','CitySampleBuildings/Material/MI/Block/MI_Bldg_Block_Limestone_Grey'),
+            ('SageMetal','CitySampleBuildings/Material/MI/Paint/MI_Bldg_PaintedMetal_Green'),
         ]:
             self.assertIn('+Map=/Game/'+material,editor)
             self.assertIn('/Game/'+material+'.'+material.split('/')[-1],grid)

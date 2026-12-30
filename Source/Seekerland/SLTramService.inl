@@ -33,6 +33,17 @@ struct FTramRun
     TWeakObjectPtr<UTextRenderComponent> Boards[2];
     int LastBoard=INDEX_NONE;
     bool Requested=false,Outward=true;
+    bool ExitBlocked=false;
+    double ExtraDwell=0.;
+    // Only a pending, obstructed exit can extend a local stop. The allowance
+    // belongs to the stop, so cancelling and requesting again cannot stall a line.
+    double TickDwell(double Left,double Dt){
+        if(ExitBlocked && Requested && AtDoor() && Left<=1.35 && ExtraDwell<3.){
+            const double Hold=FMath::Min(Dt,3.-ExtraDwell);
+            ExtraDwell+=Hold; Dt-=Hold;
+        }
+        return FMath::Max(0.,Left-Dt);
+    }
     const FNorthLine* Path=nullptr;
     double Distance=0.,Wait=0.,Open=0.;
     double Accel=0.,LastSpeed=0.,SampleTime=0.,SampleD=0.;
@@ -79,6 +90,7 @@ struct FTramRun
         Here=INDEX_NONE;
         if(Wait>0.)for(int I=0;I<=End();++I)if(FMath::Abs(D-Mark(I))<.5){Here=I;break;}
         Next=NextStop(D,Direction);
+        if(Here==INDEX_NONE){ExtraDwell=0.;ExitBlocked=false;}
         // The display also works with the screen HUD hidden. Update only on a state change.
         const int State=Here!=INDEX_NONE?Here:Next+(Requested?12:6);
         if(State!=LastBoard){

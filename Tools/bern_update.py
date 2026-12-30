@@ -1,4 +1,4 @@
-"""Apply the Bern source update to a local project from 0bd5ffe0, 9e71e72e, 229daf3f, f7210ab1, 4fcfb681, e22b46c9, a80dd452, 319b3c6e, 3bc31767, e8c410e5, 4da3d6d9, 8d0457ba, 1bf5d3d4, 94532e3f, 1a8ae05b, 68eadd08 32ad2e69 or e6417934.
+"""Apply the Bern source update to a local project from 0bd5ffe0, 9e71e72e, 229daf3f, f7210ab1, 4fcfb681, e22b46c9, a80dd452, 319b3c6e, 3bc31767, e8c410e5, 4da3d6d9, 8d0457ba, 1bf5d3d4, 94532e3f, 1a8ae05b, 68eadd08, 32ad2e69, e6417934 or 49154017.
 
 Run with Python 3 from the installed Seekerland project root. No binary assets, maps,
 Fab packages or saved games are replaced. Use --check for a read-only preflight.
@@ -23,15 +23,15 @@ from tempfile import TemporaryDirectory, mkdtemp
 FILES = {
     "Source/Seekerland/SLBernStreet.h": [
         "6ad913e3bddc3b509bc7c5e3624a4ecfdf32c9de550c599a252b565d5daab06e",
-        "d339655a866a128e9701b9a4de3bc64861d843103d6606fc263a9418692feecf"
+        "341f60beff4612686be589b3d31e4e3f0c41ccc0996d9d6e48f3fc0a11d19f6b"
     ],
     "Source/Seekerland/BernPreview.h": [
         "912c74f07ff483007609a099b17be51e0fc2b12d462e3ce882ab758980cc726a",
-        "892222ed7b68b886ee9483ae28cd4cda86c9ff8555178306808039492322e63d"
+        "deb1977d039f80f880918f4f126a5aa8259472f3a3b23f3b4d75f34ec586205a"
     ],
     "Source/Seekerland/SLField.cpp": [
         "0fef59fc70fb7275bdcf61a4bd57d91dfbba2855e92f5ff87c9ba21516ae63d7",
-        "1e3f5ab95fd55d29b12e368a1b7b46520c67a1265964573edad8ef0b238206ba"
+        "f75464afc4c12642b0d35f963e80ef954a1f42135599fffef6ac1975edc718d7"
     ],
     "Source/Seekerland/SLRunner.cpp": [
         "8662b7d5712afa23ae2182b4ee64fe014065c664ad4c7747e23261c3d8c93e0f",
@@ -39,7 +39,7 @@ FILES = {
     ],
     "Tests/riverside_test.py": [
         "2756eb5633a087788da4a8910ac09f70bef2a8c745e108a75436cfbfc344553b",
-        "dac64fae4d0d744091d901fd1d7f221333234130519c0acf660e1aec5527ea14"
+        "f541e8a73e98ed217295fef283d26ebd28cc9de4b2cdf7568e5df74da157c8e9"
     ],
     "Source/Seekerland/SLBernMesh.h": [
         "d64a84392c1c53c8b06199fe411ad981e12559ae53c336247efad02aee1f8bbc",
@@ -47,7 +47,7 @@ FILES = {
     ],
     "Config/DefaultEditor.ini": [
         "6c0d674de824b904fbe116561e81f9e8821c03d6d392ddffc6d7b8ef42c16b0b",
-        "40467fc378a4bd97aa5fd3363e346ef6feb9e19fb6f089133d6932140e1b06d7"
+        "93e6a1f863ea598cbc941afd5e4d604c9d64834fb3ed0fb0ff3fa9ef7710a432"
     ],
     "Source/Seekerland/SLRunner.h": [
         "e9bfa6fc7a7b0eca42e46fb103b67e782eaae1977e9439118debbcb0b9912547",
@@ -127,7 +127,7 @@ FILES = {
     ],
     "Source/Seekerland/SLTownLife.inl": [
         "05b540a14148930dbfb28cbb16d401dfc562fbc850b9431d9a395268ca4d6aa4",
-        "e7234a55a77c762864e8cf2769ac19c1e47d0bf052d6024da1f2a9acc670eb3c"
+        "91bc04aba1cde505e4b54a1d39ec34166d7473171d4750660ec4b2cfdf72daef"
     ],
     "Source/Seekerland/SLReitProps.inl": [
         "c6c7b8c972246881ad16f64905c168d3790bc18fbcc7c262cf34a7fc286cffb3",
@@ -135,7 +135,7 @@ FILES = {
     ],
     "Source/Seekerland/SLQuartiere.inl": [
         "7bf16df7c6bf4a0302b14d9fb4aa1386380b7177acc727861c01735ba3efda25",
-        "d76c637209d7c44dc782253f02b356b5b823c1db99aedcd924261b2da81afc41"
+        "b8c7464f0badb3b8c54224b60558c0bbc99e45dc4d69efb7f72c7f944057f4b9"
     ],
     "Source/Seekerland/SLFranzoesische.inl": [
         None,
@@ -303,7 +303,7 @@ FILES = {
     ],
     "Source/Seekerland/SLCafeWander.inl": [
         None,
-        "c327f88e42df314c0fff62a2975ae620cf0dee5bed5e1c5f5337968baed6248d"
+        "a5667784f8ae3d411121cc96ed4bd57595eabcaabad874e88d3a66f12d446eb6"
     ],
     "Source/Seekerland/SLBellevue.inl": [
         None,
@@ -435,7 +435,7 @@ FILES = {
     ],
     "Source/Seekerland/SLTramService.inl": [
         None,
-        "97e21ee905ed7f358bffcda31cacc1b7e00703023b89fac0f39c48407a1ae256"
+        "b7d46f81fdab83a13fa9dd4ea16cbaaf9e27e6c60a664e2657699b2453d90e91"
     ],
     "Source/Seekerland/SLTramMuseum.inl": [
         None,
@@ -443,7 +443,7 @@ FILES = {
     ],
     "Source/Seekerland/SLTramRide.inl": [
         None,
-        "4fb04d41175adbb8f3f5a098c68e8912265ff67ec6debc787094f96fd89941f6"
+        "dd2b059288b0e593e5e64c3eb83452a6fbf476a1c2fc5ca8b3fbd30374f3b8d3"
     ],
     "Tests/tram_museum_test.py": [
         None,
@@ -451,7 +451,7 @@ FILES = {
     ],
     "Tests/town_life_test.py": [
         None,
-        "f736b1360a15f4f552e71cc68cff221bd9a1209cb34d39bb39246cbed710c8c7"
+        "2ca923e99a25850a48ab1a23716b2cbb5502c0759879d1464bb8abbb6c2bc2bc"
     ],
     "Source/Seekerland/SLHaslerMarkt.inl": [
         None,
@@ -471,15 +471,15 @@ FILES = {
     ],
     "Source/Seekerland/SLBus.inl": [
         None,
-        "71bb0e74c5496d47e344e3fa9ede148bd6de7fd49108b6eae1ae0a049f7af614"
+        "2554c969ceabea1c5a53b086b28114a803e5fafb3145883a5daa6b3324ccccbe"
     ],
     "Tests/bus_test.py": [
         None,
-        "a0bd66237c2498842bdc2a78c36bba60def4d5b714d24e4920523e9ca77f1228"
+        "ebedd5c6b9c9a29e456fa0e41a438c414d1afebf519e086aed850747292894ad"
     ],
     "Source/Seekerland/SLStreetEncounter.inl": [
         None,
-        "c573e10aec96f8745b4091e40410cdb003a2e90a20600ba43d94593aa67e8594"
+        "9d6efccf4074eb98bb94e6b4c09042482c0aa9b1af35c299600a478851f296bc"
     ],
     "Source/Seekerland/SLGleisLink.inl": [
         None,
@@ -500,6 +500,12 @@ FILES = {
 }
 # Also accept each previous published digest so upgrades can skip releases.
 INTERMEDIATE = {
+    "Source/Seekerland/SLCafeWander.inl": [
+        "c327f88e42df314c0fff62a2975ae620cf0dee5bed5e1c5f5337968baed6248d"
+    ],
+    "Source/Seekerland/SLBus.inl": [
+        "71bb0e74c5496d47e344e3fa9ede148bd6de7fd49108b6eae1ae0a049f7af614"
+    ],
     "Source/Seekerland/SLBernStreet.h": [
         "c9567612416dbfa64a7f344628829c29306f64957c86be57d59949da62f2fc37",
         "31453474a4e1d30442a3c1c94dfce6330663113530bbd81d74fdf06decc331f4",
@@ -517,7 +523,8 @@ INTERMEDIATE = {
         "784abca6c778c30cf50eab5028042cd5546f1d624119ed1e2278c32cca28a566",
         "facada3782fd35a3e90677d482e1e2f9d4a0103b026770249404a3a31960d2d1",
         "46a0de7d13b2d85e610da0049a8fbc8a0f3fea9e59a3d9f3330911de29f96755",
-        "e3a4cd3ddda3104f9065438afe8d463fea95ff6d7b45aa17f01271d6f5f97b56"
+        "e3a4cd3ddda3104f9065438afe8d463fea95ff6d7b45aa17f01271d6f5f97b56",
+        "d339655a866a128e9701b9a4de3bc64861d843103d6606fc263a9418692feecf"
     ],
     "Source/Seekerland/SLField.cpp": [
         "19049306de0a026963463798287c33689f338728db1f6f52c748713b34acf969",
@@ -537,7 +544,8 @@ INTERMEDIATE = {
         "2a082eb31f5e7e75fb3b357e05fe52279f2019e38b4752e40f3dd49c9a9d3f14",
         "200737b6d0298597cefbfd582511bbb4e968400ee3966807225c6696fbeaa8bb",
         "c1c18aaadac8ebd22db32b59b85846346ee702b9ffd318b506ecc4c2306482d8",
-        "c9692b7fc39c6143fa0608600435c32d9d1a27057ca88d593b187e29eed87580"
+        "c9692b7fc39c6143fa0608600435c32d9d1a27057ca88d593b187e29eed87580",
+        "1e3f5ab95fd55d29b12e368a1b7b46520c67a1265964573edad8ef0b238206ba"
     ],
     "Tests/riverside_test.py": [
         "0bd8af80129aa5d2c8e57ba5ced1e67e820ed35006cfd509f5af8e59bceadd0f",
@@ -558,7 +566,8 @@ INTERMEDIATE = {
         "20c67e5a5fc2d771f116a951adcd541f23729217a1b9afc5659004b1297d4a53",
         "4f79a1081e8332291aac35ad5c7e5ea7ab05f66f6941b74c12d52a724851ea77",
         "9e3a2c54e3fc9bb21ceaf53d105094fd283b9b48e356a3fdabd948b8f9a136ad",
-        "455ec354b4b6f7485b71260d981bd813d124040f3fa288095f6a3f37fa5e9127"
+        "455ec354b4b6f7485b71260d981bd813d124040f3fa288095f6a3f37fa5e9127",
+        "dac64fae4d0d744091d901fd1d7f221333234130519c0acf660e1aec5527ea14"
     ],
     "Source/Seekerland/SLReitschule.inl": [
         "8eeba8a8d0651eba58cf3a4b5e75e6c12257aa328ff6b9eefd97da74a3eef29b",
@@ -575,7 +584,8 @@ INTERMEDIATE = {
         "fcb3b2087c6b49d8c0a89a3727dc9912e6ed1d6e807115ace3de970cc31ad865",
         "6e4abe736f15c80bd59826d485d786dc803155194dda76fcb8c7b0d93c7b70df",
         "8baf0c7b976714d9b5152029b336a1657036b7181ceecf3d6cad00e39bc8516f",
-        "aac1fff645b1c2a4bd8747f3f6bc04f8e8e9dcdb5e000284bb64a3847461dc8f"
+        "aac1fff645b1c2a4bd8747f3f6bc04f8e8e9dcdb5e000284bb64a3847461dc8f",
+        "e7234a55a77c762864e8cf2769ac19c1e47d0bf052d6024da1f2a9acc670eb3c"
     ],
     "Source/Seekerland/SLReitRoute.inl": [
         "0cab07aa33d0db6175ff0d1280d3dcea3931888d9e3e55c1f1ad8941d3a84a5f",
@@ -641,7 +651,8 @@ INTERMEDIATE = {
         "fbc4d4d11b10db18145ddf74c6393e4719bc7bfd301781c8d8d7d1eb85c10277",
         "ad69120dd08e1b37c4db8b27e39e351d2000b92c644e71dc9eb0f0df1490f794",
         "9f178957985f3516753817e5ea44886a069f792d2451eb445a9f76d97244851e",
-        "1254d644807d746e2f5a7b724ddf6cd454aba636e076fbfd6c94d78c4198dbe5"
+        "1254d644807d746e2f5a7b724ddf6cd454aba636e076fbfd6c94d78c4198dbe5",
+        "40467fc378a4bd97aa5fd3363e346ef6feb9e19fb6f089133d6932140e1b06d7"
     ],
     "Source/Seekerland/BernPreview.h": [
         "1fb6719db8015e8d503d1d6459e61898f1c2808af9c63d08782ef61d34642b60",
@@ -658,7 +669,8 @@ INTERMEDIATE = {
         "38a9c283c3e18ce364d4719640a6fd8c17f74fbc44338ecf73cf80204bdd5ad1",
         "c9f48f85cce7a4d7cbd428aa5d7b7865ffff4f257948c6aa9b32161a7315cb88",
         "339963de37c14de0ffb40a5834b2a74989116e33529d349ac63157607b78e5d2",
-        "c32bf5040d5b8342b077b3e29733b4569d23e947fb8bf0c9d0daeb3766c3fe4c"
+        "c32bf5040d5b8342b077b3e29733b4569d23e947fb8bf0c9d0daeb3766c3fe4c",
+        "892222ed7b68b886ee9483ae28cd4cda86c9ff8555178306808039492322e63d"
     ],
     "Source/Seekerland/SLRide.inl": [
         "2b3a83f64b4ebf92d91d5639d140a9465883ab05e955d32a79a192abbcc2f54c",
@@ -672,7 +684,8 @@ INTERMEDIATE = {
     "Source/Seekerland/SLQuartiere.inl": [
         "f7dc844c592393c7565b9ae03daa5ec22a041d4defba180e42462ae4ffdfecf4",
         "6139cb80f462fe4edc5902cf83f6fcc31cb9d5bb6a448c3db0c4258ff4dd7e9f",
-        "f1358084252a18f7b504eb7da42e8e8b1b6b133f57424af8f70977d7961d1d37"
+        "f1358084252a18f7b504eb7da42e8e8b1b6b133f57424af8f70977d7961d1d37",
+        "d76c637209d7c44dc782253f02b356b5b823c1db99aedcd924261b2da81afc41"
     ],
     "Content/Python/sl_import_city_props.py": [
         "f5610e1e04d8db9792d9b27c9bf13aef13054340803cc2cd399e808797a1dabf",
@@ -708,12 +721,14 @@ INTERMEDIATE = {
     "Source/Seekerland/SLTramRide.inl": [
         "64d3f7caf489319bdd621dca642e77bb7f469818fca3f837c4099735b65b18f4",
         "830f1daf56e57a3034c1a8f1d07992312efbfa95761afe40a16e6787078555d9",
-        "8efb57232fc2333f3693ff7421f6ffa8f8eeadd20e5ed2d66d65be663da078ec"
+        "8efb57232fc2333f3693ff7421f6ffa8f8eeadd20e5ed2d66d65be663da078ec",
+        "4fb04d41175adbb8f3f5a098c68e8912265ff67ec6debc787094f96fd89941f6"
     ],
     "Source/Seekerland/SLTramService.inl": [
         "9fcaae413378b8f1dab330692c3b615761291d8687b95dceb8fed00723da934e",
         "97ece8608ca6df02ea7df79934a6ac00a96122dd4cf0458c399b834e8bef8498",
-        "fc43addf02011f1c08f34571d89146bc8ddb4d647d12ebf665dc7a57a6807e6d"
+        "fc43addf02011f1c08f34571d89146bc8ddb4d647d12ebf665dc7a57a6807e6d",
+        "97e21ee905ed7f358bffcda31cacc1b7e00703023b89fac0f39c48407a1ae256"
     ],
     "Tests/driving_test.py": [
         "f67319686dfd1a8f354a4dcd03b700cd488addf1a62721b23ca589db7850bb2d",
@@ -729,10 +744,12 @@ INTERMEDIATE = {
     ],
     "Tests/town_life_test.py": [
         "108d5c3ebd61f22fe4a7e69f989e72947d3855e4b12c418d70d1c25f79b5b1b6",
-        "392cb144407c90fffafe32e4346bf4250e13960013d9d9aa3e2792925aff047d"
+        "392cb144407c90fffafe32e4346bf4250e13960013d9d9aa3e2792925aff047d",
+        "f736b1360a15f4f552e71cc68cff221bd9a1209cb34d39bb39246cbed710c8c7"
     ],
     "Source/Seekerland/SLStreetEncounter.inl": [
-        "73e75f81c78baa96e8eae578de6fbd0d660c4a9046dab0ee6e820f21185ce4d5"
+        "73e75f81c78baa96e8eae578de6fbd0d660c4a9046dab0ee6e820f21185ce4d5",
+        "c573e10aec96f8745b4091e40410cdb003a2e90a20600ba43d94593aa67e8594"
     ],
     "Source/Seekerland/SLRecovery.inl": [
         "ff20c31ccaa2aa476fbb511cfc2cc6b26099facec6685483f434e8f2939e65cb"
@@ -741,7 +758,8 @@ INTERMEDIATE = {
         "4ac412ee38be9e733cb564055473f9c8e527cbd45dcc653ce192163cef6a750f"
     ],
     "Tests/bus_test.py": [
-        "61fda010eb88657bc0d312b3ee3d5c1325d6aab0a3346aaa9dbc55159e65f1a3"
+        "61fda010eb88657bc0d312b3ee3d5c1325d6aab0a3346aaa9dbc55159e65f1a3",
+        "a0bd66237c2498842bdc2a78c36bba60def4d5b714d24e4920523e9ca77f1228"
     ]
 }
 

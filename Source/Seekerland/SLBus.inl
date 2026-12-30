@@ -321,7 +321,7 @@ inline void CityBus(AGameStateBase* Clock,UMaterialInterface* StoneMat,UMaterial
             Wait=FMath::Max(0.,12.-Age);
         }else if(Wait>0. || Service->Open>.001){
             // Doors must finish closing before movement resumes, even after a stall.
-            Wait=FMath::Max(0.,Wait-Dt);
+            Wait=Service->TickDwell(Wait,Dt);
         }else{
             const double Stop=Direction>0.?Path.Hirsch:Path.Station;
             const V Here=Path.At(D);

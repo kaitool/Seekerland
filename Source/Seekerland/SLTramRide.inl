@@ -16,6 +16,8 @@ struct FJourney
     FTransform MeshHome=FTransform::Identity;
     double SeatAlpha=0.,SeatEnd=0.;
     bool Rising=false;
+    int ExitStop=INDEX_NONE;
+    double UseAfter=0.;
     double Window=1.,Yaw=0.,Pitch=-5.,Retry=0.;
     FString Tip;
     FVector Marker=FVector::ZeroVector;
@@ -28,7 +30,7 @@ inline FJourney Trip;
 
 void Leave(FJourney& J,APlayerController* PC,const FVector& Target)
 {
-    if(J.Run)J.Run->Requested=false;
+    if(J.Run){J.Run->Requested=false;J.Run->ExitBlocked=false;}
     auto* P=J.Rider.Get();
     if(P){
         if(auto* Mesh=P->GetMesh())Mesh->SetRelativeTransform(J.MeshHome);
@@ -70,8 +72,9 @@ bool Platform(UWorld* W,ASLRunner* P,const AActor* Car,double Side,FVector& Exit
     const FVector Door=Frame.TransformPosition(FVector(63.5,Side*(155.+Radius),0.));
     const FVector Here=P->GetActorLocation();
     const FVector Foot=Here-FVector::UpVector*Half;
-    for(double Offset:{240.,292.,364.,435.}){
-        const FVector Test=Frame.TransformPosition(FVector(63.5,Side*Offset,0.));
+    // Keep the door fixed. Try a diagonal step only if straight ahead is occupied.
+    for(double Shift:{0.,-76.,76.})for(double Offset:{240.,292.,364.,435.}){
+        const FVector Test=Frame.TransformPosition(FVector(63.5+Shift,Side*Offset,0.));
         FVector Ground;
         if(!SLLanes::Ride::Floor(W,Test,Q,Ground,40.))continue;
         const FVector Point=Ground+FVector(0,0,Half+5.);
@@ -115,6 +118,7 @@ bool Enter(FJourney& J,UWorld* W,ASLRunner* P,APlayerController* PC,const TShare
     J.WasHidden=P->IsHidden();J.Window=Side;J.Yaw=Side*86.;
     P->Tags.AddUnique(FName(TEXT("SLMounted")));
     P->Tags.AddUnique(FName(TEXT("SL.TramPassenger")));
+    J.UseAfter=W->GetTimeSeconds()+.32;
     P->BeginCabinRide();
     P->GetCharacterMovement()->StopMovementImmediately();
     P->GetCharacterMovement()->DisableMovement();
@@ -225,6 +229,12 @@ bool Update(ASLRunner* P,APlayerController* PC,UWorld* W)
         }else if(Open){
             J.Tip=FString::Printf(TEXT("%d   %s  ·  T  Einsteigen  ·  %d s"),Choice->Number(),
                 Choice->Name(Choice->Next),FMath::CeilToInt32(Choice->Wait-.85));
+        }else if(Choice->Here==StopId){
+            const bool Opening=Choice->Wait>.85;
+            const TCHAR* Phase=Opening?TEXT("Tür öffnet"):TEXT("Tür schliesst");
+            const TCHAR* Action=J.Queue==Ticket?TEXT("T  Abbrechen"):
+                Opening?TEXT("T  Einsteigen"):TEXT("T  Nächste Fahrt");
+            J.Tip=FString::Printf(TEXT("%d   %s  ·  %s  ·  %s"),Choice->Number(),Choice->Name(StopId),Phase,Action);
         }else if(Edge<190. && Choice->Here!=StopId){
             // At this distance an approaching driver has to brake for the player.
             J.Tip=FString::Printf(TEXT("%d   1 m zurücktreten   ·   %s"),Choice->Number(),
@@ -307,12 +317,22 @@ bool Update(ASLRunner* P,APlayerController* PC,UWorld* W)
         FMath::SmoothStep(0.,1.,J.SeatAlpha));
     J.View->SetActorRelativeLocation(Seat+FVector(J.Sway,0.,0.));
     J.View->SetActorRelativeRotation(FRotator(J.Pitch+J.PitchLag,J.Yaw,0.));
-    if(Use){
-        J.Request=Run.AtDoor() || !J.Request;
-        Run.Requested=J.Request;
-        J.Retry=0.;
+    // Bind a request to one actual stop. The first frames of an opening
+    // door still belong to this stop, even though AtDoor() is false.
+    const bool Here=Run.Here!=INDEX_NONE && Run.Wait>.85;
+    const int Target=Here?Run.Here:Run.Next;
+    if(J.Request && J.ExitStop!=Target){
+        J.Request=Run.Requested=Run.ExitBlocked=false;
+        J.ExitStop=INDEX_NONE;
+        P->ClientNotice(TEXT("Ausstieg blockiert  ·  T für den nächsten Halt"));
     }
-    if(J.Request && Run.AtDoor() && W->GetTimeSeconds()>=J.Retry){
+    if(Use && Now>=J.UseAfter){
+        J.Request=(Here && !Run.ExitBlocked) || !J.Request;
+        J.ExitStop=J.Request?Target:INDEX_NONE;
+        Run.Requested=J.Request; Run.ExitBlocked=false;
+        J.Retry=0.; J.UseAfter=Now+.28;
+    }
+    if(J.Request && Run.AtDoor() && J.ExitStop==Run.Here && Now>=J.Retry){
         FVector Landing;
         // The camera can face the opposite tracks. Only the platform-side doors open.
         if(Platform(W,P,Car,Run.Side(),Landing)){
@@ -324,10 +344,15 @@ bool Update(ASLRunner* P,APlayerController* PC,UWorld* W)
             P->ClientNotice(Stop);
             return true;
         }
-        J.Retry=W->GetTimeSeconds()+.4;
-        P->ClientNotice(TEXT("Ausstieg belegt · bitte warten"));
+        J.Retry=Now+.22;
+        Run.ExitBlocked=true;
     }
-    if(Run.AtDoor()){
+    if(Run.ExitBlocked && J.Request){
+        J.Tip=FString::Printf(TEXT("%d   %s  ·  Ausstieg belegt  ·  T  Abbrechen"),Run.Number(),Run.Name(Run.Here));
+    }else if(Here && !Run.AtDoor()){
+        J.Tip=FString::Printf(TEXT("%d   %s  ·  Tür öffnet  ·  %s"),Run.Number(),Run.Name(Run.Here),
+            J.Request?TEXT("Ausstieg vorgemerkt"):TEXT("T  Aussteigen"));
+    }else if(Run.AtDoor()){
         J.Tip=FString::Printf(TEXT("%d   %s  ·  T  Aussteigen  ·  weiter nach %s in %d s"),
             Run.Number(),Run.Name(Run.Here),Run.Name(Run.Next),FMath::CeilToInt32(Run.Wait));
     }else{
