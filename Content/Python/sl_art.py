@@ -90,6 +90,52 @@ StoneRough=clamp(.633+.132*slGrit+.184*slDull-.477*slDamp,.19,.94);
 StoneAO=saturate(.984-.084*slTrim+.051*slChip);
 return lerp(slPigment,float3(.079,.073,.056),.81*slDull)*(1.-.157*slDamp);
 """
+    if family == 'gasse':
+        # Staggered, gently fanned courses. All coordinates are in world metres.
+        # The relief normal comes from the local stone texture, independent of the joints.
+        return field + """
+float2 bcP = StoneUV + .0033*float2(slGrit,slChip) + .0018*float2(slChip,slSand);
+float bcWidth = max(.001,GasseProfile.y);
+float bcMargin = max(0.,bcWidth-abs(GasseProfile.x));
+float bcGully = 1.-smoothstep(.024,.34+slPx,bcMargin+.073*slPatch+.047*slChip);
+float bcDirt = saturate(bcGully*(.59+.37*slMacro+.25*slPatch)+.41*slChip+.16*slSand);
+float bcNear = 1.-smoothstep(.018,.094,slPx);
+float bcRow = bcP.y/.117+.31*sin(1.09*bcP.x+.45*slMacro)+.066*slPatch;
+float bcBand = floor(bcRow);
+float bcSkew = frac(sin(bcBand*17.37)*173.1)-.5;
+float bcStep = .185+.052*bcSkew;
+float bcX = bcP.x/bcStep + frac(bcBand*.5)+.29*bcSkew+.028*slChip;
+int2 bcBlock = int2(floor(bcX),bcBand);
+uint bcHash = ((uint(bcBlock.x)+104729u)*0x8da6b343u) ^ ((uint(bcBlock.y)+65537u)*0xd8163841u);
+bcHash = (bcHash ^ (bcHash >> 16u))*0x7feb352du;
+bcHash = (bcHash ^ (bcHash >> 15u))*0x846ca68bu;
+bcHash ^= bcHash >> 16u;
+float bcFade = 1.-smoothstep(.038,.132,slPx);
+float bcGrain = (float(bcHash >> 8u)*(1./16777216.)-.5)*bcFade;
+float bcOxide = smoothstep(.48,.87,float(bcHash & 255u)*(1./255.))*bcFade;
+float2 bcQ=frac(float2(bcX,bcRow))-.5;
+float2 bcMetric=(.5-abs(bcQ))*float2(bcStep,.117)*1000.;
+float bcChip=smoothstep(.11,.36,slGrit+.48*slChip+.31*slSand);
+float bcCut=length(max(float2(0.,0.),float2(14.,14.)-bcMetric));
+float bcEdge=min(bcMetric.x,bcMetric.y)-max(0.,bcCut-11.)-bcChip*5.2;
+float bcSoft=max(.66,slPx*462.);
+float bcJoint=bcNear*(1.-smoothstep(2.-bcSoft,6.1+bcSoft,bcEdge));
+float2 bcNormal=sign(bcQ)*(1.-smoothstep(2.,13.,bcMetric-4.*bcChip))*bcNear;
+float bcScuff=(1.-bcGully)*smoothstep(-.15,.29,.38*slMacro-.64*slPatch+.17*slChip);
+float bcPorous=saturate(.64+.28*slPatch+.32*bcJoint+.21*bcDirt-.24*bcScuff);
+float bcWet=slRain*bcPorous;
+float bcPool=saturate(GradeMask)*smoothstep(.33,.96,slRain)*
+    smoothstep(.15,.45,-.79*slMacro+.23*slPatch-.22*bcGrain+.17*bcGully+.09*bcJoint);
+float2 bcSlope=.27*bcNormal+bcNear*(bcQ*.13+float2(bcGrain*.21,.06*slChip))
+    +(.83-.42*bcScuff)*slRelief+.26*ChiselNormal.xy;
+float3 bcBody=lerp(float3(.163,.159,.154),float3(.228,.183,.128),.55*bcOxide);
+bcBody*=clamp(1.+.59*bcGrain+.24*slPatch+.19*slChip+.25*slGrit+.15*slSand-.15*bcChip,.49,1.66);
+float3 bcStone=lerp(bcBody,float3(.068,.059,.047),.49*bcDirt+.42*bcJoint);
+StoneNormal=normalize(float3(bcSlope*(1.-.93*bcPool),1.));
+StoneRough=lerp(clamp(.77-.34*bcWet-.14*bcScuff+.13*bcJoint+.12*slSand,.21,.94),.109,bcPool);
+StoneAO=saturate(.984-.43*bcJoint-.084*bcDirt+.043*slGrit);
+return bcStone*(1.-.42*bcWet-.12*bcPool);
+"""
     if family == 'footway':
         return field + """
 // UV0 stays in world metres. UV1.x is signed across this strip and
@@ -556,16 +602,21 @@ def material(name, paving=False, family="stone"):
         inputs.append(('StrokeSides', prop(node(u.MaterialExpressionTextureCoordinate, -961, 350), coordinate_index=1)))
         inputs.append(('EndGaps', prop(node(u.MaterialExpressionTextureCoordinate, -961, 539), coordinate_index=2)))
         inputs.append(('SwissYellow', node(u.MaterialExpressionVertexColor, -951, 710)))
-    if family in ('carriage', 'footway'):
+    if family in ('carriage', 'footway', 'gasse'):
         foot = family == 'footway'
-        inputs.append(('WalkProfile' if foot else 'RoadProfile', prop(node(u.MaterialExpressionTextureCoordinate, -960, 355), coordinate_index=1)))
+        setts = family == 'gasse'
+        profile = 'GasseProfile' if setts else 'WalkProfile' if foot else 'RoadProfile'
+        inputs.append((profile, prop(node(u.MaterialExpressionTextureCoordinate, -960, 355), coordinate_index=1)))
         inputs.append(('GradeMask', node(u.MaterialExpressionVertexColor, -960, 485)))
-        repeat = prop(node(u.MaterialExpressionConstant, -1630, 702), r=.3125 if foot else .225)
+        repeat = prop(node(u.MaterialExpressionConstant, -1630, 702), r=.74 if setts else .3125 if foot else .225)
         metres = node(u.MaterialExpressionMultiply, -1310, 690)
         if not (M.connect_material_expressions(uv, "", metres, "A") and
                 M.connect_material_expressions(repeat, "", metres, "B")):
             raise RuntimeError("Road texture scaling unavailable")
-        if foot:
+        if setts:
+            base = "/Game/A_Surface_Footstep/Environment_Assets/Textures/T_Rock_Slate_"
+            maps = (("ChiselNormal", "N", 680),)
+        elif foot:
             base = "/Game/A_Surface_Footstep/Environment_Assets/Textures/T_Concrete_Tiles_"
             maps = (("TileColour", "D", 680), ("TileRelief", "N", 959))
         else:
@@ -647,6 +698,7 @@ def surfaces():
     material('M_BernGaskessel', family='gasbell')
     material('M_BernFahrbahn', family='carriage')
     material('M_BernTrottoir', family='footway')
+    material('M_BernGassen', family='gasse')
     material('M_BernMarkierung', family='stripe')
     material('M_BernVorplatz', family='forecourt')
     material('M_BernHallenboden', family='hallfloor')

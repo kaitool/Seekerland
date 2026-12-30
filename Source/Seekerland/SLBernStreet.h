@@ -63,6 +63,11 @@ struct FBuilder
 #include "SLLanggasse.inl"
 #include "SLOstblick.inl"
 #include "SLKaWeDe.inl"
+#include "SLBellevue.inl"
+#include "SLCafeWander.inl"
+#include "SLDreifaltigkeit.inl"
+#include "SLLaeuferbrunnen.inl"
+#include "SLEigerpark.inl"
 #include "SLGenerationentor.inl"
 #include "SLKunstmuseum.inl"
 #include "SLBahnhoefli.inl"
@@ -14259,6 +14264,7 @@ inline void Build(AGameStateBase* Clock, UMaterialInterface* Paving)
         FBuilder WB; WB.Share(B); WB.WeissenGleis();
         auto* Ballast=FApp::CanEverRender()?LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/A_Surface_Footstep/Environment_Assets/Materials/M_Ground_Gravel_Inst.M_Ground_Gravel_Inst"),nullptr,LOAD_NoWarn | LOAD_Quiet):nullptr;
         WB.Commit(SLRegion::Usable(Ballast)?Ballast:StoneMat,Master,38500.f);
+        { FBuilder Park; Park.Share(B); Park.Eigerpark(Ballast,Master); Park.Commit(StoneMat,Master,15000.f); }
         FBuilder Classrooms; Classrooms.Share(B); Classrooms.UniS(); Classrooms.Commit(StoneMat,Master,26600.f);
         FBuilder Racks; Racks.Share(B); Racks.UniVelos(); Racks.Commit(StoneMat,Master,10200.f);
         FBuilder Campus; Campus.Share(B); Campus.GrosseSchanze(); Campus.Baugrube(); Campus.Hochschule6(); Campus.StadtbachCourt(); Campus.Commit(StoneMat,Master,45500.f);
@@ -14268,6 +14274,10 @@ inline void Build(AGameStateBase* Clock, UMaterialInterface* Paving)
         { FBuilder Eglise; Eglise.Share(B); Eglise.FranzoesischeKirche(); Eglise.Commit(StoneMat,Master,37500.f); }
         { FBuilder Ost; Ost.Share(B); Ost.Ostblick(); Ost.Commit(StoneMat,Master,18000.f); }
         { FBuilder Bad; Bad.Share(B); Bad.KaWeDe(); Bad.Commit(StoneMat,Master,22500.f); }
+        { FBuilder Zone; Zone.Share(B); Zone.Bellevue(); Zone.Commit(StoneMat,Master,32500.f); }
+        { FBuilder Zone; Zone.Share(B); Zone.CafeWander(); Zone.Commit(StoneMat,Master,21600.f); }
+        { FBuilder Zone; Zone.Share(B); Zone.Dreifaltigkeit(); Zone.Commit(StoneMat,Master,32500.f); }
+        { FBuilder Zone; Zone.Share(B); Zone.Laeuferbrunnen(); Zone.Commit(StoneMat,Master,20700.f); }
         { FBuilder Zone; Zone.Share(B); Zone.Generationentor(); Zone.Commit(StoneMat,Master,32000.f); }
         { FBuilder Zone; Zone.Share(B); Zone.Kunstmuseum(); Zone.Commit(StoneMat,Master,33500.f); }
         { FBuilder Zone; Zone.Share(B); Zone.Bahnhoefli(); Zone.Commit(StoneMat,Master,28500.f); }

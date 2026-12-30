@@ -46,11 +46,14 @@ namespace SLRegion
         if(FCString::Strcmp(Short,TEXT("PaverCracked_03"))==0)return TEXT("/Game/CityDecalPack/Materials/Sidewalk/MI_Decal_Sidewalk_PaverCracked_03");
         if(FCString::Strcmp(Short,TEXT("PlasterPeelBrickM_01"))==0)return TEXT("/Game/CityDecalPack/Materials/Wall/MI_Decal_Wall_PlasterPeelBrickM_01");
         if(FCString::Strcmp(Short,TEXT("PlasterPeelBrickM_02"))==0)return TEXT("/Game/CityDecalPack/Materials/Wall/MI_Decal_Wall_PlasterPeelBrickM_02");
+        if(FCString::Strcmp(Short,TEXT("PosterLayered_01"))==0)return TEXT("/Game/CityDecalPack/Materials/Wall/MI_Decal_Wall_PosterLayered_01");
         if(FCString::Strcmp(Short,TEXT("PosterTorn_01"))==0)return TEXT("/Game/CityDecalPack/Materials/Wall/MI_Decal_Wall_PosterTorn_01");
         if(FCString::Strcmp(Short,TEXT("PosterTorn_03"))==0)return TEXT("/Game/CityDecalPack/Materials/Wall/MI_Decal_Wall_PosterTorn_03");
         if(FCString::Strcmp(Short,TEXT("Pothole_02"))==0)return TEXT("/Game/CityDecalPack/Materials/Asphalt/MI_Decal_Asphalt_Pothole_02");
         if(FCString::Strcmp(Short,TEXT("RootHeave_02"))==0)return TEXT("/Game/CityDecalPack/Materials/Sidewalk/MI_Decal_Sidewalk_RootHeave_02");
         if(FCString::Strcmp(Short,TEXT("RustRing_01"))==0)return TEXT("/Game/CityDecalPack/Materials/Sidewalk/MI_Decal_Sidewalk_RustRing_01");
+        if(FCString::Strcmp(Short,TEXT("RustStreak_02"))==0)return TEXT("/Game/CityDecalPack/Materials/Wall/MI_Decal_Wall_RustStreak_02");
+        if(FCString::Strcmp(Short,TEXT("SillDrip_02"))==0)return TEXT("/Game/CityDecalPack/Materials/Wall/MI_Decal_Wall_SillDrip_02");
         if(FCString::Strcmp(Short,TEXT("WaterStain_01"))==0)return TEXT("/Game/CityDecalPack/Materials/Wall/MI_Decal_Wall_WaterStain_01");
         if(FCString::Strcmp(Short,TEXT("WaterStain_02"))==0)return TEXT("/Game/CityDecalPack/Materials/Wall/MI_Decal_Wall_WaterStain_02");
         if(FCString::Strcmp(Short,TEXT("WaterStain_03"))==0)return TEXT("/Game/CityDecalPack/Materials/Wall/MI_Decal_Wall_WaterStain_03");
@@ -232,11 +235,26 @@ inline const FVector Seats[]={
     {-61866.89,-9520.36,4221},{-61879.64,-9666.89,4221},{-61733.11,-9679.64,4221},{-61720.36,-9533.11,4221},
     {60450,-2070,3267.6},
     {-143820.53,5737.30,2865.88},
-    {-11252,33166,3081.4},{-12692,32544,3039.9}
+    {-11252,33166,3081.4},{-12692,32544,3039.9},
+    {-61150.99,-41043.79,3930},
+    {-64307.85,-43321.96,3944},
+    {-64166.08,-41532.19,3926},
+    {-158385,50845,2449},
+    {-158509,51132,2446},
+    {-158630,51415,2445},
+    {-159525,51425,2446},
+    {-159477,51640,2444},
+    {-159685,50778,2459},
+    {-159761,50494,2466},
+    {-159831,50212,2462},
+    {-159207,49554,2472},
+    {45253,-32927,366.45}
 };
 inline double SeatFacing(int Seat){
     constexpr double TreeYaw[]={130.02864,40.02864,-94.97136,-4.97136,130.02864,-139.97136,-49.97136,40.02864};
-    static_assert(UE_ARRAY_COUNT(TreeYaw)+31==UE_ARRAY_COUNT(Seats));
+    static_assert(UE_ARRAY_COUNT(TreeYaw)+44==UE_ARRAY_COUNT(Seats));
+    constexpr double LocalYaw39[]={130.1326,130.1326,130.1326,-158,-158,-158,-13,-13,-13,-13,-13,98,-130.01};
+    if(Seat>=39 && Seat<52)return LocalYaw39[Seat-39];
     if(Seat==37 || Seat==38)return 118.351;
     if(Seat==36)return -87.28;
     if(Seat==35)return -165.96375653;
@@ -300,7 +318,7 @@ struct FGrid
     TWeakObjectPtr<UMaterialInterface> Materials[3];
     // Road sections may all be streamed out at the same time. The transient
     // shared wetness instance has no world outer and lives with this grid.
-    TStrongObjectPtr<UMaterialInterface> CarriageFinish,MarkingFinish,FootwayFinish;
+    TStrongObjectPtr<UMaterialInterface> CarriageFinish,MarkingFinish,FootwayFinish,SettsFinish;
     // The loaded sections own their materials. Let the weak cache expire with them.
     TWeakObjectPtr<UMaterialInterface> FacadeFinish[13];
     double NextDistantWorkAt=0.;
@@ -333,6 +351,17 @@ struct FGrid
         {
             const uint8* D=Cover.GetData()+2250008+5*I;
             const int X=(D[0]+256*D[1]-1000)*200, Y=(D[2]+256*D[3]-250)*200;
+            // Place the tree behind the fountain; reject two secondary crown peaks over park benches.
+            if((X==-89800 && Y==113800) || (X==-87600 && Y==119600)){
+                const FVector Stem=X==-89800?FVector(-89614,113715,0):FVector(-87048,119348,0);
+                Crowns.FindOrAdd(FIntPoint(FMath::FloorToInt(Stem.X/12600.),FMath::FloorToInt(Stem.Y/12600.))).Emplace(Stem.X,Stem.Y,D[4]*20.);
+                continue;
+            }
+            if(X==45000 && Y==-33200){
+                Crowns.FindOrAdd(FIntPoint(3,-3)).Emplace(45326,-33374,D[4]*20.);
+                continue;
+            }
+            if((X==-159200 && Y==50800) || (X==-159600 && Y==50000))continue;
             if(FMath::Abs(X+24100)<1350 && Y>-300 && Y<13500 && D[4]>110) continue;
             // The two canopy peaks straddle the stair tower of the Bollwerk footbridge.
             if((X==-83800 && Y==-38200)||(X==-83200 && Y==-38000))continue;
@@ -843,9 +872,18 @@ struct FGrid
 #define SL_QUARTIER_TRIM
 #include "SLQuartiere.inl"
 #include "SLGurtenbahn.inl"
+#include "SLCafeWander.inl"
+#include "SLLaeuferbrunnen.inl"
 #include "SLBahnhoefli.inl"
 #include "SLGrandPalais.inl"
 #undef SL_QUARTIER_TRIM
+            if(Foot==3792. && Site.Y>=-1973. && Site.Y<=-1960. && Site.X> -41032. && Site.X< -37103.)continue;
+            if(Foot==3414. || Foot==3260. || Foot==3026. || Foot==3069. || Foot==3006.){
+                const double Xd=Site.X+93147.,Yd=Site.Y-14802.;
+                const double U1=-.6206032*Xd-.7841248*Yd,D1=.7841248*Xd-.6206032*Yd;
+                if(U1> -1280. && U1<1745. && D1> -30. && D1<120.)continue;
+            }
+            if(FMath::Abs(Site.X+158949.5)<1. && FMath::Abs(Site.Y-48284.)<1.)continue;
             if(Foot==3829. && Site.X> -95520. && Site.X< -93200. && Site.Y> -13370. && Site.Y< -12790. &&
                FMath::Abs(.2372165*(Site.X+94510.)+.9714568*(Site.Y+11635.)+1400.)<61.)continue;
             if(Foot==4177. && Site.X> -148960. && Site.X< -145000. && Site.Y> -33780. && Site.Y< -32500. &&
@@ -1847,8 +1885,10 @@ struct FGrid
         return false;
     }
     static bool PaintCell(int32 X,int32 Y){
+        if(Y==-50400 && (X==-75600 || X==-63000))return true;
+        if(X==37800 && Y==-37800)return true;
         if(X==-151200 && (Y==-12600 || Y==0))return true;
-        if(X==-100800 && (Y==100800 || Y==113400))return true;
+        if((X==-100800 && (Y==100800 || Y==113400)) || (X==-88200 && Y==113400))return true;
         if(Y==-50400 && (X==-113400 || X==-100800))return true;
         if((X==-50400 || X==-37800) && (Y==113400 || Y==126000))return true;
         if(X>=-113400 && X<=25200 && Y>=-37800 && Y<=0)return true;
@@ -2078,7 +2118,9 @@ struct FGrid
                 const double L=FMath::Min3(A.X,B.X,C.X),R=FMath::Max3(A.X,B.X,C.X),Lo=FMath::Min3(A.Y,B.Y,C.Y),Hi=FMath::Max3(A.Y,B.Y,C.Y);
                 if(!Mode && (Hi<300 || Lo>12900 || L>9800 || R< -3300)) continue;
                 if(Mode==605 && (Hi< -66. || Lo>66. || R< -18. || L>Len+18.))continue;
-                if(Mode && (R< -520 || L>Len+520 || Hi< -1380 || Lo>1380)) continue;
+                if(Mode==682){
+                    if(R< -2900 || L>1810 || Hi<100 || Lo>3130)continue;
+                }else if(Mode && (R< -520 || L>Len+520 || Hi< -1380 || Lo>1380)) continue;
                 if(Road){
                     const double Margin=Road->Route.GetData()==MarziliUfer?48.:Mode==34 && Start.X<=-177700.?558.:8.;
                     if(R< -120. || L>Len+120. || Hi< -Road->Outer-Margin || Lo>Road->Outer+Margin)continue;
@@ -2121,7 +2163,7 @@ struct FGrid
                             Batch.Crossfall.Emplace(FMath::Lerp(.35,.94,FMath::Clamp(Edge/14.,0.,1.)),.21);
                         }else Batch.Crossfall.Add(FVector2D(0.,-1.));
                     }
-                    if(Ink==3 || Ink==8 || Ink==0 || Ink==5){
+                    if(Ink==3 || Ink==8 || Ink==6 || Ink==0 || Ink==5){
                         // Same left and right lines as Cut(). Store a signed offset,
                         // never abs(offset) at vertices: a triangle can span both lanes.
                         const double Left=MinY-Slope*Q.X,Right=MaxY-(Slope+Tilt)*Q.X;
@@ -2527,6 +2569,24 @@ struct FGrid
                 }
                 continue;
             }
+            if(Mode==682){
+                // PROGR: break the gravel with a mineral apron and a diagonal gutter.
+                Paint(8,-2900,1810,100,624);
+                Paint(6,-2900,1810,624,672);
+                Paint(11,-2900,1810,672,3130);
+                Paint(7,-2820,1770,641,651);
+                for(int K=0;K<15;++K){
+                    const double Slot=-2760+309*K;
+                    Paint(1,Slot,Slot+28,639,653);
+                }
+                continue;
+            }
+            if(Mode==683){
+                Paint(6,0.,Len,-399.,671.);
+                Paint(7,0.,Len,642.,654.);
+                Paint(1,0.,Len,646.,649.);
+                continue;
+            }
             if(Mode==680 || Mode==681){
                 Paint(11,0.,Len,-96.,96.);
                 for(double D:{-100.,100.}){
@@ -2558,10 +2618,19 @@ struct FGrid
                 continue;
             }
             if(Mode==618){
-                // Landoltstrasse 24. Two asphalt finishes, a repaired inner edge
+                // Landoltstrasse, both approaches to no. 24. Two asphalt finishes, a repaired inner edge
                 // and staggered joint cuts, all clipped to the actual slope.
                 if(Hi< -492. || Lo>481. || R<0. || L>Len)continue;
-                Paint(3,0,Len,-274,274);
+                for(double Q=FMath::Max(0.,FMath::FloorToDouble(L/2140.))*2140.;Q<Len && Q<=R;Q+=2140.){
+                    const double D=FMath::Min(Q+2140.,Len),A0=FMath::Min(Q+338.,D),B0=FMath::Min(Q+841.,D);
+                    if(A0>Q)Paint(3,Q,A0,-274,274);
+                    if(B0>A0){
+                        Paint(3,A0,B0,-274,-212);
+                        Paint(12,A0,B0,-212,34);
+                        Paint(3,A0,B0,34,274);
+                    }
+                    if(D>B0)Paint(3,B0,D,-274,274);
+                }
                 Paint(12,0,Len,-488,-296);
                 Paint(12,0,Len,296,480);
                 for(double S:{-1.,1.}){
@@ -2571,12 +2640,12 @@ struct FGrid
                     for(double D=54.;D<Len;D+=97.)
                         if(D> L-1. && D<R+1.)Paint(1,D-.58,D+.58,Kerb-11,Kerb+11);
                 }
-                for(int I=0;I<41;++I){
+                for(int I=FMath::Max(0,FMath::FloorToInt32(L/84.));84.*I<Len && 84.*I<=R;++I){
                     const double U=84.*I;
                     if(U>R || U+84.<L)continue;
                     Paint(8,U,FMath::Min(U+84.,Len),-488,-482.+3.*FMath::Cos(I*.73));
                 }
-                for(double U:{472.,2388.}){
+                for(double U=472.;U<Len-30.;U+=1916.){
                     Paint(1,U-23,U+23,-272,-240);
                     for(int K=0;K<7;++K)Paint(2,U-20+6*K,U-18+6*K,-270,-242);
                 }
@@ -2920,6 +2989,10 @@ struct FGrid
                 Segment(FVector(-101719,-42104,0),FVector(-99522,-44672,0),616);
             }
             Segment(FVector(-30680,119151,0),FVector(-38388,125908,0),617);
+            if(Y==-50400 && (X==-75600 || X==-63000))
+                Segment(FVector(-62034,-42246,0),FVector(-60645,-41075,0),682);
+            if(X==37800 && Y==-37800)
+                Segment(FVector(44575,-33735,0),FVector(45475,-32662,0),683);
             if(X==-151200 && Y==0)Segment(FVector(-142843,5353,0),FVector(-146479,5181,0),679);
             if(X==-151200 && (Y==-12600 || Y==0)){
                 const FVector KocherGabel[]={{-145143,-542,0},{-144614,-268,0},{-144114,316,0},
@@ -2929,10 +3002,12 @@ struct FGrid
                 Corridor(KocherGabel,680);
                 Corridor(KocherAst,681);
             }
-            if(X==-100800 && (Y==100800 || Y==113400)){
+            if((X==-100800 && (Y==100800 || Y==113400)) || (X==-88200 && Y==113400)){
                 const FVector U=FVector(-692,-1519,0).GetSafeNormal2D();
                 const FVector RoadOrigin=FVector(-91077,114416,0)+(FVector::UpVector^U)*1018.;
+                Segment(RoadOrigin-9100.*U,RoadOrigin-600.*U,618);
                 Segment(RoadOrigin-600.*U,RoadOrigin+2760.*U,618);
+                Segment(RoadOrigin+2760.*U,RoadOrigin+9200.*U,618);
             }
             Corridor(SpitalLine,4);Corridor(MarktLine,5);Corridor(KramLine,6);
             Corridor(KaeTor,91);Corridor(KaeNord,92);Corridor(KaeFuss,93);
@@ -2946,6 +3021,11 @@ struct FGrid
             Segment(FVector(-107215,-7715,0),FVector(-107035,-5925,0),11);
             Segment(FVector(-105700,-3800,0),FVector(-108500,6700,0),3);
         }
+    }
+    static FColor RainRetention(const FVector& Up){
+        const double Grade=FMath::Sqrt(FMath::Max(0.,1.-Up.Z*Up.Z));
+        const int Depth=FMath::RoundToInt32(255.*(1.-FMath::SmoothStep(.018,.096,Grade)));
+        return FColor(uint8(Depth),255,255,255);
     }
     void ApplyLines(UProceduralMeshComponent* Mesh,FInkSlots& Marks,int32 X,int32 Y,int Only=-1){
         for(int32 Id=0;Id<int(UE_ARRAY_COUNT(Marks));++Id){
@@ -2981,15 +3061,11 @@ struct FGrid
                     Mesh->SetMaterial(Section,MarkingFinish.Get());
                     continue;
                 }
-                auto* PavedSurface=Id==8?FootwayFinish.Get():CarriageFinish.Get();
-                if((Id==3 || Id==8) && Layer.Crossfall.Num()==Layer.Points.Num() && Usable(PavedSurface)){
+                auto* PavedSurface=Id==6?SettsFinish.Get():Id==8?FootwayFinish.Get():CarriageFinish.Get();
+                if((Id==3 || Id==8 || Id==6) && Layer.Crossfall.Num()==Layer.Points.Num() && Usable(PavedSurface)){
                     for(const auto& Q:Layer.Points)Mapping.Emplace((Q.X+X)*.01,(Q.Y+Y)*.01);
                     TArray<FColor> Drain;Drain.Reserve(N.Num());
-                    for(const FVector& Up:N){
-                        const double Grade=FMath::Sqrt(FMath::Max(0.,1.-Up.Z*Up.Z));
-                        const int Depth=FMath::RoundToInt32(255.*(1.-FMath::SmoothStep(.018,.096,Grade)));
-                        Drain.Emplace(uint8(Depth),255,255,255);
-                    }
+                    for(const FVector& Up:N)Drain.Add(RainRetention(Up));
                     Mesh->CreateMeshSection(Section,Layer.Points,Layer.Triangles,N,Mapping,Layer.Crossfall,{},{},Drain,Frames,false);
                     Mesh->SetMaterial(Section,PavedSurface);
                     continue;
@@ -3555,10 +3631,28 @@ struct FGrid
 #define SL_QUARTIER_PORTAL
 #include "SLQuartiere.inl"
 #include "SLGurtenbahn.inl"
+#include "SLCafeWander.inl"
+#include "SLLaeuferbrunnen.inl"
 #include "SLBahnhoefli.inl"
 #include "SLGrandPalais.inl"
 #include "SLWabernBLS.inl"
 #undef SL_QUARTIER_PORTAL
+            // Kochergasse: six triangles, including the strip behind the glass.
+            // The upper storeys of this frontage are rebuilt by Bellevue().
+            if(S==2 && X==-50400 && Y==0){
+                auto HotelFront=[&](int32 Index){
+                    const FVector Q=P[Index]+FVector(X,Y,0.);
+                    return Q.X>=-40649. && Q.X<=-37718. && Q.Y>=-2016. && Q.Y<=-2010. &&
+                           (Q.Z==3792. || Q.Z==5958.);
+                };
+                TArray<int32> HotelKept;
+                HotelKept.Reserve(Indices.Num());
+                for(int32 J=0;J<Indices.Num();J+=3){
+                    const int32* T=Indices.GetData()+J;
+                    if(!HotelFront(T[0]) || !HotelFront(T[1]) || !HotelFront(T[2]))HotelKept.Append(T,3);
+                }
+                if(Indices.Num()-HotelKept.Num()==18)Indices=MoveTemp(HotelKept);
+            }
             // Bubenbergplatz. Author the reveals inside the two survey walls.
             // Only commit the pair of cuts together on the expected revision.
             if(S==2 && X==-100800 && Y==-25200){
@@ -3755,7 +3849,18 @@ struct FGrid
                     const bool Federal=Q.X>-60720 && Q.X<-54480 && Q.Y<-2130 && Q.Y>-9080;
                     ((Rail||Federal)?Square:Other).Append(Indices.GetData()+J,3);
                 }
-                if(!Square.IsEmpty()) if(auto* Finish=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Seekerland/Materials/M_BernSetts_V3.M_BernSetts_V3"))){
+                if(!Square.IsEmpty() && Usable(SettsFinish.Get())){
+                    // These broad plazas have no longitudinal kerb. Keep the
+                    // same profile on both sides of a streaming boundary.
+                    TArray<FVector2D> Open;
+                    Open.Init(FVector2D(0.,6.),P.Num());
+                    TArray<FColor> Drain;
+                    Drain.Reserve(P.Num());
+                    for(const auto& Up:Normals)Drain.Add(RainRetention(Up));
+                    Mesh->CreateMeshSection(7,P,Square,Normals,UV,Open,{},{},Drain,Tangents,false);
+                    Mesh->SetMaterial(7,SettsFinish.Get());
+                    Indices=MoveTemp(Other);
+                }else if(!Square.IsEmpty()) if(auto* Finish=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Seekerland/Materials/M_BernSetts_V3.M_BernSetts_V3"))){
                     Mesh->CreateMeshSection(7,P,Square,Normals,UV,Canopy,{},{},{},Tangents,false);
                     Mesh->SetMaterial(7,Finish);
                     Indices=MoveTemp(Other);
@@ -4264,7 +4369,7 @@ inline bool Focus(UWorld* W,const FVector& P)
 inline bool BuildBern(UWorld* World, UMaterialInterface* Terrain = nullptr,
                       UMaterialInterface* Roof = nullptr, UMaterialInterface* Wall = nullptr,
                       UMaterialInterface* StreetFinish = nullptr, UMaterialInterface* StripeFinish = nullptr,
-                      UMaterialInterface* Footway = nullptr)
+                      UMaterialInterface* Footway = nullptr, UMaterialInterface* Setts = nullptr)
 {
     if(!World) return false;
     auto Grid=MakeShared<SLRegion::FGrid>();
@@ -4273,6 +4378,7 @@ inline bool BuildBern(UWorld* World, UMaterialInterface* Terrain = nullptr,
     Grid->CarriageFinish.Reset(StreetFinish);
     Grid->MarkingFinish.Reset(StripeFinish);
     Grid->FootwayFinish.Reset(Footway);
+    Grid->SettsFinish.Reset(Setts);
     const FString Folder=FPaths::ProjectContentDir()/TEXT("Geo/Bern");
     const bool Regional=FPaths::FileExists(Folder/TEXT("region.bin"));
     if(Regional) Grid->ReadCanopy(Folder);

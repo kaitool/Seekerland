@@ -185,6 +185,15 @@ class MaterialAndMotion(unittest.TestCase):
         shader=next(n for n in ast.parse(art).body if isinstance(n,ast.FunctionDef) and n.name=='shader')
         env={}
         exec(compile(ast.Module(body=[shader],type_ignores=[]),'street','exec'),env)
+        setts=env['shader'](False,'gasse')
+        self.assertEqual(setts.count('{'),setts.count('}'))
+        for name in ('GasseProfile.x','GasseProfile.y','ChiselNormal.xy','bcJoint','bcOxide',
+                     'bcPool=saturate(GradeMask)','bcGully','bcScuff','StoneAO=','StoneRough=','StoneNormal='):
+            self.assertIn(name,setts)
+        self.assertIn('B.Setts.Get()', (SRC/'SLWeather.h').read_text())
+        self.assertIn('Ink==3 || Ink==8 || Ink==6',(SRC/'BernPreview.h').read_text())
+        self.assertIn('M_BernGassen_V3',(ROOT/'Content/Python/sl_prepare_ground.py').read_text())
+        self.assertIn('T_Rock_Slate_N',(ROOT/'Config/DefaultEditor.ini').read_text())
         hlsl=env['shader'](False,'footway')
         self.assertEqual(hlsl.count('{'),hlsl.count('}'))
         for name in ('WalkProfile.x','WalkProfile.y','swTraffic','TileColour.rgb','TileRelief.xy',
@@ -651,6 +660,120 @@ class Survey(unittest.TestCase):
                 q,n=self.floor(x+dx,y+dy)
                 self.assertLess(abs(ground+dx*gx+dy*gy-q),1.91)
                 self.assertGreaterEqual(n,.993)
+
+    def test_progr_wintergarten_and_red_steps(self):
+        code=(SRC/'SLProgr.inl').read_text()
+        self.assertIn('Deck=4041.,Landing=4026.',code)
+        self.assertIn('Landing-16.*(I+1)',code)
+        self.assertIn('924./11.',code)
+        self.assertIn('Mode==682',(SRC/'BernPreview.h').read_text())
+        length=math.hypot(1389,1171)
+        def h(u,d):
+            x=-62034+(1389*u-1171*d)/length
+            y=-42246+(1171*u+1389*d)/length
+            self.assertEqual(y//12600,-4)
+            self.assertIn(x//12600,(-5,-6))
+            return self.floor(x,y)[0]
+        for x in range(-2764,-1840,7):
+            for y in range(134,503,8):
+                self.assertLess(h(x,y)+1.1,4041)
+        for x in range(-1808,-1550,9):
+            last=4026
+            for y in range(218,731):
+                z=4026 if y<504 else 4026-16*(1+(y-504)//45) if y<729 else h(x,y)
+                self.assertGreaterEqual(z+.01,h(x,y))
+                self.assertLessEqual(abs(last-z),18.)
+                last=z
+        self.assertGreater(450-50-(185+50),157)
+        self.assertGreater(4284-4041,220)
+        self.assertGreaterEqual(729-504,5*42)
+        self.assertIn('SM_CoffeMug.SM_CoffeMug',code)
+
+    def test_eigerpark_gravel_and_seat_exits(self):
+        source=(SRC/'SLEigerpark.inl').read_text()
+        nodes=[tuple(map(float,row.split(','))) for row in re.findall(r'\{([-0-9.,]+)\}',source.split('double Nodes[][3]={')[1].split('};')[0])]
+        ix=list(map(int,re.findall(r'\d+',source.split('uint8 Tri[]={')[1].split('};')[0])))
+        self.assertEqual(len(ix),249)
+        area=0.
+        for i in range(0,len(ix),3):
+            a,b,c=[nodes[ix[i+j]] for j in range(3)]
+            area+=abs((b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]))*.00005
+            for p in range(9):
+                for q in range(9-p):
+                    x,y,z=[(u*p+v*q+w*(8-p-q))*.125 for u,v,w in zip(a,b,c)]
+                    level=self.floor(x-158675,y+50550)[0]
+                    self.assertTrue(1.62<z-level<1.88,(x,y,z-level))
+        self.assertAlmostEqual(area,374.85,delta=.1)
+        seats=points('BernPreview.h','Seats')[39:52]
+        yaw=(SRC/'BernPreview.h').read_text().split('double LocalYaw39[]={')[1].split('};')[0]
+        angles=list(map(float,yaw.split(',')))
+        self.assertEqual((len(seats),len(angles)),(13,13))
+        for (x,y,z),angle in zip(seats,angles):
+            for radius in (0,67,110):
+                theta=math.radians(angle)
+                h,n=self.floor(x+radius*math.cos(theta),y+radius*math.sin(theta))
+                self.assertGreater(n,.8)
+                self.assertLess(abs(h-z),28.)
+
+    def test_laeuferplatz_and_church_access(self):
+        walk=math.hypot(643,766)
+        original={p for tri in survey_section((37800,-37800),0) for p in tri}
+        affected=[]
+        for x,y,z in original:
+            u=((x-44993)*643+(y+33237)*766)/walk
+            d=((y+33237)*643-(x-44993)*766)/walk
+            if abs(u)<628 and -430<d<440 and 320<z<429:
+                affected.append((u,d))
+                self.assertLess(abs((362+.011*u+.012*d)-z),71)
+        self.assertEqual(len(affected),28)
+        header=(SRC/'BernPreview.h').read_text()
+        self.assertIn('Emplace(45326,-33374,D[4]*20.)',header)
+        self.assertIn('Mode==683',header)
+        self.assertIn('for(int K=0;K<12;++K)',(SRC/'SLDreifaltigkeit.inl').read_text())
+        for k in range(161):
+            x,y=-91664-1263*k/160,15548+999*k/160
+            z,n=self.floor(x,y)
+            self.assertTrue(3500<z<3700 and n>.81,(k,z,n))
+
+    def test_wanderer_openings_and_entry(self):
+        mesh=survey_section((-126000,100800),2)
+        for x,y,a,b,width in ((-117139,110705,.0489430896,-.9988015689,552),
+                              (-117189,110149,.0616111253,-.9981002301,325)):
+            def on_plane(p):
+                u,d=p[0]-x,p[1]-y
+                return abs(d*a-u*b)<=.5 and -.5<=u*a+d*b<=width
+            hits=[tri for tri in mesh if all(on_plane(p) for p in tri)]
+            self.assertEqual(len(hits),2)
+            self.assertEqual({p[2] for tri in hits for p in tri},{2679,4245})
+        cafe=(SRC/'SLCafeWander.inl').read_text()
+        self.assertIn('CafePlanes[0]==2 && CafePlanes[1]==2',cafe)
+        self.assertIn('Box(Stone,273,475,98,138,3036,3075)',cafe)
+        for u in range(329,414,6):
+            z=3107
+            for d in range(-305,280):
+                h,n=self.floor(-117139+.0489430896*u+.9988015689*d,110705-.9988015689*u+.0489430896*d)
+                level=3107 if d<58 else 3091 if d<98 else 3075 if d<138 else h
+                self.assertGreaterEqual(level,h)
+                self.assertLessEqual(abs(level-z),24)
+                self.assertGreater(3340-level,215)
+                z=level
+        self.assertGreater(491-23-(159+121),2*42+80)
+
+    def test_bellevue_portico_and_floor(self):
+        mesh=survey_section((-50400,0),2)
+        def north(q):
+            return -40649<=q[0]<=-37718 and -2016<=q[1]<=-2010 and q[2] in (3792,5958)
+        cut=[tri for tri in mesh if all(north(q) for q in tri)]
+        self.assertEqual(len(cut),6)
+        code=(SRC/'BernPreview.h').read_text()
+        self.assertIn('Indices.Num()-HotelKept.Num()==18',code)
+        self.assertIn('Block(432*S,-471,F+201,304,7,201)',(SRC/'SLBellevue.inl').read_text())
+        for x in range(-39274,-39087,11):
+            for d in range(-1550,181,5):
+                h,n=self.floor(x,-2011-d)
+                level=4206 if d<=48 else 4206-8*(d-48)/132
+                self.assertGreater(level,h)
+                if d==180:self.assertLess(level-h,9)
 
     def test_bear_channel_in_bank(self):
         path=points('SLBernStreet.h','BearBank')[:11]
@@ -3199,7 +3322,7 @@ class Survey(unittest.TestCase):
                      'Gerechtigkeitsgasse','Kleine Schanze','Marzilibad','Mühlenplatz','Bärengraben',
                      'Inselplatz','Mattentreppe','Kornhausplatz','Eigerplatz Süd','Schwarzenburgstr.',
                      'Französische Kirche','Uni Länggasse','Muristalden','Ka-We-De',
-                     'PROGR','Nydeggkirche','Monbijoustrasse 22','Lichtspiel','Brunnhof','BoulderBad','Schulhaus Kirchenfeld','Villa Stucki','Gaskessel','Petruskirche','Restaurant Dählhölzli','Gelateria Marzili','Wildhainweg 3','Ryfflihof','Restaurant Süder','Gurtenbahn','Restaurant Kirchenfeld','Altenbergsteg','Camping Eichholz','Wabern BLS','Kocherpark','Heitere Fahne','Wildhainweg 21','Grand Palais','Kocherbrunnen','Wildhainweg 7','Bahnhoefli','Kunstmuseum','Generationenhaus'):
+                     'PROGR','Nydeggkirche','Monbijoustrasse 22','Lichtspiel','Brunnhof','BoulderBad','Schulhaus Kirchenfeld','Villa Stucki','Gaskessel','Petruskirche','Restaurant Dählhölzli','Gelateria Marzili','Wildhainweg 3','Ryfflihof','Restaurant Süder','Gurtenbahn','Restaurant Kirchenfeld','Altenbergsteg','Camping Eichholz','Wabern BLS','Kocherpark','Heitere Fahne','Wildhainweg 21','Grand Palais','Kocherbrunnen','Wildhainweg 7','Bahnhoefli','Kunstmuseum','Generationenhaus','Laeuferbrunnen','Eigerpärkli','Dreifaltigkeitskirche','Blumenkaffee Wanderer','Bellevue Palace'):
             match=re.search(r'\{\{(-?\d+),(-?\d+),([-\d.]+)\},[-.\d]+,TEXT\("'+name+r'"\),([-.\d]+)\}',code)
             self.assertIsNotNone(match,name)
             x,y,z,pitch=map(float,match.groups())
@@ -3224,7 +3347,7 @@ class Survey(unittest.TestCase):
 
     def test_eichholz_standup(self):
         seats=points('BernPreview.h','Seats')
-        self.assertEqual(len(seats),39)
+        self.assertEqual(len(seats),52)
         # Seat 25 sits on a purpose-built stage, whose floor is checked separately.
         for (x,y,z),angle in ((seats[23],-135),(seats[24],-80),(seats[26],-114.29152),(seats[35],-165.96375653),(seats[36],-87.28),
                              (seats[37],118.351),(seats[38],118.351)):
@@ -3592,15 +3715,15 @@ class BernDetails(unittest.TestCase):
         stops=code.split('static const FStop Stops[]={',1)[1].split('};',1)[0]
         labels=code.split('static const TCHAR* const Codes[]={',1)[1].split('};',1)[0]
         keys=code.split('static const FKey Keys[]={',1)[1].split('};',1)[0]
-        self.assertEqual(stops.count('TEXT('),148)
-        self.assertEqual(labels.count('TEXT('),148)
-        self.assertEqual(keys.count('EKeys::'),148)
+        self.assertEqual(stops.count('TEXT('),153)
+        self.assertEqual(labels.count('TEXT('),153)
+        self.assertEqual(keys.count('EKeys::'),153)
         titles=re.findall(r'TEXT\("([^"]+)"\)',stops)
         tour=list(map(int,code.split('int Tour[]={',1)[1].split('}',1)[0].split(',')))
         self.assertEqual([titles[i] for i in tour],['Bahnhofplatz','Confiserie','Welle Bern',
             'Hirschengraben','Sulgenau','Wander','Dampf · Garten','Münsterchor','Reitschule','Schweizerhof','Landoltstrasse 24',
             'Französische Kirche','Uni Länggasse','Muristalden','Ka-We-De',
-            'PROGR','Nydeggkirche','Monbijoustrasse 22','Lichtspiel','Brunnhof','BoulderBad','Schulhaus Kirchenfeld','Villa Stucki','Gaskessel','Petruskirche','Restaurant Dählhölzli','Gelateria Marzili','Wildhainweg 3','Ryfflihof','Restaurant Süder','Gurtenbahn','Restaurant Kirchenfeld','Altenbergsteg','Camping Eichholz','Wabern BLS','Kocherpark','Heitere Fahne','Wildhainweg 21','Grand Palais','Kocherbrunnen','Wildhainweg 7','Bahnhoefli','Kunstmuseum','Generationenhaus'])
+            'PROGR','Nydeggkirche','Monbijoustrasse 22','Lichtspiel','Brunnhof','BoulderBad','Schulhaus Kirchenfeld','Villa Stucki','Gaskessel','Petruskirche','Restaurant Dählhölzli','Gelateria Marzili','Wildhainweg 3','Ryfflihof','Restaurant Süder','Gurtenbahn','Restaurant Kirchenfeld','Altenbergsteg','Camping Eichholz','Wabern BLS','Kocherpark','Heitere Fahne','Wildhainweg 21','Grand Palais','Kocherbrunnen','Wildhainweg 7','Bahnhoefli','Kunstmuseum','Generationenhaus','Laeuferbrunnen','Eigerpärkli','Dreifaltigkeitskirche','Blumenkaffee Wanderer','Bellevue Palace'])
         self.assertIn('GetNetMode() == NM_Standalone',code.split('SLPlaces::Update(Field,GetWorld());')[0])
         self.assertIn('!Player->bMap && Field->Phase==ESLRound::Explore && PC->WasInputKeyJustPressed(EKeys::U)',code)
         self.assertIn('Next=(Next+1)%N;',code)
@@ -4855,7 +4978,13 @@ class ReitDevelopmentWalk(unittest.TestCase):
                          'WildhainBogen','WildhainHof',
                          'Bahnhoefli','Gaststube',
                          'Kunstmuseum','Ostrampe','Museumskasse',
-                         'Generationenhaus','Spitalhof'])
+                         'Generationenhaus','Spitalhof',
+                         'Laeuferbrunnen','CasaNovo',
+                         'Eigerpark','PostEigerplatz',
+                         'Turnhalle','Wintergarten',
+                         'Dreifaltigkeit','Rosette','Seitengang',
+                         'Blumenkaffee','WandererInnen','WandererZeile',
+                         'Bellevue','Empfang','Lichtdecke'])
         for label,idx in re.findall(r'TEXT\("(\w+)"\).*?\.f,(\d+)\}',views):
             shown={'Hotelhalle':'Schweizerhof','Landoltstrasse24':'Landoltstrasse 24',
                 'Aare':'Bärenpark','Baerenlift':'Bärenpark','Baerengraben':'Bärengraben',
@@ -4876,7 +5005,13 @@ class ReitDevelopmentWalk(unittest.TestCase):
                 'WildhainBogen':'Wildhainweg 7','WildhainHof':'Wildhainweg 7',
                 'Gaststube':'Bahnhoefli',
                 'Ostrampe':'Kunstmuseum','Museumskasse':'Kunstmuseum',
-                'Spitalhof':'Generationenhaus'}.get(label,label)
+                'Spitalhof':'Generationenhaus',
+                'CasaNovo':'Laeuferbrunnen',
+                'Eigerpark':'Eigerpärkli','PostEigerplatz':'Eigerpärkli',
+                'Turnhalle':'PROGR','Wintergarten':'PROGR',
+                'Dreifaltigkeit':'Dreifaltigkeitskirche','Rosette':'Dreifaltigkeitskirche','Seitengang':'Dreifaltigkeitskirche',
+                'Blumenkaffee':'Blumenkaffee Wanderer','WandererInnen':'Blumenkaffee Wanderer','WandererZeile':'Blumenkaffee Wanderer',
+                'Bellevue':'Bellevue Palace','Empfang':'Bellevue Palace','Lichtdecke':'Bellevue Palace'}.get(label,label)
             self.assertEqual(entries[int(idx)][2],shown)
         self.assertIn('FPlatformTime::Seconds()',walk)
         self.assertIn('SL_WALK_TIME',code)
