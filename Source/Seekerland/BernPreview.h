@@ -37,7 +37,9 @@ namespace SLRegion
         if(FCString::Strcmp(Short,TEXT("ConcreteCrack_02"))==0)return TEXT("/Game/CityDecalPack/Materials/Sidewalk/MI_Decal_Sidewalk_ConcreteCrack_02");
         if(FCString::Strcmp(Short,TEXT("DrainChannel_02"))==0)return TEXT("/Game/CityDecalPack/Materials/Utility/MI_Decal_Utility_DrainChannel_02");
         if(FCString::Strcmp(Short,TEXT("DrainChannel_03"))==0)return TEXT("/Game/CityDecalPack/Materials/Utility/MI_Decal_Utility_DrainChannel_03");
+        if(FCString::Strcmp(Short,TEXT("Efflorescence_02"))==0)return TEXT("/Game/CityDecalPack/Materials/Wall/MI_Decal_Wall_Efflorescence_02");
         if(FCString::Strcmp(Short,TEXT("FlyerTearTabs_01"))==0)return TEXT("/Game/CityDecalPack/Materials/Wall/MI_Decal_Wall_FlyerTearTabs_01");
+        if(FCString::Strcmp(Short,TEXT("GrimeCurbLine_01"))==0)return TEXT("/Game/CityDecalPack/Materials/Asphalt/MI_Decal_Asphalt_GrimeCurbLine_01");
         if(FCString::Strcmp(Short,TEXT("GumStains_02"))==0)return TEXT("/Game/CityDecalPack/Materials/Sidewalk/MI_Decal_Sidewalk_GumStains_02");
         if(FCString::Strcmp(Short,TEXT("GumStains_03"))==0)return TEXT("/Game/CityDecalPack/Materials/Sidewalk/MI_Decal_Sidewalk_GumStains_03");
         if(FCString::Strcmp(Short,TEXT("LeafPile_01"))==0)return TEXT("/Game/CityDecalPack/Materials/Sidewalk/MI_Decal_Sidewalk_LeafPile_01");
@@ -51,6 +53,7 @@ namespace SLRegion
         if(FCString::Strcmp(Short,TEXT("ManholeRound_03"))==0)return TEXT("/Game/CityDecalPack/Materials/Utility/MI_Decal_Utility_ManholeRound_03");
         if(FCString::Strcmp(Short,TEXT("MudSplash_02"))==0)return TEXT("/Game/CityDecalPack/Materials/Sidewalk/MI_Decal_Sidewalk_MudSplash_02");
         if(FCString::Strcmp(Short,TEXT("PaperLitter_02"))==0)return TEXT("/Game/CityDecalPack/Materials/Sidewalk/MI_Decal_Sidewalk_PaperLitter_02");
+        if(FCString::Strcmp(Short,TEXT("PatchOverlap_02"))==0)return TEXT("/Game/CityDecalPack/Materials/Asphalt/MI_Decal_Asphalt_PatchOverlap_02");
         if(FCString::Strcmp(Short,TEXT("PaverCracked_01"))==0)return TEXT("/Game/CityDecalPack/Materials/Sidewalk/MI_Decal_Sidewalk_PaverCracked_01");
         if(FCString::Strcmp(Short,TEXT("PaverCracked_02"))==0)return TEXT("/Game/CityDecalPack/Materials/Sidewalk/MI_Decal_Sidewalk_PaverCracked_02");
         if(FCString::Strcmp(Short,TEXT("PaverCracked_03"))==0)return TEXT("/Game/CityDecalPack/Materials/Sidewalk/MI_Decal_Sidewalk_PaverCracked_03");
@@ -64,7 +67,9 @@ namespace SLRegion
         if(FCString::Strcmp(Short,TEXT("RootHeave_02"))==0)return TEXT("/Game/CityDecalPack/Materials/Sidewalk/MI_Decal_Sidewalk_RootHeave_02");
         if(FCString::Strcmp(Short,TEXT("RustRing_01"))==0)return TEXT("/Game/CityDecalPack/Materials/Sidewalk/MI_Decal_Sidewalk_RustRing_01");
         if(FCString::Strcmp(Short,TEXT("RustStreak_02"))==0)return TEXT("/Game/CityDecalPack/Materials/Wall/MI_Decal_Wall_RustStreak_02");
+        if(FCString::Strcmp(Short,TEXT("SeamRepair_01"))==0)return TEXT("/Game/CityDecalPack/Materials/Asphalt/MI_Decal_Asphalt_SeamRepair_01");
         if(FCString::Strcmp(Short,TEXT("SillDrip_02"))==0)return TEXT("/Game/CityDecalPack/Materials/Wall/MI_Decal_Wall_SillDrip_02");
+        if(FCString::Strcmp(Short,TEXT("TyreTreadPair_02"))==0)return TEXT("/Game/CityDecalPack/Materials/Asphalt/MI_Decal_Asphalt_TyreTreadPair_02");
         if(FCString::Strcmp(Short,TEXT("WallScuffs_02"))==0)return TEXT("/Game/CityDecalPack/Materials/Wall/MI_Decal_Wall_WallScuffs_02");
         if(FCString::Strcmp(Short,TEXT("WaterStain_01"))==0)return TEXT("/Game/CityDecalPack/Materials/Wall/MI_Decal_Wall_WaterStain_01");
         if(FCString::Strcmp(Short,TEXT("WaterStain_02"))==0)return TEXT("/Game/CityDecalPack/Materials/Wall/MI_Decal_Wall_WaterStain_02");
@@ -338,6 +343,9 @@ struct FCell
     TWeakObjectPtr<AActor> Owner;
     bool bCore=false,bLandmark=false,Planted=false,Detailed=false;
 };
+#define SL_EIGER_PROFILE
+#include "SLEigerPassage.inl"
+#undef SL_EIGER_PROFILE
 struct FGrid
 {
     TArray<uint8> Bytes;
@@ -901,15 +909,18 @@ struct FGrid
         for(int K=0;K+2<Wall->ProcIndexBuffer.Num() && Total<Budget;K+=3)
         for(int J=0;J<3;++J){
             auto Point=[&](int L){return Wall->ProcVertexBuffer[Wall->ProcIndexBuffer[K+(J+L)%3]].Position;};
-            const FVector A=Point(0),B=Point(1),D=Point(2);
+            const FVector A=Point(0),B=Point(1),WallTip=Point(2);
             const double Foot=FMath::Max(A.Z,B.Z);
-            if(FMath::Abs(A.Z-B.Z)>12. || D.Z<Foot+65.)continue;
+            if(FMath::Abs(A.Z-B.Z)>12. || WallTip.Z<Foot+65.)continue;
             const double Len=FVector::Dist2D(A,B);
             if(Len<188. || Len>7350.)continue;
             const FVector T=(B-A).GetSafeNormal2D(),N(-T.Y,T.X,0.),Mid=(A+B)*.5,Site=Mid+Origin;
 #define SL_QUARTIER_TRIM
 #include "SLQuartiere.inl"
 #include "SLGurtenbahn.inl"
+#include "SLWerdt.inl"
+#include "SLEigerNord.inl"
+#include "SLSulgenbach.inl"
 #include "SLSchanzentreppe.inl"
 #include "SLPeleMele.inl"
 #include "SLDampfNord.inl"
@@ -1956,6 +1967,15 @@ struct FGrid
         // Author these once in survey coordinates. Each shoe-sized receiver
         // follows its own triangle, never a passing car, pedestrian or kerb.
         static constexpr FPavementSite Sites[]={
+            // Eigerstrasse and western bridge approach
+            {-136629,68140,2134,25,TEXT("SeamRepair_01"),104,72},
+            {-132985,70262,2114.7,25,TEXT("GrimeCurbLine_01"),145,26},
+            {-127669,70705,2088.32,25,TEXT("PatchOverlap_02"),104,72},
+            {-124937,73591,2069.5,25,TEXT("TyreTreadPair_02"),104,72},
+            {-105386,77458,2238.44,-3,TEXT("GrimeCurbLine_01"),138,37},
+            {-99630,75864,2145.14,-3,TEXT("TyreTreadPair_02"),155,78},
+            {-93710,76844,2051.37,-3,TEXT("SeamRepair_01"),132,85},
+            {-89112,75076,1963.44,-3,TEXT("PatchOverlap_02"),108,64},
             // Arcades, school forecourt, restaurant approaches and garden walls
             {-75110,-15896,4160.8,-13,TEXT("GumStains_02"),59,45},
             {30793,-3680,-18.42,-31,TEXT("ChalkHopscotch_02"),161,84},
@@ -2065,6 +2085,8 @@ struct FGrid
         return false;
     }
     static bool PaintCell(int32 X,int32 Y){
+        if(X==12600 && Y==12600)return true;
+        if((Y==63000 || Y==75600) && X>=-151200 && X<=-88200)return true;
         if(X==-63000 && Y==50400)return true;
         if(Y==-12600 && (X==-201600 || X==-189000))return true;
         if((X==-50400 || X==-37800 || X==-25200 || X==-12600) && Y==63000)return true;
@@ -2205,16 +2227,16 @@ struct FGrid
     {
         auto Segment=[&](FVector Start,FVector End,int Mode,double Entry=0.,double Exit=0.,const FDistrictRoad* Road=nullptr){
             // Bounds include the whole sports ground and the north return of the arcade.
-            const bool BroadCourt=Mode>=709 && Mode<=734;
+            const bool BroadCourt=Mode>=709 && Mode<=740;
             const double Border=Mode==0?14000.:Mode==618?4420.:BroadCourt?4100.:(Mode==690 || Mode==691)?1670.:1450.;
             if(FMath::Min(Start.X,End.X)>X+12600.+Border || FMath::Max(Start.X,End.X)<X-Border ||
                FMath::Min(Start.Y,End.Y)>Y+12600.+Border || FMath::Max(Start.Y,End.Y)<Y-Border) return;
             const double Len=FVector::Dist2D(Start,End);
             const FVector BasePoint(Start.X-X,Start.Y-Y,0),Dir=(End-Start).GetSafeNormal2D(),Across(-Dir.Y,Dir.X,0);
             auto Site=[&](FVector Q){Q-=BasePoint;return FVector(FVector::DotProduct(Q,Dir),FVector::DotProduct(Q,Across),Q.Z);};
-            for(int32 J=0;J<Tris.Num();J+=3){
-                const FVector A=Site(P[Tris[J]]),B=Site(P[Tris[J+1]]),C=Site(P[Tris[J+2]]);
-                const double L=FMath::Min3(A.X,B.X,C.X),R=FMath::Max3(A.X,B.X,C.X),Lo=FMath::Min3(A.Y,B.Y,C.Y),Hi=FMath::Max3(A.Y,B.Y,C.Y);
+            for(int32 FaceOffset=0;FaceOffset<Tris.Num();FaceOffset+=3){
+                const FVector Corner0=Site(P[Tris[FaceOffset]]),Corner1=Site(P[Tris[FaceOffset+1]]),Corner2=Site(P[Tris[FaceOffset+2]]);
+                const double L=FMath::Min3(Corner0.X,Corner1.X,Corner2.X),R=FMath::Max3(Corner0.X,Corner1.X,Corner2.X),Lo=FMath::Min3(Corner0.Y,Corner1.Y,Corner2.Y),Hi=FMath::Max3(Corner0.Y,Corner1.Y,Corner2.Y);
                 if(!Mode && (Hi<300 || Lo>12900 || L>9800 || R< -3300)) continue;
                 if(Mode==605 && (Hi< -66. || Lo>66. || R< -18. || L>Len+18.))continue;
                 if(Mode==682){
@@ -2230,7 +2252,7 @@ struct FGrid
                 const bool Joined=Mode==1 || Mode==2 || Mode>=4;
                 const double Pad=Road?120.:Joined?490.:0.;
                 if(R<MinX-Pad || L>MaxX+Pad || Hi+Slope*(Slope<0.?L:R)<MinY || Lo+(Slope+Tilt)*(Slope+Tilt<0.?R:L)>MaxY) return;
-                TArray<FVector,TInlineAllocator<10>> Polygon={A,B,C},Clipped;
+                TArray<FVector,TInlineAllocator<10>> Polygon={Corner0,Corner1,Corner2},Clipped;
                 auto Cut=[&](int Axis,double Limit,double Sign){
                     if(Polygon.Num()<3) return;
                     Clipped.Reset();
@@ -2902,6 +2924,18 @@ struct FGrid
 #define SL_SCHANZEN_PAVING
 #include "SLSchanzentreppe.inl"
 #undef SL_SCHANZEN_PAVING
+#define SL_SULGENBACH_BELAG
+#include "SLSulgenbach.inl"
+#undef SL_SULGENBACH_BELAG
+#define SL_EIGER_INK
+#include "SLEigerPassage.inl"
+#undef SL_EIGER_INK
+#define SL_BRUNNEN_BELAG
+#include "SLWaldbrunnen.inl"
+#undef SL_BRUNNEN_BELAG
+#define SL_WERDT_PAVING
+#include "SLWerdt.inl"
+#undef SL_WERDT_PAVING
             if(Mode==604){
                 // Freiburgstrasse forecourt, cycle lane and tactile guidance under the arcade.
                 Paint(8,0,2320,-350,1360);
@@ -3285,6 +3319,18 @@ struct FGrid
 #define SL_SCHANZEN_COURTS
 #include "SLSchanzentreppe.inl"
 #undef SL_SCHANZEN_COURTS
+#define SL_SULGENBACH_WEGE
+#include "SLSulgenbach.inl"
+#undef SL_SULGENBACH_WEGE
+#define SL_EIGER_WEGE
+#include "SLEigerPassage.inl"
+#undef SL_EIGER_WEGE
+#define SL_BRUNNEN_WEGE
+#include "SLWaldbrunnen.inl"
+#undef SL_BRUNNEN_WEGE
+#define SL_WERDT_COURTS
+#include "SLWerdt.inl"
+#undef SL_WERDT_COURTS
             Segment(FVector(-180087,-14732,0),FVector(-187629,-11328,0),604);
             if(Y==-12600 && (X==-201600 || X==-189000)){
                 Segment(FVector(-188385,-10980,0),FVector(-193304,-8752,0),707);
@@ -3497,6 +3543,9 @@ struct FGrid
                 Normals.Emplace(V[3],V[4],V[5]);
                 if(S==0){
                     const double East=X+V[0], South=Y+V[1];
+#define SL_EIGER_GRADES
+#include "SLEigerPassage.inl"
+#undef SL_EIGER_GRADES
                     if(East>=-146400. && East<=-145800. && South>=1800. && South<=2400.){
                         // Four grid points underneath the level rim of the Kocherpark pool.
                         P.Last().Z=FMath::Clamp(P.Last().Z,2790.,2804.);
@@ -3909,6 +3958,9 @@ struct FGrid
 #define SL_QUARTIER_PORTAL
 #include "SLQuartiere.inl"
 #include "SLGurtenbahn.inl"
+#include "SLWerdt.inl"
+#include "SLWaldbrunnen.inl"
+#include "SLEigerPassage.inl"
 #include "SLPeleMele.inl"
 #include "SLBuchhandlung.inl"
 #include "SLKinoRex.inl"

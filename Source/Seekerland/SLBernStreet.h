@@ -63,6 +63,11 @@ struct FBuilder
 #include "SLLanggasse.inl"
 #include "SLOstblick.inl"
 #include "SLKaWeDe.inl"
+#include "SLWerdt.inl"
+#include "SLEigerNord.inl"
+#include "SLWaldbrunnen.inl"
+#include "SLEigerPassage.inl"
+#include "SLSulgenbach.inl"
 #include "SLPeleMele.inl"
 #include "SLDampfNord.inl"
 #include "SLBuchhandlung.inl"
@@ -10809,7 +10814,7 @@ struct FBuilder
             Rod(Brass,V(224,42,Z-16),V(224,42,Z-12),25,16);
         }
     }
-    void Zaehringer(bool bVenner=false,bool bJustice=false,int Other=0)
+    void Zaehringer(bool bVenner,bool bJustice=false,int Other=0)
     {
         Frame(V(-19500,-15300,3796),V(-19500,-15400,3796));
         struct FCut {double H,X,Y,R,D;};
@@ -14260,7 +14265,7 @@ inline void Build(AGameStateBase* Clock, UMaterialInterface* Paving)
     B.BellTower();
     B.WestPortals();
     B.ChurchApron();
-    B.Zytglogge(); B.Zaehringer(); B.Kramlauben();
+    B.Zytglogge(); B.Zaehringer(false); B.Kramlauben();
     UMaterialInterface* Master=nullptr;
     if(FApp::CanEverRender())
     {
@@ -14305,6 +14310,11 @@ inline void Build(AGameStateBase* Clock, UMaterialInterface* Paving)
         { FBuilder Eglise; Eglise.Share(B); Eglise.FranzoesischeKirche(); Eglise.Commit(StoneMat,Master,37500.f); }
         { FBuilder Ost; Ost.Share(B); Ost.Ostblick(); Ost.Commit(StoneMat,Master,18000.f); }
         { FBuilder Bad; Bad.Share(B); Bad.KaWeDe(); Bad.Commit(StoneMat,Master,22500.f); }
+        { FBuilder Zone; Zone.Share(B); Zone.WerdtPassage(); Zone.Commit(StoneMat,Master,23200.f); }
+        { FBuilder Zone; Zone.Share(B); Zone.EigerNord(); Zone.Commit(StoneMat,Master,29700.f); }
+        { FBuilder Zone; Zone.Share(B); Zone.Waldbrunnen(); Zone.Commit(StoneMat,Master,19500.f); }
+        { FBuilder Zone; Zone.Share(B); Zone.EigerPassage(); Zone.Commit(StoneMat,Master,41000.f); }
+        { FBuilder Zone; Zone.Share(B); Zone.Sulgenbach(); Zone.Commit(StoneMat,Master,24400.f); }
         { FBuilder Zone; Zone.Share(B); Zone.PeleMele(); Zone.Commit(StoneMat,Master,22100.f); }
         { FBuilder Zone; Zone.Share(B); Zone.DampfNord(); Zone.Commit(StoneMat,Master,23300.f); }
         { FBuilder Zone; Zone.Share(B); Zone.Buchhandlung(); Zone.Commit(StoneMat,Master,17700.f); }

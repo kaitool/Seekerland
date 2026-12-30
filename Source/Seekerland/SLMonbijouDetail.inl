@@ -85,7 +85,7 @@
                     Origin-=Out*8.;
                     if((Bay*3+Wing+Level)%5==0 && !Open && (Level!=2 || Bay!=2)){
                         const double BaseZ=Z+235.-((Bay+Level)%3)*32.;
-                        Panel(Linen,X-51.,X+51.,19.,BaseZ-25.,Z+237.);
+                        Box(Linen,X-51.,X+51.,18.,20.,BaseZ-25.,Z+237.);
                         Box(Zinc,X-51.,X+51.,17.,21.,BaseZ-26.,BaseZ-23.);
                     }
                     if(!Open)continue;

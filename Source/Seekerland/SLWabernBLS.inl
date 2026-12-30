@@ -13,9 +13,9 @@
                 TArray<int32> Keep;Keep.Reserve(Indices.Num()+1400);
                 for(int J=0;J<Indices.Num();J+=3){
                     const int32* Tri=Indices.GetData()+J;
-                    const FVector A=RailFrame(P[Tri[0]]),B=RailFrame(P[Tri[1]]),C=RailFrame(P[Tri[2]]);
-                    if(FMath::Min3(A.X,B.X,C.X)>=6360. || FMath::Max3(A.X,B.X,C.X)<=4230. ||
-                       FMath::Min3(A.Y,B.Y,C.Y)>=4140. || FMath::Max3(A.Y,B.Y,C.Y)<=-2560.){
+                    const FVector A=RailFrame(P[Tri[0]]),B=RailFrame(P[Tri[1]]),FarCorner=RailFrame(P[Tri[2]]);
+                    if(FMath::Min3(A.X,B.X,FarCorner.X)>=6360. || FMath::Max3(A.X,B.X,FarCorner.X)<=4230. ||
+                       FMath::Min3(A.Y,B.Y,FarCorner.Y)>=4140. || FMath::Max3(A.Y,B.Y,FarCorner.Y)<=-2560.){
                         Keep.Append(Tri,3);continue;
                     }
                     WellFragments(Tri,Keep,[&](FVector Q,int Edge){

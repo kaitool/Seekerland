@@ -215,8 +215,8 @@
             Rod(Brass,P+Up*204.,P+Up*210.,3.,6);
         }
         auto Wheel=[&](V P,double W){
+            auto Ray=[&](int K){return P+(R*FMath::Cos(K*PI*.1)+Up*FMath::Sin(K*PI*.1))*W;};
             for(int J=0;J<20;++J){
-                auto Ray=[&](int K){return P+(R*FMath::Cos(K*PI*.1)+Up*FMath::Sin(K*PI*.1))*W;};
                 Rod(Forged,Ray(J),Ray(J+1),2.8,5);
                 if(J%4==0)Rod(Graphite,P,Ray(J),1.8,4);
             }

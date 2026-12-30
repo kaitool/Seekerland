@@ -1096,14 +1096,18 @@ namespace SLPlaces
         {{-10634,-9923,3641.22},87.63,TEXT("Buchhandlung"),7},
         {{-56487,61228,267.99},93.8,TEXT("Dampf Nord"),14.7},
         {{53394,-36319,467.11},-80.22,TEXT("Pêle-Mêle"),8.2},
-        {{-116099,-29482,5379.31},163.11,TEXT("Schanzentreppe"),9}
+        {{-116099,-29482,5379.31},163.11,TEXT("Schanzentreppe"),9},
+        {{-133767,74730,2138.4},-101.7,TEXT("Schulhaus Sulgenbach"),13.6},
+        {{16546,24027,1442.07},74,TEXT("Waldbrunnen"),-9},
+        {{-135034,69641,2125.45},-23.7,TEXT("Eigerstrasse"),10.3},
+        {{-77406,-22024,4115.7},166.43,TEXT("Von-Werdt-Passage"),4.5}
     };
     static const TCHAR* const Codes[]={TEXT("1"),TEXT("2"),TEXT("3"),TEXT("4"),TEXT("5"),TEXT("6"),TEXT("7"),TEXT("8"),TEXT("9"),TEXT("0"),TEXT("N"),TEXT("I"),TEXT("T"),TEXT("Y"),TEXT("F6"),TEXT("F7"),TEXT("F3"),TEXT("F4"),TEXT("F5"),TEXT("F8"),TEXT("F1"),TEXT("F2"),TEXT("B"),TEXT("V"),TEXT("Shift+1"),TEXT("Shift+2"),TEXT("Shift+3"),TEXT("Shift+4"),TEXT("Shift+5"),TEXT("Shift+6"),TEXT("Shift+7"),TEXT("Shift+8"),TEXT("Shift+9"),TEXT("Shift+0"),TEXT("Shift+N"),TEXT("Shift+I"),TEXT("Shift+T"),TEXT("Shift+Y"),TEXT("Shift+B"),TEXT("Shift+V"),TEXT("Shift+F1"),TEXT("Shift+F2"),TEXT("Shift+F3"),TEXT("Shift+F4"),TEXT("Shift+F5"),TEXT("Shift+F6"),TEXT("Shift+F7"),TEXT("Shift+F8"),
         TEXT("Alt+1"),TEXT("Alt+2"),TEXT("Alt+3"),TEXT("Alt+4"),TEXT("Alt+5"),TEXT("Alt+6"),TEXT("Alt+7"),TEXT("Alt+8"),TEXT("Alt+9"),TEXT("Alt+0"),TEXT("Alt+N"),TEXT("Alt+I"),TEXT("Alt+T"),TEXT("Alt+Y"),TEXT("Alt+B"),TEXT("Alt+V"),TEXT("Alt+F1"),TEXT("Alt+F2"),TEXT("Alt+F3"),TEXT("Alt+F4"),TEXT("Alt+F5"),TEXT("Alt+F6"),TEXT("Alt+F7"),TEXT("Alt+F8"),
         TEXT("S+A+1"),TEXT("S+A+2"),TEXT("S+A+3"),TEXT("S+A+4"),TEXT("S+A+5"),TEXT("S+A+6"),TEXT("S+A+7"),TEXT("S+A+8"),TEXT("S+A+9"),TEXT("S+A+0"),TEXT("S+A+N"),TEXT("S+A+I"),TEXT("S+A+T"),TEXT("S+A+Y"),TEXT("S+A+B"),TEXT("S+A+V"),TEXT("S+A+F1"),TEXT("S+A+F2"),TEXT("S+A+F3"),TEXT("S+A+F4"),TEXT("S+A+F5"),TEXT("S+A+F6"),TEXT("S+A+F7"),TEXT("S+A+F8"),
         TEXT("Z+1"),TEXT("Z+2"),TEXT("Z+3"),TEXT("Z+4"),TEXT("Z+5"),TEXT("Z+6"),TEXT("Z+7"),TEXT("Z+8"),TEXT("Z+9"),TEXT("Z+0"),
         TEXT("Z+N"),TEXT("Z+I"),TEXT("Z+T"),TEXT("Z+Y"),TEXT("Z+B"),TEXT("Z+V"),TEXT("Z+F1"),TEXT("Z+F2"),TEXT("Z+F3"),TEXT("Z+F4"),TEXT("Z+F5"),TEXT("Z+F6"),TEXT("Z+F7"),TEXT("Z+F8"),
-        TEXT("S+Z+1"),TEXT("S+Z+2"),TEXT("S+Z+3"),TEXT("S+Z+4"),TEXT("S+Z+5"),TEXT("S+Z+6"),TEXT("S+Z+7"),TEXT("S+Z+8"),TEXT("S+Z+9"),TEXT("S+Z+0"),TEXT("S+Z+N"),TEXT("S+Z+I"),TEXT("S+Z+T"),TEXT("S+Z+Y"),TEXT("S+Z+B"),TEXT("S+Z+V"),TEXT("S+Z+F1"),TEXT("S+Z+F2"),TEXT("S+Z+F3"),TEXT("S+Z+F4"),TEXT("S+Z+F5"),TEXT("S+Z+F6"),TEXT("S+Z+F7"),TEXT("S+Z+F8"),TEXT("A+Z+1"),TEXT("A+Z+2"),TEXT("A+Z+3"),TEXT("A+Z+4"),TEXT("A+Z+5"),TEXT("A+Z+6"),TEXT("A+Z+7"),TEXT("A+Z+8"),TEXT("A+Z+9"),TEXT("A+Z+0"),TEXT("A+Z+N"),TEXT("A+Z+I"),TEXT("A+Z+T"),TEXT("A+Z+Y"),TEXT("A+Z+B"),TEXT("A+Z+V"),TEXT("A+Z+F1"),TEXT("A+Z+F2"),TEXT("A+Z+F3"),TEXT("A+Z+F4"),TEXT("A+Z+F5"),TEXT("A+Z+F6"),TEXT("A+Z+F7"),TEXT("A+Z+F8"),TEXT("Z+SA+1"),TEXT("Z+SA+2"),TEXT("Z+SA+3"),TEXT("Z+SA+4")};
+        TEXT("S+Z+1"),TEXT("S+Z+2"),TEXT("S+Z+3"),TEXT("S+Z+4"),TEXT("S+Z+5"),TEXT("S+Z+6"),TEXT("S+Z+7"),TEXT("S+Z+8"),TEXT("S+Z+9"),TEXT("S+Z+0"),TEXT("S+Z+N"),TEXT("S+Z+I"),TEXT("S+Z+T"),TEXT("S+Z+Y"),TEXT("S+Z+B"),TEXT("S+Z+V"),TEXT("S+Z+F1"),TEXT("S+Z+F2"),TEXT("S+Z+F3"),TEXT("S+Z+F4"),TEXT("S+Z+F5"),TEXT("S+Z+F6"),TEXT("S+Z+F7"),TEXT("S+Z+F8"),TEXT("A+Z+1"),TEXT("A+Z+2"),TEXT("A+Z+3"),TEXT("A+Z+4"),TEXT("A+Z+5"),TEXT("A+Z+6"),TEXT("A+Z+7"),TEXT("A+Z+8"),TEXT("A+Z+9"),TEXT("A+Z+0"),TEXT("A+Z+N"),TEXT("A+Z+I"),TEXT("A+Z+T"),TEXT("A+Z+Y"),TEXT("A+Z+B"),TEXT("A+Z+V"),TEXT("A+Z+F1"),TEXT("A+Z+F2"),TEXT("A+Z+F3"),TEXT("A+Z+F4"),TEXT("A+Z+F5"),TEXT("A+Z+F6"),TEXT("A+Z+F7"),TEXT("A+Z+F8"),TEXT("Z+SA+1"),TEXT("Z+SA+2"),TEXT("Z+SA+3"),TEXT("Z+SA+4"),TEXT("Z+SA+5"),TEXT("Z+SA+6"),TEXT("Z+SA+7"),TEXT("Z+SA+8")};
     static_assert(UE_ARRAY_COUNT(Codes)==UE_ARRAY_COUNT(Stops));
     inline constexpr int PageCount=(UE_ARRAY_COUNT(Stops)+PageSize-1)/PageSize;
     static_assert(PageCount==8);
@@ -1182,6 +1186,130 @@ namespace SLPlaces
         UE_LOG(LogTemp,Display,TEXT("SL_VISIT key=%s ground=%.0f name=%s"),Codes[I],Hit.ImpactPoint.Z,Stop.Name);
         return true;
     }
+    // Standalone exploration atlas. Keep travel authority and fares in Act() for network sessions.
+    struct FAtlas {
+        static constexpr int Rows=8;
+        static constexpr int Total=int(UE_ARRAY_COUNT(Stops));
+        TWeakObjectPtr<APlayerController> Owner;
+        TArray<int> Order;
+        int Sort=0,Offset=0,Hovered=INDEX_NONE,TabHit=INDEX_NONE,ArrowHit=0,ShortcutBank=-1;
+        bool CloseHit=false,WasVisible=false;
+        double RetryUntil=0.,NextProbe=0.;
+        int Pending=INDEX_NONE;
+        FVector2D Pins[Rows],Anchors[Rows];
+        int Visible()const{return FMath::Min(Rows,Order.Num()-Offset);}
+        int Pages()const{return (Order.Num()+Rows-1)/Rows;}
+        static FVector2D Project(FVector P){
+            return FVector2D(46.+(P.X+200100.)*.00156,113.+(P.Y+50100.)*.00156);
+        }
+        void Filter(int Kind,FVector Where,int Bank=-1){
+            Sort=Kind;Offset=0;ShortcutBank=Bank;Order.Reset(Total);
+            if(Bank>=0){
+                for(int I=Bank*PageSize;I<FMath::Min(Total,(Bank+1)*PageSize);++I)Order.Add(I);
+                return;
+            }
+            for(int I=Total-1;I>=0;--I)Order.Add(I);
+            if(Sort==1)Order.StableSort([Where](int A,int B){
+                return FVector::DistSquared2D(Stops[A].Ground,Where)<FVector::DistSquared2D(Stops[B].Ground,Where);
+            });
+            if(Sort==2)Order.StableSort([](int A,int B){
+                return FCString::Stricmp(Stops[A].Name,Stops[B].Name)<0;
+            });
+        }
+        void Move(int Step){
+            const int N=Pages();
+            if(N>0)Offset=Rows*((Offset/Rows+N+Step)%N);
+        }
+        void Layout(APlayerController* PC){
+            const int N=Visible();
+            for(int J=0;J<N;++J){
+                const FVector2D Home=Project(Stops[Order[Offset+J]].Ground);
+                Anchors[J]=Home;
+                // Spread only overlapping symbols, keeping a fine leader to each true position.
+                for(int K=0;K<=96;++K){
+                    const double T=2.39996323*K,R=K==0?0.:27.+8.*FMath::Sqrt(double(K));
+                    FVector2D Candidate=Home+FVector2D(R*FMath::Cos(T),R*FMath::Sin(T));
+                    Candidate.X=FMath::Clamp(Candidate.X,60.,500.);
+                    Candidate.Y=FMath::Clamp(Candidate.Y,89.,567.);
+                    bool Free=true;
+                    for(int L=0;L<J;++L)if((Pins[L]-Candidate).SizeSquared()<30.*30.){Free=false;break;}
+                    Pins[J]=Candidate;
+                    if(Free)break;
+                }
+            }
+            Hovered=TabHit=INDEX_NONE;ArrowHit=0;CloseHit=false;
+            int32 Width=0,Height=0;float MX=0.f,MY=0.f;
+            PC->GetViewportSize(Width,Height);
+            if(Width<=0 || Height<=0 || !PC->GetMousePosition(MX,MY))return;
+            const float Scale=FMath::Min(Width/1000.f,Height/650.f);
+            const double X=(MX-.5*Width)/Scale+500.,Y=(MY-.5*Height)/Scale+325.;
+            for(int J=0;J<N;++J){
+                const double Top=140.+51.*J;
+                if((X>=544. && X<954. && Y>=Top && Y<Top+47.) ||
+                    (Pins[J]-FVector2D(X,Y)).SizeSquared()<=14.*14.)Hovered=J;
+            }
+            for(int K=0;K<3;++K)if(X>=544.+K*139. && X<676.+K*139. && Y>=86. && Y<122.)TabHit=K;
+            if(Y>=559. && Y<599.)ArrowHit=X>=544. && X<666.?-1:X>=832. && X<954.?1:0;
+            CloseHit=X>=826. && X<954. && Y>=30. && Y<72.;
+        }
+        void Release(){
+            if(auto* PC=Owner.Get()){
+                PC->bShowMouseCursor=WasVisible;
+                if(!WasVisible)PC->SetInputMode(FInputModeGameOnly());
+            }
+            Owner.Reset();Pending=INDEX_NONE;Hovered=INDEX_NONE;ShortcutBank=-1;
+            PagingOwner.Reset();Browsing=0;
+        }
+        bool Handle(ASLRunner* P,APlayerController* PC,UWorld* W){
+            if(!P->bMap || !P->bPhone || !PC->IsLocalController() || W->GetNetMode()!=NM_Standalone){
+                if(Owner.IsValid())Release();
+                return false;
+            }
+            if(Owner.Get()!=PC){
+                Release();Owner=PC;WasVisible=PC->bShowMouseCursor;
+                FInputModeGameAndUI Mode;
+                Mode.SetHideCursorDuringCapture(false).SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
+                PC->SetInputMode(Mode);PC->bShowMouseCursor=true;
+                Filter(0,P->GetActorLocation());
+                Layout(PC);
+                return true;
+            }
+            const int Held=Page(PC);
+            if(Held>0 && Held!=ShortcutBank)Filter(3,P->GetActorLocation(),Held);
+            if(!Held && ShortcutBank>0 && !Latched(PC))Filter(0,P->GetActorLocation());
+            Layout(PC);
+            const bool Click=PC->WasInputKeyJustPressed(EKeys::LeftMouseButton);
+            if((Click && CloseHit) || PC->WasInputKeyJustPressed(EKeys::Escape)){
+                P->bPhone=P->bMap=false;Release();return true;
+            }
+            if(Click && TabHit!=INDEX_NONE){
+                Pending=INDEX_NONE;
+                PagingOwner.Reset();Browsing=0;
+                Filter(TabHit,P->GetActorLocation());Layout(PC);return true;
+            }
+            const int Turn=Click?ArrowHit:int(PC->WasInputKeyJustPressed(EKeys::MouseScrollDown))-
+                int(PC->WasInputKeyJustPressed(EKeys::MouseScrollUp));
+            if(Turn){Pending=INDEX_NONE;Move(Turn);Layout(PC);return true;}
+            const double Now=W->GetRealTimeSeconds();
+            if(Click && Hovered!=INDEX_NONE){
+                Pending=Order[Offset+Hovered];RetryUntil=Now+3.;NextProbe=Now;
+            }
+            if(Pending==INDEX_NONE)return false;
+            if(Now>=NextProbe){
+                const int Target=Pending;
+                if(Visit(W,PC,P,Target)){
+                    Release();P->ClientNotice(Stops[Target].Name);return true;
+                }
+                NextProbe=Now+.24;
+                if(Now>=RetryUntil){
+                    Pending=INDEX_NONE;
+                    P->ClientNotice(TEXT("Ziel blockiert · anderen Ort wählen"));
+                }
+            }
+            return true;
+        }
+    };
+    inline FAtlas Atlas;
 #if !UE_BUILD_SHIPPING
 #include "SLReitRoute.inl"
 #endif
@@ -1189,7 +1317,10 @@ namespace SLPlaces
     {
         auto* PC=World->GetFirstPlayerController();
         auto* Player=PC?Cast<ASLRunner>(PC->GetPawn()):nullptr;
-        if(!Player || Player->bJoinAddress) return;
+        if(!Player || Player->bJoinAddress){
+            if(Atlas.Owner.IsValid() && Atlas.Owner->GetWorld()==World)Atlas.Release();
+            return;
+        }
 #if !UE_BUILD_SHIPPING
         static const bool ReitRun=FParse::Param(FCommandLine::Get(),TEXT("SLReitTest")) ||
             FParse::Param(FCommandLine::Get(),TEXT("SLReitschule"));
@@ -1202,7 +1333,17 @@ namespace SLPlaces
             }
         }
 #endif
-        if(World->GetNetMode()==NM_Standalone && Field->Phase==ESLRound::Explore && SLLanes::Ride::Update(Player,PC,World))return;
+        if(World->GetNetMode()==NM_Standalone && Field->Phase==ESLRound::Explore){
+            if(SLLanes::Ride::Update(Player,PC,World)){
+                if(Atlas.Owner.IsValid())Atlas.Release();
+                if(Player->bMap){
+                    Player->bPhone=Player->bMap=false;
+                    Player->ClientNotice(TEXT("Vor der Schnellreise aussteigen"));
+                }
+                return;
+            }
+            if(Atlas.Handle(Player,PC,World))return;
+        }
         // Development builds inherit view-mode shortcuts from BaseInput.ini. Reserve
         // our local exploration keys on the live input object, including after travel.
         static TWeakObjectPtr<UPlayerInput> CheckedInput;
@@ -1229,6 +1370,7 @@ namespace SLPlaces
             if(Step){
                 Browsing=(Page(PC)+PageCount+Step)%PageCount;
                 PagingOwner=PC;
+                Atlas.Filter(3,Pos,Browsing);Atlas.Layout(PC);
                 return;
             }
         }
@@ -1236,7 +1378,7 @@ namespace SLPlaces
         // Local exploration only. Advance once per key press, including after
         // walking away from the last viewpoint. A failed landing skips no steps.
         if(!Player->bMap && Field->Phase==ESLRound::Explore && PC->WasInputKeyJustPressed(EKeys::U)){
-            static constexpr int Tour[]={4,111,17,106,107,108,109,110,112,113,114,115,116,117,118,119,120,121,122,123,124,125,126,127,128,129,130,131,132,133,134,135,136,137,138,139,140,141,142,143,144,145,146,147,148,149,150,151,152,153,154,155,156,157,158,159,160,161,162,163,164,165,166,167,168,169,170,171};
+            static constexpr int Tour[]={4,111,17,106,107,108,109,110,112,113,114,115,116,117,118,119,120,121,122,123,124,125,126,127,128,129,130,131,132,133,134,135,136,137,138,139,140,141,142,143,144,145,146,147,148,149,150,151,152,153,154,155,156,157,158,159,160,161,162,163,164,165,166,167,168,169,170,171,172,173,174,175};
             static TWeakObjectPtr<ASLRunner> TourOwner;
             static int Next=0;
             if(TourOwner.Get()!=Player){TourOwner=Player;Next=0;}
@@ -1255,13 +1397,14 @@ namespace SLPlaces
             EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,EKeys::Five,EKeys::Six,EKeys::Seven,EKeys::Eight,EKeys::Nine,EKeys::Zero,EKeys::N,EKeys::I,EKeys::T,EKeys::Y,EKeys::B,EKeys::V,EKeys::F1,EKeys::F2,EKeys::F3,EKeys::F4,EKeys::F5,EKeys::F6,EKeys::F7,EKeys::F8,
             EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,EKeys::Five,EKeys::Six,EKeys::Seven,EKeys::Eight,EKeys::Nine,EKeys::Zero,
             EKeys::N,EKeys::I,EKeys::T,EKeys::Y,EKeys::B,EKeys::V,EKeys::F1,EKeys::F2,EKeys::F3,EKeys::F4,EKeys::F5,EKeys::F6,EKeys::F7,EKeys::F8,
-            EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,EKeys::Five,EKeys::Six,EKeys::Seven,EKeys::Eight,EKeys::Nine,EKeys::Zero,EKeys::N,EKeys::I,EKeys::T,EKeys::Y,EKeys::B,EKeys::V,EKeys::F1,EKeys::F2,EKeys::F3,EKeys::F4,EKeys::F5,EKeys::F6,EKeys::F7,EKeys::F8,EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,EKeys::Five,EKeys::Six,EKeys::Seven,EKeys::Eight,EKeys::Nine,EKeys::Zero,EKeys::N,EKeys::I,EKeys::T,EKeys::Y,EKeys::B,EKeys::V,EKeys::F1,EKeys::F2,EKeys::F3,EKeys::F4,EKeys::F5,EKeys::F6,EKeys::F7,EKeys::F8,EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four};
+            EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,EKeys::Five,EKeys::Six,EKeys::Seven,EKeys::Eight,EKeys::Nine,EKeys::Zero,EKeys::N,EKeys::I,EKeys::T,EKeys::Y,EKeys::B,EKeys::V,EKeys::F1,EKeys::F2,EKeys::F3,EKeys::F4,EKeys::F5,EKeys::F6,EKeys::F7,EKeys::F8,EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,EKeys::Five,EKeys::Six,EKeys::Seven,EKeys::Eight,EKeys::Nine,EKeys::Zero,EKeys::N,EKeys::I,EKeys::T,EKeys::Y,EKeys::B,EKeys::V,EKeys::F1,EKeys::F2,EKeys::F3,EKeys::F4,EKeys::F5,EKeys::F6,EKeys::F7,EKeys::F8,EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,EKeys::Five,EKeys::Six,EKeys::Seven,EKeys::Eight};
         static_assert(UE_ARRAY_COUNT(Keys)==UE_ARRAY_COUNT(Stops));
         // Travel and the on-screen map must select the same range, including on macOS Option.
         const int First=Player->bMap?Page(PC)*PageSize:0;
         for(int I=First;I<FMath::Min(First+PageSize,int(UE_ARRAY_COUNT(Keys)));++I) if(PC->WasInputKeyJustPressed(Keys[I]))
         {
-            if(!Visit(World,PC,Player,I)) Player->ClientNotice(TEXT("Ziel nicht verfügbar"));
+            if(Visit(World,PC,Player,I)){if(Atlas.Owner.IsValid())Atlas.Release();}
+            else Player->ClientNotice(TEXT("Ziel nicht verfügbar"));
             return;
         }
         if(PC->WasInputKeyJustPressed(EKeys::E) && FVector::Dist2D(Pos,FVector(1350,-4570,3439))<268.) Player->ClientNotice(TEXT("Kaffee am Münster   ·   Merci!"));
@@ -1272,7 +1415,12 @@ void ASLGameMode::Tick(float Dt)
 {
     Super::Tick(Dt);
     auto* Field = GetGameState<ASLFieldState>();
-    if (!Field || !Field->bSurveyLoaded) return;
+    if (!Field || !Field->bSurveyLoaded || GetNetMode()!=NM_Standalone)
+    {
+        auto& Atlas=SLPlaces::Atlas;
+        if(Atlas.Owner.IsValid() && Atlas.Owner->GetWorld()==GetWorld())Atlas.Release();
+        if(!Field || !Field->bSurveyLoaded)return;
+    }
     if (GetNetMode() == NM_Standalone)
     {
         Field->Phase = ESLRound::Explore;
@@ -1570,6 +1718,97 @@ void ASLHud::DrawHUD()
     const auto& Bag = P->Pocket;
     const bool Explore = Field->Phase == ESLRound::Explore && Field->bSurveyLoaded;
     const FLinearColor Quiet(.64f,.71f,.73f);
+    // Full-canvas local atlas. The phone below remains the paid multiplayer map.
+    if(Explore && P->bMap && P->bPhone && GetWorld()->GetNetMode()==NM_Standalone){
+        const auto& Map=SLPlaces::Atlas;
+        if(Map.Owner.Get()!=PlayerOwner || Map.Order.IsEmpty())return;
+        const float OX=(W-1000.f)*.5f,OY=(Canvas->SizeY/S-650.f)*.5f;
+        const FLinearColor Base(.008f,.017f,.021f,1.f),Sea(.016f,.036f,.041f,1.f);
+        const FLinearColor Accent(.20f,.91f,.66f,1.f),Pale(.53f,.68f,.69f),Focus(.044f,.115f,.115f);
+        auto Panel=[&](float A,float B,float DX,float DY,FLinearColor Color){
+            DrawRect(Color,(OX+A)*S,(OY+B)*S,DX*S,DY*S);
+        };
+        auto Print=[&](const FString& Text,float A,float B,FLinearColor Color,float Scale=1.f){
+            Label(Text,OX+A,OY+B,Scale,Color);
+        };
+        auto Stroke=[&](FVector2D A,FVector2D B,FLinearColor Color,float Size){
+            DrawLine((OX+A.X)*S,(OY+A.Y)*S,(OX+B.X)*S,(OY+B.Y)*S,Color,Size*S);
+        };
+        auto Disc=[&](FVector2D Centre,float Radius,FLinearColor Color){
+            for(int D=-int(Radius);D<=int(Radius);D+=2){
+                const float Half=FMath::Sqrt(FMath::Max(.01f,Radius*Radius-D*D));
+                Panel(Centre.X-Half,Centre.Y+D,2*Half,2.1f,Color);
+            }
+        };
+        DrawRect(FLinearColor(0.f,.006f,.01f,.6f),0,0,Canvas->SizeX,Canvas->SizeY);
+        Panel(23,19,954,610,Base);
+        Panel(46,44,22,22,Red);Panel(56,48,3,14,White);Panel(50,54,15,3,White);
+        Print(TEXT("BERN"),82,39,White,1.77f);
+        Print(FString::Printf(TEXT("%d Orte   /   Freies Erkunden"),Map.Total),180,47,Pale,1.02f);
+        Panel(826,30,128,42,Map.CloseHit?Focus:Sea);
+        Print(TEXT("Schliessen   M"),844,44,Map.CloseHit?Accent:White,.96f);
+        Panel(46,79,468,502,Sea);
+        if(!bTriedMap){
+            bTriedMap=true;
+            TArray<uint8> PNG;
+            const FString Path=FPaths::ProjectContentDir()/TEXT("Geo/Bern/region.png");
+            if(FFileHelper::LoadFileToArray(PNG,*Path))PhoneMap=FImageUtils::ImportBufferAsTexture2D(PNG);
+        }
+        if(PhoneMap){
+            DrawTextureSimple(PhoneMap.Get(),(OX+46)*S,(OY+113)*S,468*S/float(PhoneMap->GetSizeX()),false);
+            Panel(46,113,468,468,FLinearColor(.01f,.03f,.04f,.17f));
+        }
+        auto Project=[](const FVector& Point){return SLPlaces::FAtlas::Project(Point);};
+        using FNorth=SLBernStreet::FBuilder;
+        auto Trace=[&](const auto& Route){
+            for(int J=1;J<int(UE_ARRAY_COUNT(Route));++J){
+                const auto A=Project(Route[J-1]),B=Project(Route[J]);
+                if(A.Y>=79. && B.Y>=79. && A.Y<581. && B.Y<581.)Stroke(A,B,Pale,1.3f);
+            }
+        };
+        Trace(FNorth::Neubrueck);Trace(FNorth::Schuetzenmatt);Trace(FNorth::BollwerkNord);
+        Panel(46,88,59,20,Base);Print(TEXT("NORD"),54,91,Pale,.85f);
+        const auto Here=Project(P->GetActorLocation());
+        Disc(Here,7,Base);Disc(Here,5,White);
+        const FVector View=FRotator(0,P->GetControlRotation().Yaw,0).Vector();
+        Stroke(Here,Here+FVector2D(View.X,View.Y)*15.,White,2.f);
+        for(int J=0;J<Map.Visible();++J){
+            const auto A=Map.Anchors[J],B=Map.Pins[J];
+            if((A-B).SizeSquared()>9.){Stroke(A,B,Base,2.8f);Stroke(A,B,White,1.f);Disc(A,2,White);}
+        }
+        const TCHAR* Names[]={TEXT("Neueste"),TEXT("In der Nähe"),TEXT("A – Z")};
+        for(int J=0;J<3;++J){
+            const bool Selected=J==Map.Sort;
+            Panel(544+J*139,86,132,36,Selected?Accent:Map.TabHit==J?Focus:Sea);
+            Print(Names[J],565+J*139,96,Selected?Base:White,1.01f);
+        }
+        for(int J=0;J<Map.Visible();++J){
+            const int I=Map.Order[Map.Offset+J];
+            const auto& Stop=SLPlaces::Stops[I];
+            const auto Pin=Map.Pins[J];
+            const bool Active=Map.Hovered==J || Map.Pending==I;
+            const float Y=140.f+51.f*J;
+            Panel(544,Y,410,47,Active?Focus:Sea);
+            if(Active)Panel(544,Y,3,47,Accent);
+            Disc(Pin,14,Base);Disc(Pin,11,Active?Accent:White);
+            Print(FString::FromInt(J+1),Pin.X-4,Pin.Y-7,Base,.98f);
+            Print(FString::FromInt(J+1),560,Y+14,Active?Accent:Pale,1.06f);
+            const FString Place(Stop.Name);
+            float TW=0,TH=0;
+            GetTextSize(Place,TW,TH,nullptr,1.f);
+            Print(Place,590,Y+7,White,FMath::Min(1.12f,264.f/FMath::Max(TW,1.f)));
+            const int Metres=FMath::RoundToInt32(FVector::Dist2D(P->GetActorLocation(),Stop.Ground)*.01);
+            Print(FString::Printf(TEXT("%d m    ·    %s"),Metres,SLPlaces::Codes[I]),590,Y+27,Pale,.85f);
+            Print(Map.Pending==I?TEXT("Lädt ..."):Active?TEXT("Los  >"):TEXT(">"),Active?883:928,Y+15,Active?Accent:Pale);
+        }
+        Panel(544,559,122,40,Map.ArrowHit<0?Focus:Sea);Panel(832,559,122,40,Map.ArrowHit>0?Focus:Sea);
+        Print(TEXT("<   Zurück"),566,571,White);Print(TEXT("Weiter   >"),857,571,White);
+        Print(FString::Printf(TEXT("%d   /   %d"),1+Map.Offset/Map.Rows,Map.Pages()),722,571,Pale);
+        if(P->NoticeUntil>GetWorld()->GetRealTimeSeconds())Print(P->Notice,46,595,Accent,.91f);
+        else Print(TEXT("Ort oder Nummer anklicken   ·   Mausrad blättert"),46,595,Pale,.92f);
+        Print(TEXT("© swisstopo"),872,606,Pale,.72f);
+        return;
+    }
     if (Explore && P->bHideFieldHud && !P->bPhone) return;
     if (Explore)
     {
@@ -1639,7 +1878,7 @@ void ASLHud::DrawHUD()
             DrawRect(Red,18*S,Bottom*S,2.5f*S,46*S);
             Label(TEXT("Shift + W / X   Sprint"),30,Bottom+6,.88f,White);
             Label(TEXT("WASD   Laufen     2× Leertaste   Doppelsprung"),157,Bottom+6,.86f,White);
-            Label(TEXT("U   Rundgang    M   Karte    E   Sitzen    C   Kamera    L   Licht    H   HUD"),30,Bottom+26,.79f,Quiet);
+            Label(TEXT("M   Karte & Schnellreise    U   Tour    E   Sitzen    C   Kamera    H   HUD"),30,Bottom+26,.79f,Quiet);
         }
     }
     else
