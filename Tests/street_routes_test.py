@@ -15,6 +15,7 @@ code = (bern.SRC/'SLStreetRoutes.inl').read_text()
 field = (bern.SRC/'SLField.cpp').read_text()
 streets = re.findall(r'{Grid::(\w+)(?:\+(\d+))?,(\d+),(\w+)Levels,', code)
 models = list(map(int, re.search(r'int Models\[\]=\{([^}]+)', code)[1].split(',')))
+bridge = field.split('constexpr double Begins[Moving]', 1)[1].split('if(CarState)CarState->LaneTimer', 1)[0]
 
 
 def knots(name):
@@ -81,6 +82,52 @@ def walls(cell):
 
 
 class StreetRoutes(unittest.TestCase):
+    def test_bridge_reveal_checks_whole_footprint_before_showing(self):
+        setup = bridge.split('auto Room=',1)[1].split('Show(Visible);',1)[0]
+        for token in ('Local->GetActorLocation()-Centre', 'Ride::Touch(Other,Centre,Flat,Size)',
+                      'ParkedAhead(W,Centre,Flat,Size.X,Size.Y,1.)',
+                      'ParkedAhead(W,Centre,-Flat,Size.X,Size.Y,1.)',
+                      'Ride::WalkerInLane(FleetNow,Centre,Centre,Flat,Flat,Size,0.)',
+                      'if(Visible && Vehicle->IsHidden())', 'if(!Room(P))'):
+            self.assertIn(token,setup)
+        # A forward obstacle scan alone misses a parked car under the tail.
+        for half in (95,218):
+            for obstacle in (95,240):
+                for x in range(-620,621):
+                    def free(sign):
+                        return x*sign < 0 or x*sign > half+obstacle+50
+                    self.assertEqual(free(1) and free(-1), abs(x)>half+obstacle+50)
+
+    def test_bridge_restart_stays_offscreen_with_spectator_at_entrance(self):
+        retry = bridge.split('if(CheckEntry){',1)[1].split('Vehicle->SetActorLocation(Entry)',1)[0]
+        for token in ('Retry=Now+.35', 'Camera->GetCameraLocation()', 'Camera->GetCameraRotation()',
+                      'if(Outside(P))', 'if(!Outside(Entry))continue;', 'Neighbours.ContainsByPredicate',
+                      '!Room(Entry)', 'Show(false)'):
+            self.assertIn(token,retry)
+        self.assertNotIn('Queue>',bridge)
+        offsets = list(map(float,re.search(r'for\(double Offset:\{([\d.,]+)\}',retry)[1].split(',')))
+        limit = float(re.search(r'Square\(([\d.]+)\)',retry)[1])
+        spacing = float(re.search(r'DistSquared2D\(Q,Entry\)<FMath::Square\(([\d.]+)\)',retry)[1])
+        self.assertEqual(offsets[0],0.)
+        self.assertGreater(limit,7950.)
+        for direction in (-1,1):
+            start = -17400 if direction>0 else 13400
+            for along in range(-900,901,25):
+                player = start+direction*along
+                for look in (-1,1):
+                    for arm in (0,350,590):
+                        eye = player-look*arm
+                        options = [start+direction*d for d in offsets]
+                        def outside(p):
+                            return abs(p-player)>limit or (p-eye)*look < -300
+                        valid = [p for p in options if outside(p) and abs(p-player)>550]
+                        self.assertTrue(valid)
+                        self.assertTrue(all(-17400<=p<=13400 for p in valid))
+                        # A preceding vehicle still reserves its full lane gap.
+                        next_choices = [p for p in valid if abs(p-valid[0])>=spacing]
+                        self.assertNotIn(valid[0],next_choices)
+                        self.assertTrue(all(outside(p) for p in next_choices))
+
     def test_inventory_and_timer_ownership(self):
         self.assertEqual(len(streets), 5)
         self.assertEqual(len(models), int(re.search(r'ExtraTraffic=(\d+)', code)[1]))

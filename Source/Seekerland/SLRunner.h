@@ -73,6 +73,7 @@ public:
     void RequestContactClips();
     bool ContactPose(int32 Take,double Seconds,int32 Hand,FSLContactPose& Pose) const;
     void PlayContactSound(FVector Location,int32 Variant);
+    void FrameMelee(double Hold,bool bPlayerAttack=false);
     virtual void BeginPlay() override;
     virtual void CalcCamera(float DeltaTime, FMinimalViewInfo& OutResult) override;
     virtual void EndPlay(const EEndPlayReason::Type Reason) override;
@@ -172,6 +173,7 @@ private:
     void ToggleInertia();
     void UpdateCameraRig(float Dt);
     double FallBlend=0.;
+    double MeleeUntil=-1.,MeleeBlend=0.,WindupUntil=-1.,StrikeYaw=0.;
 #if !UE_BUILD_SHIPPING
     void SampleBernFrame(bool Mounted,bool Down);
 #endif

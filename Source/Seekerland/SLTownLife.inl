@@ -347,7 +347,7 @@ struct FTownAction
             }
         }else{
             const bool Falling=Move==EMove::Down;
-            const double Brace=Ramp(0.,.14)*(1.-Ramp(.18,.62));
+            const double Brace=Ramp(0.,.14)*(1.-Ramp(.18,Move==EMove::Stagger?.54:.62));
             const double Fall=Falling?Ramp(.065,.64):0.;
             const double Down=Fall*(1.-Ramp(3.85,4.95));
             const double Bounce=Ramp(.63,.715)*(1.-Ramp(.715,.89))*Down;
@@ -358,7 +358,7 @@ struct FTownAction
             const double Rise=Falling?Ramp(3.82,4.45)*(1.-Ramp(4.50,5.30)):0.;
             Turn(Joint(TEXT("spine_01")),FQuat(Up^Away,.47),Brace);
             Turn(Joint(TEXT("neck_01")),FQuat(Up^Away,.28),Brace);
-            const double Recoil=Take?Ramp(0.,.095)*(1.-Ramp(Falling?.17:.31,Falling?.4:.60)):0.;
+            const double Recoil=Take?Ramp(0.,.095)*(1.-Ramp(Falling?.17:.28,Falling?.4:.52)):0.;
             if(Take){
                 Turn(Joint(TEXT("spine_02")),FQuat(Up,Take->Twist*.46),Recoil);
                 Turn(Joint(TEXT("spine_03")),FQuat(Up^Away,FMath::Abs(Take->Lean)*.37),Recoil);
@@ -448,7 +448,7 @@ struct FTownAction
             Pose(Mesh,Move,Push,T,Sampled?&Sample:nullptr,Beat,Lead);
         });
         Layers.Add({Mesh,Mesh->GetOwner(),Mesh->RegisterOnBoneTransformsFinalizedDelegate(Call),Move,
-                    Now+(Swing?.58:Move==EMove::Stagger?.62:Move==EMove::Flinch?.94:Move==EMove::Hurt?3.25:
+                    Now+(Swing?.58:Move==EMove::Stagger?.54:Move==EMove::Flinch?.94:Move==EMove::Hurt?3.25:
                          Move==EMove::Parry?.46:Move==EMove::Brace?.8:Move==EMove::Slip?.42:HoldsRoute?5.3:2.),HoldsRoute});
     }
 
@@ -474,12 +474,27 @@ struct FTownAction
         UWorld* W=Field->GetWorld();
         auto* PC=W->GetFirstPlayerController();
         auto* Player=PC?Cast<ASLRunner>(PC->GetPawn()):nullptr;
+        auto CannotStrike=[&](){
+            return !Player || Field->Phase!=ESLRound::Explore || Player->bPhone || Player->bMap ||
+                Player->ActorHasTag(TEXT("SLKnockedOut")) || Player->ActorHasTag(TEXT("SL.TramPassenger")) ||
+                Player->bJoinAddress || Player->bSeated || Player->bInRiver || Player->bIsCrouched ||
+                Player->Pocket.bOut || Player->ActorHasTag(FName(TEXT("SLMounted"))) ||
+                !Player->GetCharacterMovement()->IsMovingOnGround() ||
+                Player->GetVelocity().Size2D()>385. || Player->IsHidden();
+        };
+        // A slow frame can contain both impacts. Resolve the earlier one
+        // before its victim cancels the other swing. Keep the usual NPC-first
+        // order on exact ties. Respond can append to Responses, so finish the
+        // scan before resolving any hit.
+        if(Impact>=0. && Now>=Impact && !Responses.IsEmpty()){
+            double FirstCounter=Now+1.;
+            for(const FResponse& R:Responses)
+                if(R.Contact>=0. && R.Contact<=Now)FirstCounter=FMath::Min(FirstCounter,R.Contact);
+            if(FirstCounter<=Now && Impact<FirstCounter && !CannotStrike())
+                ResolvePlayerBlow(W,Player,Crowd,Now);
+        }
         Encounter(W,PC,Player,Crowd,Now,Field->Phase==ESLRound::Explore);
-        if(!Player || Field->Phase!=ESLRound::Explore || Player->bPhone || Player->bMap ||
-           Player->ActorHasTag(TEXT("SLKnockedOut")) || Player->ActorHasTag(TEXT("SL.TramPassenger")) ||
-           Player->bJoinAddress || Player->bSeated || Player->bInRiver || Player->bIsCrouched ||
-           Player->Pocket.bOut || Player->ActorHasTag(FName(TEXT("SLMounted"))) || !Player->GetCharacterMovement()->IsMovingOnGround() ||
-           Player->GetVelocity().Size2D()>385. || Player->IsHidden()){
+        if(CannotStrike()){
             LowerGuard(); RiposteOpen=-1.; Impact=ChainUntil=SwingEnd=ParryAt=-1.; return;
         }
         // Closing the atlas or arriving can clear bMap before this frame's town timer.
@@ -510,8 +525,14 @@ struct FTownAction
             Hand=Continuing?1-Hand:1;
             const double Beat=Hand?.213:.171;
             Start(Player->GetMesh(),EMove::Swing,FVector::ZeroVector,Now,Player,Hand,Beat,ComboStep==2);
-            Attacker=Player; Impact=Now+Beat; Next=Now+(Hand?.743:.68); SwingEnd=Next;
+            Player->FrameMelee(1.45,true);
+            Attacker=Player; Impact=Now+Beat; Next=Now+(Hand?.64:.60); SwingEnd=Next;
         }
+        if(Impact>=0. && Now>=Impact)ResolvePlayerBlow(W,Player,Crowd,Now);
+    }
+
+    void ResolvePlayerBlow(UWorld* W,ASLRunner* Player,FResidentMotion& Crowd,double Now)
+    {
         if(Impact<0. || Now<Impact)return;
         const double Late=Now-Impact;
         Impact=-1.;
@@ -529,7 +550,12 @@ struct FTownAction
             if(!Person || Person->IsHidden())continue;
             if(Person->ActorHasTag(FTownClock::Tag())){
                 const auto* R=FindResponse(Person);
-                if(!R || (Now<R->Stop && R->Contact<0.))continue;
+                if(!R)continue;
+                // A sidestepped punch still has a follow-through. Its movement
+                // pause must not grant immunity to the player's counter.
+                if(Now<R->Stop && R->Contact<0. && !Layers.ContainsByPredicate([Person](const FLayer& L){
+                    return L.Subject.Get()==Person && L.Move==EMove::Swing;
+                }))continue;
             }
             const FVector Offset=Person->GetActorLocation()-From;
             const double Range=Offset.Size2D();
@@ -541,7 +567,8 @@ struct FTownAction
                 // Different crowd blueprints place their origin at the floor or capsule centre.
                 const FVector Point=M->GetComponentLocation()+FVector(0,0,90);
                 if(FMath::Abs(Point.Z-From.Z)>65. ||
-                   W->LineTraceTestByChannel(Chest,Point+FVector(0,0,33),ECC_Visibility,Trace)) continue;
+                   W->LineTraceTestByChannel(Chest,Point+FVector(0,0,33),ECC_Visibility,Trace) ||
+                   !ClearPunch(Crowd,Player,Person,Chest,Point+FVector(0,0,33))) continue;
                 Body=M; Centre=Point; Closest=Range;
                 Direction=Range>1.?Offset.GetSafeNormal2D():Facing; break;
             }
@@ -598,7 +625,7 @@ struct FTownAction
         const auto* Current=FindResponse(Person);
         const bool Joined=WitnessBody && WitnessBody->GetOwner()==Friend;
         const bool Group=Joined || (Current && Current->Mode==EResponse::Pursue);
-        Respond(Body,Player,Group,Down,Now,Down?5.3:.62);
+        Respond(Body,Player,Group,Down,Now,Down?5.3:.54);
         if(!Down){
             if(auto* Impacted=FindResponse(Person)){
                 Impacted->RecoilDir=Direction;
@@ -987,6 +1014,15 @@ struct FTownLife
         }
         Job(TEXT("SL.Bern34Change"),Platform(1,7,350,119),Platform(1,7,1950,119),-39,141,5,7,ECue::CheckTime);
         Job(TEXT("SL.Bern34Wait"),Platform(1,8,160,132),Platform(1,8,850,132),-39,141,7,8);
+        // Leave bay 7 to the map and its waiting space. A commuter checks
+        // the time on the south side of bay 8. The next traveller reads the
+        // hanging hall / Welle sign from either end of bay 9.
+        for(int Island:{4,5}){
+            Job(Island==4?TEXT("SL.Bern910Change"):TEXT("SL.Bern1213Change"),
+                Platform(Island,8,215,148),Platform(Island,8,845,148),-40,139,6,8,ECue::CheckTime);
+            Job(Island==4?TEXT("SL.Bern910Board"):TEXT("SL.Bern1213Board"),
+                Platform(Island,9,185,-70),Platform(Island,9,855,-70),-13,130,8,10,ECue::Monitor);
+        }
         // Keep adjacent speakers distinct.
         for(int32 I=0;I<7;++I) Swap(Style[I],Style[Rng.RandRange(I,6)]);
         Style[7]=Style[0]; Style[8]=Style[3]; Style[9]=Style[5];

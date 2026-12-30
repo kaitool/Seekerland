@@ -1,5 +1,5 @@
 // Local, opt-in directions. The guide only observes the player after atlas travel.
-enum class EWalkPath : uint8 { Direct, Matte, Welle, Sulgenau, Reitschule, Station, Shops, Passage, Walder, Kornhaus, Transfer, Markt };
+enum class EWalkPath : uint8 { Direct, Matte, Welle, Sulgenau, Reitschule, Station, Shops, Passage, Walder, Kornhaus, Transfer, Markt, NorthPlatform };
 
 // Follow the south side of the two metre-gauge tracks, outside the basin footprints.
 inline const FVector MarktTurns[]={
@@ -76,7 +76,7 @@ struct FWalkRoute
         const bool Passage=Route==EWalkPath::Passage || Route==EWalkPath::Walder;
         const bool Up=(Route==EWalkPath::Sulgenau || Route==EWalkPath::Shops || Passage) ? From.Ground.Y>To.Ground.Y :
             Route==EWalkPath::Kornhaus ? From.Ground.Y<To.Ground.Y :
-            Route==EWalkPath::Transfer ? From.Ground.Y<To.Ground.Y :
+            (Route==EWalkPath::Transfer || Route==EWalkPath::NorthPlatform) ? From.Ground.Y<To.Ground.Y :
             Route==EWalkPath::Markt ? From.Ground.X>To.Ground.X :
             Route==EWalkPath::Station ? From.Ground.X<To.Ground.X : From.Ground.Z<To.Ground.Z;
         // Keep the entire bus arrival circle at least two metres off the
@@ -112,6 +112,8 @@ struct FWalkRoute
             Points.Append(KornhausTurns);
         }else if(Route==EWalkPath::Transfer){
             SLBernStreet::FBuilder::TransferPath(Points);
+        }else if(Route==EWalkPath::NorthPlatform){
+            SLBernStreet::FBuilder::NorthPlatformPath(Points);
         }else if(Route==EWalkPath::Markt){
             Points.Append(MarktTurns);
         }else if(Route==EWalkPath::Station){

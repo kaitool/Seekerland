@@ -3831,13 +3831,13 @@ class Survey(unittest.TestCase):
             self.assertTrue(2670<u<3530 and -20700<d<-6065)
             self.assertGreater(h,4090-443+322)
             return 4090-443+7,1.
-        if place in ('Perron 3/4','Perron 5/6','Perron 7/8'):
+        if place in ('Perron 3/4','Perron 5/6','Perron 7/8','Perron 9/10','Perron 12/13'):
             src=(SRC/'SLBernStreet.h').read_text().split('void ThroughPerrons(){',1)[1]
             self.assertIn('Band(Slate,-A,A,-B,B,0.)',src)
             dx,dy=x+115764,y+21138
             u=(964*dx-268*dy)/math.hypot(964,268)
             d=(268*dx+964*dy)/math.hypot(964,268)
-            platform={'Perron 3/4':1,'Perron 5/6':2,'Perron 7/8':3}[place]
+            platform={'Perron 3/4':1,'Perron 5/6':2,'Perron 7/8':3,'Perron 9/10':4,'Perron 12/13':5}[place]
             col=6-platform
             a,b=next((a,b) for a,b in segments(Station.through_rows()) if a[0]<=u<=b[0])
             # The camera-footing probe samples a 48 cm ring around the exact spawn.
@@ -4811,7 +4811,7 @@ class BernDetails(unittest.TestCase):
         field=(SRC/'SLField.cpp').read_text()
         runner=(SRC/'SLRunner.cpp').read_text()
         stops=field.split('static const FStop Stops[]={',1)[1].split('};',1)[0]
-        self.assertEqual(stops.count('TEXT('),191)
+        self.assertEqual(stops.count('TEXT('),193)
         for legacy in ('FKey Keys[]={','int Tour[]={','DisplayCode(', 'ShortcutBank','PagingOwner',
                        'if(Visit(World,PC,Player,I))','U   Tour','1–9   Fahrt','Latched('):
             self.assertNotIn(legacy,field)
@@ -5618,7 +5618,9 @@ class Station(unittest.TestCase):
         v = .267850046*(x+115764) + .963460613*(y+21138)
         self.assertTrue(3290+35<u<3588-35, (u,v))
         self.assertLess(abs(5294-(v+6500)*629/11700-z), 6)
-        gate = float(re.search(r'Dist2D\(Local->GetActorLocation\(\),P\)>([0-9.]+)',source).group(1))
+        outside = source.split('auto Outside=[&](const V& Point)',1)[1].split('};',1)[0]
+        gate = float(re.search(r'DistSquared2D\(Point,Local->GetActorLocation\(\)\)>FMath::Square\(([0-9.]+)',outside).group(1))
+        self.assertIn('Camera->GetCameraRotation().Vector()', outside)
         hide = float(re.search(r'DistSquared2D\(P,Local->GetActorLocation\(\)\)<FMath::Square\(([0-9.]+)',source).group(1))
         self.assertLess(hide, gate)
         for end in (-17400,13400):
@@ -6089,7 +6091,7 @@ class ReitDevelopmentWalk(unittest.TestCase):
                          'WelleKehre34','SulgenauBlumentuer','WanderBuskante','WandererEingang','WandererTheke',
                          'Neuengang','NeuengasseStufen','WerdtNord','Glashof',
                          'WalderRampe','WalderTheke','WerdtUhren','Panetteria','Stadtmodell',
-                         'Perron56','Perron78','Seilerbrunnen','Schuetzenbrunnen'])
+                         'Perron910','Perron1213','Perron56','Perron78','Seilerbrunnen','Schuetzenbrunnen'])
         for label,idx in re.findall(r'TEXT\("(\w+)"\).*?\.f,(\d+)\}',views):
             shown={'Hotelhalle':'Schweizerhof','Landoltstrasse24':'Landoltstrasse 24',
                 'Aare':'Bärenpark','Baerenlift':'Bärenpark','Baerengraben':'Bärengraben',
@@ -6150,6 +6152,7 @@ class ReitDevelopmentWalk(unittest.TestCase):
                 **dict.fromkeys(('WalderRampe','WalderTheke'),'Chocolaterie Walder'),
                 **dict.fromkeys(('WerdtUhren','Panetteria'),'Spitalgasse · Backwaren'),
                 'Stadtmodell':'Kornhaus · Stadtmodell','Perron56':'Perron 5/6','Perron78':'Perron 7/8',
+                'Perron910':'Perron 9/10','Perron1213':'Perron 12/13',
                 'Seilerbrunnen':'Anna-Seiler-Brunnen','Schuetzenbrunnen':'Schützenbrunnen',
                 **dict.fromkeys(('MatteOben','MattePodest','MatteUnten'),'Mattentreppe'),
                 **dict.fromkeys(('KramWest','KramOst','KramVitrine'),'Kramgasse'),

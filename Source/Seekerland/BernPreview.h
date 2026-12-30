@@ -890,23 +890,40 @@ struct FGrid
         Pending.X=X; Pending.Y=Y;
         if(First && RoadQueue.Num()>1)RoadQueue.Swap(0,RoadQueue.Num()-1);
     }
-    static void ShapePanels(FPanelSlots& Panels,const FVector& Origin,const FProcMeshSection* Ground,
-                            const FProcMeshSection* Wall,const FProcMeshSection* Roof)
-    {
-        const int32 Step=Ground->ProcVertexBuffer.Num()>=4096?200:600;
-        const int32 Side=12600/Step+1;
-        if(Ground->ProcVertexBuffer.Num()<Side*Side) return;
-
-        auto Key=[](const FVector& P){return FIntPoint(FMath::RoundToInt32(P.X),FMath::RoundToInt32(P.Y));};
-        TMap<FIntPoint,double> Corners;
-        for(const auto& V:Wall->ProcVertexBuffer){
-            double& TopZ=Corners.FindOrAdd(Key(V.Position),V.Position.Z);
-            TopZ=FMath::Max(TopZ,V.Position.Z);
+    // A cell may be evicted before the worker starts. Keep the exact data
+    // read by ShapePanels, without retaining the mesh, tangents or four UVs.
+    struct FPanelSnapshot {
+        TArray<double> Heights;
+        TArray<FVector> Walls,RoofFaces;
+        TArray<uint32> WallIndices;
+        FPanelSnapshot(const FProcMeshSection& Ground,const FProcMeshSection& Wall,const FProcMeshSection* Roof){
+            const int32 Count=Ground.ProcVertexBuffer.Num()>=4096?4096:22*22;
+            if(Ground.ProcVertexBuffer.Num()<Count)return;
+            Heights.Reserve(Count);
+            for(int32 I=0;I<Count;++I)Heights.Add(Ground.ProcVertexBuffer[I].Position.Z);
+            // Corners needs even the vertices removed from the wall index list.
+            Walls.Reserve(Wall.ProcVertexBuffer.Num());
+            for(const auto& V:Wall.ProcVertexBuffer)Walls.Add(V.Position);
+            WallIndices=Wall.ProcIndexBuffer;
+            // Roof details only inspect the remaining triangles in winding order.
+            if(Roof){
+                RoofFaces.Reserve(Roof->ProcIndexBuffer.Num());
+                for(uint32 I:Roof->ProcIndexBuffer)RoofFaces.Add(Roof->ProcVertexBuffer[I].Position);
+            }
         }
+    };
+    static void ShapePanels(FPanelSlots& Panels,const FVector& Origin,const FProcMeshSection* Ground,
+                            const FProcMeshSection* Wall,const FProcMeshSection* Roof,const FPanelSnapshot* Snapshot=nullptr)
+    {
+        // The immediate preview path reads the registered sections in place.
+        const int32 Samples=Snapshot?Snapshot->Heights.Num():Ground->ProcVertexBuffer.Num();
+        const int32 Step=Samples>=4096?200:600;
+        const int32 Side=12600/Step+1;
+        if(Samples<Side*Side)return;
         auto Grade=[&](const FVector& P){
             const int32 X=FMath::Clamp(FMath::RoundToInt32(P.X/Step),0,Side-1);
             const int32 Y=FMath::Clamp(FMath::RoundToInt32(P.Y/Step),0,Side-1);
-            return Ground->ProcVertexBuffer[X+Y*Side].Position.Z;
+            return Snapshot?Snapshot->Heights[X+Y*Side]:Ground->ProcVertexBuffer[X+Y*Side].Position.Z;
         };
         // Spend a fixed quad budget on street fronts before filling the back courts.
         constexpr int32 Budget=10400,OrnamentLimit=1750;
@@ -939,11 +956,13 @@ struct FGrid
         };
         // Fit small roof details inside a single measured triangle. The projected incircle
         // bounds the entire flashing, including the back of each pitched dormer.
-        if(Roof){
+        const int32 RoofCount=Snapshot?Snapshot->RoofFaces.Num():Roof?Roof->ProcIndexBuffer.Num():0;
+        if(RoofCount>=3){
             struct FRidgeSite { FVector Centre,N; double Radius; uint32 Seed; };
             TArray<FRidgeSite,TInlineAllocator<64>> Candidates;
-            for(int Index=0;Index+2<Roof->ProcIndexBuffer.Num();Index+=3){
-                auto Vtx=[&](int I){return Roof->ProcVertexBuffer[Roof->ProcIndexBuffer[Index+I]].Position;};
+            for(int Index=0;Index+2<RoofCount;Index+=3){
+                auto Vtx=[&](int I){return Snapshot?Snapshot->RoofFaces[Index+I]:
+                    Roof->ProcVertexBuffer[Roof->ProcIndexBuffer[Index+I]].Position;};
                 const FVector A=Vtx(0),B=Vtx(1),C=Vtx(2);
                 const FVector Area=(C-A)^(B-A);
                 if(Area.Z<97000.)continue;
@@ -1024,18 +1043,35 @@ struct FGrid
                 }
             }
         }
-        const FVector Plazas[]={{-89000,-13400,0},{-106500,-1050,0},{-57300,-6100,0},{39800,-22200,0},{-20700,205000,0},{-37000,-10300,0}};
+        // Core cells use the roof details above but have hand-built facades.
+        // Do not build an eaves index for walls that no pass will visit.
         const bool Core=FMath::Abs(Origin.X+6300.)<25200. && FMath::Abs(Origin.Y+6300.)<25200.;
+        if(Core)return;
+        const auto& WallIndices=Snapshot?Snapshot->WallIndices:Wall->ProcIndexBuffer;
+        if(WallIndices.IsEmpty())return;
+        const int32 WallCount=Snapshot?Snapshot->Walls.Num():Wall->ProcVertexBuffer.Num();
+        auto WallPoint=[&](int32 I)->const FVector& {
+            return Snapshot?Snapshot->Walls[I]:Wall->ProcVertexBuffer[I].Position;
+        };
+        auto Key=[](const FVector& P){return FIntPoint(FMath::RoundToInt32(P.X),FMath::RoundToInt32(P.Y));};
+        TMap<FIntPoint,double> Corners;
+        Corners.Reserve(WallCount/6);
+        for(int32 I=0;I<WallCount;++I){
+            const FVector& V=WallPoint(I);
+            double& TopZ=Corners.FindOrAdd(Key(V),V.Z);
+            TopZ=FMath::Max(TopZ,V.Z);
+        }
+        const FVector Plazas[]={{-89000,-13400,0},{-106500,-1050,0},{-57300,-6100,0},{39800,-22200,0},{-20700,205000,0},{-37000,-10300,0}};
         // Only omit visual trim on walls covered from sill to eaves by a complete opposing face.
         // Match both triangles by their shared 3D diagonal. Preserve all ambiguous cases.
         using FPartyKey=TPair<FVector2D,FVector2D>;
         struct FPartyWall { FVector Low=FVector::ZeroVector,High=FVector::ZeroVector; double Foot=0,Top=0; int Mask=0; };
         TMap<FPartyKey,FPartyWall> Party;
-        if(!Core){
-            const auto& Ix=Wall->ProcIndexBuffer;
+        {
+            const auto& Ix=WallIndices;
             Party.Reserve(Ix.Num()/6);
             for(int K=0;K+2<Ix.Num();K+=3){
-                auto Pt=[&](int J){return Wall->ProcVertexBuffer[Ix[K+J%3]].Position;};
+                auto Pt=[&](int J){return WallPoint(Ix[K+J%3]);};
                 for(int J=0;J<3;++J){
                     const FVector A=Pt(J),B=Pt(J+1),D=Pt(J+2);
                     const FVector2D L(A.X,A.Y),R(B.X,B.Y),Q(D.X,D.Y);
@@ -1054,10 +1090,10 @@ struct FGrid
                 }
             }
         }
-        for(int Pass=0;!Core && Pass<3;++Pass)
-        for(int K=0;K+2<Wall->ProcIndexBuffer.Num() && Total<Budget;K+=3)
+        for(int Pass=0;Pass<3;++Pass)
+        for(int K=0;K+2<WallIndices.Num() && Total<Budget;K+=3)
         for(int J=0;J<3;++J){
-            auto Point=[&](int L){return Wall->ProcVertexBuffer[Wall->ProcIndexBuffer[K+(J+L)%3]].Position;};
+            auto Point=[&](int L){return WallPoint(WallIndices[K+(J+L)%3]);};
             const FVector A=Point(0),B=Point(1),WallTip=Point(2);
             const double Foot=FMath::Max(A.Z,B.Z);
             if(FMath::Abs(A.Z-B.Z)>12. || WallTip.Z<Foot+65.)continue;
@@ -1606,8 +1642,8 @@ struct FGrid
             Decor=MakeShared<FDecor,ESPMode::ThreadSafe>();
             DecorBase=Mesh;
             DecorTask=UE::Tasks::Launch(TEXT("Bern.Facades"),
-                [Out=Decor,Origin,G=*Ground,W=*Wall,H=Roof?*Roof:FProcMeshSection{}](){
-                    ShapePanels(Out->Panels,Origin,&G,&W,&H);
+                [Out=Decor,Origin,Data=FPanelSnapshot(*Ground,*Wall,Roof)](){
+                    ShapePanels(Out->Panels,Origin,nullptr,nullptr,nullptr,&Data);
                 },UE::Tasks::ETaskPriority::BackgroundNormal);
             return;
         }
@@ -1630,6 +1666,8 @@ struct FGrid
         Trim->RegisterComponent();
     }
     void ApplyPanels(UProceduralMeshComponent* Trim,FPanelSlots& Panels,int Only=-1){
+        check(!Trim->IsRegistered() && !Trim->GetNumSections() &&
+              Trim->GetCollisionEnabled()==ECollisionEnabled::NoCollision);
         const TCHAR* Names[]={TEXT("Shop"),TEXT("Lime"),TEXT("Pine"),TEXT("Grey"),TEXT("DeepGlass"),TEXT("Bronze"),TEXT("Grey"),TEXT("Oak"),
             TEXT("Bronze"),TEXT("Pine"),TEXT("Oak"),TEXT("Grey"),TEXT("Lime")};
         static_assert(UE_ARRAY_COUNT(Names)==UE_ARRAY_COUNT(Panels));
@@ -1637,7 +1675,6 @@ struct FGrid
         {
             if(Only>=0 && Only!=I)continue;
             auto& R=Panels[I]; if(R.ProcIndexBuffer.IsEmpty())continue;
-            const FString Path=FString::Printf(TEXT("/Game/Seekerland/Materials/M_Bern%s_V3.M_Bern%s_V3"),Names[I],Names[I]);
             UMaterialInterface* Mat=(I==0 || I==4) && Usable(PaneFinish.Get()) ? PaneFinish.Get() : FacadeFinish[I].Get();
             if(!Mat){
                 const TCHAR* Library=I==6?TEXT("/Game/MetalMat/Materials/MI_MetallMat_Inst8.MI_MetallMat_Inst8"):
@@ -1647,15 +1684,31 @@ struct FGrid
                     I==12?TEXT("/Game/CitySampleBuildings/Material/MI/Paint/MI_Bldg_PaintedStone_Yellow.MI_Bldg_PaintedStone_Yellow"):nullptr;
                 if(Library)Mat=LoadObject<UMaterialInterface>(nullptr,Library,nullptr,LOAD_NoWarn | LOAD_Quiet);
                 if(I==9 || I==10)Mat=CedarPanel(I==10);
-                if(!Usable(Mat))Mat=LoadObject<UMaterialInterface>(nullptr,*Path);
+                if(!Usable(Mat))Mat=LoadObject<UMaterialInterface>(nullptr,
+                    *FString::Printf(TEXT("/Game/Seekerland/Materials/M_Bern%s_V3.M_Bern%s_V3"),Names[I],Names[I]));
                 FacadeFinish[I]=Mat;
             }
-            if(!Mat) continue;
+            if(!Mat){R.Reset();continue;}
             R.bEnableCollision=false;
-            Trim->SetProcMeshSection(I,R);
             Trim->SetMaterial(I,Mat);
-            R=FProcMeshSection{};
         }
+        if(Only>=0 && Only+1<int(UE_ARRAY_COUNT(Panels)))return;
+        // SetProcMeshSection copies both buffers, rebuilds the body and
+        // recomputes the bounds on every call, even for non-colliding trim.
+        // Reserve the sparse slots once with the exact union of their bounds.
+        // Until registration there is no scene proxy, so the complete sections
+        // can then take their original slots without copying the geometry.
+        FProcMeshSection Bounds;
+        int32 Last=INDEX_NONE;
+        for(int32 I=0;I<int32(UE_ARRAY_COUNT(Panels));++I){
+            if(Panels[I].ProcIndexBuffer.IsEmpty())continue;
+            Bounds.SectionLocalBox+=Panels[I].SectionLocalBox;
+            Last=I;
+        }
+        if(Last==INDEX_NONE)return;
+        Trim->SetProcMeshSection(Last,Bounds);
+        for(int32 I=0;I<=Last;++I)if(!Panels[I].ProcIndexBuffer.IsEmpty())
+            *Trim->GetProcMeshSection(I)=MoveTemp(Panels[I]);
     }
     bool Index(bool StaticPreview)
     {

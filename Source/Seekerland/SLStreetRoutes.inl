@@ -196,6 +196,34 @@ struct FDistrictPath
     }
 };
 
+// A sprinter can cross an entire cycle lane between two predicted positions.
+// Clip the continuous pedestrian segment to the vehicle's lateral corridor.
+static void YieldToWalkers(const Ride::FSession& Fleet,const FVector& P,const FVector& Heading,
+                           const FVector& Half,double& Free)
+{
+    const FVector Across(-Heading.Y,Heading.X,0.);
+    const double Width=Half.Y+51.;
+    for(const auto& Ped:Fleet.Walkers){
+        const auto* Walker=Ped.Body.Get();
+        if(!Walker || Walker->IsHidden())continue;
+        const FVector Q=Walker->GetActorLocation()-P;
+        if(Q.SizeSquared2D()>FMath::Square(2100.) || !Ride::WalkerLevel(0.,2.*Half.Z,Q.Z))continue;
+        const double Y=Q|Across, DY=(Ped.Velocity|Across)*.38;
+        double A=0.,B=1.;
+        if(FMath::Abs(DY)<.001){
+            if(FMath::Abs(Y)>Width)continue;
+        }else{
+            const double Left=(-Width-Y)/DY,Right=(Width-Y)/DY;
+            A=FMath::Max(0.,FMath::Min(Left,Right));
+            B=FMath::Min(1.,FMath::Max(Left,Right));
+            if(A>B)continue;
+        }
+        const double X=Q|Heading, DX=(Ped.Velocity|Heading)*.38;
+        if(FMath::Max(X+A*DX,X+B*DX)<=0.)continue;
+        Free=FMath::Min(Free,FMath::Max(0.,FMath::Min(X+A*DX,X+B*DX)-Half.X-125.));
+    }
+}
+
 void DistrictDrive(UWorld* W,AActor* Vehicle,int Index,const TArray<USceneComponent*>& Wheels,
                    USLStrokeMesh* Body,FTimerHandle& Handle)
 {
@@ -315,14 +343,7 @@ void DistrictDrive(UWorld* W,AActor* Vehicle,int Index,const TArray<USceneCompon
                 Avoid(Player->GetActorLocation()+Player->GetVelocity().GetClampedToMaxSize2D(880.)*.42,
                       Mounted?260.:47.,Mounted?178.:52.,90.);
             }
-            for(const auto& Ped:Fleet.Walkers){
-                auto* Walker=Ped.Body.Get();
-                if(!Walker || Walker->IsHidden())continue;
-                const FVector Q=Walker->GetActorLocation();
-                if(FVector::DistSquared2D(Q,P)>FMath::Square(2100.))continue;
-                Avoid(Q,38.,38.,87.);
-                Avoid(Q+Ped.Velocity*.38,38.,38.,87.);
-            }
+            YieldToWalkers(Fleet,P,Heading,Half,Free);
             Free=ParkedAhead(W,P,Heading,Half.X,Half.Y,Free);
         }
         const double Brake=Bike?232.:370.;

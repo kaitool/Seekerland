@@ -19,11 +19,19 @@ void StreetTrial(ASLRunner* P,APlayerController* PC,UWorld* World)
         TArray<FString> Images;
         double Since=0., Start=0., Retry=0., Standing=0., Drop=0., RiseAt=0.;
         bool X=false,G=false,Mouse=false,Sliding=false,Rolling=false,Reacted=false,Down=false;
+        TWeakObjectPtr<APlayerController> LookLock;
+        int32 CheckedViews=0;
+        bool FramingOK=true;
+        void ReleaseLook(){
+            if(auto* Viewer=LookLock.Get())Viewer->SetIgnoreLookInput(false);
+            LookLock.Reset();
+        }
     };
     static FTrial T;
     const double Now=World->GetTimeSeconds();
     static const bool ImpactOnly=FParse::Param(FCommandLine::Get(),TEXT("SLImpactOnly"));
     if(T.Level.Get()!=World){
+        T.ReleaseLook();
         T=FTrial();
         T.Level=World; T.Start=T.Since=Now;
         T.Directory=FPaths::Combine(FPaths::ScreenShotDir(),TEXT("StreetTrial"),FGuid::NewGuid().ToString(EGuidFormats::Digits));
@@ -43,6 +51,45 @@ void StreetTrial(ASLRunner* P,APlayerController* PC,UWorld* World)
         if(FScreenshotRequest::IsScreenshotRequested())return;
         const FString Shot=FPaths::Combine(T.Directory,FString(Label)+TEXT(".png"));
         if(T.Images.Contains(Shot))return;
+        if(!ImpactOnly && (T.Step==ETrial::Strike || T.Step==ETrial::Verify)){
+            FVector Eye;FRotator Look;
+            PC->GetPlayerViewPoint(Eye,Look);
+            Look.Normalize();
+            const FRotator Input=PC->GetControlRotation().GetNormalized();
+            int32 Width=0,Height=0;
+            PC->GetViewportSize(Width,Height);
+            FVector2D Screen(-1.,-1.);
+            const FVector Offset=Eye-P->GetActorLocation();
+            const double Side=FMath::Abs(Offset|FRotator(0,Input.Yaw+90.,0).Vector());
+            const bool Strike=T.Step==ETrial::Strike;
+            auto Visible=[&](FName Bone){
+                if(!T.Target->DoesSocketExist(Bone))return false;
+                const FVector End=T.Target->GetSocketLocation(Bone);
+                FVector2D Pixel;
+                if(!PC->ProjectWorldLocationToScreen(End,Pixel,true) ||
+                   Pixel.X<=0. || Pixel.Y<=0. || Pixel.X>=Width || Pixel.Y>=Height)return false;
+                // The local character has no camera collision on its own mesh.
+                // Exclude views looking straight through the body as well as scenery.
+                const FVector Ray=End-Eye;
+                if(Ray.SizeSquared2D()<1.)return false;
+                const double U=FMath::Clamp(-(Offset.X*Ray.X+Offset.Y*Ray.Y)/Ray.SizeSquared2D(),0.,1.);
+                const FVector Near=Offset+Ray*U;
+                if(Near.SizeSquared2D()<FMath::Square(16.) && FMath::Abs(Near.Z)<91.)return false;
+                FCollisionQueryParams Query(NAME_None,false,P);
+                Query.AddIgnoredActor(T.Target->GetOwner());
+                return !World->LineTraceTestByChannel(Eye,End,ECC_Visibility,Query);
+            };
+            const bool InFrame=T.Target.IsValid() && PC->GetViewTarget()==P &&
+                (!Strike || Side>=70.) && (Visible(TEXT("head")) || Visible(TEXT("spine_03"))) &&
+                PC->ProjectWorldLocationToScreen(T.Target->GetSocketLocation(TEXT("pelvis")),Screen,true) &&
+                Screen.X>0. && Screen.Y>0. && Screen.X<Width && Screen.Y<Height &&
+                FMath::Abs(FRotator::NormalizeAxis(Look.Yaw-Input.Yaw))<3. &&
+                FMath::Abs(FRotator::NormalizeAxis(Input.Yaw+20.64489))<2. &&
+                FMath::Abs(Input.Pitch+8.)<2. && Look.Pitch>=-31. && Look.Pitch<=-5.;
+            ++T.CheckedViews;T.FramingOK&=InFrame;
+            UE_LOG(LogTemp,Display,TEXT("SL_STREET_VIEW photo=%s ok=%d input=%.1f,%.1f lens=%.1f,%.1f pelvis=%.0f,%.0f side=%.1f"),
+                Label,int(InFrame),Input.Yaw,Input.Pitch,Look.Yaw,Look.Pitch,Screen.X,Screen.Y,Side);
+        }
         T.Images.Add(Shot);
         FScreenshotRequest::RequestScreenshot(Shot,false,false,false,FIntRect(),true);
         if(ImpactOnly){ UE_LOG(LogTemp,Display,TEXT("SL_IMPACT_TRIAL photo=%s t=%.2f"),*Shot,Now-T.Start); }
@@ -187,7 +234,12 @@ void StreetTrial(ASLRunner* P,APlayerController* PC,UWorld* World)
     }
     switch(T.Step){
     case ETrial::Arrive:
-        if(Place(Ground))Change(ETrial::Settle);
+        if(Place(Ground)){
+            // Only this test instance. Keep the normal punch binding and never
+            // clear another owner's input lock when the trial times out.
+            PC->SetIgnoreLookInput(true);T.LookLock=PC;
+            Change(ETrial::Settle);
+        }
         break;
     case ETrial::Settle:
         if(Elapsed>3. && P->GetCharacterMovement()->IsMovingOnGround()){
@@ -260,9 +312,11 @@ void StreetTrial(ASLRunner* P,APlayerController* PC,UWorld* World)
         int Saved=0;
         for(const auto& File:T.Images)if(IFileManager::Get().FileSize(*File)>0)++Saved;
         if((FScreenshotRequest::IsScreenshotRequested() || Saved<T.Images.Num()) && Elapsed<5.)break;
-        const bool Passed=T.Sliding && T.Rolling && T.Reacted && T.Down && Saved==5;
-        UE_LOG(LogTemp,Display,TEXT("SL_STREET_TRIAL done result=%s slide=%d roll=%d reacted=%d down=%d pelvis_drop=%.1f images=%d/5"),
-            Passed?TEXT("PASS"):TEXT("FAIL"),int(T.Sliding),int(T.Rolling),int(T.Reacted),int(T.Down),T.Drop,Saved);
+        T.ReleaseLook();
+        const bool Framed=T.FramingOK && T.CheckedViews==3;
+        const bool Passed=T.Sliding && T.Rolling && T.Reacted && T.Down && Saved==5 && Framed;
+        UE_LOG(LogTemp,Display,TEXT("SL_STREET_TRIAL done result=%s slide=%d roll=%d reacted=%d down=%d pelvis_drop=%.1f images=%d/5 framed=%d"),
+            Passed?TEXT("PASS"):TEXT("FAIL"),int(T.Sliding),int(T.Rolling),int(T.Reacted),int(T.Down),T.Drop,Saved,int(Framed));
         Change(ETrial::Done);break;
     }
     case ETrial::Done:break;

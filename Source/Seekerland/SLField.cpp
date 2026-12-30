@@ -374,46 +374,88 @@ namespace SLLanes
             const double Cruise=Bike?(Dir>0?482.:330.):(Dir>0?738.:698.);
             Vehicle->SetActorLocationAndRotation(Position(Begins[Number]),FRotator(-3.*Dir,Dir>0?74.46:-105.54,0));
             FTimerHandle Handle;
-            W->GetTimerManager().SetTimer(Handle,FTimerDelegate::CreateWeakLambda(Vehicle,[LaneCars,Vehicle,W,Body,Position,Dir,Cruise,Bike,Number,Wheels,Origin=Begins[Number],At=Begins[Number],Queue=0.,Speed=Cruise,Travel=0.,Last=W->GetTimeSeconds(),Report=0.]()mutable{
-                const double Now=W->GetTimeSeconds(),Dt=FMath::Clamp(Now-Last,0.,.1);Last=Now;
+            const V Size=CarState?CarState->Half:V::ZeroVector;
+            W->GetTimerManager().SetTimer(Handle,FTimerDelegate::CreateWeakLambda(Vehicle,[LaneCars,Vehicle,W,Body,Position,Dir,Cruise,Bike,Number,Wheels,Size,Origin=Begins[Number],At=Begins[Number],Retry=0.,Speed=Cruise,Travel=0.,Last=W->GetTimeSeconds(),Report=0.]()mutable{
+                const double Now=W->GetTimeSeconds();
                 const auto* PC=W->GetFirstPlayerController();const APawn* Local=PC?PC->GetPawn():nullptr;
+                const bool SoloDrive=W->GetNetMode()==NM_Standalone;
+                // Distant bridge traffic keeps its route clock. Wake on the
+                // first tick near the player, including after an atlas jump.
+                const bool FarTick=SoloDrive && Vehicle->IsHidden() && Local &&
+                    FVector::DistSquared2D(Vehicle->GetActorLocation(),Local->GetActorLocation())>FMath::Square(9500.);
+                if(FarTick && Now-Last<.20)return;
+                const double Dt=FMath::Clamp(Now-Last,0.,FarTick?.30:.10);Last=Now;
                 const double End=Dir>0?13400.:-17400.,Start=Dir>0?-17400.:13400.;
-                if(W->GetNetMode()!=NM_Standalone){
+                if(!SoloDrive){
                     const auto* Timebase=W->GetGameState(); if(!Timebase)return;
                     Travel=FMath::Max(0.,double(Timebase->GetServerWorldTimeSeconds()))*Cruise;
                     At=Start+Dir*FMath::Fmod((Origin-Start)*Dir+Travel,FMath::Abs(End-Start));
                 }
                 const V P=Position(At),Tangent=(Position(At+Dir*44.)-Position(At-Dir*44.)).GetSafeNormal();
                 const bool Visible=Local && V::DistSquared2D(P,Local->GetActorLocation())<FMath::Square(7950.);
-                if(Vehicle->IsHidden()==Visible){
-                    Vehicle->SetActorHiddenInGame(!Visible);
-                    for(auto* Component:Wheels)Component->GetOwner()->SetActorHiddenInGame(!Visible);
-                }
-                if(W->GetNetMode()==NM_Standalone){
+                auto Show=[&](bool On){
+                    if(Vehicle->IsHidden()!=On)return;
+                    Vehicle->SetActorHiddenInGame(!On);
+                    for(auto* Component:Wheels)Component->GetOwner()->SetActorHiddenInGame(!On);
+                };
+                if(SoloDrive){
+                    const auto& FleetNow=Ride::Session(W);
+                    const V Flat=Tangent.GetSafeNormal2D();
+                    // The bridge profile only changes in Z. Check both halves
+                    // of a stationary footprint using the existing parking grid.
+                    auto Room=[&](const V& Centre){
+                        if(Local){
+                            const V Gap=Local->GetActorLocation()-Centre;
+                            const double Pad=Local->ActorHasTag(TEXT("SLMounted"))?320.:85.;
+                            if(FMath::Abs(Gap.Z)<235. && FMath::Abs(Gap|Flat)<Size.X+Pad &&
+                               FMath::Abs(Gap.X*Flat.Y-Gap.Y*Flat.X)<Size.Y+Pad)return false;
+                        }
+                        for(const auto& Other:FleetNow.Traffic)
+                            if(Other.Unit.Get()!=Vehicle && Ride::Touch(Other,Centre,Flat,Size))return false;
+                        return ParkedAhead(W,Centre,Flat,Size.X,Size.Y,1.)>0. &&
+                               ParkedAhead(W,Centre,-Flat,Size.X,Size.Y,1.)>0. &&
+                               !Ride::WalkerInLane(FleetNow,Centre,Centre,Flat,Flat,Size,0.);
+                    };
+                    if(Visible && Vehicle->IsHidden()){
+                        if(Now<Retry)return;
+                        if(!Room(P)){Retry=Now+.15;return;}
+                    }
+                    Show(Visible);
                     double Free=(End-At)*Dir;
-                    bool EntryClear=true;
+                    const bool EntryClear=Now>=Retry;
+                    const bool CheckEntry=EntryClear && (End-At)*Dir<40.;
+                    TArray<V,TInlineAllocator<4>> Neighbours;
                     if(!Bike)for(int K=Number%2;K<LaneCars->Num();K+=2){
                         if(K==2 || K==3 || K==Number)continue;
                         const auto* Other=(*LaneCars)[K].Get();
                         if(!Other || Other->ActorHasTag(TEXT("SL.Taken")))continue;
-                        const V Gap=Other->GetActorLocation()-P;
-                        const double Ahead=V::DotProduct(Gap,Tangent);
+                        const V Point=Other->GetActorLocation();
+                        if(CheckEntry)Neighbours.Add(Point);
+                        const double Ahead=V::DotProduct(Point-P,Tangent);
                         if(Ahead>0.)Free=FMath::Min(Free,FMath::Max(0.,Ahead-585.));
-                        if(V::DistSquared2D(Other->GetActorLocation(),Position(Start))<FMath::Square(1450.))EntryClear=false;
                     }
-                    if(EntryClear && (End-At)*Dir<40.){
-                        Queue+=Dt;
-                        const bool Far=!Local || (V::Dist2D(Local->GetActorLocation(),P)>8200. && V::Dist2D(Local->GetActorLocation(),Position(Start))>8200.);
-                        // Reuse a car once it is off camera, even if the observer stays near a terminal.
+                    if(CheckEntry){
+                        Retry=Now+.35;
+                        const auto* Camera=PC?PC->PlayerCameraManager.Get():nullptr;
+                        // Require the entire vehicle behind the actual view
+                        // plane or beyond its draw range, even after a long wait.
                         auto Outside=[&](const V& Point){
-                            if(!Local || !PC)return true;
-                            const V Delta=Point-Local->GetActorLocation();
-                            return Delta.SizeSquared2D()>FMath::Square(8000.) ||
-                                (Delta.SizeSquared2D()>FMath::Square(900.) && V::DotProduct(Delta,PC->GetControlRotation().Vector())< -460.);
+                            if(!Local || V::DistSquared2D(Point,Local->GetActorLocation())>FMath::Square(8200.))return true;
+                            if(!Camera)return false;
+                            const V Delta=Point+V(0,0,Size.Z)-Camera->GetCameraLocation();
+                            return (Delta|Camera->GetCameraRotation().Vector())< -Size.Size()-40.;
                         };
-                        if(Far || (Queue>.4 && Outside(P) && Outside(Position(Start))) ||
-                           (Queue>7. && Local && V::Dist2D(Local->GetActorLocation(),Position(Start))>1450.)){
-                            At=Start;Speed=FMath::Min(Cruise,480.);Queue=0.;Vehicle->SetActorLocation(Position(Start));return;
+                        // A spectator at the entrance must not stop the whole
+                        // lane. Try the original start first, then clear gaps.
+                        if(Outside(P))for(double Offset:{0.,1800.,3600.,5400.,7200.,9000.,10800.}){
+                            const double Next=Start+Dir*Offset;
+                            const V Entry=Position(Next);
+                            if(!Outside(Entry))continue;
+                            if(Neighbours.ContainsByPredicate([&](const V& Q){
+                                return V::DistSquared2D(Q,Entry)<FMath::Square(1450.);
+                            }) || !Room(Entry))continue;
+                            Show(false);
+                            At=Next;Speed=FMath::Min(Cruise,480.);Retry=0.;Vehicle->SetActorLocation(Entry);return;
                         }
                     }
                     if(const APawn* It=Local; It && !It->ActorHasTag(FName(TEXT("SL.TramPassenger")))){
@@ -422,16 +464,23 @@ namespace SLLanes
                         if(Ahead>0. && FMath::Abs(Delta.Z)<270. && FMath::Abs(Delta.X*Tangent.Y-Delta.Y*Tangent.X)<Buffer+(Bike?85.:158.))
                             Free=FMath::Min(Free,FMath::Max(0.,Ahead-Buffer-(Bike?165.:323.)));
                     }
-                    Free=SLLanes::ParkedAhead(W,P,Tangent.GetSafeNormal2D(),Bike?95.:218.,Bike?29.:98.,Free);
+                    Free=SLLanes::ParkedAhead(W,P,Flat,Size.X,Size.Y,Free);
+                    if(Visible)YieldToWalkers(FleetNow,P,Flat,Size,Free);
                     const double Brake=Bike?203.:345.;
                     const double Wanted=FMath::Min(Cruise,FMath::Sqrt(2.*Brake*FMath::Max(0.,Free)));
                     Speed=FMath::FInterpConstantTo(Speed,Wanted,Dt,Wanted<Speed?Brake:142.);
-                    const double Step=FMath::Min(Speed*Dt,FMath::Max(0.,Free)); At+=Dir*Step;Travel+=Step;
-                }
+                    double Step=FMath::Min(Speed*Dt,FMath::Max(0.,Free));
+                    if(Visible && Step>.001 && Ride::WalkerInLane(FleetNow,P,Position(At+Dir*Step),Flat,Flat,Size,Dt)){
+                        Step=0.;Speed=0.;
+                    }
+                    At+=Dir*Step;Travel+=Step;
+                }else Show(Visible);
                 FRotator R=Tangent.Rotation();R.Roll=Bike?1.7*FMath::Sin(Travel/68.):0.;
                 Vehicle->SetActorLocationAndRotation(Position(At),R);
-                if(Body && Bike)Body->Phase=FMath::Fmod(Travel/68.,2.*UE_DOUBLE_PI);
-                for(int K=0;K<Wheels.Num();++K)Wheels[K]->SetRelativeRotation(FRotator(-FMath::RadiansToDegrees(Travel/(K==2?68.:34.)),0,0));
+                if(Visible && Bike){
+                    if(Body)Body->Phase=FMath::Fmod(Travel/68.,2.*UE_DOUBLE_PI);
+                    for(int K=0;K<Wheels.Num();++K)Wheels[K]->SetRelativeRotation(FRotator(-FMath::RadiansToDegrees(Travel/(K==2?68.:34.)),0,0));
+                }
                 if(Now>=Report){Report=Now+16.;UE_LOG(LogTemp,Display,TEXT("SL_TRAFFIC id=%d v=%.1f speed=%.1f wheels=%d"),Number,At,Speed,Wheels.Num());}
             }),1.f/90.f,FTimerManagerTimerParameters{true,true,.04f});
             if(CarState)CarState->LaneTimer=Handle;
@@ -1412,7 +1461,9 @@ namespace SLPlaces
         {{-57550,-17060,4173.1},-47.2,TEXT("Anna-Seiler-Brunnen"),5.},
         {{-40250,-14460,4105.2},-135.9,TEXT("Schützenbrunnen"),5.},
         {{-99643.11,-30352.68,4076.5},-39.53,TEXT("Perron 7/8"),-6.,true},
-        {{-99127.49,-28498.02,4076.5},-39.64,TEXT("Perron 5/6"),-6.,true}
+        {{-99127.49,-28498.02,4076.5},-39.64,TEXT("Perron 5/6"),-6.,true},
+        {{-100714.50536,-34206.52367,4077.5},-38.31878,TEXT("Perron 12/13"),-6.,true},
+        {{-100122.55676,-32077.27572,4075.5},-38.80408,TEXT("Perron 9/10"),-6.,true}
     };
     int32 Nearby(const FVector& P)
     {
@@ -1554,7 +1605,9 @@ namespace SLPlaces
             {{{-99127.49,-28498.02,4076.5},-39.64,TEXT("Perron 5/6"),-6.},TEXT("Durch die Unterführung zu Gleis 7/8  ·  52 Stufen"),EWalkPath::Transfer},
             {{{-99643.11,-30352.68,4076.5},-39.53,TEXT("Perron 7/8"),-6.},TEXT("Durch die Unterführung zu Gleis 5/6  ·  52 Stufen"),EWalkPath::Transfer},
             {{{-57550,-17060,4173.1},6.08,TEXT("Anna-Seiler-Brunnen"),-4.},TEXT("Die Marktgasse hinab zum Schützenbrunnen"),EWalkPath::Markt},
-            {{{-40250,-14460,4105.2},-173.99,TEXT("Schützenbrunnen"),-4.},TEXT("Zum Anna-Seiler-Brunnen am Käfigturm"),EWalkPath::Markt}
+            {{{-40250,-14460,4105.2},-173.99,TEXT("Schützenbrunnen"),-4.},TEXT("Zum Anna-Seiler-Brunnen am Käfigturm"),EWalkPath::Markt},
+            {{{-100122.55676,-32077.27572,4075.5},-38.80408,TEXT("Perron 9/10"),-6.},TEXT("Durch die Hauptunterführung zu Gleis 12/13"),EWalkPath::NorthPlatform},
+            {{{-100714.50536,-34206.52367,4077.5},-38.31878,TEXT("Perron 12/13"),-6.},TEXT("Durch die Hauptunterführung zu Gleis 9/10"),EWalkPath::NorthPlatform}
         };
         static_assert(UE_ARRAY_COUNT(Walks)%2==0 && Rows%2==0);
         const FWalk& Walk(int Row)const{return Walks[Offset+Row];}

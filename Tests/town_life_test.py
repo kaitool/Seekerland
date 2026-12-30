@@ -622,7 +622,7 @@ class TownLife(unittest.TestCase):
             for beat in (.33, .38):
                 age = (math.ceil(beat*fps)-math.ceil(.18*fps))/fps
                 self.assertTrue(low <= age <= high)
-            for window in (.68, .743):
+            for window in numbers(r"Next=Now\+\(Hand\?([\d.]+):([\d.]+)\)"):
                 self.assertLessEqual(math.ceil(window*fps)/fps, window+.09)
             done = 0.
             for frame in range(1, math.ceil(.19*fps)+1):

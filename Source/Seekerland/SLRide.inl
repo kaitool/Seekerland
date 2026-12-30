@@ -49,7 +49,7 @@ struct FTraffic
     bool Tracked=false;
     TWeakObjectPtr<UBoxComponent> Guard,CameraHull;
     FVector Velocity=FVector::ZeroVector;
-    double MovingUntil=0.;
+    double MovingUntil=0., SampleWait=0.;
 };
 // Cosmetic Mass actors are positioned by route timers. Their root velocity
 // is not a walking speed, and enabling their physics would fight the route.
@@ -109,6 +109,58 @@ struct FSession
     int BumperCm=INDEX_NONE;
     FObstacleNotice Obstacle;
     TFunction<bool(AActor*,ASLRunner*,FVector,double)> PedestrianImpact;
+
+    // Vehicle indices are stable for the life of this world. Parked vehicles
+    // move only on handover. The driving and boarding paths still use the
+    // current actor transform for every narrow-phase test.
+    TMap<FIntPoint,TArray<int32>> Parking;
+    TArray<int32> MovingCars,DoorCandidates;
+    FVector DoorOrigin=FVector::ZeroVector;
+    bool ParkingDirty=true,DoorsDirty=true;
+
+    static FIntPoint ParkingCell(const FVector& At){
+        return FIntPoint(FMath::FloorToInt(At.X/5400.),FMath::FloorToInt(At.Y/5400.));
+    }
+    void RefreshParking(){
+        if(!ParkingDirty)return;
+        Parking.Reset();MovingCars.Reset();
+        for(int32 I=0;I<Vehicles.Num();++I){
+            if(I==Active)continue;
+            const auto& Car=Vehicles[I];
+            if(Car.Occupied){MovingCars.Add(I);continue;}
+            if(const auto* Actor=Car.Object.Get())
+                Parking.FindOrAdd(ParkingCell(Actor->GetActorLocation())).Add(I);
+        }
+        ParkingDirty=false;DoorsDirty=true;
+    }
+    template<class F> void ParkedNear(const FVector& At,F Visit){
+        RefreshParking();
+        const FIntPoint Centre=ParkingCell(At);
+        for(int32 X=-1;X<=1;++X)for(int32 Y=-1;Y<=1;++Y){
+            if(const auto* Cell=Parking.Find(Centre+FIntPoint(X,Y)))
+                for(int32 I:*Cell)Visit(I);
+        }
+    }
+    const TArray<int32>& Candidates(const FVector& Here){
+        RefreshParking();
+        if(DoorsDirty || FVector::DistSquared2D(Here,DoorOrigin)>FMath::Square(700.)){
+            DoorOrigin=Here;
+            DoorCandidates.Reset();
+            if(Active==INDEX_NONE)DoorCandidates.Append(MovingCars);
+            // The 47 m preparation radius plus 7 m of travel fits in the
+            // adjacent cells. For unready rentals keep retrying even on a drive.
+            ParkedNear(Here,[&](int32 I){
+                if(Active!=INDEX_NONE && Vehicles[I].Ready)return;
+                const auto* Actor=Vehicles[I].Object.Get();
+                if(Actor && FVector::DistSquared2D(Here,Actor->GetActorLocation())<=FMath::Square(5400.))
+                    DoorCandidates.Add(I);
+            });
+            // Original order is the tie breaker for both sides of a rack.
+            DoorCandidates.Sort();
+            DoorsDirty=false;
+        }
+        return DoorCandidates;
+    }
 };
 
 FSession& Session(UWorld* W)
@@ -272,7 +324,9 @@ void Carrier(AActor* A,bool Courier){
 FVehicle& Park(AActor* A,int I,const TArray<USceneComponent*>& Wheels,const FKerb* Site=nullptr)
 {
     const FBay* Bay=I==INDEX_NONE?nullptr:&Bays[I];
-    auto& Car=Session(A->GetWorld()).Vehicles.AddDefaulted_GetRef();
+    auto& Pool=Session(A->GetWorld());
+    Pool.ParkingDirty=true;
+    auto& Car=Pool.Vehicles.AddDefaulted_GetRef();
     Car.Object=A;
     Car.BayIndex=I;
     if(Bay)A->Tags.AddUnique(FName(Bay->Keeper));
@@ -370,15 +424,22 @@ void Contact(FSession& S,ASLRunner* P,double Dt,double Now)
     const FVector Bounds(Radius,Radius,Capsule->GetScaledCapsuleHalfHeight());
     for(auto& T:S.Traffic){
         auto* Actor=T.Unit.Get();
-        if(!Actor)continue;
+        if(!Actor || (!T.Tracked && Actor->IsHidden()))continue;
         const FVector Pos=Actor->GetActorLocation(), Delta=Pos-T.Previous;
-        const bool Sample=T.Tracked && Dt>.0001 && Delta.SizeSquared2D()<FMath::Square(1500.*Dt+24.);
+        // The route timers need not run on every image. One 60 Hz movement
+        // seen at 120 Hz covers two images, while the pilot moves on each.
+        const double Span=FMath::Min(.12,T.SampleWait+Dt);
+        const bool Sample=T.Tracked && Dt>.0001 && Delta.SizeSquared2D()<FMath::Square(1500.*Span+24.);
         T.Tracked=!Actor->IsHidden();
         T.Previous=Pos;
         if(!Sample || !T.Tracked || Delta.SizeSquared2D()>.01){
+            T.SampleWait=0.;
             T.MovingUntil=Now+.16;
-            T.Velocity=Sample && T.Tracked?(Delta/Dt).GetClampedToMaxSize(1100.):FVector::ZeroVector;
-        }else if(Now>T.MovingUntil)T.Velocity=FVector::ZeroVector;
+            T.Velocity=Sample && T.Tracked?(Delta/Span).GetClampedToMaxSize(1100.):FVector::ZeroVector;
+        }else if(Now>T.MovingUntil){
+            T.Velocity=FVector::ZeroVector;
+            T.SampleWait=0.;
+        }else T.SampleWait=Span;
         // Every section passing the player can cover the lens, including the
         // tail after departure. Keep distant cars out of the camera broad phase.
         if(auto* Screen=T.CameraHull.Get()){
@@ -403,12 +464,12 @@ void Contact(FSession& S,ASLRunner* P,double Dt,double Now)
             if(On!=Solid) Guard->SetCollisionEnabled(Solid?ECollisionEnabled::QueryOnly:ECollisionEnabled::NoCollision);
         }
         if(Passenger || !Sample || !T.Tracked || Now<S.NextHit || P->bSeated || P->bInRiver ||
-           Delta.SizeSquared2D()<FMath::Square(65.*Dt))continue;
+           Delta.SizeSquared2D()<FMath::Square(65.*Span))continue;
         if(S.Active!=INDEX_NONE){
             auto& RideCar=S.Vehicles[S.Active];
             auto* Mount=RideCar.Object.Get();
             if(!Mount || !Touch(T,Mount->GetActorLocation(),Mount->GetActorForwardVector().GetSafeNormal2D(),RideCar.Half,Motion-Delta))continue;
-            RoadImpact(RideCar,P,(Delta-Motion).Size2D()/FMath::Max(.001,Dt),Pos);
+            RoadImpact(RideCar,P,(T.Velocity-Motion/Dt).Size2D(),Pos);
             S.Speed=0.; S.BrakeUntil=Now+.35; S.NextHit=Now+1.;
             P->ClientNotice(TEXT("Kontakt mit Verkehr · gebremst"));
             continue;
@@ -416,8 +477,7 @@ void Contact(FSession& S,ASLRunner* P,double Dt,double Now)
         if(!Touch(T,Foot,FVector::ForwardVector,Bounds,Motion-Delta))continue;
         const FVector Along=Delta.GetSafeNormal2D(),Side(-Along.Y,Along.X,0);
         // Resolve a glancing side brush differently from a frontal impact.
-        // Raw actor motion is measured in cm/frame. Cap outliers after hitches.
-        const FVector Incoming=(Delta-Motion).GetClampedToMaxSize2D(1800.*Dt)/Dt;
+        const FVector Incoming=(T.Velocity-Motion/Dt).GetClampedToMaxSize2D(1800.);
         const double Sign=((Here-Pos)|Side)<0.?-1.:1.;
         const double Nose=(Here-Pos)|Along;
         const double Front=FMath::SmoothStep(T.Half.X*.55,T.Half.X,Nose);
@@ -503,7 +563,7 @@ int Nearest(FSession& S,UWorld* W,ASLRunner* P)
     S.Guide=INDEX_NONE;
     const double Now=W->GetTimeSeconds();
     const FVector Here=P->GetActorLocation();
-    for(int I=0;I<S.Vehicles.Num();++I){
+    for(int I:S.Candidates(Here)){
         if(I==S.Active)continue;
         auto& Car=S.Vehicles[I];
         AActor* A=Car.Object.Get();
@@ -595,6 +655,7 @@ void Leave(FSession& S,ASLRunner* P,APlayerController* PC,const FVector& At)
     S.LookingBack=false;
     S.Pilot.Reset();
     S.Active=INDEX_NONE;
+    S.ParkingDirty=true;
     S.Speed=S.Steer=0.;
 }
 
@@ -770,6 +831,7 @@ void Enter(FSession& S,ASLRunner* P,APlayerController* PC)
     }
     Car.Kerbside=false;
     S.Active=S.Nearby; S.Pilot=P; S.Nearby=S.Guide=INDEX_NONE;
+    S.ParkingDirty=true;
     UE_LOG(LogTemp,Display,TEXT("SL_RIDE enter=%d"),Car.BayIndex);
     if(Car.BayIndex==INDEX_NONE)P->ClientNotice(FString::Printf(TEXT("%s · %s"),Car.ModelName,
         Takeover?TEXT("übernommen"):Car.Bike?TEXT("aufgestiegen"):TEXT("eingestiegen")));
@@ -1063,6 +1125,7 @@ bool Update(ASLRunner* P,APlayerController* PC,UWorld* W)
         auto& Last=S.Vehicles[S.Active];
         if(Last.Block.IsValid())Last.Block->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
         S.Active=INDEX_NONE; S.Speed=S.Steer=0.; S.Pilot.Reset();
+        S.ParkingDirty=true;
     }
     Contact(S,P,Dt,W->GetTimeSeconds());
     const int Candidate=Nearest(S,W,P);
@@ -1247,20 +1310,20 @@ void ObserveTraffic(AActor* Unit,double X,double Y,double Z)
 double ParkedAhead(UWorld* W,const FVector& P,const FVector& Tangent,double Nose,double Width,double Free)
 {
     auto& Fleet=Ride::Session(W);
-    for(int I=0;I<Fleet.Vehicles.Num();++I){
+    const FVector Across(-Tangent.Y,Tangent.X,0);
+    Fleet.ParkedNear(P,[&](int32 I){
         const auto& Car=Fleet.Vehicles[I];
         auto* A=Car.Object.Get();
-        if(I==Fleet.Active || Car.Occupied || !A || !Car.Ready)continue;
+        if(I==Fleet.Active || Car.Occupied || !A || !Car.Ready)return;
         const FVector D=A->GetActorLocation()-P;
-        if(D.SizeSquared2D()>FMath::Square(4400.) || FMath::Abs(D.Z)>195.)continue;
+        if(D.SizeSquared2D()>FMath::Square(4400.) || FMath::Abs(D.Z)>195.)return;
         const double Ahead=D|Tangent;
-        if(Ahead<0.)continue;
-        const FVector Across(-Tangent.Y,Tangent.X,0);
+        if(Ahead<0.)return;
         const FVector Forward=A->GetActorForwardVector().GetSafeNormal2D();
         const double C=FMath::Abs(Tangent|Forward), L=FMath::Abs(Across|Forward);
-        if(FMath::Abs(D|Across)>Width+Car.Half.Y*C+Car.Half.X*L+12.)continue;
+        if(FMath::Abs(D|Across)>Width+Car.Half.Y*C+Car.Half.X*L+12.)return;
         Free=FMath::Min(Free,FMath::Max(0.,Ahead-Nose-Car.Half.X*C-Car.Half.Y*L-50.));
-    }
+    });
     return Free;
 }
 } // namespace SLLanes

@@ -1190,6 +1190,10 @@ void ASLRunner::Tick(float Dt)
 #if !UE_BUILD_SHIPPING
     SampleBernFrame(Mounted,Down);
 #endif
+    if(Mounted || Down || GetCharacterMovement()->bJustTeleported){
+        MeleeUntil=WindupUntil=-1.;MeleeBlend=0.;
+        if(Down)Arm->SocketOffset.Z=0.;
+    }
     if(Mounted)return;
     if(Down){
         // Input and locomotion remain locked. Lower the collision-tested boom with
@@ -1347,6 +1351,22 @@ void ASLRunner::FocusIn() { bFocusHeld = true; }
 void ASLRunner::FocusOut() { bFocusHeld = false; }
 void ASLRunner::ToggleInertia() { if(bMap)return; Rig.damped = !Rig.damped; }
 
+void ASLRunner::FrameMelee(double Hold,bool bPlayerAttack)
+{
+    if(GetNetMode()!=NM_Standalone || !IsLocallyControlled())return;
+    const double Now=GetWorld()->GetTimeSeconds();
+    MeleeUntil=FMath::Max(MeleeUntil,Now+Hold);
+    if(!bPlayerAttack)return;
+    // Commit to the player's initial look direction. The swing can be sidestepped.
+    // Movement owns yaw while running. Never turn to follow a target behind us.
+    WindupUntil=-1.;
+    const double Turn=FRotator::NormalizeAxis(GetControlRotation().Yaw-GetActorRotation().Yaw);
+    if(GetVelocity().SizeSquared2D()<FMath::Square(95.) && FMath::Abs(Turn)<=74.){
+        WindupUntil=Now+.16;
+        StrikeYaw=GetActorRotation().Yaw+Turn;
+    }
+}
+
 void ASLRunner::UpdateCameraRig(float Dt)
 {
     const FVector Eye = GetPawnViewLocation();
@@ -1437,7 +1457,27 @@ void ASLRunner::UpdateCameraRig(float Dt)
     const double StairLength=FMath::Lerp(StationLength,FMath::Min(142.,StationLength),Stairs);
     Arm->TargetArmLength = float(FMath::Lerp(StairLength,FMath::Min(118.,StairLength),Passage));
     Enclosure=FMath::Max(Passage,FMath::Max3(Enclosure,Stairs,Underpass));
-    Arm->SocketOffset.Y = (bCloseView ? 0. : Rig.shoulder*(1.-.57*Enclosure))+Sway;
+    const double Now=GetWorld()->GetTimeSeconds();
+    const bool Fighting=OnGround && !bPhone && !bMap && !bSeated && !bIsCrouched && !Rolling && Now<MeleeUntil;
+    if(WindupUntil>0.){
+        if(!Fighting || Now>WindupUntil || V>=95.)WindupUntil=-1.;
+        else SetActorRotation(FMath::RInterpConstantTo(GetActorRotation(),FRotator(0,StrikeYaw,0),Dt,540.f));
+    }
+    // Widen the shoulder angle during actual swings, including the follow-through.
+    // SocketOffset is swept by the spring arm. Tight cover and zoom take priority.
+    double Frame=0.;
+    if(Fighting || MeleeBlend>0.){
+        const double Desired=Fighting && !bCloseView && !IsFocusing() ? 1. : 0.;
+        MeleeBlend+=(Desired-MeleeBlend)*(1.-FMath::Exp(-(Desired>MeleeBlend?11.:4.5)*Dt));
+        if(Desired==0. && MeleeBlend<.001)MeleeBlend=0.;
+        const double Space=bRoof?FMath::SmoothStep(40.,128.,double(Ceiling.Distance)):1.;
+        Frame=bCloseView?0.:MeleeBlend*(1.-Enclosure)*Space*(1.-Rig.focus)
+            *FMath::SmoothStep(140.,245.,double(Arm->TargetArmLength));
+    }
+    // The avatar uses a longer boom than the default rig. Keep approximately
+    // the same angle past its shoulders at either distance.
+    Arm->SocketOffset.Y = (bCloseView ? 0. : Rig.shoulder*(1.-.57*Enclosure+.0074*Arm->TargetArmLength*Frame))+Sway;
+    Arm->SocketOffset.Z=Frame*48.;
     // Do not drag the previous camera origin across a survey jump.
     Arm->bEnableCameraLag = Rig.damped && !GetCharacterMovement()->bJustTeleported;
     Arm->CameraLagSpeed = float((bCloseView ? 29 : 17) + 20*Rig.focus);
@@ -1455,6 +1495,8 @@ void ASLRunner::UpdateCameraRig(float Dt)
 
 void ASLRunner::BeginCabinRide()
 {
+    MeleeUntil=WindupUntil=-1.;MeleeBlend=0.;
+    Arm->SocketOffset.Z=0.;
     EndRoll();
     StopJumping();
     BufferedJump=0.f; SlideDuration=0.; SeatOffset=0.; LastTravelSpeed=0.;
@@ -1500,6 +1542,13 @@ void ASLRunner::CalcCamera(float DeltaTime, FMinimalViewInfo& OutResult)
     }
     const FVector Offset = OutResult.Location - GetActorLocation();
     const double Half = GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+    if(MeleeBlend>.001 && Arm->SocketOffset.Z>0. && !bCloseView && FallBlend<=0.){
+        // Keep hands and the floor in frame without changing the control rotation.
+        const double Back=FMath::SmoothStep(65.,160.,Offset.Size2D());
+        const double Tilt=FMath::RadiansToDegrees(FMath::Atan2(Arm->SocketOffset.Z*1.36,double(Arm->TargetArmLength)));
+        const double Pitch=FRotator::NormalizeAxis(OutResult.Rotation.Pitch);
+        OutResult.Rotation.Pitch=Pitch-Back*Tilt*FMath::SmoothStep(-80.,-56.,Pitch);
+    }
     if(FallBlend>0. && Offset.SizeSquared2D()>FMath::Square(65.)){
         const FRotator Look=(-Offset-FVector(0,0,Half*.58)).Rotation();
         OutResult.Rotation=FQuat::Slerp(OutResult.Rotation.Quaternion(),Look.Quaternion(),FallBlend).Rotator();

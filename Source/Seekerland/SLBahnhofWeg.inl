@@ -41,12 +41,15 @@ static void StationPath(TArray<V>& Points){
 inline static const V TransferCentres[]={
     {-11240,-11610,-12460},{-13180,-13530,-14360}
 };
-static void TransferPath(TArray<V>& Points){
+inline static const V NorthCentres[]={
+    {-14890,-15240,-16010},{-17030,-17440,-18170}
+};
+static void TransferPath(TArray<V>& Points,bool North=false){
     const V East=V(5659,-1393,0).GetSafeNormal2D(),South(-East.Y,East.X,0);
     const V Run=V(964,-268,0).GetSafeNormal2D(),Side(-Run.Y,Run.X,0);
     auto Leg=[&](int I,bool Return){
         const auto& Cut=SLRegion::PerronCuts[I];
-        const V Mid=TransferCentres[I-2];
+        const V Mid=North?NorthCentres[I-4]:TransferCentres[I-2];
         const double Floor=Cut.Elevation+3.5;
         constexpr double Lane=140.;
         auto West=[&](int J,double D){
@@ -66,11 +69,16 @@ static void TransferPath(TArray<V>& Points){
         constexpr int N=int(UE_ARRAY_COUNT(Path));
         for(int J=0;J<N;++J)Points.Add(Path[Return?N-1-J:J]);
     };
-    Leg(2,false);
-    Leg(3,true);
+    Leg(North?4:2,false);
+    Leg(North?5:3,true);
 }
 
-// Platforms 5/6 and 7/8. Work in the same oblique sections as ThroughPerrons,
+static void NorthPlatformPath(TArray<V>& Points){
+    TransferPath(Points,true);
+}
+#include "SLBahnhofNord.inl"
+
+// Platforms 5/6 through 12/13. Work in the same oblique sections as ThroughPerrons,
 // so the last soffit meets EastPerrons without a crack or a second end beam.
 // Supports and the timetable case are on the north side of the walking lane.
 void TransferPlatforms(){
@@ -79,11 +87,12 @@ void TransferPlatforms(){
     const double Width=Span;
     const auto& Rows=SLRegion::ThroughRows;
     constexpr double Half[]={310,320,320,329};
-    for(int I:{2,3}){
+    constexpr double JoinHalf[]={460,391,390,414};
+    for(int I:{2,3,4,5}){
         const double Floor=SLRegion::PerronCuts[I].Elevation+3.5;
         auto Bay=[&](int J,double S){
             if(J==11){
-                const double D=TransferCentres[I-2].X+S*(I==2?460.:391.);
+                const double D=(I>=4?NorthCentres[I-4].X:TransferCentres[I-2].X)+S*JoinHalf[I-2];
                 return V(22845.41015-.99955593*500.-.02979838*D,
                          6135.32518-.02979838*500.+.99955593*D,Floor-Home.Z);
             }
@@ -92,13 +101,18 @@ void TransferPlatforms(){
         for(int J=7;J<=10;++J){
             const V A=Bay(J,0),B=Bay(J+1,0);
             if(Visible){
-                const V L=Bay(J,-1),R=Bay(J,1),P=Bay(J+1,-1),Q=Bay(J+1,1);
+                // The skew wall on 9/10 ends 8.98 m beyond row 7. Start the
+                // roof east of its corner, keeping all edge bands continuous.
+                auto Start=[&](double S){
+                    return I==4 && J==7?FMath::Lerp(Bay(J,S),Bay(J+1,S),.48):Bay(J,S);
+                };
+                const V L=Start(-1),R=Start(1),P=Bay(J+1,-1),Q=Bay(J+1,1);
                 const V H=Up*414.,T=Up*439.;
                 Face(Grey,L+H,R+H,Q+H,P+H,-Up);
                 Face(Lead,L+T,R+T,Q+T,P+T,Up);
                 if(J==7)Face(Zinc,L+H,R+H,R+T,L+T,-V::ForwardVector);
                 for(double S:{-1.,1.}){
-                    const V X=Bay(J,S),Y=Bay(J+1,S),N=V(0,S,0);
+                    const V X=Start(S),Y=Bay(J+1,S),N=V(0,S,0);
                     Face(Lead,X+H,Y+H,Y+T,X+T,N);
                     // Continuous edge lights with a recessed metal return.
                     const V D=N*21.,E=Up*11.;
@@ -108,7 +122,7 @@ void TransferPlatforms(){
                     // Cable trunking on the platform wall, below the coping.
                     Face(Zinc,X-Up*24.,Y-Up*24.,Y-Up*24.+N*9.,X-Up*24.+N*9.,Up);
                     Face(Lead,X-Up*24.+N*9.,Y-Up*24.+N*9.,Y-Up*38.+N*9.,X-Up*38.+N*9.,N);
-                    if(J==7){
+                    if(J==7 && I<4){
                         // A pair of balises between the rails, at the actual
                         // sleeper centres. Match ThroughPerrons' normal offset.
                         auto Track=[&](int K,V Edge){
@@ -143,8 +157,9 @@ void TransferPlatforms(){
                 Rod(Zinc,V(X,-148,298),V(X,86,399),6.,6);
                 Rod(Zinc,V(X,-148,322),V(X,-233,399),6.,6);
             };
-            Support(Span*.5);
-            if(J==7){
+            Support(J==7 && I>=4?1330.:Span*.5);
+            if(J==7 && I>=4)NorthWaiting(I,Visible);
+            else if(J==7){
                 const double X=Span*.5;
                 // Recessed yellow departure sheets in a double-sided case.
                 Block(X-105,-148,124,91,11,72);
@@ -188,18 +203,21 @@ void TransferPlatforms(){
                 }
             }
             if(J==7 || J==9){
-                const double X=J==7?510.:Span*.5-245.;
+                const double X=J==7?(I>=4?1160.:510.):Span*.5-245.;
                 Block(X,0,305,10,178,43);
                 if(Visible){
                     Box(SbbBlue,X-9,X+9,-178,178,262,348);
+                    if(I>=4 && J==7){
+                        for(double Y:{-62.,62.})Box(Canvas,X-9.5,X+9.5,Y-1,Y+1,268,342);
+                    }
                     Box(Honey,X-6,X+6,-172,172,260,262);
                     for(double S:{-1.,1.}){
                         Rod(Alloy,V(X,S*110.,348),V(X,S*110.,414),3.,6);
-                        const int Low=I*2+1;
+                        const int Low=I==5?12:I*2+1;
                         const FString Text=J==7?
                             FString::Printf(TEXT("%d     C     %d"),S<0?Low+1:Low,S<0?Low:Low+1):
                             (S<0?TEXT("B    /    Halle"):TEXT("C    /    Welle"));
-                        if(auto* Label=Letter(*Text,V(X+S*11.,0,305),J==7?52.:37.,FColor::White)){
+                        if(auto* Label=Letter(*Text,V(X+S*11.,0,305),J==7?(I>=4?44.:52.):37.,FColor::White)){
                             Label->SetRelativeRotation((Along*S).Rotation());
                             Label->SetCastShadow(false);
                             Label->SetCullDistance(4850.f);
@@ -289,13 +307,16 @@ void HallDirections(){
     // Follow the very same vertices as the atlas. Skip both stairs and their
     // lips. Leave a gap around the tactile lines at the lower landings.
     TArray<V> Transfer;
-    Transfer.Reserve(22);
+    Transfer.Reserve(44);
     TransferPath(Transfer);
+    const int NorthStart=Transfer.Num();
+    NorthPlatformPath(Transfer);
     auto Local=[&](V Q){
         const V D=Q-Origin;
         return V(D|Along,D|Out,D.Z+(Q.Z<3700.?1.55:.85));
     };
     for(int J=1;J<Transfer.Num();++J){
+        if(J==NorthStart)continue; // separate routes, no marking across the tracks
         const V A=Local(Transfer[J-1]),B=Local(Transfer[J]);
         if(FMath::Abs(B.Z-A.Z)>1.)continue;
         const V D=(B-A).GetSafeNormal2D();
@@ -307,15 +328,16 @@ void HallDirections(){
             Patch(GraniteBase,Centre-D*27.,Centre+D*27.,3.);
         }
     }
-    for(int I:{2,3}){
-        const V Forward(0,I==2?1.:-1.,0);
+    for(int I:{2,3,4,5}){
+        const V Forward(0,I%2?-1.:1.,0);
         const V Centre=V(3100,SLRegion::PerronCuts[I].Lower,8.55)-Forward*230.;
         Patch(SbbBlue,Centre-Forward*76.,Centre+Forward*76.,53.);
         const V Ink=Centre+V(0,0,.4),Corner=Ink+Forward*42.;
         Patch(Canvas,Corner-Forward*18.,Corner,3.);
         Patch(Canvas,Corner,Corner-V(31,0,0),3.);
         for(double S:{-1.,1.})Patch(Canvas,Corner-V(17,S*14.,0),Corner-V(33,0,0),3.);
-        if(auto* Text=Letter(I==2?TEXT("5 / 6"):TEXT("7 / 8"),Ink-Forward*26.,31,FColor::White)){
+        const TCHAR* Labels[]={TEXT("5 / 6"),TEXT("7 / 8"),TEXT("9 / 10"),TEXT("12 / 13")};
+        if(auto* Text=Letter(Labels[I-2],Ink-Forward*26.,I<4?31:26,FColor::White)){
             Text->SetRelativeRotation(FRotationMatrix::MakeFromXZ(V::UpVector,Axis(Forward)).Rotator());
             Text->SetCastShadow(false);
             Text->SetCullDistance(2300.f);
