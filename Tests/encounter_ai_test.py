@@ -323,7 +323,9 @@ class Encounter(unittest.TestCase):
             self.assertEqual(now-start > timeout, give_up)
 
     def test_knockout_cannot_bridge_a_gap_along_the_quay(self):
-        landing = TOWN.split("const FVector End=Centre+Direction*", 1)[1].split("for(auto It=Recent", 1)[0]
+        landing = TOWN.split("const FVector End=Centre+FallDir*", 1)[1].split("for(auto It=Recent", 1)[0]
+        self.assertIn("if(!HasLanding(Glance))continue;", TOWN)
+        self.assertIn("bool Down=Repeated && HasLanding(Direction);", TOWN)
         distance = float(landing.split(";", 1)[0])
         n, = values(landing, r"Down && K<=([0-9]+)")
         self.assertIn("FMath::Lerp(Centre,End,K/%d.)" % n, landing)
@@ -353,14 +355,23 @@ class Encounter(unittest.TestCase):
 
     def test_combo_fits_recovery_and_failed_windup_is_punishable(self):
         for code, actor, seconds in ((AI, "Body", "1.35"), (TOWN, "Player->GetMesh()", "1.45,true")):
-            self.assertEqual(code.count("Player->FrameMelee("), 1)
+            self.assertEqual(code.count("Player->FrameMelee("), 2 if code==TOWN else 1)
             call = "Player->FrameMelee(" + seconds + ");"
             before = code.split(call, 1)[0].rstrip().splitlines()[-1]
             self.assertIn("Start(" + actor + ",EMove::Swing,", before)
         waits = values(TOWN, r"Next=Now\+\(Hand\?([\d.]+):([\d.]+)\)")
         beats = values(TOWN, r"Beat=Hand\?([\d.]+):([\d.]+);")
         swing, stun = values(TOWN, r"Swing\?([\d.]+):Move==EMove::Stagger\?([\d.]+)")
-        self.assertEqual(stun, values(TOWN, r"Respond\(Body,Player,Group,Down,Now,Down\?5.3:([\d.]+)")[0])
+        self.assertEqual(stun, values(TOWN, r"Respond\(Body,Player,Group,Down,ReactionAt,Down\?5.3:([\d.]+)")[0])
+        self.assertIn("const double ReactionAt=Down?Now:Now-Late;",TOWN)
+        self.assertIn("EMove::Stagger,Direction,ReactionAt,Player)",TOWN)
+        self.assertIn("Player->FrameMelee(2.45,false);",TOWN)
+        # A screenshot spanning first contact must not steal the combo.
+        for lag in (.064,.106,.153,.205):
+            presented=beats[0]+lag
+            next_hit=waits[0]+beats[1]
+            self.assertLess(next_hit-presented,stun)
+            self.assertGreater(next_hit-(presented-lag),stun)
         self.assertTrue(swing < min(waits) <= max(waits) < .68)
         self.assertIn("L.Subject.Get()==Person && (L.Move==EMove::Swing || L.Move==EMove::Deflect)", TOWN)
         windups = values(AI, r"WindUp=R.Lead\?([\d.]+):([\d.]+)")

@@ -305,8 +305,14 @@ void USLStrokeMesh::FinalizeBoneTransform()
             const int32 RootHip=Id(TEXT("pelvis"));
             if(RootHip>=0 && RootHip<N){
                 const FVector Pelvis=Pose[RootHip].GetLocation();
-                Turn(Id(TEXT("spine_01")),FQuat(FVector::ForwardVector,Cycle?-.36:.07));
-                Turn(Id(TEXT("neck_01")),FQuat(FVector::ForwardVector,Cycle?.26:-.06));
+                const double Twist=Cycle?PedalLoad*FMath::Sin(Phase+.43):0.;
+                const double Lean=Cycle?RiderBank:0.;
+                const double Drive=Cycle?PedalLoad*(.064+.017*FMath::Cos(2.*Phase)):0.;
+                Turn(Id(TEXT("spine_01")),FQuat(FVector::RightVector,Lean*.22+.047*Twist)*
+                    FQuat(FVector::ForwardVector,Cycle?-.36-Drive:.07));
+                if(Cycle)Turn(Id(TEXT("spine_03")),FQuat(FVector::UpVector,.054*Twist));
+                Turn(Id(TEXT("neck_01")),FQuat(FVector::RightVector,Lean*.5-.04*Twist)*
+                    FQuat(FVector::ForwardVector,Cycle?.26+Drive*.8:-.06));
                 auto Solve=[&](int32 A,int32 B,int32 C,const FVector& Goal,const FVector& Pole){
                     if(A<0||B<0||C<0||A>=N||B>=N||C>=N) return;
                     const FVector Base=Pose[A].GetLocation(),Delta=Goal-Base,Dir=Delta.GetSafeNormal();
@@ -321,9 +327,13 @@ void USLStrokeMesh::FinalizeBoneTransform()
                 for(int J=0;J<2;++J){
                     const double T=Phase+J*UE_DOUBLE_PI, Side=J?-1.:1.;
                     const int32 Ankle=Id(J?TEXT("foot_r"):TEXT("foot_l")),Hand=Id(J?TEXT("hand_r"):TEXT("hand_l"));
-                    const FVector Boot=Cycle?FVector(12.*Side,9.+16.*FMath::Sin(T),-62.+16.*FMath::Cos(T)):FVector(14.*Side,55.,-29.);
+                    // The pedal box is above the undertray even in a low
+                    // coupe. Stretch the legs forward as the seat gets lower.
+                    const double LowSeat=FMath::Clamp((55.-DriverHipHeight)/33.,0.,1.);
+                    const FVector Boot=Cycle?FVector(12.*Side,9.+16.*FMath::Sin(T),-62.+16.*FMath::Cos(T)):
+                        FVector(14.*Side,55.+14.*LowSeat,32.-DriverHipHeight);
                     Solve(Id(J?TEXT("thigh_r"):TEXT("thigh_l")),Id(J?TEXT("calf_r"):TEXT("calf_l")),Ankle,Pelvis+Boot,FVector(.09*Side,1.,.33));
-                    Aim(Ankle,Id(J?TEXT("ball_r"):TEXT("ball_l")),FVector(0,1,Cycle?-.54:-.25));
+                    Aim(Ankle,Id(J?TEXT("ball_r"):TEXT("ball_l")),FVector(0,1,Cycle?-.54:.12));
                     const FVector Grip=Cycle?FVector(24.*Side,49.,9.):FVector(15.*Side,35.,23.);
                     Solve(Id(J?TEXT("upperarm_r"):TEXT("upperarm_l")),Id(J?TEXT("lowerarm_r"):TEXT("lowerarm_l")),Hand,Pelvis+Grip,FVector(.42*Side,-.36,-1.));
                     Effector(Id(J?TEXT("ik_foot_r"):TEXT("ik_foot_l")),Ankle);
@@ -453,6 +463,10 @@ ASLRunner::ASLRunner(const FObjectInitializer& Initializer)
         FSoftObjectPath(TEXT("/Game/Audio/Foley/SoundWaves/Sneaker/Concrete/Foley_fs_1p_sneaker_concrete_land_03.Foley_fs_1p_sneaker_concrete_land_03")),
         FSoftObjectPath(TEXT("/Game/Audio/Foley/SoundWaves/Sneaker/Concrete/Foley_fs_1p_sneaker_concrete_land_04.Foley_fs_1p_sneaker_concrete_land_04"))
     };
+    for(const TCHAR* Kind:{TEXT("WaterHeavy"),TEXT("SpecialABility"),TEXT("Sparks")}){
+        StepSources.Emplace(FString::Printf(TEXT("/Game/A_Surface_Footstep/Niagara_FX/ParticleSystems/PSN_%s_Surface.PSN_%s_Surface"),Kind,Kind));
+    }
+    StepSources.Emplace(TEXT("/Game/A_Surface_Footstep/Niagara_FX/Materials/MI_Flame.MI_Flame"));
     bReplicates = true;
     bUseControllerRotationYaw = false;
     GetCapsuleComponent()->InitCapsuleSize(35, 90);
@@ -520,11 +534,15 @@ ASLRunner::ASLRunner(const FObjectInitializer& Initializer)
     Grade.bOverride_ScreenSpaceReflectionMaxRoughness=true;
     Grade.ScreenSpaceReflectionMaxRoughness=.68f;
     Grade.bOverride_AmbientOcclusionIntensity=true;
-    Grade.AmbientOcclusionIntensity=.66f;
+    Grade.AmbientOcclusionIntensity=.78f;
     Grade.bOverride_AmbientOcclusionRadiusInWS=true;
     Grade.AmbientOcclusionRadiusInWS=true;
     Grade.bOverride_AmbientOcclusionRadius=true;
-    Grade.AmbientOcclusionRadius=38.f;
+    Grade.AmbientOcclusionRadius=52.f;
+    Grade.bOverride_AmbientOcclusionFadeDistance=true;
+    Grade.AmbientOcclusionFadeDistance=3600.f;
+    Grade.bOverride_AmbientOcclusionFadeRadius=true;
+    Grade.AmbientOcclusionFadeRadius=1250.f;
     Grade.bOverride_AmbientOcclusionQuality=true;
     Grade.AmbientOcclusionQuality=82.f;
     Grade.bOverride_AutoExposureSpeedUp = true;
@@ -536,7 +554,15 @@ ASLRunner::ASLRunner(const FObjectInitializer& Initializer)
     Grade.bOverride_LocalExposureShadowContrastScale=true;
     Grade.LocalExposureShadowContrastScale=.68f;
     Grade.bOverride_ColorGammaShadows=true;
-    Grade.ColorGammaShadows=FVector4(1.,1.,1.,1.045);
+    // Open shaded platforms without lifting the black point. Roll off
+    // warm limestone highlights before boosting the painted midtones.
+    Grade.ColorGammaShadows=FVector4(1.018,1.012,1.,1.086);
+    Grade.bOverride_ColorSaturationShadows=true;
+    Grade.ColorSaturationShadows=FVector4(1.,1.,1.,.88);
+    Grade.bOverride_ColorSaturationMidtones=true;
+    Grade.ColorSaturationMidtones=FVector4(1.014,1.02,1.008,1.04);
+    Grade.bOverride_ColorSaturationHighlights=true;
+    Grade.ColorSaturationHighlights=FVector4(1.,1.,1.,.9);
     Grade.bOverride_AutoExposureLowPercent=true;
     Grade.AutoExposureLowPercent=62.f;
     Grade.bOverride_AutoExposureHighPercent=true;
@@ -553,11 +579,13 @@ ASLRunner::ASLRunner(const FObjectInitializer& Initializer)
     Grade.bOverride_ColorGainShadows=true;
     Grade.ColorGainShadows=FVector4(.992f,1.006f,1.023f,1.04f);
     Grade.bOverride_ColorGainHighlights=true;
-    Grade.ColorGainHighlights=FVector4(1.026f,1.006f,.972f,.98f);
+    Grade.ColorGainHighlights=FVector4(1.012f,1.006f,.992f,.97f);
     Grade.bOverride_VignetteIntensity=true;
     Grade.VignetteIntensity=.16f;
     Grade.bOverride_BloomIntensity = true;
-    Grade.BloomIntensity = .26f;
+    Grade.BloomIntensity = .34f;
+    Grade.bOverride_BloomThreshold=true;
+    Grade.BloomThreshold=.91f;
     CreateDefaultSubobject<USLFootstepComponent>(TEXT("Footsteps"));
 }
 
@@ -783,6 +811,35 @@ bool ASLRunner::RollPath(double Distance) const
     return true;
 }
 
+// A safe off-board landing has already been chosen by the vehicle. Transfer
+// momentum through CharacterMovement so walls, ledges and water still matter.
+void ASLRunner::BailOut(const FVector& Velocity)
+{
+    if(Velocity.ContainsNaN() || ActorHasTag(TEXT("SLMounted")) || bSeated || bInRiver ||
+       GetNetMode()!=NM_Standalone)return;
+    auto* Move=GetCharacterMovement();
+    if(!Move)return;
+    EndRoll(); StopJumping(); BufferedJump=0.f; SlideDuration=0.; SprintHopTime=0.f;
+    const double Speed=Velocity.Size2D();
+    const FVector Direction=Velocity.GetSafeNormal2D();
+    const FVector Impulse=Direction*FMath::Min(1150.,Speed)+FVector::UpVector*FMath::Clamp(Velocity.Z,215.,350.);
+    if(Speed>120.)SetActorRotation(Direction.Rotation());
+    BailUntil=GetWorld()->GetTimeSeconds()+1.9;
+    Move->SetMovementMode(MOVE_Falling);
+    LaunchCharacter(Impulse,true,true);
+    UE_LOG(LogTemp,Display,TEXT("SL_BAIL entry=%.2f launch=%.2f"),Speed,Impulse.Size2D());
+}
+
+void ASLRunner::Burst(int32 Index,const FVector& Origin,double Scale)
+{
+    if(!IsLocallyControlled() || !FApp::CanEverRender() || GetNetMode()==NM_DedicatedServer ||
+       !SurfaceFX.IsValidIndex(Index))return;
+    auto* System=SurfaceFX[Index].Get();
+    if(System && System->IsReadyToRun())
+        UNiagaraFunctionLibrary::SpawnSystemAtLocation(this,System,Origin,GetActorRotation(),
+            FVector(Scale),true,true,ENCPoolMethod::AutoRelease,true);
+}
+
 bool ASLRunner::StartRoll(bool FromSlide)
 {
     const double Now=GetWorld()->GetTimeSeconds();
@@ -855,7 +912,14 @@ void ASLRunner::UpdateRiver(float Dt)
         Motor->BrakingDecelerationWalking=Wet?245.f:1420.f;
         BufferedJump=0.f; SlideDuration=0.; PreviousZSpeed=0.; Landing=0.;
         GroundedAt=-20.; FallRate=0.; bAirClip=false;
-        if(Wet){ StopJumping(); if(bIsCrouched) UnCrouch(); }
+        BailUntil=-1.;
+        if(Wet){
+            StopJumping(); if(bIsCrouched) UnCrouch();
+            if(!Motor->bJustTeleported){
+                Burst(4,FVector(Foot.X,Foot.Y,SurfaceZ+2.),.44+.32*FMath::Min(1.,GetVelocity().Size2D()/828.));
+                SwimBurstAt=GetWorld()->GetTimeSeconds()+.35;
+            }
+        }
         if(IsLocallyControlled()) UE_LOG(LogTemp,Display,TEXT("SL_AARE wet=%d foot=%.1f level=%.1f pos=%s"),int32(Wet),Foot.Z,SurfaceZ,*Foot.ToCompactString());
     }
     if(Wet) RiverZ=SurfaceZ;
@@ -869,7 +933,16 @@ void ASLRunner::UpdateRiver(float Dt)
         Driver->Pace=0.; Driver->Blend=0.; StreetLook->SetRelativeTransform(FTransform::Identity);return;
     }
     const double SpeedAlpha=FMath::Clamp(GetVelocity().Size2D()/388.,0.,1.);
+    const double OldCycle=Driver->Phase;
     Driver->Phase=FMath::Fmod(Driver->Phase+2.*UE_DOUBLE_PI*Dt*(.36+.91*SpeedAlpha),2.*UE_DOUBLE_PI);
+    // One splash per actual hand entry, with no trail when treading water.
+    if(Wet && SpeedAlpha>.23 && Driver->Blend>.65 && GetWorld()->GetTimeSeconds()>=SwimBurstAt &&
+       ((OldCycle<UE_DOUBLE_PI)!=(Driver->Phase<UE_DOUBLE_PI))){
+        FVector Hand=Foot+GetActorForwardVector()*55.+GetActorRightVector()*(Driver->Phase<UE_DOUBLE_PI?33.:-33.);
+        Hand.Z=SurfaceZ+2.;
+        Burst(3,Hand,.19+.22*SpeedAlpha);
+        SwimBurstAt=GetWorld()->GetTimeSeconds()+.22;
+    }
     const double Cycle=Driver->Phase, A=Driver->Blend, B=Driver->Pace;
     const FQuat Tilt(-FVector::ForwardVector,A*(.28+.94*B));
     const FVector Hip=Driver->GetSocketTransform(FName(TEXT("pelvis")),RTS_Component).GetLocation();
@@ -951,9 +1024,16 @@ void ASLRunner::UpdateStreetMotion()
     const double Delta=GetWorld()->GetDeltaSeconds();
     PitchGrade=FMath::FInterpTo(PitchGrade,Speed>25.?GroundGrade():0.,Delta,8.);
     if(Air) FallRate=FMath::Min(FallRate,double(GetVelocity().Z));
-    const bool JustLanded=bAirClip && !Air && FallRate<-230. && !bInRiver;
+    const bool Bail=Now<BailUntil;
+    const bool JustLanded=bAirClip && !Air && (FallRate<-230. || Bail) && !bInRiver;
     if(JustLanded){
         GroundedAt=Now; HadImpact=-FallRate;
+        if(Bail){
+            BailUntil=-1.;
+            // Horizontal energy matters after a low exit as well as vertical speed.
+            HadImpact=FMath::Sqrt(HadImpact*HadImpact+FMath::Square(Speed*1.3));
+            if(Speed>240.)HadImpact=FMath::Max(640.,HadImpact);
+        }
         if(HadImpact>=640.)StartRoll(false);
     }
     if(!Air || bInRiver) FallRate=0.;
@@ -1732,6 +1812,16 @@ void ASLRunner::Forward(float V)
     bSprintIntent = !bSlowIntent && !bIsCrouched && Axis.X > .32 &&
         (FastForward || GenericShift || PC->IsInputKeyDown(EKeys::LeftShift) || PC->IsInputKeyDown(EKeys::RightShift) ||
          PC->IsInputKeyDown(EKeys::Gamepad_LeftThumbstick));
+    // Match the velocity limit to the signed gradient. Filtering avoids
+    // alternating impulses across stairs or the seams between road tiles.
+    if(GetNetMode()==NM_Standalone && SprintHopTime<=0.f && !bInRiver){
+        auto* Legs=GetCharacterMovement();
+        const double Downhill=Legs->IsMovingOnGround() && bSprintIntent?
+            FMath::SmoothStep(.035,.36,-GroundGrade()):0.;
+        const double Target=828.+182.*Downhill;
+        Legs->MaxWalkSpeed=Downhill>0.?float(FMath::FInterpTo(double(Legs->MaxWalkSpeed),Target,
+            double(GetWorld()->GetDeltaSeconds()),3.6)):828.f;
+    }
     const float Scale = bInRiver ? (bSprintIntent?1.f:(bSlowIntent?105.f:219.f)/388.f) :
         (bIsCrouched || bSprintIntent ? 1.f : (bSlowIntent ? 155.f : 345.f)/828.f);
     AddMovementInput(FRotator(0.,GetControlRotation().Yaw,0.).RotateVector(Axis),Scale);
@@ -1740,6 +1830,10 @@ void ASLRunner::OnJumped_Implementation()
 {
     Super::OnJumped_Implementation();
     EndRoll();
+    if(JumpCurrentCount==2 && !bInRiver && !bSeated && !bPhone){
+        Burst(5,GetActorLocation()-FVector::UpVector*(GetCapsuleComponent()->GetScaledCapsuleHalfHeight()-6.),.31);
+        BailUntil=-1.;
+    }
     // A single short horizontal impulse on take two, never a vertical launch or a stacked bonus.
     auto* Motor=GetCharacterMovement();
     const double FlatSpeed=Motor->Velocity.Size2D();

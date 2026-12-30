@@ -203,7 +203,7 @@ class Bus(unittest.TestCase):
         street=(SRC/'SLBernStreet.h').read_text()
         field=(SRC/'SLField.cpp').read_text()
         for code,route,assign in ((BUS,'Service->Path=&MonbijouBusPath()','Run[2]=Service'),
-                                  (street,'Service->South=South','Run[South?1:0]=Service')):
+                                  (street,'Service->South=South','Run[Train?3:South?1:0]=Service')):
             self.assertLess(code.index(route),code.index('Service->PreparePlatforms()'))
             self.assertLess(code.index('Service->PreparePlatforms()'),code.index(assign))
         self.assertIn('int End() const {return South?4:1;}',SERVICE)
@@ -425,16 +425,17 @@ class Bus(unittest.TestCase):
         self.assertNotIn('J.Window',exit_code)
         self.assertIn('J.Facing=(Car->GetActorRightVector()*Run.Side()).Rotation()',exit_code)
         self.assertIn('Leave(J,PC,Landing)',exit_code)
-        # The seat is fixed to the body even on the return trip, not tied to
-        # the sign of the current speed or the selected window.
+        # A window change selects the opposite cushion at the same row,
+        # without changing which side of the vehicle opens onto the kerb.
         self.assertIn('return South || Bus?-1.:1.',SERVICE)
-        seat=tuple(map(float,re.search(r'FVector Anchor=FVector\(([^)]+)\)',ride)[1].split(',')))
+        side,height=map(float,re.search(r'FVector Anchor\(J.SeatX,([\d.]+)\*SeatSide\(J\),([\d.]+)\)',ride).groups())
         centres=tuple(map(float,re.search(r'for\(double X:\{(-184\.[^}]+)\}',BUS)[1].split(',')))
-        self.assertIn(seat[0],centres)
+        self.assertIn('J.SeatX=FreeSeat(J)',ride)
+        self.assertEqual(centres,(-184.,-94.,184.))
         self.assertIn('Strip(Oxblood,X-23,X+23,81,21,83,89)',BUS)
-        self.assertEqual(seat[1],-81.)
-        self.assertEqual(seat[2]-89,12.)
-        self.assertIn('Car->GetActorTransform().TransformPosition(Anchor)',ride)
+        self.assertEqual(side,81.)
+        self.assertEqual(height-89,12.)
+        self.assertIn('Cabin.TransformPosition(Anchor)',ride)
 
     def test_missed_stop_never_moves_to_the_next_one(self):
         ride=(SRC/'SLTramRide.inl').read_text()

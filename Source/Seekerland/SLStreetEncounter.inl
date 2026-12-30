@@ -16,6 +16,8 @@ struct FResponse
     double Contact=-1., AttackAt=0.;
     double RecoilTime=-1., RecoilDone=0., RecoilLength=24.;
     double SearchYaw=0., SprintUntil=0., Speed=0.;
+    FVector Escape=FVector::ZeroVector;
+    double PlanAt=0., ReactionAt=0., PivotUntil=0., Nerve=0., RestUntil=0.;
     double BypassUntil=0., CheckHandAt=0.;
     double LastDetour=-1., DetourStart=0., BestGap=0.;
     FVector DetourGoal=FVector::ZeroVector;
@@ -98,7 +100,8 @@ static bool LaneFree(const FResidentMotion& Crowd,AActor* Self,ASLRunner* Player
         const double U=FMath::Clamp(Approach/FMath::Max(.001,Segment2),0.,1.);
         return (Initial+Segment*U).SizeSquared()<Sum*Sum;
     };
-    if(Player && Player!=Self && Crowded(Player->GetActorLocation(),Radius+40.))return false;
+    if(Player && Player!=Self &&
+       Crowded(Player->GetActorLocation(),Radius+Player->GetCapsuleComponent()->GetScaledCapsuleRadius()))return false;
     for(const auto& Item:Crowd.Pedestrians){
         const AActor* Other=Item.Get();
         if(Other && Other!=Self && !Other->IsHidden() && Crowded(Other->GetActorLocation(),Radius+35.))return false;
@@ -116,6 +119,10 @@ static bool GroundStep(const FResidentMotion& Crowd,AActor* Self,ASLRunner* Play
     if(!LaneFree(Crowd,Self,Player,A,B,Radius))return false;
     UWorld* W=Self->GetWorld();
     FCollisionQueryParams Params(NAME_None,false,Self);
+    // LaneFree already tests the player's capsule in the horizontal plane.
+    // A strike can start with the two capsules overlapping. A second physics
+    // sweep from inside the player also rejects steps that separate them.
+    if(Player && Player!=Self)Params.AddIgnoredActor(Player);
     FHitResult Ground;
     if(!W->LineTraceSingleByChannel(Ground,B+FVector(0,0,35),B-FVector(0,0,40),ECC_Visibility,Params) ||
        Ground.ImpactNormal.Z<.82 || FMath::Abs(Ground.ImpactPoint.Z-A.Z)>16.)return false;
@@ -198,12 +205,15 @@ bool VehicleHit(FResidentMotion& Crowd,AActor* Walker,ASLRunner* Driver,FVector 
     return true;
 }
 
-void Respond(USkeletalMeshComponent* Mesh,ASLRunner* Player,bool Group,bool Down,double Now,double Recovery)
+void Respond(USkeletalMeshComponent* Mesh,ASLRunner* Player,bool Group,bool Down,double Now,double Recovery,
+             bool Witness=false)
 {
     AActor* Person=Mesh->GetOwner();
     FResponse* R=FindResponse(Person);
     if(!R){
-        if(Responses.Num()>=4)return;
+        // The nearest observers may run, but cannot occupy the four slots
+        // reserved for a later direct hit and the victim's partner.
+        if(Responses.Num()>=4 && (Witness || Responses.Num()>=8))return;
         auto* Node=Mesh->GetSingleNodeInstance();
         if(!Node || !Node->GetCurrentAsset())return;
         R=&Responses.AddDefaulted_GetRef();
@@ -215,11 +225,13 @@ void Respond(USkeletalMeshComponent* Mesh,ASLRunner* Player,bool Group,bool Down
         R->Position=Node->GetCurrentTime(); R->Rate=Node->GetPlayRate();
         R->Trail.Reserve(96);
         R->Lead=Responses.Num()&1;
+        R->Nerve=double((Person->GetUniqueID()*2654435761u)>>24)/255.;
     }else{
         // A hit interrupts both a wind-up and the open arm after a parry.
         for(int32 I=Layers.Num()-1;I>=0;--I){
             if(Layers[I].Subject.Get()!=Person ||
-               (Layers[I].Move!=EMove::Swing && Layers[I].Move!=EMove::Deflect))continue;
+               (Layers[I].Move!=EMove::Swing && Layers[I].Move!=EMove::Deflect &&
+                Layers[I].Move!=EMove::Flinch))continue;
             if(auto* Part=Layers[I].Mesh.Get())Part->UnregisterOnBoneTransformsFinalizedDelegate(Layers[I].Handle);
             Layers.RemoveAtSwap(I);
         }
@@ -227,6 +239,10 @@ void Respond(USkeletalMeshComponent* Mesh,ASLRunner* Player,bool Group,bool Down
     if(Opponent.Get()!=Player){Opponent=Player;LastBlow=-20.;Evading=DefenceUntil=-1.;}
     R->Mode=Down?EResponse::Return:Group?EResponse::Pursue:EResponse::Flee;
     R->LastSeen=Player->GetActorLocation();
+    R->ReactionAt=R->PlanAt=Now;
+    R->PivotUntil=Down?0.:Now+Recovery;
+    R->RestUntil=0.;
+    R->Escape=FVector::ZeroVector;
     R->LastMotion=R->Bypass=FVector::ZeroVector;
     R->BypassUntil=R->CheckHandAt=0.;
     R->LastDetour=-1.;
@@ -234,10 +250,53 @@ void Respond(USkeletalMeshComponent* Mesh,ASLRunner* Player,bool Group,bool Down
     StopRunning(*R);
     R->RecoilLength=24.;R->Speed=0.;
     R->Visible=true; R->Saw=Now; R->LookAt=Now;
-    R->Stop=R->StepAt=Now+Recovery; R->Until=R->Stop+(Group?18.:4.4);
+    R->Stop=R->StepAt=Now+Recovery; R->Until=R->Stop+(Group?18.:4.4+1.6*R->Nerve);
     R->SprintUntil=R->Stop+3.2;
     R->RecoilTime=-1.; R->Contact=-1.; R->Blocked=-1.; R->AttackAt=R->Stop+.16;
     Person->Tags.AddUnique(FTownClock::Tag());
+}
+
+// Resolve a threat at the actual strike beat, including a narrow miss.
+// Hearing a hit can turn a nearby witness, but never through a closed wall.
+// The two closest bystanders flee. Only the actual partner intervenes.
+void AlertWitnesses(UWorld* W,ASLRunner* Player,const FResidentMotion& Crowd,double Now,
+                    FVector Origin,FVector Facing,AActor* Victim,AActor* Partner)
+{
+    if(Now<StartleAt || Responses.Num()>=4)return;
+    struct FNearby { AActor* Person; double Distance; };
+    TArray<FNearby,TInlineAllocator<8>> Near;
+    const double Radius=Victim?640.:230.;
+    for(const auto& Candidate:Crowd.Pedestrians){
+        auto* A=Candidate.Get();
+        if(!A || A==Victim || A==Partner || A->IsHidden() || A->ActorHasTag(FTownClock::Tag()))continue;
+        const FVector Delta=A->GetActorLocation()-Origin;
+        if(FMath::Abs(Delta.Z)>198. || Delta.SizeSquared2D()>Radius*Radius)continue;
+        const double Range=Delta.Size2D();
+        // An empty swing is only threatening inside the forward arc.
+        if(!Victim && (Delta|Facing)<.62*Range)continue;
+        if((!Victim || Range>245.) && (Delta|A->GetActorForwardVector())>-.1*Range)continue;
+        Near.Add({A,Range});
+    }
+    Near.Sort([](const FNearby& A,const FNearby& B){return A.Distance<B.Distance;});
+    int Seen=0,Probes=0;
+    for(const FNearby& Entry:Near){
+        if(Seen>=2 || Responses.Num()>=4 || ++Probes>6)break;
+        TInlineComponentArray<USkeletalMeshComponent*> Parts(Entry.Person);
+        for(auto* M:Parts){
+            if(!M->GetSkeletalMeshAsset() || !M->GetName().StartsWith(TEXT("VisualMesh")))continue;
+            const FVector Eyes=M->GetComponentLocation()+FVector(0,0,151);
+            if(!ClearSight(W,Entry.Person,Player,Eyes))break;
+            const FVector Toward=(Origin-Eyes).GetSafeNormal2D();
+            const double Wait=.22+.12*Entry.Distance/Radius;
+            Respond(M,Player,false,false,Now,Wait,true);
+            if(FindResponse(Entry.Person)){
+                Start(M,EMove::Flinch,Toward,Now);
+                ++Seen;
+            }
+            break;
+        }
+    }
+    if(Seen)StartleAt=Now+1.25;
 }
 
 static void Resume(FResponse& R)
@@ -269,8 +328,10 @@ static void Pace(FResponse& R,FResidentMotion& Crowd,double Speed)
     else if(!R.Running.IsValid()){
         const auto Stride=FOnBoneTransformsFinalizedMultiCast::FDelegate::CreateWeakLambda(Mesh,[Mesh](){
             auto* A=Mesh->GetOwner();
-            if(A && !A->IsHidden() && A->ActorHasTag(FTownClock::Tag()))
-                Pose(Mesh,EMove::Sprint,FVector::ZeroVector,0.);
+            if(A && !A->IsHidden() && A->ActorHasTag(FTownClock::Tag())){
+                auto* Clip=Mesh->GetSingleNodeInstance();
+                Pose(Mesh,EMove::Sprint,FVector::ZeroVector,Clip?Clip->GetPlayRate():1.);
+            }
         });
         R.Running=Mesh->RegisterOnBoneTransformsFinalizedDelegate(Stride);
     }
@@ -279,8 +340,37 @@ static void Pace(FResponse& R,FResidentMotion& Crowd,double Speed)
     if(Node->GetCurrentAsset()!=Source){
         Node->SetAnimationAsset(Source,true,Rate);
         Node->SetRootMotionMode(ERootMotionMode::IgnoreRootMotion);
-    }else Node->SetPlayRate(Rate);
-    Node->SetPlaying(true);
+    }else if(!FMath::IsNearlyEqual(Node->GetPlayRate(),Rate))Node->SetPlayRate(Rate);
+    if(!Node->IsPlaying())Node->SetPlaying(true);
+}
+
+// Look roughly one third of a second ahead. Keep a clear heading instead of
+// rediscovering a different side of the same bollard on each animation frame.
+// The long probes only choose a bearing. The actual move is still swept in
+// 14 cm substeps, including traffic, water and changes in floor height.
+static FVector EscapeRoute(FResponse& R,const FResidentMotion& Crowd,AActor* A,ASLRunner* Player,
+                           const FVector& Here,const FVector& Feet,double Now)
+{
+    FVector Away=(Here-R.LastSeen).GetSafeNormal2D();
+    if(Away.IsNearlyZero())Away=R.Escape.IsNearlyZero()?A->GetActorForwardVector().GetSafeNormal2D():R.Escape;
+    const bool Continuing=(Away|R.Escape)>.04;
+    if(Continuing && Now<R.PlanAt)return R.Escape;
+    R.PlanAt=Now+.23+.06*R.Nerve;
+    const double Side=R.Nerve<.5?-1.:1.;
+    const double Fan=R.Escape.IsNearlyZero()?(R.Nerve-.5)*34.:0.;
+    auto Open=[&](FVector Bearing){
+        FVector Ahead=Feet+Bearing*148.;
+        return GroundStep(Crowd,A,Player,Feet,Ahead);
+    };
+    if(Continuing && Open(R.Escape))return R.Escape;
+    for(double Angle:{Fan,Side*36.,-Side*36.,Side*64.,-Side*64.,Side*85.,-Side*85.}){
+        const FVector Bearing=Away.RotateAngleAxis(Angle,FVector::UpVector);
+        if(Continuing && (R.Escape|Bearing)>.999)continue;
+        if(Open(Bearing))return R.Escape=Bearing;
+    }
+    // A stair or sloping pavement may exceed the long probe's height
+    // tolerance even though its individual footfalls are all traversable.
+    return R.Escape=Away;
 }
 
 // The tap has the original short riposte window. Holding N after that
@@ -480,14 +570,18 @@ void Encounter(UWorld* W,APlayerController* PC,ASLRunner* Player,FResidentMotion
         const bool ActiveNow=Active() && Range<2950. && FMath::Abs(ToPlayer.Z)<220.;
         const bool Chasing=R.Mode==EResponse::Pursue;
         if(!ActiveNow || Now>=R.Until || R.Trail.Num()>=448){
+            if(ActiveNow && R.Mode==EResponse::Flee && Now>=R.Until && Range>525.)
+                R.RestUntil=Now+1.35+1.4*R.Nerve;
             R.Mode=EResponse::Return; R.Contact=-1.;
         }else if(R.Mode==EResponse::Flee && Now>=R.LookAt){
             // A fleeing pedestrian can see the attacker cut across the
             // escape route. Do not track someone behind them through a wall.
             R.LookAt=Now+.26;
             if(Range<535. && (Range<120. || (A->GetActorForwardVector()|ToPlayer)>.14*Range) &&
-               ClearSight(W,A,Player,Eyes))
+               ClearSight(W,A,Player,Eyes)){
                 R.LastSeen=Player->GetActorLocation();
+                if((R.Escape|ToPlayer)>0.)R.PlanAt=R.BypassUntil=0.;
+            }
         }else if(Chasing){
             if(Now>=R.LookAt){
                 R.LookAt=Now+.12;
@@ -495,7 +589,7 @@ void Encounter(UWorld* W,APlayerController* PC,ASLRunner* Player,FResidentMotion
                 const bool Seen=InView && ClearSight(W,A,Player,Eyes);
                 if(R.Visible && !Seen){
                     R.SearchYaw=R.LastMotion.SizeSquared2D()>120.*120.?
-                        R.LastMotion.Rotation().Yaw:A->GetActorRotation().Yaw;
+                        R.LastMotion.Rotation().Yaw:(R.LastSeen-Here).Rotation().Yaw;
                     R.ClosestSighting=FVector::Dist2D(Here,R.LastSeen);
                     R.SearchUntil=R.Saw+2.25;
                     R.ReachedSighting=false;
@@ -590,11 +684,26 @@ void Encounter(UWorld* W,APlayerController* PC,ASLRunner* Player,FResidentMotion
             if(!At.Equals(Feet,.001))A->SetActorLocation(At+FVector(0,0,R.Height),false);
             if(U>=1.)R.RecoilTime=-1.;
         }
+        // Transfer weight and turn during recovery. Face the last observed
+        // position, never the current position of an occluded attacker.
+        if(Now<R.PivotUntil && Now>R.ReactionAt+.125 && R.Mode!=EResponse::Return){
+            const FVector Heading=R.Mode==EResponse::Flee?
+                EscapeRoute(R,Crowd,A,Player,Here,Feet,Now):(R.LastSeen-Here).GetSafeNormal2D();
+            if(!Heading.IsNearlyZero())
+                A->SetActorRotation(FMath::RInterpConstantTo(A->GetActorRotation(),Heading.Rotation(),
+                                    FMath::Min(.065f,W->GetDeltaSeconds()),525.f));
+        }
         if(Now<R.Stop || Now<R.StepAt+.016)continue;
         const double Dt=FMath::Min(.054,Now-R.StepAt);
         R.StepAt=Now;
         const bool Pursue=R.Mode==EResponse::Pursue;
         const bool Return=R.Mode==EResponse::Return;
+        if(Return && ActiveNow && Now<R.RestUntil){
+            Pace(R,Crowd,0.);
+            A->SetActorRotation(FMath::RInterpConstantTo(A->GetActorRotation(),(R.LastSeen-Here).Rotation(),
+                                                         float(Dt),175.f));
+            continue;
+        }
         if(Return && Range>6600. && Player && FVector::DistSquared2D(Player->GetActorLocation(),R.Home)>6600.*6600.){
             Resume(R); Responses.RemoveAtSwap(I); continue;
         }
@@ -608,7 +717,7 @@ void Encounter(UWorld* W,APlayerController* PC,ASLRunner* Player,FResidentMotion
 
         FVector Goal=R.LastSeen;
         if(Return)Goal=R.Trail.IsEmpty()?R.Home:R.Trail.Last();
-        else if(!Pursue)Goal=Here+(Here-R.LastSeen).GetSafeNormal2D()*440.;
+        else if(!Pursue)Goal=Here+EscapeRoute(R,Crowd,A,Player,Here,Feet,Now)*440.;
         // A short continuation around a corner uses the last *observed*
         // velocity. It cannot follow a hidden player who turns or stops.
         else if(!R.Visible){
@@ -648,12 +757,19 @@ void Encounter(UWorld* W,APlayerController* PC,ASLRunner* Player,FResidentMotion
             }
         }
         const bool Spreading=!Flank.IsNearlyZero();
-        const FVector Dir=Pursue && R.Visible && Range<=125. && !Spreading?Forward:(Goal-Here).GetSafeNormal2D();
-        const FVector LookDir=Spreading?Forward:Dir;
+        // When the two origins coincide there is no forward unit vector.
+        // Take one separating step before aiming instead of waiting for
+        // the player to move outside the resident's capsule.
+        const bool Separate=Pursue && R.Visible && !Spreading && Range<72.;
+        if(Separate)Goal=Here-(Forward.IsNearlyZero()?A->GetActorForwardVector():Forward)*(84.-Range);
+        const bool Following=!Return && Now<R.BypassUntil;
+        const FVector Dir=Pursue && R.Visible && Range<=125. && !Spreading && !Separate?
+            Forward:(Goal-Here).GetSafeNormal2D();
+        const FVector LookDir=Spreading || Separate?Forward:Following && !Pursue?R.Bypass:Dir;
         const FRotator Aim=LookDir.IsNearlyZero()?A->GetActorRotation():LookDir.Rotation();
         const FRotator Turn=FMath::RInterpConstantTo(A->GetActorRotation(),Aim,float(Dt),Pursue?485.f:385.f);
         bool BehindCover=false;
-        if(Pursue && R.Visible && Range<=109. && !Spreading){
+        if(Pursue && R.Visible && Range<=109. && !Spreading && !Separate){
             BehindCover=Now<R.CheckHandAt;
             if(!BehindCover && Now>=NextCounter && Now>=R.AttackAt && (Turn.Vector()|Dir)>.97){
                 if(ClearSight(W,A,Player,Eyes) &&
@@ -693,7 +809,10 @@ void Encounter(UWorld* W,APlayerController* PC,ASLRunner* Player,FResidentMotion
             const double Sprint=Now<R.SprintUntil?715.:560.;
             TargetSpeed=FMath::Lerp(205.,Sprint,FMath::SmoothStep(121.,392.,Range));
         }
-        const bool Following=!Return && Now<R.BypassUntil;
+        if(!Pursue && !Return){
+            const double Settle=FMath::SmoothStep(R.Until-.92,R.Until,Now);
+            TargetSpeed=(TargetSpeed+R.Nerve*108.)*(1.-.86*Settle);
+        }
         if(Following || BehindCover)TargetSpeed=FMath::Min(TargetSpeed,240.);
         R.Speed=FMath::Min(TargetSpeed,R.Speed+Dt*1470.);
         const double Speed=R.Speed;
@@ -765,6 +884,10 @@ void Encounter(UWorld* W,APlayerController* PC,ASLRunner* Player,FResidentMotion
                 Landing=Candidate;
             }
             if(!Safe)continue;
+            if(!Return && !Pursue && Try>0){
+                R.Escape=Along;
+                R.PlanAt=Now+.26;
+            }
             if(Try>=Direct && !Following){
                 R.Bypass=Along;
                 R.BypassUntil=Now+.36;

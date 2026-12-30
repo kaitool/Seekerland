@@ -190,11 +190,15 @@ namespace SLLanes
             Guest->SetActorHiddenInGame(!Placed || !Close);
         }),.35f,true);
     }
-    void Passenger(UWorld* W, AActor* Owner, bool Bike, int Number, bool TramSeat=false)
+#include "SLWardrobe.inl"
+    void Passenger(UWorld* W, AActor* Owner, bool Bike, int Number, bool TramSeat=false, int Identity=0)
     {
         auto* Driver=LoadObject<USkeletalMesh>(nullptr,TEXT("/Game/Characters/UEFN_Mannequin/Meshes/SKM_UEFN_Mannequin.SKM_UEFN_Mannequin"));
         auto* Clip=LoadObject<UAnimSequence>(nullptr,TEXT("/Game/Characters/UEFN_Mannequin/Animations/Interactions/Bench/M_interaction_bench_idle_loop.M_interaction_bench_idle_loop"));
-        auto* Look=LoadClass<AActor>(nullptr,TEXT("/Game/MetaHumans/Kellan/BP_Kellan.BP_Kellan_C"));
+        const auto Style=CityLook(Identity%8);
+        auto* Instance=TramSeat?nullptr:Style.TryLoad();
+        auto* Look=LoadClass<AActor>(nullptr,Instance?TEXT("/MetaHumanCrowdContent/Actor_BPs/BP_MassHighRes.BP_MassHighRes_C"):
+            TEXT("/Game/MetaHumans/Kellan/BP_Kellan.BP_Kellan_C"));
         auto* Graph=LoadClass<UAnimInstance>(nullptr,TEXT("/Game/Blueprints/RetargetedCharacters/ABP_GenericRetarget.ABP_GenericRetarget_C"));
         const bool Standing=TramSeat && Number==2;
         if(Standing)Clip=LoadObject<UAnimSequence>(nullptr,TEXT("/Game/Characters/UEFN_Mannequin/Animations/Idle/M_Relaxed_Stand_Idle_Loop.M_Relaxed_Stand_Idle_Loop"));
@@ -206,6 +210,7 @@ namespace SLLanes
         const bool Truck=!TramSeat && (Number==5 || Number==8);
         const bool Coupe=!TramSeat && (Number==4 || Number==7);
         const FVector Seat=Standing?FVector(-151,0,41):TramSeat?FVector(-184,Number?81.:-81.,101):Bike?FVector(-20,0,99):FVector(Truck?8.:-12.,-34,Coupe?23.:Number==0 || Number==9?31.:55.);
+        if(!Bike && !TramSeat)Pose->DriverHipHeight=Seat.Z;
         Pose->SetRelativeLocationAndRotation(Seat-FVector(0,0,Standing?0.:56.),FRotator(0,-90.,0));
         Pose->SetSkeletalMeshAsset(Driver); Pose->SetCollisionEnabled(ECollisionEnabled::NoCollision);
         Pose->SetCastShadow(false); Pose->SetHiddenInGame(true,false);
@@ -220,6 +225,22 @@ namespace SLLanes
         auto* Guest=Child->GetChildActor(); if(!Guest){return;}
         Guest->SetActorEnableCollision(false); Guest->SetActorHiddenInGame(true);
         TInlineComponentArray<USkeletalMeshComponent*> Pieces(Guest);
+        if(Instance){
+            Guest->SetActorTickEnabled(false);
+            TInlineComponentArray<UActorComponent*> Motion(Guest);
+            for(auto* C:Motion){
+                const FString Kind=C->GetClass()->GetName();
+                if(Kind.Contains(TEXT("Mover")) || Kind==TEXT("MassAgentComponent")){
+                    C->Deactivate();
+                    if(C->IsRegistered())C->UnregisterComponent();
+                }
+            }
+            auto* Set=Guest->FindFunction(TEXT("SetMetaHumanInstance"));
+            if(!Set || Set->ParmsSize!=sizeof(UObject*))return;
+            struct FLook { UObject* Value; } Choice{Instance};
+            Guest->ProcessEvent(Set,&Choice);
+            if(auto* Sync=Guest->FindComponentByClass<ULODSyncComponent>())Sync->MinLOD=FMath::Max(2,Sync->MinLOD);
+        }
         UMaterialInterface* Fabric=nullptr; USkeletalMeshComponent* Jacket=nullptr; bool Bound=false;
         for(auto* Part:Pieces){
             if(!Part || !Part->GetSkeletalMeshAsset())continue;
@@ -233,26 +254,63 @@ namespace SLLanes
                 Bound=Part->GetAnimInstance()!=nullptr;
             }
         }
-        if(!Bound){return;}
+        if(!Instance && !Bound){return;}
         if(Fabric && Jacket && (Bike || Number==0 || Standing)) Jacket->SetMaterial(0,Fabric);
         UE_LOG(LogTemp,Display,TEXT("SL_DRIVER id=%d cycle=%d tram=%d"),Number,int(Bike),int(TramSeat));
         // A newly allocated driver is hidden until its first distance check.
         Pose->SetComponentTickEnabled(false);
         for(auto* Part:Pieces)if(Part->GetSkeletalMeshAsset())Part->SetComponentTickEnabled(false);
         FTimerHandle Adjust;
-        W->GetTimerManager().SetTimer(Adjust,FTimerDelegate::CreateWeakLambda(Guest,[Guest,Pose,Seat,Owner,W,Active=false,Fit=Standing,Standing,Range=TramSeat?7950.:Bike?5500.:3250.]()mutable{
+        W->GetTimerManager().SetTimer(Adjust,FTimerDelegate::CreateWeakLambda(Guest,[Guest,Pose,Seat,Owner,W,Child,Bound,Active=false,Fit=Standing,Standing,Range=TramSeat?7950.:Bike?5500.:3250.]()mutable{
             const auto* PC=W->GetFirstPlayerController(); const APawn* Local=PC?PC->GetPawn():nullptr;
+            if(!Bound){
+                TInlineComponentArray<USkeletalMeshComponent*> Clothing(Guest);
+                USkeletalMeshComponent* Body=nullptr;
+                int Layers=0;
+                for(auto* Part:Clothing)if(Part->GetSkeletalMeshAsset()){
+                    if(Part->GetName().StartsWith(TEXT("VisualMesh")))Body=Part;
+                    if(Part->GetName().StartsWith(TEXT("Outfit")))++Layers;
+                }
+                if(!Body || Layers<2)return;
+                // The crowd blueprint has its own 90 cm capsule offset. Align
+                // the feet with the pose driver both in the seat and on exit.
+                const FTransform Offset=Body->GetComponentTransform().GetRelativeTransform(Guest->GetActorTransform());
+                Child->SetRelativeTransform(Offset.Inverse());
+                // A crowd body has no Kellan retarget graph. Solve the
+                // pedals, saddle and hands on its own skeleton. Rebind the
+                // clothing too, so a second leader cannot freeze the limbs.
+                auto* Idle=FindObject<UAnimSequence>(nullptr,TEXT("/MetaHumanCrowdContent/Animations/AS_MH_Neutral_Stand_Idle_Loop.AS_MH_Neutral_Stand_Idle_Loop"));
+                if(!Idle)return;
+                Pose->SetSkeletalMeshAsset(Body->GetSkeletalMeshAsset());
+                Pose->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+                Pose->PlayAnimation(Idle,true);
+                if(auto* Node=Pose->GetSingleNodeInstance())Node->SetRootMotionMode(ERootMotionMode::IgnoreRootMotion);
+                Pose->ComponentTags.AddUnique(TEXT("SL.NativeDriver"));
+                for(auto* Part:Clothing){
+                    if(Part==Body || Part->GetName().StartsWith(TEXT("Outfit"))){
+                        Part->SetLeaderPoseComponent(Pose,true);
+                        Part->AddTickPrerequisiteComponent(Pose);
+                    }
+                    Part->SetComponentTickEnabled(false);
+                }
+                Bound=Body->LeaderPoseComponent.Get()==Pose;
+                if(!Bound)return;
+                UE_LOG(LogTemp,Display,TEXT("SL_DRIVER_LOOK dressed=%d native=1"),Layers);
+            }
             const bool Displaced=Owner->ActorHasTag(TEXT("SL.Taken"));
             const FVector Point=Displaced?Pose->GetComponentLocation():Owner->GetActorLocation();
             const bool Near=Local && (Displaced || !Owner->IsHidden()) && FVector::DistSquared2D(Local->GetActorLocation(),Point)<FMath::Square(Range);
             if(Active!=Near){
                 Active=Near; Pose->SetComponentTickEnabled(Near);
                 TInlineComponentArray<USkeletalMeshComponent*> Parts(Guest);
-                for(auto* Part:Parts) if(Part->GetSkeletalMeshAsset())Part->SetComponentTickEnabled(Near);
+                for(auto* Part:Parts)if(Part->GetSkeletalMeshAsset() && Part->LeaderPoseComponent.Get()!=Pose)
+                    Part->SetComponentTickEnabled(Near);
+                // Do not show the reference pose on the activation frame.
+                if(Near && !Standing && !Displaced){Fit=false;return;}
             }
             if(Near && !Standing && !Displaced){
                 const FVector Hip=Pose->GetSocketTransform(FName(TEXT("pelvis")),RTS_Component).GetLocation();
-                if(Hip.Z>28. && Hip.Z<86.){
+                if(Hip.Z>28. && Hip.Z<124.){
                     Pose->SetRelativeLocation(Seat-FRotator(0,-90.,0).RotateVector(Hip)); Fit=true;
                 }
             }
@@ -277,6 +335,7 @@ namespace SLLanes
         const int KerbStart=DistrictStart+(Solo?ExtraTraffic:0);
         const int Fleet=KerbStart+Pool.Kerbs.Num();
         Pool.Vehicles.Reserve(Fleet);
+        if(Solo)Ride::YardWalls(W);
         FBuilder::FPalette Paints;
         for(int Number=0;Number<Fleet;++Number){
             const bool Parked=Number>=Moving && Number<DistrictStart;
@@ -301,7 +360,23 @@ namespace SLLanes
                 const int Paint=Site?Site->Coat:Dir>0?Vermilion:RailBlue;
                 Tube.Rod(Paint,Crank,Saddle,2.2);Tube.Rod(Paint,Saddle,Head,1.9);Tube.Rod(Paint,Head,Crank,2.55);
                 Tube.Rod(Lead,Saddle,V(-20,0,90),1.65); Tube.Rod(Alloy,Head,Head+V(0,0,18),1.3);
-                Tube.Box(Recess,-29,-10,-7,7,87,90);Tube.Rod(Honey,V(39,0,83),V(44,0,83),3.);
+                // Tapered saddle, rolled edge, domed rear lamp and bell.
+                constexpr double Pads[][4]={{-30,2,87,90},{-26,7.6,86,91},{-21,7,86,90},
+                    {-15,3.8,87,89.4},{-9,2.4,87,89.5},{-6,1,87.4,89.}};
+                for(int J=1;J<int(UE_ARRAY_COUNT(Pads));++J){
+                    auto Pad=[&](const double* Layer,double T){
+                        return V(Layer[0],Layer[1]*FMath::Sin(T),FMath::Lerp(Layer[2],Layer[3],.5+.5*FMath::Cos(T)));
+                    };
+                    for(int K=0;K<8;++K){
+                        const double U=K*UE_DOUBLE_PI/4.,H=U+UE_DOUBLE_PI/4.;
+                        Tube.Face(Recess,Pad(Pads[J-1],U),Pad(Pads[J],U),Pad(Pads[J],H),Pad(Pads[J-1],H),
+                            V(0,FMath::Sin(U+.39),FMath::Cos(U+.39)));
+                    }
+                }
+                Tube.Rod(Alloy,V(31,14,106),V(31,14,111),2.1,14);
+                Tube.Rod(Brass,V(31,14,110),V(31,14,112),2.4,14);
+                Tube.Rod(Lead,V(37,0,83),V(43,0,83),3.8,10);
+                Tube.Rod(Honey,V(42,0,83),V(44,0,83),3.,14);
                 // Mudguards, rack stays and a rear reflector fixed to the carrier.
                 for(int N=0;N<16;++N){
                     auto Arc=[](const V& Centre,double A){return Centre+V(37.*FMath::Sin(A),0,37.*FMath::Cos(A));};
@@ -315,11 +390,22 @@ namespace SLLanes
                     Tube.Rod(Alloy,V(-71,7*S,75),V(-22,7*S,75),1.,5);
                 }
                 for(double X:{-70.,-55.,-40.,-25.})Tube.Rod(Lead,V(X,-7,75),V(X,7,75),1.1,5);
-                Tube.Box(Vermilion,-72,-69,-5,5,72,76);
+                Tube.Rod(Lead,V(-68,0,74),V(-71,0,74),4.2,12);
+                Tube.Rod(Vermilion,V(-71,0,74),V(-73,0,74),3.55,16);
                 if(Model==3){
-                    Tube.Box(Pine,-68,-38,-24,-8,42,73);Tube.Box(Lead,-69,-37,-25,-7,69,75);
-                    Tube.Box(Chalk,-65,-41,-25.6,-25.1,51,54);
-                    Tube.Box(Brass,-69,-67,-22,-10,49,52);
+                    auto Bag=[](int K,double Scale,double Height){
+                        const double T=K*UE_DOUBLE_PI/8.,X=FMath::Cos(T),Y=FMath::Sin(T);
+                        return V(-53.+16.*Scale*FMath::Sign(X)*FMath::Sqrt(FMath::Abs(X)),
+                            -16.+9.*Scale*FMath::Sign(Y)*FMath::Sqrt(FMath::Abs(Y)),Height);
+                    };
+                    for(int K=0;K<16;++K){
+                        const V N=Bag(K,1.,0)-V(-53,-16,0);
+                        Tube.Face(Pine,Bag(K,.76,42),Bag(K+1,.76,42),Bag(K+1,.96,69),Bag(K,.96,69),N);
+                        Tube.Face(Lead,Bag(K,1.,68),Bag(K+1,1.,68),Bag(K+1,1.,74),Bag(K,1.,74),N);
+                        Tube.Face(Lead,Bag(K,1.,74),Bag(K+1,1.,74),Bag(K+1,.002,75),Bag(K,.002,75),V::UpVector);
+                        Tube.Face(Chalk,Bag(K,.85,51),Bag(K+1,.85,51),Bag(K+1,.87,54),Bag(K,.87,54),N);
+                    }
+                    Tube.Box(Brass,-56,-50,-26,-24,65,69);
                 }
                 Tube.Rod(Lead,Hub+V(0,5,-4),Crank+V(0,5,-9),.7);Tube.Rod(Lead,Hub+V(0,5,4),Crank+V(0,5,9),.7);
                 Tube.Commit(Master,Master,10500.f);
@@ -355,7 +441,7 @@ namespace SLLanes
             if(Site){Ride::Park(Vehicle,INDEX_NONE,Wheels,Site);continue;}
             if(Number<Moving)(*LaneCars)[Number]=Vehicle;
             ObserveTraffic(Vehicle,Bike?92.:210.,Bike?29.:96.,86.);
-            Passenger(W,Vehicle,Bike,Model);
+            Passenger(W,Vehicle,Bike,Model,false,Number);
             auto* Body=Vehicle->FindComponentByClass<USLStrokeMesh>();
             auto* CarState=Solo?&Ride::Park(Vehicle,INDEX_NONE,Wheels):nullptr;
             if(CarState)CarState->Driver=Body;
@@ -458,16 +544,21 @@ namespace SLLanes
                             At=Next;Speed=FMath::Min(Cruise,480.);Retry=0.;Vehicle->SetActorLocation(Entry);return;
                         }
                     }
+                    // A car can brake for the player but cannot stop in zero
+                    // metres. Keep the hard limit for traffic and scenery.
+                    double FootGap=Free;
                     if(const APawn* It=Local; It && !It->ActorHasTag(FName(TEXT("SL.TramPassenger")))){
                         const V Delta=It->GetActorLocation()-P; const double Ahead=V::DotProduct(Tangent,Delta);
                         const double Buffer=It->ActorHasTag(FName(TEXT("SLMounted")))?235.:0.;
-                        if(Ahead>0. && FMath::Abs(Delta.Z)<270. && FMath::Abs(Delta.X*Tangent.Y-Delta.Y*Tangent.X)<Buffer+(Bike?85.:158.))
-                            Free=FMath::Min(Free,FMath::Max(0.,Ahead-Buffer-(Bike?165.:323.)));
+                        if(Ahead>0. && FMath::Abs(Delta.Z)<270. && FMath::Abs(Delta.X*Tangent.Y-Delta.Y*Tangent.X)<Buffer+(Bike?85.:158.)){
+                            FootGap=FMath::Max(0.,Ahead-Buffer-(Bike?165.:323.));
+                            if(Bike || Buffer>0.)Free=FMath::Min(Free,FootGap);
+                        }
                     }
                     Free=SLLanes::ParkedAhead(W,P,Flat,Size.X,Size.Y,Free);
                     if(Visible)YieldToWalkers(FleetNow,P,Flat,Size,Free);
                     const double Brake=Bike?203.:345.;
-                    const double Wanted=FMath::Min(Cruise,FMath::Sqrt(2.*Brake*FMath::Max(0.,Free)));
+                    const double Wanted=FMath::Min(Cruise,FMath::Sqrt(2.*Brake*FMath::Max(0.,FMath::Min(Free,FootGap))));
                     Speed=FMath::FInterpConstantTo(Speed,Wanted,Dt,Wanted<Speed?Brake:142.);
                     double Step=FMath::Min(Speed*Dt,FMath::Max(0.,Free));
                     if(Visible && Step>.001 && Ride::WalkerInLane(FleetNow,P,Position(At+Dir*Step),Flat,Flat,Size,Dt)){
@@ -496,6 +587,7 @@ namespace SLLanes
     // reload a gesture on a cue after the last actor stopped playing it.
     struct FResidentMotion
     {
+        FStreetWardrobe Wardrobe;
         TArray<TWeakObjectPtr<AActor>> Pedestrians;
         TWeakObjectPtr<AActor> StreetPairs[4];
         TStrongObjectPtr<UAnimSequence> Walk, Idle;
@@ -774,7 +866,7 @@ namespace SLLanes
             const int32 Slot=I%4;
             Swap(Order[Slot],Order[Session.RandRange(Slot,3)]);
             const int Style=Order[Slot];
-            UObject* Outfit=Batch->Looks[Style].Get();
+            UObject* Outfit=CrowdClips->Wardrobe.Pick(I,Batch->Looks[Style].Get());
             if (!Outfit) return;
             const bool AtRail=I>=6 && I<=10;
             const bool Palace=I==11 || I==12;
@@ -962,10 +1054,17 @@ namespace SLLanes
                 if(Age<RetryFloor)return;
                 auto SocialPose=[&](){
                     // Take turns. Leave a pause after each gesture rather than looping it.
-                    const double Beat=FMath::Fmod(Age+(I<11?4.8:1.6),I<11?21.:22.7);
+                    // A reaction can pause the two walkers for different
+                    // lengths of time. Rejoin their shared conversation
+                    // clock only after the other speaker has returned.
+                    const auto* Friend=CrowdClips->StreetPairs[(I<11?I-9:I-11)^1].Get();
+                    const bool Together=Friend && !Friend->IsHidden() &&
+                        !Friend->ActorHasTag(FTownClock::Tag()) &&
+                        FVector::DistSquared2D(A->GetActorLocation(),Friend->GetActorLocation())<300.*300.;
+                    const double Beat=FMath::Fmod(Age+WalkClock.Paused+(I<11?4.8:1.6),I<11?21.:22.7);
                     const double Cue=I%2?0.:10.;
                     const bool OpenArms=I==10 || I==13;
-                    const bool InCue=Beat>=Cue && Beat<Cue+(OpenArms?8.:7.);
+                    const bool InCue=Together && Beat>=Cue && Beat<Cue+(OpenArms?8.:7.);
                     auto* Gesture=InCue?CrowdClips->Gesture(OpenArms):nullptr;
                     const bool Signalling=Gesture!=nullptr;
                     if(Gesturing!=Signalling || A->IsHidden()){
@@ -1003,10 +1102,13 @@ namespace SLLanes
                     Rate=1.-Brake/Ramp+Resume/Ramp;
                     Journey=FMath::FloorToDouble(Clock/Period)*Leg+FMath::Min(Phase,Cruise)
                         +Brake-Brake*Brake/(2.*Ramp)+Resume*Resume/(2.*Ramp);
+                    const double Pause=Phase-Cruise-Ramp;
+                    const double Look=FMath::SmoothStep(0.,.72,Pause)*(1.-FMath::SmoothStep(Hold-.68,Hold,Pause));
+                    Glance=(I%2?1.:-1.)*Look*(47.+15.*FMath::Sin(Pause*1.8+I));
                 }
                 // Vary both the cadence and the direction of the look. Integrating
                 // the two ramps keeps the walker on the same arc after a long frame.
-                if(W->GetNetMode()==NM_Standalone && !Social && (I<6 || I==11 || I==12 || (I>=15 && I<=30))){
+                if(W->GetNetMode()==NM_Standalone && !Social && (I<35 || I==41 || I>=47)){
                     const double Seed=FMath::Fmod(StartOffset*.47+.381966*I,1.);
                     const double Cruise=27.+19.*Seed, Hold=2.9+2.7*FMath::Fmod(Seed*7.,1.), Ramp=.58;
                     const double Cycle=Cruise+Hold+2.*Ramp;
@@ -1655,7 +1757,7 @@ namespace SLPlaces
         const SLBernStreet::FTramRun* Line(UWorld* W,int Row) const {
             if(!Transit() || Row<0 || Row>=7 || !W)return nullptr;
             // Bahnhof and Hirschengraben each have two different platforms.
-            const int ServiceIndex=Row>=5?2:(Row<2 && SharedLine==9?0:1);
+            const int ServiceIndex=Row<2 && SharedLine==5?3:Row>=5?2:(Row<2 && SharedLine==9?0:1);
             auto& Run=SLBernStreet::TramLines(W).Run[ServiceIndex];
             return Run && Run->Car.IsValid()?Run.Get():nullptr;
         }
@@ -1767,6 +1869,7 @@ namespace SLPlaces
             }
             if(Pages()>1 && Y>=559. && Y<599.)ArrowHit=X>=544. && X<666.?-1:X>=832. && X<954.?1:0;
             if(Transit() && Y>=558. && Y<594.){
+                if(X>=698. && X<778.)LineHit=5;
                 if(X>=786. && X<866.)LineHit=3;
                 if(X>=874. && X<954.)LineHit=9;
             }
@@ -1822,7 +1925,7 @@ namespace SLPlaces
                 Layout(PC);return true;
             }
             if(Transit() && Press(EKeys::Zero)){
-                Pending=INDEX_NONE;SharedLine=SharedLine==3?9:3;Layout(PC);return true;
+                Pending=INDEX_NONE;SharedLine=SharedLine==3?9:SharedLine==9?5:3;Layout(PC);return true;
             }
             const int PageStep=int(Press(EKeys::PageDown))-int(Press(EKeys::PageUp));
             if(Pages()>1 && PageStep){
@@ -2356,11 +2459,11 @@ void ASLHud::DrawHUD()
                 if(A.Y>=79. && B.Y>=79. && A.Y<581. && B.Y<581.)Stroke(A,B,Pale,1.3f);
             }
         };
-        const FLinearColor LineNine(.98f,.48f,.13f),LineThree(.23f,.83f,.77f),LineBus(.55f,.69f,1.f);
+        const FLinearColor LineNine(.98f,.48f,.13f),LineThree(.23f,.83f,.77f),LineBus(.55f,.69f,1.f),LineFive(1.f,.43f,.49f);
         if(Map.Transit()){
             for(const auto& Service:SLBernStreet::TramLines(GetWorld()).Run)if(Service && Service->Car.IsValid()){
                 const auto* Rail=Service->Path;
-                const FLinearColor Route=Service->Bus?LineBus:Service->South?LineThree:LineNine;
+                const FLinearColor Route=Service->Train?LineFive:Service->Bus?LineBus:Service->South?LineThree:LineNine;
                 FVector2D Prev=Project(Service->Platforms[0].Base);
                 for(int K=1;K<Rail->Points.Num();++K){
                     if(Rail->Dist[K]<=Rail->Station)continue;
@@ -2418,7 +2521,7 @@ void ASLHud::DrawHUD()
             Print(FString::FromInt(J+1),Pin.X-4,Pin.Y-7,Base,.98f);
             Print(FString::FromInt(J+1),560,Y+14,Active?Accent:Pale,1.06f);
             const FString Place=Service?FString::Printf(TEXT("%d    %s"),Service->Number(),Stop.Name):FString(Stop.Name);
-            if(Service)Panel(588,Y+6,17,2,Service->Bus?LineBus:Service->South?LineThree:LineNine);
+            if(Service)Panel(588,Y+6,17,2,Service->Train?LineFive:Service->Bus?LineBus:Service->South?LineThree:LineNine);
             float TW=0,TH=0;
             GetTextSize(Place,TW,TH,nullptr,1.f);
             const bool BusLink=Map.HasBusLink(I);
@@ -2453,14 +2556,14 @@ void ASLHud::DrawHUD()
             Print(Map.Pending==I?TEXT("Lädt ..."):Active?TEXT("Los  >"):TEXT(">"),Active?883:928,Y+15,Active?Accent:Pale);
         }
         if(Map.Transit()){
-            Print(TEXT("Bahnhof / Hirschengraben"),546,559,White,.94f);
-            Print(TEXT("Taste 0   ·   Tramlinie wechseln"),546,578,Pale,.78f);
-            for(int Number:{3,9}){
-                const int X=Number==3?786:874;
+            Print(TEXT("Linie für 1 und 2"),546,559,White,.9f);
+            Print(TEXT("0   Wechseln"),546,578,Pale,.78f);
+            for(int Number:{5,3,9}){
+                const int X=Number==5?698:Number==3?786:874;
                 const bool Selected=Number==Map.SharedLine;
-                const FLinearColor Tint=Number==3?LineThree:LineNine;
+                const FLinearColor Tint=Number==5?LineFive:Number==3?LineThree:LineNine;
                 Panel(X,558,80,36,Selected?Tint:Map.LineHit==Number?Focus:Sea);
-                Print(Number==3?TEXT("Tram 3"):TEXT("Tram 9"),X+13,568,Selected?Base:White,.98f);
+                Print(Number==5?TEXT("Zug 5"):Number==3?TEXT("Tram 3"):TEXT("Tram 9"),X+13,568,Selected?Base:White,.98f);
             }
         }else{
             Panel(544,559,122,40,Map.ArrowHit<0?Focus:Sea);Panel(832,559,122,40,Map.ArrowHit>0?Focus:Sea);
@@ -2540,14 +2643,22 @@ void ASLHud::DrawHUD()
             if(Driving){
                 const auto& Vehicle=Ride->Vehicles[Ride->Active];
                 Group(Vehicle.ModelName);
-                Key(TEXT("W / S   ·   RT / LT"),TEXT("Vorwärts / rückwärts"));
-                Key(TEXT("A / D   ·   Stick"),TEXT("Lenken"));
-                Key(TEXT("Leertaste   ·   A"),TEXT("Bremsen"));
-                Key(TEXT("C   ·   R3"),TEXT("Zurückblicken"));
+                if(Vehicle.Bike){
+                    Key(TEXT("W   ·   RT"),TEXT("Treten bis 33 km/h"));
+                    Key(TEXT("S   ·   LT"),TEXT("Bremsen, erneut zurück"));
+                    Key(TEXT("A / D   ·   Stick"),TEXT("Lenken, auch im Stand"));
+                }else{
+                    Key(TEXT("W / S   ·   RT / LT"),TEXT("Vorwärts / rückwärts"));
+                    Key(TEXT("Bild ↑ / ↓"),TEXT("Modell im Stand wechseln"));
+                    Key(TEXT("A / D   ·   Stick"),TEXT("Lenken"));
+                    Key(TEXT("Leertaste   ·   A"),TEXT("Bremsen"));
+                }
+                Key(TEXT("C oder R3 / H"),TEXT("Rückblick / Anzeige"));
                 Key(TEXT("Z   ·   LB"),TEXT("Rangieren"));
-                if(Vehicle.Bike)Key(TEXT("Shift   ·   RB"),TEXT("Kräftiger treten"));
-                Key(TEXT("Eingabe   ·   L3"),TEXT("Im Stand aussteigen"));
-                Key(TEXT("H"),TEXT("Anzeige ein / aus"));
+                if(Vehicle.Bike)Key(TEXT("Shift   ·   RB"),TEXT("Schneller beschleunigen"));
+                Key(TEXT("Enter   ·   L3"),Vehicle.Bike?TEXT("Anhalten und absteigen"):
+                    FMath::Abs(Ride->Speed)>24.?TEXT("Anhalten und aussteigen"):TEXT("Im Stand aussteigen"));
+                Key(TEXT("Shift+Enter · RB+L3"),TEXT("In Fahrt abspringen"));
             }else if(Passenger){
                 Group(TEXT("TRAM UND BUS"));
                 Key(TEXT("T"),TEXT("Halt anfordern / löschen"));
@@ -2646,9 +2757,10 @@ void ASLHud::DrawHUD()
                     Label(Name,X+(Slot-TW*Size)*.5f,Y+45,Size,Colour);
                 }
                 DrawRect(White,(Cursor-1.5f)*S,(Y+31)*S,3*S,10*S);
-                Fit(FString::Printf(TEXT("Richtung %s"),Line.Name(Line.Outward?Line.End():0)),31,Y+68,199,.9f,Tint);
+                Fit(Line.Bus?FString(TEXT("WASD   Gang")):
+                    FString::Printf(TEXT("WASD   Wagen %d / 7"),Tram.Coach+1),31,Y+68,199,.9f,Tint);
                 Fit(Tram.Sitting?TEXT("E   Aufstehen"):TEXT("E   Hinsetzen"),241,Y+68,101,.85f,Quiet);
-                Fit(TEXT("Ziffer   Ausstiegsziel wählen"),354,Y+68,189,.85f,Quiet);
+                Fit(Line.Here==INDEX_NONE?TEXT("Shift + Enter   Absprung"):TEXT("Ziffer   Ausstiegsziel wählen"),354,Y+68,189,.85f,Quiet);
                 return;
             }
             if(Driving){
@@ -2660,7 +2772,8 @@ void ASLHud::DrawHUD()
                 const FLinearColor Wear=Percent>=65?Red:Percent>0?Amber:Quiet;
                 const bool Braking=GetWorld()->GetTimeSeconds()<Ride->BrakeUntil;
                 Card(X,Y,243,98);
-                Fit(Car.ModelName,X+15,Y+11,117,.89f,Mint);
+                const FString Model=Car.Package?FString::Printf(TEXT("%s %02d"),Car.ModelName,Car.Package):FString(Car.ModelName);
+                Fit(Model,X+15,Y+11,117,.89f,Mint);
                 Fit(FString::Printf(TEXT("Schaden  %d %%"),Percent),X+137,Y+11,91,.84f,Wear);
                 // Use the large face at its native scale instead of magnifying a small glyph atlas.
                 auto* DialFont=GEngine->GetLargeFont();
@@ -2674,15 +2787,24 @@ void ASLHud::DrawHUD()
                 const float Progress=float(FMath::Clamp(Speed/FMath::Max(1.,Car.TopSpeed),0.,1.));
                 if(Progress>0.f)DrawRect(Braking?Amber:Mint,(X+15)*S,(Y+65)*S,213*Progress*S,2.5f*S);
                 FString Mode;
-                if(Braking)Mode=TEXT("Bremshilfe");
+                if(Ride->StopToExit)Mode=Ride->UsingPad?TEXT("L3   Abbrechen"):TEXT("Enter   Abbrechen");
+                else if(Braking)Mode=TEXT("Bremshilfe");
                 else if(Ride->Manoeuvre)Mode=Ride->BumperCm==INDEX_NONE?FString(TEXT("Rangieren")):
                     FString::Printf(TEXT("%s  %d cm"),Ride->RearProbe?TEXT("Hinten"):TEXT("Vorn"),Ride->BumperCm);
                 else if(Ride->LookingBack)Mode=TEXT("Rückblick");
+                else if(Car.Bike)Mode=SLLanes::Ride::BikeHint(*Ride);
                 else if(Speed<=24.)Mode=Ride->UsingPad?TEXT("L3   Ausstieg"):TEXT("Enter   Ausstieg");
-                else if(Ride->Effort)Mode=TEXT("Sprint");
                 if(!Mode.IsEmpty())Fit(Mode,X+126,Y+42,102,.89f,Braking?Amber:White);
-                const FString Depot=SLLanes::Ride::DepotHint(Car);
-                Fit(Depot.IsEmpty()?FString(TEXT("I halten   Fahrhilfe")):Depot,X+15,Y+75,213,.88f,Quiet);
+                FString Footer;
+                if(Ride->StopToExit)Footer=Car.Bike?TEXT("Velo bremst zum Absteigen"):TEXT("Auto bremst zum Aussteigen");
+                else if(Car.Bike && Speed<=24.)Footer=Ride->UsingPad?
+                    TEXT("Stick drehen   ·   L3 absteigen"):TEXT("A/D drehen   ·   Enter absteigen");
+                else if(Speed>=100. && (PlayerOwner->IsInputKeyDown(EKeys::LeftShift) ||
+                        PlayerOwner->IsInputKeyDown(EKeys::RightShift) ||
+                        PlayerOwner->IsInputKeyDown(EKeys::Gamepad_RightShoulder)))
+                    Footer=Ride->UsingPad?TEXT("RB + L3   Abspringen"):TEXT("Shift + Enter   Abspringen");
+                else Footer=SLLanes::Ride::DepotHint(Car);
+                Fit(Footer.IsEmpty()?FString(TEXT("I halten   Fahrhilfe")):Footer,X+15,Y+75,213,.88f,Quiet);
                 return;
             }
             const FString Tip=Tram.Tip.IsEmpty()?SLLanes::Ride::Prompt(GetWorld(),Driving):FString();

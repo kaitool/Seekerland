@@ -78,7 +78,7 @@ class Driving(unittest.TestCase):
         wet = 1-loss*(a*soil+b*roof)
         self.assertTrue(.70 < wet < .90)
         self.assertIn('SLWeather::AtPhase', RIDE)
-        self.assertIn('Slowing?Car.Decel*Grip', STEP)
+        self.assertIn('Slowing?BrakingForce(Car.Decel*Grip,Initial,Gravity)', STEP)
         self.assertIn('Opposite=Throttle*Initial<0.', STEP)
         self.assertIn('Target=Slowing?0.', STEP)
         self.assertIn('Arc=(Initial+S.Speed)*.5*Dt', STEP)
@@ -139,20 +139,34 @@ class Driving(unittest.TestCase):
 
     def test_shared_grip_slopes_and_grazing(self):
         self.assertIn('FMath::Sqrt(1.-Demand*Demand)', STEP)
-        self.assertIn('if(!Slowing && FMath::Abs(S.Speed)>1.)', STEP)
+        self.assertIn('if(!Roll && !Slowing && FMath::Abs(S.Speed)>1.)', STEP)
+        self.assertIn('Roll?Initial-Gravity*Dt:Initial', STEP)
+        self.assertIn('if(Slowing || S.Manoeuvre)S.Coasting=false;', STEP)
         self.assertIn('if(Closing<36.)continue;', RIDE)
         self.assertIn('T.Half.X>500.?TEXT("Vom Bus erfasst")', RIDE)
         for grip in (1.,.80):
             for load in (0.,.2,.65,.92):
                 lateral = grip*math.sqrt(1-load*load)
                 self.assertAlmostEqual(math.hypot(grip*load,lateral),grip)
-        for fps in (15,30,60,90,120):
-            count = fps*math.ceil(60/fps)
-            for grade in (-.06,.06):
-                velocity = 645.
-                for _ in range(count):
-                    velocity -= (128.+981.*grade)/count
-                self.assertAlmostEqual(velocity,517.-981.*grade)
+        drag = values(r'Drag=Car.Bike\?([\d.]+)\+([\d.]+)\*Initial\*Initial:([\d.]+)\+([\d.]+)',STEP)
+        for base,air in (drag[:2],drag[2:]):
+            for grade in (-.06,0.,.06):
+                speeds=[]
+                for fps in (15,30,60,90,120):
+                    count = fps*math.ceil(60/fps)
+                    velocity = 645.
+                    for _ in range(count):
+                        velocity -= (base+velocity*velocity*air+981.*grade)/count
+                    speeds.append(velocity)
+                self.assertLess(max(speeds)-min(speeds),.1)
+                self.assertEqual(speeds[0]>645.,grade<0.)
+            # A freely rolling vehicle can coast back uphill through zero.
+            velocity = 70.
+            for _ in range(100):
+                drag_step=(base+air*velocity**2)/60.
+                velocity-=981.*.10/60.
+                velocity=math.copysign(max(0.,abs(velocity)-drag_step),velocity)
+            self.assertLess(velocity,0.)
         for closing in (-110.,0.,35.,100.,405.,840.,1550.):
             t = min(1.,max(0.,(closing-36.)/804.))
             force = t*t*(3.-2.*t)
@@ -190,7 +204,15 @@ class Driving(unittest.TestCase):
         self.assertIn('!A || A->IsHidden()', lane)
         self.assertIn('WalkerLevel(', lane)
         self.assertIn('Local(Root+Item.Velocity*Seconds-To,EndDir)', lane)
-        self.assertIn('WalkerInLane(S,Origin,Origin+Direction*(Speed*Horizon)', RIDE)
+        assist=RIDE.split('bool TrafficBrake(',1)[1].split('\n}',1)[0]
+        self.assertNotIn('WalkerInLane(',assist)
+        self.assertIn('Touch(T,Origin,Along',assist)
+        self.assertIn('S.PassedWalkers.Add(Walker)',STEP)
+        self.assertIn('S.PassedWalkers.Contains(Item.Body)',lane)
+        self.assertIn('S.PassedWalkers.RemoveAllSwap(',RIDE)
+        self.assertIn('NotifyWalkerHit(P,Walker,ContactSpeed',STEP)
+        keep,=values(r'S.Speed\*=([\d.]+);',STEP)
+        self.assertTrue(.85<keep<1.)
         self.assertIn('WalkerInLane(S,Point,Point,', RIDE)
         self.assertLess(STEP.index('WalkerInLane(S,Before,To,OldHeading,NewHeading'),
                         STEP.index('A->SetActorLocationAndRotation(To,Face)'))

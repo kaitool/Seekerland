@@ -395,6 +395,21 @@ struct FReitWalk
             {TEXT("Seilerbrunnen"),{-57550,-17060,4335},{-57000,-17654,4422},83.f,187},
             {TEXT("Schuetzenbrunnen"),{-40250,-14460,4268},{-40800,-14993,4370},86.f,188}
         };
+        static const bool StationOnly=FParse::Param(FCommandLine::Get(),TEXT("SLStationPhotos")) &&
+            FParse::Param(FCommandLine::Get(),TEXT("SLReitTest")) && !WalkOnly;
+        static const TArray<FFrame> Focus=[](){
+            TArray<FFrame> Selected;
+            if(StationOnly){
+                Selected.Add(FFrame{TEXT("Schanzenband"),{-112345,-19665,5071},{-112981,-23370,5620},82.f,16});
+                for(const TCHAR* Name:{TEXT("ReitStart"),TEXT("HallenAbzweig"),TEXT("Backstube"),TEXT("Neuengang"),
+                    TEXT("TunnelPortal"),TEXT("Perron56"),TEXT("Perron78"),TEXT("Perron910"),TEXT("Perron1213"),
+                    TEXT("WelleOben34"),TEXT("WellePerron34")})
+                    for(const auto& View:Views)if(FCString::Strcmp(Name,View.Label)==0){Selected.Add(View);break;}
+            }
+            return Selected;
+        }();
+        TConstArrayView<FFrame> Tour=Views;
+        if(StationOnly)Tour=Focus;
         ++FrameCount;
         const double Elapsed=Now-Since;
         switch(Step){
@@ -410,8 +425,9 @@ struct FReitWalk
                 }
                 return true;
             }
-            if(FParse::Param(FCommandLine::Get(),TEXT("SLReitTest")))
-                P->ClientNotice(FString::Printf(TEXT("%d Fotos und Wegtest laufen   ·   WASD für freies Spiel"),int(UE_ARRAY_COUNT(Views))));
+            if(StationOnly)P->ClientNotice(TEXT("Fototour Bahnhof Bern   ·   WASD zum Übernehmen"));
+            else if(FParse::Param(FCommandLine::Get(),TEXT("SLReitTest")))
+                P->ClientNotice(FString::Printf(TEXT("%d Fotos und Wegtest laufen   ·   WASD für freies Spiel"),Tour.Num()));
             Change(EStep::Settle,Now);
             break;
         case EStep::Settle:
@@ -422,30 +438,39 @@ struct FReitWalk
             Directory=FPaths::Combine(FPaths::ScreenShotDir(),TEXT("Reitschule"),FGuid::NewGuid().ToString(EGuidFormats::Digits));
             if(!IFileManager::Get().MakeDirectory(*Directory,true)){
                 UE_LOG(LogTemp,Warning,TEXT("SL_REIT_PHOTO directory unavailable"));
-                Change(EStep::Station,Now);break;
+                if(StationOnly)UE_LOG(LogTemp,Display,TEXT("SL_STATION_PHOTOS result=FAIL directory"));
+                Change(StationOnly?EStep::Done:EStep::Station,Now);break;
             }
             UE_LOG(LogTemp,Display,TEXT("SL_REIT_DIR %s"),*FPaths::ConvertRelativePathToFull(Directory));
             WasHidden=P->bHideFieldHud;UsingTripod=true;
             P->bHideFieldHud=true;Change(EStep::Camera,Now);
             break;
         case EStep::Camera:
-            if(ViewIndex==int(UE_ARRAY_COUNT(Views))){
-                Restore();Change(EStep::Station,Now);break;
+            if(ViewIndex==Tour.Num()){
+                Restore();
+                if(StationOnly){
+                    UE_LOG(LogTemp,Display,TEXT("SL_STATION_PHOTOS result=%s written=%d expected=%d"),
+                        Images==Tour.Num()?TEXT("PASS"):TEXT("FAIL"),Images,Tour.Num());
+                    Change(EStep::Done,Now);
+                }else Change(EStep::Station,Now);
+                break;
             }
-            if(LastPlace!=Views[ViewIndex].Place){
-                if(!Visit(W,PC,P,Views[ViewIndex].Place)){
+            if(LastPlace!=Tour[ViewIndex].Place){
+                if(!Visit(W,PC,P,Tour[ViewIndex].Place)){
                     if(Elapsed<9.)break;
-                    UE_LOG(LogTemp,Warning,TEXT("SL_REIT_PHOTO focus-failed %s"),Views[ViewIndex].Label);
+                    UE_LOG(LogTemp,Warning,TEXT("SL_REIT_PHOTO focus-failed %s"),Tour[ViewIndex].Label);
                     ++ViewIndex;Change(EStep::Camera,Now);break;
                 }
-                LastPlace=Views[ViewIndex].Place;
+                LastPlace=Tour[ViewIndex].Place;
                 P->bHideFieldHud=true;
             }
-            if(!SetCamera(W,PC,Views[ViewIndex])){
-                UE_LOG(LogTemp,Warning,TEXT("SL_REIT_PHOTO camera-failed %s"),Views[ViewIndex].Label);
-                Restore();Change(EStep::Station,Now);break;
+            if(!SetCamera(W,PC,Tour[ViewIndex])){
+                UE_LOG(LogTemp,Warning,TEXT("SL_REIT_PHOTO camera-failed %s"),Tour[ViewIndex].Label);
+                Restore();
+                if(StationOnly)UE_LOG(LogTemp,Display,TEXT("SL_STATION_PHOTOS result=FAIL camera"));
+                Change(StationOnly?EStep::Done:EStep::Station,Now);break;
             }
-            Shot=FPaths::Combine(Directory,FString(Views[ViewIndex].Label)+TEXT(".png"));
+            Shot=FPaths::Combine(Directory,FString(Tour[ViewIndex].Label)+TEXT(".png"));
             Change(EStep::Expose,Now);break;
         case EStep::Expose:
             if(!Tripod.IsValid() || PC->GetViewTarget()!=Tripod.Get()){
@@ -486,8 +511,8 @@ struct FReitWalk
             if(WalkOnly)P->ClientNotice(Passed?TEXT("Reitschule  ·  Weg geprüft"):TEXT("Reitschule  ·  Weg blockiert"));
             else{
                 UE_LOG(LogTemp,Display,TEXT("SL_REIT_FILES result=%s written=%d expected=%d"),
-                    Images==int(UE_ARRAY_COUNT(Views))?TEXT("PASS"):TEXT("FAIL"),Images,int(UE_ARRAY_COUNT(Views)));
-                P->ClientNotice(FString::Printf(TEXT("Reitschule  ·  %d/%d Fotos  ·  Weg %s"),Images,int(UE_ARRAY_COUNT(Views)),Passed?TEXT("geprüft"):TEXT("blockiert")));
+                    Images==Tour.Num()?TEXT("PASS"):TEXT("FAIL"),Images,Tour.Num());
+                P->ClientNotice(FString::Printf(TEXT("Reitschule  ·  %d/%d Fotos  ·  Weg %s"),Images,Tour.Num(),Passed?TEXT("geprüft"):TEXT("blockiert")));
             }
             UE_LOG(LogTemp,Display,TEXT("SL_REIT_END location=%s"),*P->GetActorLocation().ToString());
             Change(EStep::Done,Now);break;

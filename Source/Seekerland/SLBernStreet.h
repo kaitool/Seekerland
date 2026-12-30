@@ -213,7 +213,34 @@ struct FBuilder
     void Rod(int32 Id,V A,V B,double Radius,int32 Sides=8)
     {
         V Dir=(B-A).GetSafeNormal(), U,W;
+        if(Dir.IsNearlyZero() || Radius<=0. || Sides<3)return;
         Dir.FindBestAxisVectors(U,W);
+        // A rolled tube shares the same radial normal at each seam. Keep the
+        // four-vertex layout used by CommitBands, and hard end caps and angles.
+        if(Sides>=5 && Id!=PaintedPlaster && Id!=WornPlaster && Id!=AgedLime){
+            W=Dir^U;
+            auto& Batch=Parts[Id];
+            const V Tangent=Axis(Dir);
+            const double Unit=Id==PowderSteel?1./110.:Id==WalnutSeat?1./155.:Id==Lamella?1./240.:.01;
+            const double Length=V::Dist(A,B)*Unit,Step=2.*UE_DOUBLE_PI/Sides;
+            V Prev=U;
+            for(int32 J=1;J<=Sides;++J){
+                const V Next=J==Sides?U:FMath::Cos(Step*J)*U+FMath::Sin(Step*J)*W;
+                const int32 Start=Batch.P.Num();
+                auto Edge=[&](V Q,V Radial,double L,int32 I){
+                    Batch.P.Add(At(Q+Radius*Radial));Batch.N.Add(Axis(Radial));
+                    Batch.UV.Emplace(L,Unit*Radius*Step*I);
+                    Batch.T.Emplace(Tangent,true);
+                };
+                Edge(A,Prev,0.,J-1);Edge(B,Prev,Length,J-1);
+                Edge(B,Next,Length,J);Edge(A,Next,0.,J);
+                Batch.I.Append({Start,Start+1,Start+2,Start,Start+2,Start+3});
+                if(Sides>=14)Face(Id,B+Radius*Prev,B+Radius*Next,
+                    B+Radius*.0001*Next,B+Radius*.0001*Prev,Dir);
+                Prev=Next;
+            }
+            return;
+        }
         auto Ring=[&](int32 J){double T=2.*PI*J/Sides;return Radius*(FMath::Cos(T)*U+FMath::Sin(T)*W);};
         for (int32 J=0;J<Sides;++J)
         {
@@ -5259,7 +5286,7 @@ struct FBuilder
         const double XOffset=293.+TramUnit*538.;
         Frame(V(-XOffset,0,0),V(3800.-XOffset,0,0));
         auto Level=[](double){return 0.;};
-        for(int I=TramUnit;I<=TramUnit;++I){
+        for(int I=TramUnit;!OpenSaloon && I<=TramUnit;++I){
             const double L=39+I*538.,R=L+508.,X=(L+R)*.5,Z=Level(X);
             Box(Recess,L,R,-101,101,Z+18,Z+285);
             Box(Vermilion,L,R,-114,114,Z+29,Z+108);
@@ -5321,10 +5348,18 @@ struct FBuilder
             }
             const V Before=Along,Side=Out;
             Out=Before*S;Along=-Side*S;
-            Letter(Route3?(J?TEXT("3   Bahnhof"):TEXT("3   Weissenbühl")):(J?TEXT("9   Wankdorf"):TEXT("9   Wabern")),V(0,S*X+14,Z+269),22,FColor(255,197,88));
+            Letter(StationTrain?TEXT("5   Bern HB"):Route3?(J?TEXT("3   Bahnhof"):TEXT("3   Weissenbühl")):(J?TEXT("9   Wankdorf"):TEXT("9   Wabern")),V(0,S*X+14,Z+269),22,FColor(255,197,88));
             Along=Before; Out=Side;
         }
         if(TramUnit!=2)return;
+        if(StationTrain){
+            for(double S:{-1.,1.}){
+                Rod(Lead,V(1530,S*39,330),V(1320,S*31,406),4,8);
+                Rod(Lead,V(1320,S*31,406),V(1500,S*28,487),3,8);
+            }
+            Rod(Lead,V(1500,-84,487),V(1500,84,487),2,8);
+            return;
+        }
         for(double S:{-1.,1.}){
             Rod(Lead,V(1530,S*39,330),V(1320,S*31,463),4,8);
             Rod(Lead,V(1320,S*31,463),V(1500,S*28,601),3,8);
@@ -6495,6 +6530,7 @@ struct FBuilder
         for(double X:{2745.,3600.})Rod(Alloy,V(X,-5096,795),V(X,-5096,842),3.);
         UE_LOG(LogTemp,Display,TEXT("SL_LEVELS square=4097 hall=3654 front=6 rear=3 gallery=4528"));
     }
+#include "SLBahnhofhalle.inl"
     void ServiceHall(){
         // Adrianos coffee counter under the central landing. Flip the sign for the return view.
         auto BackText=[&](const TCHAR* Title,V P,double Size,FColor Colour){
@@ -6592,12 +6628,7 @@ struct FBuilder
         BackText(TEXT("Ausgang      /      Sortie       /      Exit"),V(2916,-3864,480),36,FColor(240,219,113));
         // A red three-quarter ring around the blue meeting-point cube.
         const V Centre(3800,-3100,7);
-        for(int I=0;I<28;++I){
-            const double A=PI*(I-5)/17.,B=PI*(I-4)/17.;
-            auto Rim=[&](double T,double R,double H){return Centre+V(FMath::Cos(T)*R,FMath::Sin(T)*R,H);};
-            Face(Vermilion,Rim(A,84,44),Rim(A,136,44),Rim(B,136,44),Rim(B,84,44),V::UpVector);
-            Face(Chalk,Rim(A,136,0),Rim(A,136,43),Rim(B,136,43),Rim(B,136,0),Rim(A,1,0)-Centre);
-        }
+        MeetingSeat(Centre);
         Block(3800,-3100,29,119,113,22);
         Rod(Lead,Centre,Centre+V(0,0,300),6.);
         Box(SbbBlue,3740,3860,-3160,-3040,257,377);
@@ -6747,12 +6778,11 @@ struct FBuilder
             }
             for(int K=0;K<6;++K){
                 const double Y=-1350.-850.*K;
-                Box(Grey,E-24,E+24,Y-24,Y+24,7,1314);
-                for(double X0:{E-25.,E+25.})Box(Alloy,X0-1,X0+1,Y-25,Y+25,11,1311);
+                Rod(HonedLimestone,V(E,Y,7),V(E,Y,1314),26.,20);
                 Block(E,Y,656,24,24,656);
                 for(double Z:{8.,Deck,Top}){
-                    Rod(Lead,V(E,Y,Z),V(E,Y,Z+55),29,12);
-                    Rod(Alloy,V(E,Y,Z+58),V(E,Y,Z+63),27,12);
+                    Rod(PowderSteel,V(E,Y,Z-1),V(E,Y,Z+55),29,20);
+                    Rod(Alloy,V(E,Y,Z+55),V(E,Y,Z+61),29.5,20);
                 }
             }
         }
@@ -6831,7 +6861,8 @@ struct FBuilder
                     Face(ClearPane,A+Edge,B+Edge,B+Up+Edge,A+Up+Edge,Edge);
                     Rod(Alloy,A+Edge+Up*.21,B+Edge+Up*.21,2.,5);
                 }
-                for(auto P:{A,B}){Rod(Lead,P,P+Up,5.);Rod(Recess,P+Up,P+Up+V(0,P.Y< -4400.?-42.:42.,0),5.);}
+                AtriumBeltEnd(A,Up,1.);
+                AtriumBeltEnd(B,Up,-1.);
                 Block(U,-4328,251,6,472,249);
             }
         }
@@ -7159,6 +7190,7 @@ struct FBuilder
         PassengerTunnel();
         CityStairs();
         HallDirections();
+        GalleryCeiling();
         for(int K=0;K<110;++K){
             const double Y=-1070.-45.*K;
             Box(Lead,1430,4900,Y-.29,Y+.17,7.1,7.23);
@@ -7217,36 +7249,23 @@ struct FBuilder
                 Box(WalnutSeat,-530,530,25,151,7,92);
                 Box(Graphite,-532,532,32,157,90,96);
                 for(int J=0;J<29;++J)Box(Oak,-517+36*J,-516+36*J,151,152,9,90);
-                auto Loaf=[&](double X,double D,double H,int I){
-                    const V Base(X,D,H);
-                    const double R=12.+I%5;
-                    auto Edge=[&](int J){return V(R*FMath::Cos(J*PI/4.),8.*FMath::Sin(J*PI/4.),0);};
-                    for(int J=0;J<8;++J){
-                        const V A=Edge(J),B=Edge(J+1),C=Base+V(0,0,10.+I%4);
-                        Face(I%3?Oak:WarmAshlar,Base+A,Base+B,C+B*.33,C+A*.33,A+B);
-                        Face(Lime,C+A*.33,C+B*.33,C+B*.001,C+A*.001,V::UpVector);
-                    }
-                };
+                BakeryDisplay();
                 for(int I=0;I<4;++I){
                     const double H=99.+48.*I;
                     Box(Oak,-519,519,21,61,H-5,H);
                     Box(Honey,-514,514,54,59,H-8,H-5);
-                    for(int J=0;J<18;++J)Loaf(-478.+56.*J+I%2*7.,43,H,I*7+J);
+                    for(int J=0;J<18;++J){
+                        if((J+I*5)%13==2 || (I==1 && J>13))continue;
+                        BakeryLoaf(-478.+56.*J+I%2*7.,43,H,I*7+J,false);
+                    }
                 }
                 for(double X:{-390.,-130.,130.}){
                     Box(Chalk,X-124,X+124,81,148,96,98);
-                    for(int J=0;J<6;++J)Loaf(X-101.+40.*J,116,98,J+2);
+                    for(int J=0;J<6;++J)BakeryLoaf(X-101.+40.*J,116,98,J+2+int((X+390.)/130.),true);
                     for(double U:{X-127,X+127})Box(Lead,U-2,U+2,148,154,96,147);
                     Face(ClearPane,V(X-125,151,98),V(X+125,151,98),V(X+125,137,147),V(X-125,137,147),V::RightVector);
                     Box(Lead,X-130,X+130,128,143,146,151);
                     Box(Honey,X-125,X+125,131,138,143,146);
-                }
-                Box(Graphite,304,428,84,143,96,151);
-                Box(Alloy,305,427,143,146,128,144);
-                for(int I=0;I<5;++I){
-                    const double X=318.+24.*I;
-                    Rod(Chalk,V(X,105,151),V(X,105,167),8.,14);
-                    Rod(Recess,V(X,105,167),V(X,105,167.5),6.,14);
                 }
                 for(double X:{-390.,0.,390.}){
                     Rod(Lead,V(X,214,304),V(X,214,260),2.,5);
@@ -7264,7 +7283,8 @@ struct FBuilder
                 }
                 continue;
             }
-            for(int J=0;J<4;++J){
+            if(K==5)KioskPress();
+            else for(int J=0;J<4;++J){
                 const double Z=59.+49.*J;
                 Box(Oak,-519,519,23,102,Z,Z+7);
                 for(int N=0;N<23;++N){
@@ -7386,6 +7406,7 @@ struct FBuilder
         }
         UE_LOG(LogTemp,Display,TEXT("SL_CONCOURSE bays=8 platformAccess=1 galleryCorner=1 atrium=3 flights=9 eastSteps=27"));
     }
+#include "SLBrueckenband.inl"
 #include "SLWelleDetail.inl"
     void Welle()
     {
@@ -14296,15 +14317,17 @@ inline bool BearLift(AGameStateBase* Clock,UMaterialInterface* StoneMat,UMateria
 #include "SLGleisLink.inl"
 #include "SLTramService.inl"
 
-inline void CityTram(AGameStateBase* Clock,UMaterialInterface* StoneMat,UMaterialInterface* Master,bool South=false,UMaterialInterface* Paint=nullptr)
+inline void CityTram(AGameStateBase* Clock,UMaterialInterface* StoneMat,UMaterialInterface* Master,bool South=false,UMaterialInterface* Paint=nullptr,bool Train=false)
 {
     UWorld* W=Clock->GetWorld();
     static const FNorthLine North,SouthTrack(true);
     static const FNorthLine Through=ThroughLine(),Parallel=ParallelLine();
-    const FNorthLine& Track=Clock->GetNetMode()==NM_Standalone?(South?Through:Parallel):(South?SouthTrack:North);
+    static const FNorthLine Shuttle=StationShuttle();
+    if(Train && Clock->GetNetMode()!=NM_Standalone)return;
+    const FNorthLine& Track=Train?Shuttle:Clock->GetNetMode()==NM_Standalone?(South?Through:Parallel):(South?SouthTrack:North);
     TSharedPtr<FTramRun> Service;
     if(Clock->GetNetMode()==NM_Standalone){
-        Service=MakeShared<FTramRun>();Service->Path=&Track;Service->South=South;
+        Service=MakeShared<FTramRun>();Service->Path=&Track;Service->South=South;Service->Train=Train;
         Service->PreparePlatforms();
     }
     TArray<TWeakObjectPtr<AActor>> Units;
@@ -14313,11 +14336,16 @@ inline void CityTram(AGameStateBase* Clock,UMaterialInterface* StoneMat,UMateria
         auto* Base=NewObject<USceneComponent>(Car);Car->AddInstanceComponent(Base);Car->SetRootComponent(Base);
         Base->SetMobility(EComponentMobility::Movable);Base->RegisterComponent();
         FBuilder Shell; Shell.Host=Car;Shell.BodyFinish=Paint;Shell.Route3=South;Shell.TramUnit=K;
+        if(Service){
+            Service->Coaches[K]=Car;
+            Shell.OpenSaloon=true;Shell.StationTrain=Train;
+            Shell.TramSaloon();
+            if(K!=3)for(double S:{-1.,1.})for(int I=0;I<2;++I)Shell.TramLeaf(I,S);
+        }
         if(K==3 && Service){
             Service->Car=Car;
-            Shell.TramSaloon();
             for(int Sign=0;Sign<2;++Sign){
-                auto* Board=Shell.Letter(TEXT("BERNMOBIL"),V(Sign?244.:-243.,0,222),8.,FColor::White);
+                auto* Board=Shell.Letter(TEXT("Bern"),V(Sign?244.:-243.,0,248),8.,FColor::White);
                 if(Board)Board->SetRelativeRotation(FRotator(0,Sign?180.:0.,0));
                 Service->Boards[Sign]=Board;
             }
@@ -14351,10 +14379,10 @@ inline void CityTram(AGameStateBase* Clock,UMaterialInterface* StoneMat,UMateria
     Place(Track.Station);
     if(Service){
         Service->Step(Track.Station,6.,1.,false,0.);
-        TramLines(W).Run[South?1:0]=Service;
+        TramLines(W).Run[Train?3:South?1:0]=Service;
     }
     FTimerHandle Timer;
-    UE_LOG(LogTemp,Display,TEXT("SL_TRAM cars=7 route=%.1f line=%d"),Track.Hirsch-Track.Station,South?3:9);
+    UE_LOG(LogTemp,Display,TEXT("SL_TRAM cars=7 route=%.1f line=%d"),Track.Hirsch-Track.Station,Train?5:South?3:9);
     W->GetTimerManager().SetTimer(Timer,FTimerDelegate::CreateWeakLambda(Clock,[Clock,W,Place,&Track,Service,Served=false,D=Track.Station,Speed=0.,Dir=1.,Wait=6.,Report=0.,Last=W->GetTimeSeconds()]()mutable{
         const double Now=W->GetTimeSeconds(),Dt=FMath::Clamp(Now-Last,0.,.1);Last=Now;
         if(Clock->GetNetMode()!=NM_Standalone){
@@ -14378,9 +14406,11 @@ inline void CityTram(AGameStateBase* Clock,UMaterialInterface* StoneMat,UMateria
         const bool Approach=Target>0 && Target<Service->End();
         const double Stop=Service->Mark(Target);
         double Free=FMath::Abs(Stop-D);
+        double Limit=Free;
         if(Clock->GetNetMode()==NM_Standalone){
             const V Nose=Track.At(D+Dir*1860.);
             Free=SLLanes::ParkedAhead(W,Nose,(Track.At(D+Dir*1980.)-Nose).GetSafeNormal2D(),35.,124.,Free);
+            Limit=Free;
             auto* PC=W->GetFirstPlayerController();const APawn* Pawn=PC?PC->GetPawn():nullptr;
             if(Pawn && !Pawn->ActorHasTag(FName(TEXT("SL.TramPassenger")))){
                 const V Player=Pawn->GetActorLocation();
@@ -14405,7 +14435,9 @@ inline void CityTram(AGameStateBase* Clock,UMaterialInterface* StoneMat,UMateria
         const double Goal=FTramRun::ApproachSpeed(CapSpeed,Free,147.,Dt);
         Speed=FMath::FInterpConstantTo(Speed,Goal,Dt,Goal<Speed?160.:111.);
         const double Before=D;
-        D+=Dir*FMath::Min(Free,Speed*Dt);
+        // A sudden pedestrian changes the braking target, not the available
+        // braking force. Let swept traffic contact resolve late crossings.
+        D+=Dir*FMath::Min(Limit,Speed*Dt);
         if(FMath::Abs(D-Stop)<.5){D=Stop;Served=Approach;if(!Approach)Dir=-Dir;Speed=0.;Wait=9.;Report=0.;}
         if(D!=Before)Place(D);
         Service->Step(D,Wait,Dir,Served,Dt);
@@ -14456,6 +14488,7 @@ inline void Build(AGameStateBase* Clock, UMaterialInterface* Paving)
     }
     CityTram(Clock,StoneMat,Master,true,Enamel);
     CityTram(Clock,StoneMat,Master,false,Enamel);
+    CityTram(Clock,StoneMat,Master,false,Enamel,true);
     CityBus(Clock,StoneMat,Master,Enamel);
     FBuilder Tracks; Tracks.Share(B); Tracks.Platforms(); Tracks.ThroughPerrons(); Tracks.EastPerrons(); Tracks.WestPassage49(); Tracks.FinishRails(); Tracks.CommitBands(StoneMat,Master,36500.f,-120500.);
     FBuilder Gates; Gates.Share(B); Gates.ClockGates(); Gates.ZytWest(); Gates.KaefigWest(); Gates.Baerenhof(); Gates.Commit(StoneMat,Master,29000.f);
@@ -14469,7 +14502,7 @@ inline void Build(AGameStateBase* Clock, UMaterialInterface* Paving)
     }
     FBuilder North; North.Share(B); North.Waisenhaus(); North.Hollaender(); North.Commit(StoneMat,Master,27200.f);
     FBuilder WestBlock; WestBlock.Share(B); WestBlock.LaupenHauser(); WestBlock.Commit(StoneMat,Master,21300.f);
-    FBuilder Passage; Passage.Share(B); Passage.Welle(); Passage.Hirschengraben(); Passage.StationAssets(); Passage.LaupenEcke(); Passage.CommitBands(StoneMat,Master,36500.f,-98200.);
+    FBuilder Passage; Passage.Share(B); Passage.Brueckenband(); Passage.Welle(); Passage.Hirschengraben(); Passage.StationAssets(); Passage.LaupenEcke(); Passage.CommitBands(StoneMat,Master,36500.f,-98200.);
     {
         FBuilder Music; Music.Share(B); Music.KleineSchanze(); Music.Commit(StoneMat,Master,22700.f);
         FBuilder HouseWB; HouseWB.Share(B); HouseWB.Weissenbuehl(); HouseWB.WeissenInsel(); HouseWB.Commit(StoneMat,Master,31000.f);
@@ -14642,6 +14675,21 @@ inline void Build(AGameStateBase* Clock, UMaterialInterface* Paving)
             for(int Stop=0;Stop<Service->Platforms.Num();++Stop){
                 const auto& Frame=Service->Platforms[Stop];
                 const V Right=Frame.Along*Service->Side(),Away=Frame.Out;
+                if(Service->Train){
+                    // The two ends of the island have different deck levels.
+                    // Register the mark to the boarding door, clear of the ribs.
+                    V Centre=Frame.Pad;
+                    Centre.Z=(Stop?SLRegion::PerronCuts[2].Elevation+3.5:4090.)+1.2;
+                    FBuilder Guide;Guide.Share(B);
+                    const V L=Right*111.,D=Away*20.;
+                    Guide.Face(SbbBlue,Centre-L-D,Centre+L-D,Centre+L+D,Centre-L+D,V::UpVector);
+                    if(auto* Label=Guide.Letter(TEXT("Zug 5"),Centre+V(0,0,.7),25.,FColor::White)){
+                        Label->SetRelativeRotation(FRotationMatrix::MakeFromXZ(V::UpVector,-Away).Rotator());
+                        Label->SetCastShadow(false);Label->SetCullDistance(2500.f);
+                    }
+                    Guide.Commit(StoneMat,Master,4700.f,true);++PaintedStops;
+                    continue;
+                }
                 const V Door=Frame.Base+Frame.Along*63.5;
                 const double Edge=Service->South && Stop==4?210.:250.;
                 // Local rail-relative heights in cm, including the raised

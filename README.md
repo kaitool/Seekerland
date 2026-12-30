@@ -44,19 +44,23 @@ Für ein bestimmtes Ziel wie **M → A – Z → Bahnhofhalle** öffnest du mit 
 | 5 | 1 / 2 | Florapark · Gittertor ↔ Florabrunnen | 57 m |
 | 5 | 3 / 4 | Weihergasse · Hof ↔ Jugendherberge · Terrasse | 20 m |
 
-### Tram und Bus
+### Tram, Bus und Pendelzug
 
 Unter **M → ÖV** siehst du, wie weit das Fahrzeug noch entfernt ist oder wann es abfährt. Wähle einen Halt, um direkt an die Haltekante zu gelangen.
 
-- **1** führt zum Bahnhof und **2** zum Hirschengraben. Vor der Auswahl wechselst du mit **0** zwischen Tram **3** und **9**. Die weiteren Halte der Linie 3 sind **3** Kocherpark, **4** Hasler und **5** Eigerplatz.
+- **1** führt zum Bahnhof und **2** zum Hirschengraben. Vor der Auswahl wechselst du mit **0** zwischen den Trams **3** und **9** und **Zug 5**. Die weiteren Halte der Linie 3 sind **3** Kocherpark, **4** Hasler und **5** Eigerplatz.
 - Für den Bus **19** wählst du **6** für **Wander** oder **7** für **Sulgenau**. In den Ortslisten bringt dich der Name ins Quartier und ein Klick auf **Bus 19** zur Haltestelle.
 - **8** führt zur **Tramremise Weissenbühl**. Dort kannst du die Ausstellung besuchen.
 
-Stell dich bei geschlossener Karte an die markierte Tür. Mit **T** steigst du ein, sobald die Tür offen ist. Ist das Fahrzeug noch unterwegs, merkt **T** den Einstieg vor. Warte an der Markierung oder drücke nochmals **T**, um die Vormerkung aufzuheben.
+**Zug 5** ist ein fiktiver Pendelzug im Bahnhof Bern. Wähle ihn im ÖV-Tab aus und drücke **1** für die Welle oder **2** für die Halle. Er nutzt die siebenteiligen Fahrgastmodule des Trams mit eigener Lackierung, Normalspur und Stromabnehmer. Die kurze Strecke auf Gleis 5 bleibt im Bahnhof.
+
+Stell dich bei geschlossener Karte an die markierte mittlere Tür. Mit **T** steigst du ein, sobald die Tür offen ist. Ist das Fahrzeug noch unterwegs, merkt **T** den Einstieg vor. Warte an der Markierung oder drücke nochmals **T**, um die Vormerkung aufzuheben.
 
 Bus und Tram haben auf den Streckenabschnitten ein um 6 km/h höheres Tempolimit. Vor Halten und Hindernissen bremsen sie weiterhin ab.
 
-Im Fahrzeug wechselst du mit **E** zwischen Sitzen und Stehen und mit **C** zur Fensteransicht. Während der Fahrt setzt oder löschst du mit **T** den Haltewunsch. Mit Haltewunsch steigst du am nächsten Halt automatisch aus, sobald der Weg frei ist. Bei offener Tür kannst du auch direkt mit **T** aussteigen. Danach steht dir die Karte wieder zur Verfügung.
+Mit **WASD** oder dem linken Stick gehst du durch den Gang. Halte **Shift**, um schneller zu gehen. Im Bus sind rund acht Meter begehbar. Im Tram und im Pendelzug kannst du durch alle sieben Teile über insgesamt 36 Meter laufen. Mit **E** setzt du dich in eine nahe Reihe oder stehst auf. Mit **C** blickst du zum Fenster. **Shift + Eingabe** oder **RB + L3** lässt dich unterwegs aus dem aktuellen Wagen springen, sofern die Flugbahn und der Landeplatz frei sind.
+
+Für den regulären Ausstieg nutzt du die mittlere Tür. Während der Fahrt setzt oder löschst du mit **T** den Haltewunsch. Mit Haltewunsch steigst du am nächsten Halt automatisch aus, sobald der Weg frei ist. Bei offener Tür kannst du auch direkt mit **T** aussteigen. Danach steht dir die Karte wieder zur Verfügung.
 
 Die Kamera zeigt im Sitzen den Blick aus dem gewählten Fenster. **C** schwenkt zur anderen Seite. Deine eigene Figur ist im Innenraum für die Kamera ausgeblendet. Beim Aussteigen prüft die Verfolgerkamera den Platz hinter der Figur und weicht bei Bedarf seitlich entlang der Haltekante aus. Auch der hintere Teil eines abfahrenden Trams begrenzt den Kameraschwenk.
 
@@ -66,11 +70,13 @@ Bleibt die Tür blockiert, versucht die Figur es während des Halts erneut. Schl
 
 ### Auto und Velo
 
-Stell dich in der **freien Erkundung** neben ein Auto oder ein Velo und drücke **Eingabe** oder **L3**. Beim Veloständer brauchst du eine freie Fläche im Gang. Bei einem besetzten Fahrzeug verdrängst du die bisherige Fahrerin oder den Fahrer. Wenn die Tür blockiert ist, versuche es von der anderen Seite. Zum Aussteigen bremst du bis zum Stillstand und drückst dieselbe Taste.
+Stell dich in der **freien Erkundung** neben ein Auto oder ein Velo und drücke **Eingabe** oder **L3**. Beim Veloständer brauchst du eine freie Fläche im Gang. Bei einem besetzten Fahrzeug verdrängst du die bisherige Fahrerin oder den Fahrer. Wenn die Tür blockiert ist, versuche es von der anderen Seite. Drückst du **Eingabe** oder **L3** während der Fahrt, hält die Figur an und steigt aus. Nochmals drücken bricht das Anhalten ab. **Shift + Eingabe** oder **RB + L3** springt bei freier Flugbahn aus dem fahrenden Fahrzeug. Die Figur übernimmt einen Teil des Schwungs und rollt sich bei genügend Platz ab.
 
 Die Leihfahrzeuge bei der Reitschule und am Bahnhof zeigen dir weiterhin den Weg zum Depot. Ein übernommenes Fahrzeug kannst du an einem freien Platz stehen lassen und später wieder benutzen. Auf der Schanzenbrücke, an der Laupenstrasse, der Effingerstrasse, in der Bundesgasse und an der Inselzufahrt sind zusammen 34 Autos und Velos unterwegs.
 
-| Fahrzeug | Höchsttempo im Spiel | Fahrgefühl |
+Im stehenden Auto schaltest du mit **Bild ↑ / Bild ↓** durch die Serienausführung und 25 weitere Varianten. Auf dem Mac entsprechen diese Tasten **fn + ↑ / fn + ↓**. Die vier Karosserien ergeben 100 zusätzliche Fahrvarianten. Sie unterscheiden sich in Beschleunigung, Bremskraft, Lenkeinschlag, Kurvengriff und Höchsttempo. Der Sportwagen beim Fahrdienst an der Reitschule startet mit Ausführung 25 und ist auf 300 km/h ausgelegt. Die Anbauteile variieren je nach Ausführung.
+
+| Fahrzeug | Serie | Fahrgefühl |
 | --- | ---: | --- |
 | Velo | 33 km/h | Kurzer Radstand und enge Kurven |
 | Pickup | 66 km/h | Langsamer Antritt und weiter Wendekreis |
@@ -78,17 +84,26 @@ Die Leihfahrzeuge bei der Reitschule und am Bahnhof zeigen dir weiterhin den Weg
 | Kompaktwagen | 75 km/h | Wendig beim Abbiegen |
 | Sportwagen | 84 km/h | Stärkste Beschleunigung und Bremsen |
 
-- **W / S** fahren vorwärts und rückwärts, **A / D** lenken. Die **Leertaste** oder **W + S** bremst. Halte **C** für den Blick zurück.
+- Auf dem Velo reicht **W** oder **RT** für bis zu 33 km/h. Beim Loslassen rollst du aus. **A / D** wenden auch im Stand. Halte **S** oder **LT** zum Bremsen. Nach dem Stillstand drückst du nochmals, um zurückzuschieben.
+- Im Auto fahren **W / S** vorwärts und rückwärts, **A / D** lenken. Die **Leertaste** oder **W + S** bremst. Halte **C** für den Blick zurück.
 - Halte **Z** zum Rangieren. Die Kamera fährt höher, das Tempo sinkt auf Schrittgeschwindigkeit. Die Anzeige schätzt den Abstand zum nächsten Hindernis vorne oder hinten bis 2,5 m.
 - Mit **Shift + W** trittst du auf dem Velo kräftiger. Lass **W** los, um auszurollen. Auf dem Controller entsprechen **LB** dem Rangieren und **RB** dem kräftigeren Treten.
 
+Bei eigenem Lenken bremst du vor Fussgängern selbst. Die Bremshilfe reagiert auf andere Fahrzeuge. Beim Ausrollen verändert die Steigung die Geschwindigkeit. Auf nassem Asphalt können die Reifen Wasser aufwirbeln. Auf dem Kiesweg am Hirschengraben bewegen sich auch Splitt und Laub. Beim Schwimmen lösen die Hände abwechselnd kleine Spritzer aus.
+
 Der Tacho zeigt Tempo und Schaden. Ein kräftiger Aufprall kann Kratzer am Auto hinterlassen oder Lenker und Gepäckträger am Velo verbiegen. Getroffene Passanten schützen den Arm oder stürzen, wenn genug Platz für den Fall bleibt.
+
+Ab 82 % Schaden kann der Motorraum einmalig Feuer fangen. Bei einem schrägen Aufprall ab 110 km/h kann sich das Auto überschlagen, sofern Flugbahn und Landefläche frei sind. Auf der Schützenmatte stehen an freien Stellen niedrige, rotbraune Mauerstücke. Bei einem kräftigen Treffer zerfallen sie in einzelne Steine. Die festen Häuser und Stützmauern bleiben stehen.
 
 Blockiert das Fahrzeug beim langsamen Rangieren, erscheint nach kurzem Druck auf die Fahrttaste ein Richtungshinweis. Der erhöhte Rand unter dem Viadukt vor der Reitschule hat eine helle Markierung. Dort bleibt der Absatz 65 cm hoch.
 
 Auf der Schanzenbrücke und den Quartierstrecken prüfen Autos und Velos, ob jemand in den nächsten 0,38 Sekunden ihre Spur kreuzt. Dabei zählt der ganze Weg durch die Spur, auch bei einem Sprint quer über den Velostreifen. Für Personen in der Unterführung bremst der Verkehr auf der Brücke nicht ab.
 
 ### Begegnungen in der Stadt
+
+Der Katalog umfasst 100 zusätzliche MetaHuman-Varianten. Eine wechselnde Auswahl wird pro Sitzung geladen. Fahrerinnen und Fahrer greifen auf acht dieser Figuren zurück. Die 49 Strassenfiguren werden durch einen lokalen Pool mit bis zu 16 aktiven Personen ergänzt. Zu ihren Tagesabläufen sind 17 Rollen hinzugekommen, zwölf davon im Bahnhof und in der Neuengass-Passage.
+
+Ein Treffer oder ein knapper Fehlschlag kann auch im Stand Menschen in der Nähe zur Flucht bewegen. Ein Gesprächspartner kann eingreifen. Sichtkontakt, der freie Weg und die Bewegungsrichtung beeinflussen die Reaktion.
 
 Quartierbewohner berücksichtigen beim Bremsen auch einen Sprint quer über ihren Weg. Sie warten mit dem Weitergehen, bis wieder etwas mehr Platz frei ist. Im Nahkampf in der freien Erkundung schlägst du mit **Linksklick**. Richte den Blick zum Gegenüber. Drücke kurz vor dem Treffer **N** zum Parieren und nutze **Linksklick** für den Konter. Hältst du **N** weiter gedrückt, schützt die Deckung für insgesamt rund eine Sekunde gegen einen einzelnen frontalen Treffer.
 
@@ -390,6 +405,8 @@ Als Vorbilder dienten die Google-Street-View-Panoramen am [Schützenbrunnen](htt
 
 ## Vom Bahnhofplatz zur Welle
 
+Gegenüber der Welle gliedern Fensterbänder, vorstehende Pfeiler und ein geschwungenes Vordach die lange Wand an der Schanzenbrücke. Die Kontur kommt aus dem Stadtmodell, die Gestaltung ist frei interpretiert. In der Halle findest du eine runde Sitzbank, Lichtdecken und ausgearbeitete Ladenfronten. Die Perrons 5/6, 7/8, 9/10 und 12/13 haben gegliederte Beläge, Dachrippen, doppelseitige Uhren und neue Gleisdetails. Die Uhrzeiger zeigen eine feste Modellzeit.
+
 Mit **M → A – Z → Bahnhofplatz** blickst du zum Bahnhofseingang. Wähle in derselben Liste **Baldachin** für die Sicht aufs Glasdach oder **Tramperron** für den Blick zum Tramhalt. Zum Mitfahren wählst du **M → ÖV**, stellst mit **0** die gewünschte Linie ein und drückst **1** für den Bahnhof. Am Einstieg drückst du **T**. Im LAN-Duell folgen Tram und Strassenverkehr der Serverzeit.
 
 Vom Platz gelangst du durch die Glastüren ins Erdgeschoss. Auf beiden Seiten des mittleren Podests führen je eine feste Treppe und zwei nachgebildete Rolltreppen in die tiefere Halle. Die Rolltreppen stehen still. Dreh dich unten um, um die Kaffeebar unter dem Podest zu sehen. Direkt in die Halle gelangst du über **M → A – Z → Bahnhofhalle**. Folge der blauen Tafel und gehe rechts am ovalen Informationsschalter vorbei die hintere Treppe hinauf. Die Seitengalerien sind auf dieser Höhe verbunden. Im Ostflügel führt eine weitere Treppe ins Obergeschoss.
@@ -527,6 +544,11 @@ Wähle pro Instanz der Entwicklungsversion eine Zeile aus der Tabelle. Die Probe
 | Parameter | Ablauf | Ergebnis im Spielprotokoll |
 | --- | --- | --- |
 | `-SLDriveTrial` | Besetztes Velo und Auto übernehmen, danach Velo am Ständer und parkiertes Auto ausprobieren. Anfahren, lenken, bremsen und aussteigen. | `SL_DRIVE_TRIAL done` |
+| `-SLDriveTrial -SLRoadTrial -SLBikeFallTrial` | Frontalkollision auf dem Velo bei vorgegebener Anfahrt. Die Figur muss ohne Tastendruck abgeworfen werden und wieder Boden erreichen. | `SL_BIKE_TRIAL done` |
+| `-SLDriveTrial -SLRoadTrial -SLRollTrial` | Schräge, feste Mauer und vorgegebene Anfahrt. Der Test prüft die tatsächliche Drehung auf das Dach und die Landung auf den Rädern. | `SL_ROLL_TRIAL done` |
+| `-SLDriveTrial -SLRoadTrial` | Effekte auf der Schützenmatte prüfen. Startposition, Anfahrtstempo und zweiter Schadensimpuls werden vorgegeben. Maueraufprall und Absprung laufen über die Spielmechanik. | `SL_ROAD_TRIAL done` |
+| `-SLCabinTrial -SLAisleTrial` | Gang bis zu beiden Enden prüfen und abspringen. Mit `-SLBusOnly` oder `-SLTrainOnly` das Fahrzeug festlegen. | `SL_CABIN_TRIAL done` |
+| `-SLReitTest -SLStationPhotos` | Zwölf Ansichten von Schanzenbrücke, Bahnhof und Welle aufnehmen. | `SL_STATION_PHOTOS result=` |
 | `-SLStreetTrial` | Auf dem Perron sprinten, rutschen, abrollen und zwei Schläge gegen ein Gegenüber versuchen. | `SL_STREET_TRIAL done` |
 | `-SLStreetTrial -SLImpactOnly` | Auf einer isolierten Teststrecke auf dem Perron 5/6 Fahrzeugschaden, Kratzer und die Körperbewegung des getroffenen Passanten prüfen. | `SL_STREET_TRIAL done impact=` |
 | `-SLCabinTrial` | Bei offener Tür einsteigen, nach Abfahrt hinsetzen, die Fensterseite wechseln und wieder aufstehen. | `SL_CABIN_TRIAL done` |

@@ -11,12 +11,42 @@ void TuneRide(FVehicle& Car,const FString& MeshName)
         Car.LateralGrip=Lateral;
     };
     if(Car.Bike){
-        if(FCString::Strcmp(Car.ModelName,TEXT("Kuriervelo"))==0)Set(33.,221.,475.,38.,370.);
-        else Set(33.,246.,505.,41.,401.);
+        if(FCString::Strcmp(Car.ModelName,TEXT("Kuriervelo"))==0)Set(33.,321.,615.,43.,401.);
+        else Set(33.,347.,650.,45.,413.);
     }else if(MeshName==TEXT("SM_SportsCar"))Set(84.,615.,1010.,39.,886.);
     else if(MeshName==TEXT("SM_Pickup"))Set(66.,349.,742.,37.,660.);
     else if(MeshName==TEXT("SM_SUV"))Set(72.,399.,817.,38.,701.);
     else Set(75.,453.,875.,41.,774.); // Hatchback
+}
+
+// Short steering corrections leave the pace alone. Holding a bend lets the
+// rider keep pedalling while the bike settles into a smaller turning circle.
+double BikeBendSpeed(double Steer)
+{
+    return FMath::Lerp(BikeSpeedCap,452.,FMath::SmoothStep(.28,1.,FMath::Abs(Steer)));
+}
+
+// Exact critically damped step for lean and angular velocity. A quick
+// left-right change takes time to move the rider across the tyre line.
+double BalanceBike(double Current,double Target,double& Velocity,double Dt)
+{
+    constexpr double Frequency=18.;
+    const double Error=Current-Target;
+    const double Change=Velocity+Frequency*Error;
+    const double Relax=FMath::Exp(-Frequency*Dt);
+    Velocity=(Velocity-Frequency*Change*Dt)*Relax;
+    return FMath::Clamp(Target+(Error+Change*Dt)*Relax,-23.,23.);
+}
+
+double RoadGravity(const AActor* Vehicle)
+{
+    // Forward.Z is sin(pitch) on the grade measured by SurfacePose.
+    return 981.*FMath::Clamp(Vehicle->GetActorForwardVector().Z,-.30,.30);
+}
+
+double BrakingForce(double ServiceBrake,double Speed,double Gravity)
+{
+    return FMath::Max(.38*ServiceBrake,ServiceBrake+FMath::Sign(Speed)*Gravity);
 }
 
 // The frame, rack and handlebar belong to the bike. Wheels and pedals
@@ -95,7 +125,11 @@ void RoadImpact(FVehicle& Car,ASLRunner* P,double Speed,const FVector& ContactPo
     const FVector Local=A->GetActorTransform().InverseTransformPosition(ContactPoint);
     if(Car.Bike){
         if(Amount>0.)BendCycle(A,Local,Amount);
-    }else ScuffPanel(Car,A,Local,Force);
+    }else{
+        ScuffPanel(Car,A,Local,Force);
+        EngineFire(Car,A);
+        if(P && Speed>500.)P->Burst(6,ContactPoint,FMath::Lerp(.36,.9,Force));
+    }
     if(P)P->ClientNotice(FString::Printf(TEXT("%s · Aufprall · Schaden %.0f %%"),Car.ModelName,Car.Damage*100.));
     UE_LOG(LogTemp,Display,TEXT("SL_IMPACT vehicle=%s kmh=%.1f damage=%.2f panel=%d"),Car.ModelName,Speed*.036,Car.Damage,int(Car.Scuffs));
 }

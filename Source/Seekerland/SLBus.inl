@@ -59,7 +59,7 @@ inline void BusInterior(FBuilder& B,FTramRun& Line)
         Strip(LitShade,-439,439,74,4,251,254);
         Strip(Alloy,-436,436,47,2,228,231);
         // Keep the door sight line and the 184/-184 cm seat anchors clear.
-        for(double X:{-420.,-255.,-58.,269.,422.}){
+        for(double X:{-420.,-255.,-35.,269.,422.}){
             const V Foot(X,Side*47,41);
             B.Rod(Side>0.?Alloy:Vermilion,Foot,Foot+V(0,0,212),1.8,8);
             B.Rod(Lead,Foot,Foot+V(0,0,6),2.8,7);
@@ -72,8 +72,7 @@ inline void BusInterior(FBuilder& B,FTramRun& Line)
             for(double D:{-9.,9.})B.Rod(Alloy,P-V(0,0,18),P+V(D,0,-27),1.1,5);
             B.Rod(Recess,P+V(-9,0,-27),P+V(9,0,-27),1.6,7);
         }
-        // +X seats, finished cushion at 89. The passenger uses -184/+81,
-        // the player uses +184/-81 and the opposite seat stays free.
+        // +X seats, finished cushion at 89. Reserve -184/+81 for the NPC.
         for(double X:{-184.,-94.,184.}){
             Strip(Lead,X-12,X+9,81,11,41,80);
             Strip(Alloy,X-24,X+24,81,22,80,83);
@@ -333,6 +332,7 @@ inline void CityBus(AGameStateBase* Clock,UMaterialInterface* StoneMat,UMaterial
             const auto* PC=W->GetFirstPlayerController();
             const APawn* Rider=PC?PC->GetPawn():nullptr;
             double Free=SLLanes::ParkedAhead(W,Here,Along,590.,124.,FMath::Abs(D-Stop));
+            const double Limit=Free;
             if(Rider && !Rider->ActorHasTag(FName(TEXT("SL.TramPassenger")))){
                 const V Gap=Rider->GetActorLocation()-Here;
                 const double Buffer=Rider->ActorHasTag(FName(TEXT("SLMounted")))?235.:0.;
@@ -343,7 +343,9 @@ inline void CityBus(AGameStateBase* Clock,UMaterialInterface* StoneMat,UMaterial
             }
             const double Goal=FTramRun::ApproachSpeed(829.,Free,162.,Dt);
             Speed=FMath::FInterpConstantTo(Speed,Goal,Dt,Goal<Speed?180.:123.);
-            D+=Direction*FMath::Min(Free,Speed*Dt);
+            // Stops and parked objects remain hard bounds. A late runner
+            // gets the same real braking distance as the tram.
+            D+=Direction*FMath::Min(Limit,Speed*Dt);
             if(FMath::Abs(Stop-D)<.5){
                 D=Stop;Speed=0.;Direction=-Direction;Wait=12.;
                 UE_LOG(LogTemp,Display,TEXT("SL_BUS arrival=%s"),Service->Name(Direction>0.?0:1));

@@ -27,6 +27,24 @@ inline FNorthLine ParallelLine()
     Path.Station=Path.Dist[1];Path.Hirsch=Path.Dist[16];
     return Path;
 }
+// Short fictional station shuttle between the two ends of track 5.
+// The centreline uses the same normal offsets as Platforms/ThroughPerrons.
+inline FNorthLine StationShuttle()
+{
+    FNorthLine Path(nullptr);
+    const V East=V(964,-268,0).GetSafeNormal2D(),South(-East.Y,East.X,0);
+    auto Point=[&](double X,double Y){Path.Push(V(-115764,-21138,4036)+East*X+South*Y);};
+    for(double X:{-5000.,0.})Point(X,FBuilder::RailY(3,X)+457.);
+    Path.Station=Path.Dist.Last()+2200.;
+    const auto& Rows=SLRegion::ThroughRows;
+    constexpr double Width[]={286,286,290,290,300,300,310,310,320,320,329};
+    for(int J=0;J<=10;++J){
+        const double Slope=J?(Rows[J+1][4]-Rows[J-1][4])/(Rows[J+1][0]-Rows[J-1][0]):0.;
+        Point(Rows[J][0],Rows[J][4]+Width[J]+(J?173.:171.)*FMath::Sqrt(1.+Slope*Slope));
+        if(J==8)Path.Hirsch=Path.Dist.Last()-290.;
+    }
+    return Path;
+}
 struct FTramRun
 {
     // Track distances and rates are in centimetres and seconds.
@@ -46,7 +64,10 @@ struct FTramRun
     // Map arrivals and the physical step share these six clear apron positions.
     inline static constexpr double BusShifts[]={0.,-76.,76.};
     inline static constexpr double BusOffsets[]={240.,292.};
-    TWeakObjectPtr<AActor> Car,Leaf[2];
+    TWeakObjectPtr<AActor> Car,Leaf[2],Coaches[7];
+    AActor* Coach(int Index) const {
+        return Index==3?Car.Get():Index>=0 && Index<7?Coaches[Index].Get():nullptr;
+    }
     TWeakObjectPtr<UTextRenderComponent> Boards[2];
     int LastBoard=INDEX_NONE;
     bool Requested=false,Outward=true;
@@ -64,9 +85,9 @@ struct FTramRun
     double Distance=0.,Wait=0.,Open=0.;
     double Accel=0.,LastSpeed=0.,SampleTime=0.,SampleD=0.;
     int Here=INDEX_NONE,Next=0;
-    bool South=false,Bus=false;
+    bool South=false,Bus=false,Train=false;
     double Side() const {return South || Bus?-1.:1.;}
-    int Number() const {return Bus?19:South?3:9;}
+    int Number() const {return Train?5:Bus?19:South?3:9;}
     int End() const {return South?4:1;}
     int StopKey(int Index) const {return Index+(Bus?6:1);}
     bool Upcoming(int Index) const {
@@ -86,7 +107,7 @@ struct FTramRun
         const double Axle=Bus?334.:269.;
         for(int Stop=0;Stop<=End();++Stop){
             const double D=Mark(Stop);
-            const V Base=Path->At(D);
+            const V Base=Path->At(D)+V(0,0,Train?44.:0.);
             const V Along=(Path->At(D-Axle)-Path->At(D+Axle)).GetSafeNormal2D();
             const V Out=V(-Along.Y,Along.X,0.)*Side();
             Platforms.Add(FPlatform{Base,Along,Out,Base+Along*63.5+Out*265.});
@@ -99,6 +120,7 @@ struct FTramRun
         return Direction>0.?End():0;
     }
     const TCHAR* Name(int Index) const {
+        if(Train)return Index==0?TEXT("Welle · Gleis 5"):TEXT("Halle · Gleis 5");
         if(Bus)return Index==0?TEXT("Wander"):TEXT("Sulgenau");
         if(Index<=1)return Index==0?TEXT("Bahnhof"):TEXT("Hirschengraben");
         return Index==2?TEXT("Kocherpark"):Index==3?TEXT("Hasler"):TEXT("Eigerplatz");
@@ -149,7 +171,7 @@ struct FTramRun
 struct FTramLines
 {
     TWeakObjectPtr<UWorld> Owner;
-    TSharedPtr<FTramRun> Run[3];
+    TSharedPtr<FTramRun> Run[4];
 };
 inline FTramLines& TramLines(UWorld* W)
 {

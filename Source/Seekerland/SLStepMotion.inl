@@ -8,7 +8,9 @@ void ASLRunner::PrepareSteps()
     if(Available.IsEmpty())return;
     UAssetManager::GetStreamableManager().RequestAsyncLoad(MoveTemp(Available),
         FStreamableDelegate::CreateWeakLambda(this,[this](){
-            SurfaceFX.SetNum(4);
+            FlameAtlas=StepSources[19].ResolveObject();
+            SurfaceFX.SetNum(7);
+            for(int I=0;I<3;++I)SurfaceFX[4+I]=Cast<UNiagaraSystem>(StepSources[16+I].ResolveObject());
             for(int I=0;I<4;++I)SurfaceFX[I]=Cast<UNiagaraSystem>(StepSources[I].ResolveObject());
             ShoeBanks.Reset(3);
             for(int Set=0;Set<3;++Set){
@@ -122,4 +124,54 @@ void ASLRunner::PlayContact(int32 Shoe,float Amount,bool bLanding)
     if(UNiagaraFunctionLibrary::SpawnSystemAtLocation(this,System,Hit.ImpactPoint+Hit.ImpactNormal*2.,
         Face.Rotator(),FVector(Size),true,true,ENCPoolMethod::AutoRelease,true))
         LastScuffTime=Now;
+}
+
+// The ride solver can run several substeps. Sample the final contact once,
+// in world space, so spray stays on the road when the rider turns away.
+void ASLRunner::WheelContact(const AActor* Mount,double Rear,double Track,double Speed,double Grip,double Turn,bool Brake)
+{
+    if(!Mount || Speed<135. || !IsLocallyControlled() || !FApp::CanEverRender() ||
+       GetNetMode()==NM_DedicatedServer || SurfaceFX.Num()<4)return;
+    UWorld* W=GetWorld();
+    const double Now=W->GetTimeSeconds();
+    if(Now<NextWheelSample)return;
+    const bool Cycle=Track==0.;
+    const double Pace=FMath::SmoothStep(135.,Cycle?910.:1700.,Speed);
+    const double Scrub=Brake?1.:FMath::Abs(Turn)*Pace;
+    NextWheelSample=Now+FMath::Lerp(.34,.165,Pace)-.033*Scrub;
+    const FVector Axle=Mount->GetActorLocation()-Rear*Mount->GetActorForwardVector();
+    const FVector Point=Axle+Mount->GetActorRightVector()*(WheelBursts%2?Track:-Track);
+    const double Patch=FMath::PerlinNoise2D(FVector2D(Point.X,Point.Y)*.004);
+    // StreetGrip follows the exact moisture curve used by the road material.
+    const double Wet=FMath::Clamp((1.-Grip)/.24,0.,1.);
+    const FVector2D Local=SLRegion::FGrid::HirschUV(Point);
+    const bool Gravel=Local.X>205. && Local.X<10600. && FMath::Abs(Local.Y)<625. &&
+        FMath::Abs(Point.Z-(4146.-.028*Local.X))<65.;
+    const bool Splash=Wet>.32 && Wet+Patch*.6>.54;
+    const bool Leaves=Gravel && FMath::Abs(Local.Y)>360. && Patch>.16;
+    if(!Splash && !Gravel && (Scrub<.63 || Patch<.06 || Wet>.35))return;
+    const int32 Fx=Splash?3:Leaves?2:1;
+    auto* System=SurfaceFX[Fx].Get();
+    if(!System || !System->IsReadyToRun())return;
+
+    // Don't spray inside a hall, under a canopy or through an elevated deck.
+    FCollisionQueryParams Query(SCENE_QUERY_STAT(SLWheelFX),false,this);
+    Query.AddIgnoredActor(Mount);
+    const FVector Up=FVector::UpVector;
+    FHitResult Hit;
+    if(!W->LineTraceSingleByChannel(Hit,Point+Up*21.,Point-Up*24.,ECC_Pawn,Query) ||
+       Hit.bStartPenetrating || Hit.ImpactNormal.Z<.87 ||
+       W->LineTraceTestByChannel(Hit.ImpactPoint+Up*26.,Hit.ImpactPoint+Up*1680.,ECC_Visibility,Query))return;
+    const double Width=(Cycle?.23:.35)+.16*Pace+.09*Scrub;
+    const double Size=Width*(Splash?(.6+.4*Wet):Gravel?.81:.55);
+    const FQuat Aim=FQuat::FindBetweenNormals(Up,Hit.ImpactNormal)*FRotator(0,Mount->GetActorRotation().Yaw+180.,0).Quaternion();
+    if(UNiagaraFunctionLibrary::SpawnSystemAtLocation(this,System,Hit.ImpactPoint+Hit.ImpactNormal*3.,
+        Aim.Rotator(),FVector(Size*1.34,Size,Size*.87),true,true,ENCPoolMethod::AutoRelease,true)){
+        ++WheelBursts;
+#if !UE_BUILD_SHIPPING
+        if(FParse::Param(FCommandLine::Get(),TEXT("SLDriveTrial")))
+            UE_LOG(LogTemp,Display,TEXT("SL_WHEEL_FX cycle=%d fx=%d count=%d kmh=%.2f wet=%.2f"),
+                int(Cycle),Fx,WheelBursts,Speed*.036,Wet);
+#endif
+    }
 }

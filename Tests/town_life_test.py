@@ -126,7 +126,9 @@ class TownLife(unittest.TestCase):
         self.assertIn('Action.Companions.Reset()', TOWN)
         self.assertIn('Action.Companions.Add(S.Person,Slots[S.Buddy].Person)', TOWN)
         self.assertIn('Friend=Companions.FindRef(Person).Get()', TOWN)
-        self.assertIn('Partner && !ClearSight(W,Other,Player,Eyes)', TOWN)
+        partner = TOWN.split('if(Friend && Friend!=Person', 1)[1].split('const auto* Current=', 1)[0]
+        self.assertIn('LineTraceTestByChannel(Eyes,Target', partner)
+        self.assertIn('!ClearSight(W,Friend,Player,Eyes)', partner)
         self.assertIn('if(Joined)Respond(WitnessBody', TOWN)
         self.assertIn('Group?EResponse::Pursue:EResponse::Flee', FIGHT)
         for tag in ('SLMounted', 'SLKnockedOut', 'SL.TramPassenger'):
@@ -144,7 +146,7 @@ class TownLife(unittest.TestCase):
         self.assertIn('Pursue && R.Visible && Range<=109. && !Spreading', move)
         self.assertIn('Mate->Mode==EResponse::Pursue && Mate->Visible', move)
         self.assertIn('Gap>0. || (Gap==0. && Second)', move)
-        self.assertIn('LookDir=Spreading?Forward:Dir', move)
+        self.assertIn('LookDir=Spreading || Separate?Forward:', move)
         self.assertLess(move.index('else if(CanSwap)Along=-Flank'),
                         move.index('if(!GroundStep(Crowd,A,Player,Landing,Candidate))'))
         self.assertEqual(move.count('SetActorLocation'), 1)

@@ -118,8 +118,10 @@ struct FTownAction
             const int32 L=Joint(TEXT("foot_l")),R=Joint(TEXT("foot_r"));
             if(L>=0 && L<N && R>=0 && R<N){
                 const double Cycle=FMath::Clamp(((P[L].GetLocation()-P[R].GetLocation())|Front)/62.,-1.,1.);
-                Turn(Joint(TEXT("spine_01")),FQuat(Side,.25)*FQuat(Up,Cycle*.16),1.);
-                Turn(Joint(TEXT("neck_01")),FQuat(Side,-.16),1.);
+                const double Effort=FMath::SmoothStep(1.86,2.55,T);
+                const double HeightDelta=(P[L].GetLocation()-P[R].GetLocation())|Up;
+                Turn(Joint(TEXT("spine_01")),FQuat(Side,.15+.13*Effort)*FQuat(Up,Cycle*.16),1.);
+                Turn(Joint(TEXT("neck_01")),FQuat(Side,-.09-.09*Effort),1.);
                 for(int K=0;K<2;++K){
                     const double S=K?1.:-1.,Drive=S*Cycle;
                     const int32 Elbow=Joint(K?TEXT("lowerarm_r"):TEXT("lowerarm_l"));
@@ -127,10 +129,13 @@ struct FTownAction
                         Front*(Drive*.84-.24)+Side*(S*.21)-Up*.87,.93);
                     Aim(Elbow,Joint(K?TEXT("hand_r"):TEXT("hand_l")),
                         Front*.87-Side*(S*.23)+Up*(Drive*.89+.28),.93);
-                    // The trailing leg folds under the hip. Don't move the
-                    // planted foot or add a second source of root motion.
-                    const double Air=FMath::SmoothStep(13.,34.,(P[K?R:L].GetLocation()|Up));
-                    Turn(Joint(K?TEXT("calf_r"):TEXT("calf_l")),FQuat(Side,.62),Air);
+                    // Relative ankle height also works on rigs whose origin
+                    // isn't the floor. Fold the heel first, then drive the
+                    // airborne knee forward. Leave the planted leg untouched.
+                    const double Air=FMath::SmoothStep(1.5,11.,K?-HeightDelta:HeightDelta);
+                    const double Knee=.17+.18*Effort;
+                    Turn(Joint(K?TEXT("thigh_r"):TEXT("thigh_l")),FQuat(Side,-Knee),Air);
+                    Turn(Joint(K?TEXT("calf_r"):TEXT("calf_l")),FQuat(Side,.51+.23*Effort),Air);
                 }
             }
         }else if(Move==EMove::Hurt){
@@ -459,7 +464,11 @@ struct FTownAction
         }
         else if(Swing && FinishCombo && Source && Source->ContactPose(3,0.,Lead,Probe))TakeId=3;
         else if(!Source || TakeId<0 || !Source->ContactPose(TakeId,0.,Lead,Probe))TakeId=INDEX_NONE;
-        const double PoseDuration=Swing?.58:Move==EMove::Stagger?.54:Move==EMove::Flinch?.94:Move==EMove::Hurt?3.25:
+        double FlinchSeconds=.94;
+        if(Move==EMove::Flinch){
+            if(auto* R=FindResponse(Mesh->GetOwner()))FlinchSeconds=FMath::Clamp(R->Stop-Now,.2,.94);
+        }
+        const double PoseDuration=Swing?.58:Move==EMove::Stagger?.54:Move==EMove::Flinch?FlinchSeconds:Move==EMove::Hurt?3.25:
             Move==EMove::Deflect?DeflectSeconds:Move==EMove::Parry?.46:Move==EMove::Brace?.8:Move==EMove::Slip?.42:HoldsRoute?5.3:2.;
         const auto Call=FOnBoneTransformsFinalizedMultiCast::FDelegate::CreateWeakLambda(Mesh,[Mesh,Move,Push,Now,Driver,TakeId,Lead,Beat,PoseDuration](){
             if(!Mesh->GetOwner() || !Mesh->GetWorld())return;
@@ -469,7 +478,8 @@ struct FTownAction
             FSLContactPose Sample;
             const auto* Pawn=Driver.Get();
             const bool Sampled=TakeId>=0 && Pawn && Pawn->ContactPose(TakeId,Offset,Lead,Sample);
-            Pose(Mesh,Move,Push,T,Sampled?&Sample:nullptr,Beat,Lead);
+            const double Phase=Move==EMove::Flinch?T*.94/PoseDuration:T;
+            Pose(Mesh,Move,Push,Phase,Sampled?&Sample:nullptr,Beat,Lead);
         });
         // A missed counter stays punishable until movement resumes, even
         // after the final pose has faded. Keep the player's combo timing.
@@ -600,82 +610,116 @@ struct FTownAction
                 Direction=Range>1.?Offset.GetSafeNormal2D():Facing; break;
             }
         }
+        if(!Body)AlertWitnesses(W,Player,Crowd,Now,From,Facing,nullptr,nullptr);
         if(!Body) return;
         auto* Person=Body->GetOwner();
         // Leave space for the recovery. At walls, rails and drops use a shorter stagger.
-        const FVector End=Centre+Direction*159.;
         const bool Repeated=Recent.FindRef(Person)>Now;
-        const FVector Low(0,0,53);
-        const FVector Mid=(Centre+End)*.5;
-        bool Down=Repeated &&
-            !W->SweepTestByChannel(Centre-Low,End-Low,FQuat::Identity,ECC_Visibility,
-                FCollisionShape::MakeSphere(24.f),Trace) &&
-            !W->SweepTestByChannel(Centre,End,FQuat::Identity,ECC_Visibility,
-                FCollisionShape::MakeSphere(34.f),Trace) &&
-            LaneFree(Crowd,Person,Player,Centre-FVector(0,0,90),Mid-FVector(0,0,90),36.) &&
-            LaneFree(Crowd,Person,Player,Mid-FVector(0,0,90),End-FVector(0,0,90),36.);
-        // Support at hips and head alone can bridge a gap in the quay.
-        // Only a possible knockout pays for the full landing check.
-        for(int32 K=1;Down && K<=6;++K){
-            const FVector Sample=FMath::Lerp(Centre,End,K/6.);
-            FHitResult Floor;
-            double Water=0.;
-            Down=W->LineTraceSingleByChannel(Floor,Sample,Sample-FVector(0,0,135),ECC_Visibility,Trace) &&
-                Floor.ImpactNormal.Z>.82 && FMath::Abs(Centre.Z-Floor.ImpactPoint.Z-90.)<19. &&
-                !SLRegion::Aare::Surface(Floor.ImpactPoint,false,Water);
+        // A glancing impact can send the body diagonally along a wall.
+        // Every candidate must fit the same full collision and support tests.
+        auto HasLanding=[&](FVector FallDir){
+            const FVector End=Centre+FallDir*159.;
+            const FVector Low(0,0,53);
+            const FVector Mid=(Centre+End)*.5;
+            bool Down=Repeated &&
+                !W->SweepTestByChannel(Centre-Low,End-Low,FQuat::Identity,ECC_Visibility,
+                    FCollisionShape::MakeSphere(24.f),Trace) &&
+                !W->SweepTestByChannel(Centre,End,FQuat::Identity,ECC_Visibility,
+                    FCollisionShape::MakeSphere(34.f),Trace) &&
+                LaneFree(Crowd,Person,Player,Centre-FVector(0,0,90),Mid-FVector(0,0,90),36.) &&
+                LaneFree(Crowd,Person,Player,Mid-FVector(0,0,90),End-FVector(0,0,90),36.);
+            // Support at hips and head alone can bridge a gap in the quay.
+            // Only a possible knockout pays for the full landing check.
+            for(int32 K=1;Down && K<=6;++K){
+                const FVector Sample=FMath::Lerp(Centre,End,K/6.);
+                FHitResult Floor;
+                double Water=0.;
+                Down=W->LineTraceSingleByChannel(Floor,Sample,Sample-FVector(0,0,135),ECC_Visibility,Trace) &&
+                    Floor.ImpactNormal.Z>.82 && FMath::Abs(Centre.Z-Floor.ImpactPoint.Z-90.)<19. &&
+                    !SLRegion::Aare::Surface(Floor.ImpactPoint,false,Water);
+            }
+            return Down;
+        };
+        bool Down=Repeated && HasLanding(Direction);
+        if(Repeated && !Down){
+            const double Bias=(Facing.X*Direction.Y-Facing.Y*Direction.X)>0.?-1.:1.;
+            for(double Angle:{24.,-24.,42.,-42.}){
+                const FVector Glance=Direction.RotateAngleAxis(Angle*Bias,FVector::UpVector);
+                if(!HasLanding(Glance))continue;
+                Direction=Glance;Down=true;break;
+            }
         }
+        UE_LOG(LogTemp,Verbose,TEXT("SL_BLOW target=%u combo=%d range=%.1f repeat=%d down=%d"),
+               Person->GetUniqueID(),ComboStep,Closest,int(Repeated),int(Down));
         for(auto It=Recent.CreateIterator();It;++It)
             if(!It.Key().IsValid() || It.Value()<=Now) It.RemoveCurrent();
         Recent.Add(Person,Down?0.:Now+2.6);
-        // Only the struck resident's actual conversation partner will intervene.
-        // A passer-by who sees it can recoil, but is never enlisted as a fighter.
+        // Check both lines of sight. A close partner can hear a blow behind
+        // them and turn towards it even before the attacker takes a step.
         AActor* Friend=Companions.FindRef(Person).Get();
         USkeletalMeshComponent* WitnessBody=nullptr;
         FVector Toward=FVector::ZeroVector;
-        double Limit=472.;
-        for(const auto& Candidate:Crowd.Pedestrians){
-            auto* Other=Candidate.Get();
-            if(!Other || Other==Person || Other->IsHidden() || Other->ActorHasTag(FTownClock::Tag()))continue;
-            const bool Partner=Other==Friend;
-            if(!Partner && Now<StartleAt)continue;
-            const FVector Look=Centre-Other->GetActorLocation();
+        if(Friend && Friend!=Person && !Friend->IsHidden() && !Friend->ActorHasTag(FTownClock::Tag())){
+            const FVector Look=Centre-Friend->GetActorLocation();
             const double Range=Look.Size2D();
-            if(Range<75. || Range>472. || (!Partner && Range>=Limit) ||
-               (Look|Other->GetActorForwardVector())<.24*Range)continue;
-            TInlineComponentArray<USkeletalMeshComponent*> Parts(Other);
-            for(auto* Part:Parts){
-                if(!Part->GetSkeletalMeshAsset() || !Part->GetName().StartsWith(TEXT("VisualMesh")))continue;
-                const FVector Eyes=Part->GetComponentLocation()+FVector(0,0,154);
-                const FVector Target=Centre+FVector(0,0,43);
-                if(FMath::Abs(Eyes.Z-Target.Z)>102. || W->LineTraceTestByChannel(Eyes,Target,ECC_Visibility,Trace) ||
-                   (Partner && !ClearSight(W,Other,Player,Eyes)))continue;
-                WitnessBody=Part;Toward=Look.GetSafeNormal2D();Limit=Range;break;
+            if(Range<245. || (Range<=472. && (Look|Friend->GetActorForwardVector())>=.24*Range)){
+                TInlineComponentArray<USkeletalMeshComponent*> Parts(Friend);
+                for(auto* Part:Parts){
+                    if(!Part->GetSkeletalMeshAsset() || !Part->GetName().StartsWith(TEXT("VisualMesh")))continue;
+                    const FVector Eyes=Part->GetComponentLocation()+FVector(0,0,154);
+                    const FVector Target=Centre+FVector(0,0,43);
+                    if(FMath::Abs(Eyes.Z-Target.Z)>102. || W->LineTraceTestByChannel(Eyes,Target,ECC_Visibility,Trace) ||
+                       !ClearSight(W,Friend,Player,Eyes))continue;
+                    WitnessBody=Part;Toward=Look.GetSafeNormal2D();break;
+                }
             }
-            if(Partner && WitnessBody && WitnessBody->GetOwner()==Friend)break;
         }
         const auto* Current=FindResponse(Person);
         const bool Joined=WitnessBody && WitnessBody->GetOwner()==Friend;
         const bool Group=Joined || (Current && Current->Mode==EResponse::Pursue);
-        Respond(Body,Player,Group,Down,Now,Down?5.3:.54);
+        // The punch lands on the animation beat. A slow frame should not
+        // restart the entire stun after the next combo input is already due.
+        // Always present a complete knockdown and recovery.
+        const double ReactionAt=Down?Now:Now-Late;
+        Respond(Body,Player,Group,Down,ReactionAt,Down?5.3:.54);
         if(!Down){
             if(auto* Impacted=FindResponse(Person)){
+                // Keep a second punch in reach even at the edge of the arc.
+                const double Lateral=FMath::Abs(Facing.X*Direction.Y-Facing.Y*Direction.X);
+                const double Reach=FMath::Min(118.,46./FMath::Max(.01,Lateral));
+                Impacted->RecoilLength=FMath::Clamp(Reach-Closest,0.,19.);
                 Impacted->RecoilDir=Direction;
                 Impacted->RecoilTime=Now;
                 Impacted->RecoilDone=0.;
             }
         }
         if(Joined)Player->ClientNotice(TEXT("N   Parade   ·   halten   Deckung   ·   U   Ausweichen"));
-        Start(Body,Down?EMove::Down:EMove::Stagger,Direction,Now,Player);
+        Start(Body,Down?EMove::Down:EMove::Stagger,Direction,ReactionAt,Player);
+        if(Down){
+            Player->FrameMelee(2.45,false);
+            // A partner still closing in can react to seeing the fall.
+            // Never cancel a strike they have already committed to.
+            if(auto* Mate=FindResponse(Friend);Mate && Mate->Visible &&
+               Mate->Mode==EResponse::Pursue && Mate->Contact<0. && Friend &&
+               FVector::DistSquared2D(Friend->GetActorLocation(),Centre)<472.*472.){
+                Mate->AttackAt=FMath::Max(Mate->AttackAt,Now+1.76+.24*Mate->Nerve);
+            }
+        }
         Player->PlayContactSound(Centre+FVector(0,0,38),Down?2:Hand);
         if(WitnessBody){
-            if(Joined)Respond(WitnessBody,Player,true,false,Now,.94);
+            if(Joined)Respond(WitnessBody,Player,true,false,Now,.31);
+            // A partner arriving from behind moves immediately, but first
+            // gives the player time to turn and see the opening strike.
+            if(Joined && ((Friend->GetActorLocation()-From)|Facing)<0.){
+                if(auto* Partner=FindResponse(Friend))Partner->AttackAt=Now+1.55+.31*Partner->Nerve;
+            }
             Start(WitnessBody,EMove::Flinch,Toward,Now);
-            StartleAt=Now+3.2;
         }
+        AlertWitnesses(W,Player,Crowd,Now,Centre,Facing,Person,Friend);
     }
 };
 
-// All districts share the same twelve visual actors. The server's search game
+// All districts share the same local pool. The server's search game
 // and witness simulation are independent of these client-side background roles.
 struct FTownLife
 {
@@ -1069,6 +1113,42 @@ struct FTownLife
         Diary.Last().Outdoors=true;
         Job(TEXT("SL.HostelGuest"),{-50480,9446,349},{-49710,9446,349},174.,74.,11,9,ECue::Watch);
         Diary.Last().Outdoors=true;
+        // The upper vestibule and the concourse are 443 cm apart. Keep
+        // the automatic doors and the tactile strips clear on both levels.
+        Job(TEXT("SL.WestTicket"),Station(2320,-814,4097),Station(2320,-385,4097),
+            CounterYaw-90,CounterYaw+90,13,5,ECue::Browse);
+        Job(TEXT("SL.EastTicket"),Station(3530,-827,4097),Station(3530,-372,4097),
+            CounterYaw-90,CounterYaw+90,11,6,ECue::CheckTime);
+        Pair(TEXT("SL.StationHost"),TEXT("SL.StationArrival"),
+            Station(2820,-652,4097),Station(2988,-624,4097));
+        Job(TEXT("SL.CoffeeQueue"),Station(2780,-2443,3654),Station(2975,-2443,3654),
+            CounterYaw+90,CounterYaw+90,10,16,ECue::Browse);
+        Job(TEXT("SL.HallBoard"),Station(2320,-2680,3654),Station(2760,-2680,3654),
+            CounterYaw-62,CounterYaw-90,7,10,ECue::Monitor);
+        Job(TEXT("SL.InformationQueue"),Station(2320,-4350,3654),Station(2510,-4350,3654),
+            CounterYaw-90,CounterYaw-90,11,7,ECue::CheckTime);
+        Pair(TEXT("SL.TransferHost"),TEXT("SL.TransferGuest"),
+            Station(3380,-3290,3654),Station(3530,-3280,3654));
+        Job(TEXT("SL.Confectionery"),Station(1950,-1480,3654),Station(1950,-2020,3654),
+            CounterYaw+180,CounterYaw+180,8,12,ECue::Browse);
+        // Two independent trips along opposite walls of the east passage.
+        Job(TEXT("SL.NeuengasseCourier"),Station(5310,-5056,3654),Station(7940,-5056,3654),
+            CounterYaw+180,CounterYaw,4,7,ECue::CheckTime);
+        Job(TEXT("SL.TakeawayGuest"),Station(6220,-5310,3654),Station(6900,-5310,3654),
+            CounterYaw-90,CounterYaw-90,7,12,ECue::Browse);
+        // Additional shifts along measured straight pavement segments of
+        // the Markt-, Neuengasse-, Spital- and Bollwerk walks. Endpoint
+        // heights follow the same survey as the guide. No new permanent rigs.
+        Job(TEXT("SL.MarktErrand"),{-55920,-16877,4151.23},{-53320,-16279,4140.24},106.,-75.,6,8,ECue::CheckTime);
+        Diary.Last().Outdoors=true;
+        Job(TEXT("SL.MarktWindow"),{-49940,-15540,4136.61},{-46200,-14895,4127.96},103.,98.,9,12,ECue::Browse);
+        Diary.Last().Outdoors=true;
+        Job(TEXT("SL.BollwerkCommuter"),{-85420,-36120,3874.64},{-84940,-41880,3761.36},150.,-37.,8,4,ECue::CheckTime);
+        Diary.Last().Outdoors=true;
+        Job(TEXT("SL.NeuengasseReader"),{-79920,-28305,4024.77},{-78820,-27826,4033.20},-74.,-66.,7,10,ECue::Browse);
+        Diary.Last().Outdoors=true;
+        Job(TEXT("SL.SpitalLunch"),{-77384,-19544,4192.01},{-76994,-17870,4194.47},-21.,-6.,8,6,ECue::CheckTime);
+        Diary.Last().Outdoors=true;
         // Keep adjacent speakers distinct.
         for(int32 I=0;I<7;++I) Swap(Style[I],Style[Rng.RandRange(I,6)]);
         Style[7]=Style[0]; Style[8]=Style[3]; Style[9]=Style[5];
@@ -1184,6 +1264,7 @@ struct FTownLife
                 if(Request && Request->HasLoadCompleted()) Choice=Request->GetLoadedAsset();
             }
             if(!Choice) Choice=Base[(Look+S.Attempts)%4].Get();
+            if(!S.Attempts)Choice=Clips->Wardrobe.Pick(Id+49,Choice);
             SpawnAt=Now+.16; ++S.Attempts;
             if(!Choice) return nullptr;
             AActor* Holder=nullptr;
@@ -1294,6 +1375,14 @@ struct FTownLife
                 const bool Answer=R.Cue==ECue::Reply;
                 Cue=Beat-(Answer?(Beat>=28.?41.5:12.5):(Beat>=28.?28.:0.));
                 Yaw+=4.*FMath::Sin(Clock*.66+Routine.Voice*6.28);
+                // A partner may still be looking for the attacker or on
+                // their way back. Don't carry on talking to an empty spot.
+                auto* Friend=S.Buddy==INDEX_NONE?nullptr:Slots[S.Buddy].Person.Get();
+                if(!Friend || Friend->IsHidden() || Friend->ActorHasTag(FTownClock::Tag()) ||
+                   FVector::DistSquared2D(Feet,Friend->GetActorLocation())>FMath::Square(330.)){
+                    Cue=-1.;
+                    Yaw+=32.*FMath::Sin(Clock*1.37+Routine.Voice*6.28);
+                }
             }else if(R.A.Equals(R.B,1.) || Routine.Period<=0.){
                 Rest=30.;
             }else{

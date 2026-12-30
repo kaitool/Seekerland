@@ -53,7 +53,7 @@ class SEEKERLAND_API USLStrokeMesh : public USkeletalMeshComponent
 public:
     uint8 TravelPose=0; // 0 swimmer, 1 pedal cycle, 2 steering wheel
     bool bRollInPlace=false;
-    double Blend=0., Pace=0., Phase=0.;
+    double Blend=0., Pace=0., Phase=0., RiderBank=0., PedalLoad=0., DriverHipHeight=55.;
     virtual void FinalizeBoneTransform() override;
 };
 
@@ -80,6 +80,9 @@ public:
     virtual void EndPlay(const EEndPlayReason::Type Reason) override;
     bool IsFocusing() const;
     virtual void Tick(float DeltaSeconds) override;
+    void Burst(int32 Index,const FVector& Origin,double Scale);
+    void BailOut(const FVector& Velocity);
+    void WheelContact(const AActor* Mount,double Rear,double Track,double Speed,double Grip,double Turn,bool Brake);
     virtual void Landed(const FHitResult& Hit) override;
     virtual void SetupPlayerInputComponent(UInputComponent* Input) override;
     virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
@@ -139,6 +142,9 @@ private:
     int32 LastFoot = -1;
     double LastStepTime = -5.;
     double LastScuffTime = -5.;
+    UPROPERTY(Transient) TObjectPtr<UObject> FlameAtlas;
+    double NextWheelSample = 0., BailUntil = -1., SwimBurstAt = -1.;
+    int32 WheelBursts = 0;
     double GroundedAt = -20., FallRate = 0., HadImpact = 0., SeatOffset = 0.;
     bool bAirClip = false;
     double PitchGrade = 0., SlideStart = -10., SlideDuration = 0., SlideEntry = 0.;

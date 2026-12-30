@@ -1,8 +1,10 @@
+#include "SLRoadTrial.inl"
 // Explicit standalone Development trial. Only the setup moves the pawn to
 // the test site. Entry, steering, braking and exit use the normal input path.
 static void DriveTrial(ASLRunner* P,APlayerController* PC,UWorld* World)
 {
     using namespace SLLanes::Ride;
+    if(FParse::Param(FCommandLine::Get(),TEXT("SLRoadTrial"))){RoadTrial(P,PC,World);return;}
     enum class EStage { Select, Approach, Reach, Start, Drive, Brake, Exit, Result, Done };
     struct FTrial {
         TWeakObjectPtr<ASLRunner> Owner;
@@ -39,6 +41,9 @@ static void DriveTrial(ASLRunner* P,APlayerController* PC,UWorld* World)
         }
     };
     const bool Bike=Test.Case%2==0,Moving=Test.Case<2;
+    // Ride the moving Cityvelo with W alone. Keep the rack case for the
+    // optional quicker launch and the single-press moving dismount.
+    const bool Sprint=Bike && !Moving;
     switch(Test.Stage){
     case EStage::Select:{
         if(Age<.35)return;
@@ -88,7 +93,7 @@ static void DriveTrial(ASLRunner* P,APlayerController* PC,UWorld* World)
         if(S.Active==INDEX_NONE){Change(EStage::Select);return;}
         Test.Origin=P->GetActorLocation();
         Photo(Moving?TEXT("Uebernahme"):TEXT("Einstieg"));
-        Key(EKeys::W,true);if(Bike)Key(EKeys::LeftShift,true);
+        Key(EKeys::W,true);if(Sprint)Key(EKeys::LeftShift,true);
         Test.Steering=false;
         Change(EStage::Drive);break;
     case EStage::Drive:{
@@ -96,25 +101,31 @@ static void DriveTrial(ASLRunner* P,APlayerController* PC,UWorld* World)
         const bool Steer=Age>1.12 && Age<1.25;
         if(Test.Steering!=Steer){Key(EKeys::A,Steer);Test.Steering=Steer;}
         if(Age<(Moving?5.8:3.4))return;
-        Key(EKeys::W,false);if(Bike)Key(EKeys::LeftShift,false);
-        Key(EKeys::SpaceBar,true);Photo(TEXT("Fahrt"));
+        Key(EKeys::W,false);if(Sprint)Key(EKeys::LeftShift,false);
+        Photo(TEXT("Fahrt"));
+        if(Bike && !Moving){
+            Key(EKeys::Enter,true);Change(EStage::Exit);break;
+        }
+        Key(Bike?EKeys::S:EKeys::SpaceBar,true);
         Change(EStage::Brake);break;
     }
     case EStage::Brake:
         if(FMath::Abs(S.Speed)>1. && Age<6.)return;
-        Key(EKeys::SpaceBar,false);Key(EKeys::Enter,true);Change(EStage::Exit);break;
+        Key(Bike?EKeys::S:EKeys::SpaceBar,false);Key(EKeys::Enter,true);Change(EStage::Exit);break;
     case EStage::Exit:
         Key(EKeys::Enter,false);Change(EStage::Result);break;
     case EStage::Result:{
-        if(Age<.52)return;
+        if(Age<.52 || (Bike && !Moving && S.Active!=INDEX_NONE && Age<4.))return;
         Photo(TEXT("Ausstieg"));
         const bool Off=S.Active==INDEX_NONE && P->GetActorEnableCollision();
         const bool Drove=Test.Peak>3. && FVector::Dist2D(Test.Origin,P->GetActorLocation())>125.;
         const bool Limit=!Bike || Test.Peak<=33.001;
+        const bool FullPace=!Bike || !Moving || Test.Peak>=32.85;
         const bool Released=S.Vehicles.IsValidIndex(Test.Index) && !S.Vehicles[Test.Index].Occupied &&
             !World->GetTimerManager().IsTimerActive(S.Vehicles[Test.Index].LaneTimer);
-        Result(!Off?TEXT("exit"):!Drove?TEXT("distance"):!Limit?TEXT("speed"):!Released?TEXT("driver"):TEXT("ok"),
-            Off && Drove && Limit && Released);
+        Result(!Off?TEXT("exit"):!Drove?TEXT("distance"):!Limit?TEXT("speed"):
+            !FullPace?TEXT("W-only-pace"):!Released?TEXT("driver"):TEXT("ok"),
+            Off && Drove && Limit && FullPace && Released);
         break;
     }
     default:break;

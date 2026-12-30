@@ -15,6 +15,7 @@ bern = guide.bern
 cuts = rail.rows(rail.PREVIEW, 'PerronCuts[]=')
 centres = rail.rows(rail.PERRONS, 'Mid[][9]=')
 code = walk.code.split('static void TransferPath', 1)[1].split('void PlatformWaiting', 1)[0]
+detail = (bern.SRC/'SLPerrondetail.inl').read_text()
 hall = (-92110, -21346), (5659, -1393)
 west = (-115764, -21138), (964, -268)
 routes = [j for j, stop in enumerate(guide.starts) if stop[-1] == 'Transfer']
@@ -167,6 +168,48 @@ class Transfer(unittest.TestCase):
         height, depth = rail.numbers(code, r'Block\(X,0,(\d+),10,178,(\d+)\)')
         self.assertGreater(height-depth, 2*rail.HALF+rail.PROBE)
 
+    def test_detail_clearance_and_tracks(self):
+        """Visual surface layers may not change the collision or route graph."""
+        self.assertNotRegex(detail, r'\b(Block|Glow|NewObject|SetTimer|Letter)\(')
+        self.assertNotRegex(detail, r'\b(Face|Box|Rod|Band|Tile)\((Stone|Slate),')
+        self.assertIn('PerronSurface(I,J,Bay(J,-1),Bay(J,1),P,Q)', code)
+        self.assertIn('PerronCeiling(L,R,P,Q)', code)
+        self.assertIn('PerronTrackBed(U,W,F,Side,Sleepers,J==7)', code)
+        low, top, half = rail.numbers(detail, r'Low=Up\*([\d.]+),Top=Up\*([\d.]+),Half=Side\*([\d.]+)')
+        shoulder, = rail.numbers(detail, r'B=Side\*\(([\d.]+)\*S\)-Low')
+        self.assertLess(4006, 4019-low)  # no z-fighting on the original bed
+        self.assertLess(4019-low, 4019-top)
+        self.assertLess(4019-top, 4019)
+        self.assertLess(half, 121)
+        self.assertGreater(shoulder, 121)
+        self.assertLess(shoulder+9, 173)  # clear of the cable duct and coping
+        self.assertLess(70*max(rail.values(rail.STREET.split('void ThroughPerrons()', 1)[1],
+                                           'Stretch')), 97)  # outer course only
+        for i in range(2, 6):
+            for j in range(7, 11):
+                self.assertGreater(math.dist(bay(i,j), bay(i,j+1)), 2*153)
+
+    def test_sector_clock_mounts(self):
+        self.assertIn('PerronBoard(X,J==7)', code)
+        self.assertNotIn('for(double Y:{-62.,62.})', code)
+        centre, z = rail.numbers(rail.CLOCK, r'Centre\((-?\d+),Y,(\d+)\)')
+        radius, depth = rail.numbers(rail.CLOCK, r'Radius=([\d.]+),Depth=([\d.]+)')
+        offset, shift = rail.numbers(detail, r'Origin=At\(V\(X,([\d.]+)-([\d.]+),0\.\)\)')
+        self.assertEqual(centre, -shift)
+        self.assertIn('Origin=Saved;Along=Fwd;Out=Side;', detail)
+        self.assertGreater(offset-radius, 178)
+        self.assertGreater(z-radius, 2*rail.HALF+rail.PROBE)
+        self.assertLess(z+radius, 405)
+        for i in range(2,6):
+            # Inverse rotation into the skew roof frame. Check the full dial
+            # against the eaves, including the short 9/10 canopy.
+            dx, dy = 2000, rail.ROWS[8][6-i]-rail.ROWS[7][6-i]
+            length = math.hypot(dx,dy)
+            x = 510 if i < 4 else 1160
+            self.assertLess(offset+radius, 310*dx/length-10)
+            self.assertGreater(((x-depth)*dx-(offset-radius)*dy)/length, 960 if i == 4 else 0)
+            self.assertLess(((x+depth)*dx-(offset+radius)*dy)/length, dx)
+
     def test_seating_and_passing_space(self):
         self.assertIn('for(int Seat:{62,63})', code)
         self.assertIn('Block(0,0,24,93,24,22)', code)
@@ -205,7 +248,8 @@ class Transfer(unittest.TestCase):
             a, b = bay(i, 7), bay(i, 8)
             axis = b[0]-a[0], b[1]-a[1]
             self.assertLess(math.dist(eye[:2], a[:2]), 1)
-            for x, y, z in ((501, -178, 348), (501, 178, 348), (416, -182, 0), (604, -182, 0)):
+            for x, y, z in ((501, -178, 348), (501, 178, 348), (416, -182, 0),
+                            (604, -182, 0), (502, 270, 320), (502, 228, 362)):
                 point = guide.from_axis(a[:2], axis, (x, y, z+a[2]))
                 u, side, _ = walk.local(point, eye, (math.cos(yaw), math.sin(yaw)))
                 h = point[2]-eye[2]

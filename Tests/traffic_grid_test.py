@@ -104,6 +104,28 @@ class TrafficGrid(unittest.TestCase):
                       'FMath::Min(X+A*DX,X+B*DX)', 'if(A>B)continue;'):
             self.assertIn(token, DISTRICT)
 
+    def test_car_can_brake_but_not_teleport_to_a_stop(self):
+        for source in (FIELD,DISTRICT):
+            self.assertIn('FMath::Min(Free,FootGap)',source)
+            self.assertIn('Speed=FMath::FInterpConstantTo(Speed,Wanted',source)
+        self.assertIn('if(Bike || Buffer>0.)Free=FMath::Min(Free,FootGap)',FIELD)
+        self.assertIn('!Bike && !Mounted',DISTRICT)
+        for speed,brake in ((738.,345.),(807.,370.)):
+            for fps in (15,30,60,90,144):
+                for start,hit in ((140.,True),(1540.,False)):
+                    gap,v = start,speed
+                    for _ in range(6*fps):
+                        wanted = (2*brake*max(0.,gap-95.))**.5
+                        v = min(v,max(v-brake/fps,wanted))
+                        gap -= v/fps
+                        if v==0. or gap<0.:
+                            break
+                    self.assertEqual(gap<0.,hit)
+                    if hit:
+                        self.assertGreater(v,65.)
+                    else:
+                        self.assertGreater(gap,0.)
+
     def test_contact_uses_separate_traffic_and_pilot_intervals(self):
         for token in ('T.SampleWait+Dt', '(Delta/Span)', 'T.SampleWait=0.;',
                       'T.Velocity-Motion/Dt', 'Motion-Delta', 'FMath::Square(65.*Span)'):

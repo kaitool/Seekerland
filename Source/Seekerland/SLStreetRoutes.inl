@@ -317,12 +317,14 @@ void DistrictDrive(UWorld* W,AActor* Vehicle,int Index,const TArray<USceneCompon
             D=0.;Speed=Cruise*.56;return;
         }
         double Free=Left;
-        auto Avoid=[&](FVector Point,double Nose,double Width,double Gap){
+        double FootGap=Free;
+        auto Avoid=[&](FVector Point,double Nose,double Width,double Gap,bool CanOverrun=false){
             const FVector Relative=Point-P;
             if(FMath::Abs(Relative.Z)>220. || Relative.SizeSquared2D()>FMath::Square(2850.))return;
             const double Forward=Relative|Heading;
             if(Forward<=0. || FMath::Abs(Relative|Across)>Half.Y+Width+13.)return;
-            Free=FMath::Min(Free,FMath::Max(0.,Forward-Half.X-Nose-Gap));
+            double& Clearance=CanOverrun?FootGap:Free;
+            Clearance=FMath::Min(Clearance,FMath::Max(0.,Forward-Half.X-Nose-Gap));
         };
         for(const auto& T:Fleet.Traffic){
             auto* Unit=T.Unit.Get();
@@ -339,15 +341,17 @@ void DistrictDrive(UWorld* W,AActor* Vehicle,int Index,const TArray<USceneCompon
         if(Visible){
             if(Player && !Player->ActorHasTag(TEXT("SL.TramPassenger"))){
                 const bool Mounted=Player->ActorHasTag(TEXT("SLMounted"));
-                Avoid(Player->GetActorLocation(),Mounted?260.:47.,Mounted?178.:52.,98.);
+                // A last-second crossing may fall inside the braking distance.
+                // Contact() resolves any remaining motion against the pawn.
+                Avoid(Player->GetActorLocation(),Mounted?260.:47.,Mounted?178.:52.,98.,!Bike && !Mounted);
                 Avoid(Player->GetActorLocation()+Player->GetVelocity().GetClampedToMaxSize2D(880.)*.42,
-                      Mounted?260.:47.,Mounted?178.:52.,90.);
+                      Mounted?260.:47.,Mounted?178.:52.,90.,!Bike && !Mounted);
             }
             YieldToWalkers(Fleet,P,Heading,Half,Free);
             Free=ParkedAhead(W,P,Heading,Half.X,Half.Y,Free);
         }
         const double Brake=Bike?232.:370.;
-        const double Wanted=FMath::Min(Cruise,FMath::Sqrt(2.*Brake*Free));
+        const double Wanted=FMath::Min(Cruise,FMath::Sqrt(2.*Brake*FMath::Min(Free,FootGap)));
         Speed=FMath::FInterpConstantTo(Speed,Wanted,StepTime,Wanted<Speed?Brake:154.);
         double Step=FMath::Min(Speed*StepTime,Free);
         if(Visible && Step>.001 && Ride::WalkerInLane(Fleet,P,Path->At(D+Step),Heading,

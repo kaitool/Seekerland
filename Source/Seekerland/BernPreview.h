@@ -1318,6 +1318,10 @@ struct FGrid
             const double V0=.239022*(Site.X+92110.)+.971014*(Site.Y+21346.);
             if((U0> -45 && U0<5860 && V0> -6080 && V0<51) || (U0>5150 && U0<5400 && V0>4800 && V0<9000))continue;
             const bool RailFace=U0> -500. && U0<6300. && V0> -21200. && V0< -7790.;
+            // Bespoke west ribbon above the Schanzenbrücke. Do not project
+            // stock shutters onto the two short ends of that same wall.
+            if(Site.Y> -30543. && Site.Y< -13156. && N.X<-.95 &&
+               FMath::Abs(Site.X+114152.-(Site.Y+30543.)*(4823./17387.))<2.)continue;
             if(!RailFace && Len>5900.)continue;
             const FVector2D PromenadeUV=HirschUV(Site);
             const bool AlleeSide=PromenadeUV.X>-450. && PromenadeUV.X<11150. &&

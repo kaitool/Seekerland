@@ -77,6 +77,7 @@ static void NorthPlatformPath(TArray<V>& Points){
     TransferPath(Points,true);
 }
 #include "SLBahnhofNord.inl"
+#include "SLPerrondetail.inl"
 
 // Platforms 5/6 through 12/13. Work in the same oblique sections as ThroughPerrons,
 // so the last soffit meets EastPerrons without a crack or a second end beam.
@@ -107,6 +108,8 @@ void TransferPlatforms(){
                     return I==4 && J==7?FMath::Lerp(Bay(J,S),Bay(J+1,S),.48):Bay(J,S);
                 };
                 const V L=Start(-1),R=Start(1),P=Bay(J+1,-1),Q=Bay(J+1,1);
+                PerronSurface(I,J,Bay(J,-1),Bay(J,1),P,Q);
+                PerronCeiling(L,R,P,Q);
                 const V H=Up*414.,T=Up*439.;
                 Face(Grey,L+H,R+H,Q+H,P+H,-Up);
                 Face(Lead,L+T,R+T,Q+T,P+T,Up);
@@ -122,16 +125,25 @@ void TransferPlatforms(){
                     // Cable trunking on the platform wall, below the coping.
                     Face(Zinc,X-Up*24.,Y-Up*24.,Y-Up*24.+N*9.,X-Up*24.+N*9.,Up);
                     Face(Lead,X-Up*24.+N*9.,Y-Up*24.+N*9.,Y-Up*38.+N*9.,X-Up*38.+N*9.,N);
+                    // Only the canopy starts late at 9/10. Match the full
+                    // sleeper run and the changing bisectors of ThroughPerrons.
+                    auto Track=[&](int K){
+                        V Delta;
+                        if(K==11){
+                            const V Mid=I>=4?NorthCentres[I-4]:TransferCentres[I-2];
+                            Delta=V(500.,Mid.Y-Mid.X,0.);
+                        }else if(K==10)Delta=Bay(11,0)-Bay(9,0);
+                        else Delta=V(Rows[K+1][0]-Rows[K-1][0],Rows[K+1][6-I]-Rows[K-1][6-I],0.);
+                        V Rail=Bay(K,S)+N*(173.*Delta.Size2D()/Delta.X);
+                        Rail.Z=4019.-Home.Z;
+                        return Rail;
+                    };
+                    const V U=Track(J),W=Track(J+1);
+                    const int Sleepers=FMath::RoundToInt(V::Dist2D(U,W)/63.);
+                    const V F=(W-U).GetSafeNormal2D(),Side(-F.Y,F.X,0);
+                    PerronTrackBed(U,W,F,Side,Sleepers,J==7);
                     if(J==7 && I<4){
-                        // A pair of balises between the rails, at the actual
-                        // sleeper centres. Match ThroughPerrons' normal offset.
-                        auto Track=[&](int K,V Edge){
-                            const double Slope=(Rows[K+1][6-I]-Rows[K-1][6-I])/(Rows[K+1][0]-Rows[K-1][0]);
-                            return Edge+N*(173.*FMath::Sqrt(1.+Slope*Slope));
-                        };
-                        const V U=Track(J,X),W=Track(J+1,Y);
-                        const int Sleepers=FMath::RoundToInt(V::Dist2D(U,W)/63.);
-                        const V F=(W-U).GetSafeNormal2D(),Side(-F.Y,F.X,0);
+                        // A pair of balises between the rails.
                         for(int K:{9,15}){
                             V M=FMath::Lerp(U,W,(K+.5)/Sleepers);
                             M.Z=4026.-Home.Z;
@@ -150,9 +162,12 @@ void TransferPlatforms(){
             auto Support=[&](double X){
                 Block(X,-148,204,14,14,205);
                 if(!Visible)return;
-                Box(Lead,X-14,X+14,-162,-134,0,75);
-                Box(Zinc,X-12,X+12,-160,-136,75,400);
-                Box(Alloy,X-14,X+14,-162,-134,73,79);
+                // Match the round piers of sector B, including a short
+                // scuff sleeve and a flush collar at the top of the shoe.
+                Box(GraniteBase,X-14,X+14,-162,-134,0,8);
+                Rod(PowderSteel,V(X,-148,8),V(X,-148,75),13.8,12);
+                Rod(Zinc,V(X,-148,75),V(X,-148,400),12.,12);
+                Rod(Alloy,V(X,-148,73),V(X,-148,79),14.,14);
                 Box(BridgeSteel,X-11,X+11,-245,245,398,414);
                 Rod(Zinc,V(X,-148,298),V(X,86,399),6.,6);
                 Rod(Zinc,V(X,-148,322),V(X,-233,399),6.,6);
@@ -196,9 +211,11 @@ void TransferPlatforms(){
                     Box(Lead,X-70,X+70,-168,-128,0,8);
                     for(int K=-1;K<=1;++K){
                         const double C=X+K*49.;
-                        Box(Alloy,C-24,C+24,-173,-123,8,98);
-                        Box(K<0?RailBlue:K>0?Graphite:Amber,C-24,C+24,-174,-122,76,81);
-                        Box(Recess,C-16,C+16,-165,-131,98,100);
+                        const V Base(C,-148,0);
+                        Rod(Zinc,Base+Up*8.,Base+Up*76.,23.5,12);
+                        Rod(K<0?RailBlue:K>0?Graphite:Amber,Base+Up*76.,Base+Up*81.,23.5,12);
+                        Rod(Alloy,Base+Up*81.,Base+Up*98.,23.5,16);
+                        Rod(Recess,Base+Up*98.,Base+Up*99.,16.,16);
                     }
                 }
             }
@@ -206,11 +223,7 @@ void TransferPlatforms(){
                 const double X=J==7?(I>=4?1160.:510.):Span*.5-245.;
                 Block(X,0,305,10,178,43);
                 if(Visible){
-                    Box(SbbBlue,X-9,X+9,-178,178,262,348);
-                    if(I>=4 && J==7){
-                        for(double Y:{-62.,62.})Box(Canvas,X-9.5,X+9.5,Y-1,Y+1,268,342);
-                    }
-                    Box(Honey,X-6,X+6,-172,172,260,262);
+                    PerronBoard(X,J==7);
                     for(double S:{-1.,1.}){
                         Rod(Alloy,V(X,S*110.,348),V(X,S*110.,414),3.,6);
                         const int Low=I==5?12:I*2+1;
@@ -229,7 +242,7 @@ void TransferPlatforms(){
         }
     }
     // The same 47 cm seat height and stand-up clearance as Bench(), with
-    // brushed metal slats and a central armrest under the sector signs.
+    // timber slats and a central armrest under the sector signs.
     for(int Seat:{62,63}){
         const V Facing=FRotator(0.,SLRegion::SeatFacing(Seat),0.).Vector();
         const V P=SLRegion::Seats[Seat];
@@ -243,14 +256,27 @@ void TransferPlatforms(){
                 Rod(Zinc,V(X,-20,40),V(X,-31,90),3.,6);
             }
             for(double X:{-84.,0.,84.}){
-                Rod(Alloy,V(X,17,44),V(X,17,64),2.4,6);
-                Rod(Alloy,V(X,17,64),V(X,-25,64),2.4,6);
+                // One continuous elbow, sharing the end rings of both
+                // straight sections so daylight cannot show at the bend.
+                auto Tube=[&](int J,int K){
+                    const double A=FMath::Clamp(J-1,0,4)*UE_DOUBLE_PI/8.;
+                    const double B=K*UE_DOUBLE_PI/4.;
+                    const double R=7.+2.4*FMath::Cos(B);
+                    return V(X+2.4*FMath::Sin(B),J==6?-25.:10.+R*FMath::Cos(A),
+                             J==0?44.:57.+R*FMath::Sin(A));
+                };
+                for(int J=0;J<6;++J)for(int K=0;K<8;++K){
+                    const V A=Tube(J,K),B=Tube(J,K+1);
+                    Face(Alloy,A,B,Tube(J+1,K+1),Tube(J+1,K),A-Tube(J,K+4));
+                }
             }
             for(int N=0;N<5;++N){
                 const double Y=-24.+10.*N,D=-22.-2.*N;
-                Box(Alloy,-94,94,Y,Y+8,43,47);
-                Box(Zinc,-94,94,D-3,D,53+8*N,59+8*N);
+                Box(WalnutSeat,-94,94,Y,Y+8,43,47);
+                Box(WalnutSeat,-94,94,D-3,D,53+8*N,59+8*N);
             }
+            Rod(WalnutSeat,V(-94,24,45),V(94,24,45),2.,8);
+            Rod(WalnutSeat,V(-94,-31.5,91),V(94,-31.5,91),1.5,8);
         }
     }
     Origin=Home;Along=Run;Out=Cross;Span=Width;

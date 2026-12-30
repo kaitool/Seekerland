@@ -1166,7 +1166,7 @@ class Survey(unittest.TestCase):
         self.assertIn('Grade.AutoExposureMaxBrightness=13.5f',controller)
         self.assertIn('ContactShadowLength=12.f',network)
         for code in (weather,network):self.assertIn('FRotator(-24.,-47.,0.)',code)
-        for token in ('MeshHome','SeatAlpha','FVector(184,-81,101)','GetSocketTransform','Run.Side()'):
+        for token in ('MeshHome','SeatAlpha','FVector Anchor(J.SeatX,81.*SeatSide(J),101.)','GetSocketTransform','Run.Side()'):
             self.assertIn(token,transit)
         self.assertIn('Service->NextStop(D,Dir)',network)
         self.assertIn('ConnectTracks(Link)',(SRC/'SLTramService.inl').read_text())
