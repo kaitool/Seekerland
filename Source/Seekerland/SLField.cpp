@@ -886,6 +886,7 @@ namespace SLPlaces
     inline int Browsing=0;
     inline int Page(APlayerController* PC){
         if(!PC)return 0;
+        if(PC->IsInputKeyDown(EKeys::Z) && (PC->IsInputKeyDown(EKeys::LeftShift) || PC->IsInputKeyDown(EKeys::RightShift)))return 5;
         if(PC->IsInputKeyDown(EKeys::Z))return 4;
         const bool Alt=PC->IsInputKeyDown(EKeys::LeftAlt) || PC->IsInputKeyDown(EKeys::RightAlt);
         const bool Shift=PC->IsInputKeyDown(EKeys::LeftShift) || PC->IsInputKeyDown(EKeys::RightShift);
@@ -1011,16 +1012,22 @@ namespace SLPlaces
         {{-45184,-25644,4043.18},-50.68,TEXT("Französische Kirche"),15.},
         {{-105303,-38264,6050.2},-89.,TEXT("Uni Länggasse"),10.},
         {{60660,-1870,3271.9},-166.,TEXT("Muristalden"),-5.},
-        {{-34770,122708,1522.5},58.,TEXT("Ka-We-De"),9.}
+        {{-34770,122708,1522.5},58.,TEXT("Ka-We-De"),9.},
+        {{-62328,-40493,3902.0},-83.,TEXT("PROGR"),12.},
+        {{38600,-25100,1577.5},2.29,TEXT("Nydeggkirche"),14.9},
+        {{-117003,24020,2922.5},157.46,TEXT("Monbijoustrasse 22"),14.82},
+        {{-69352,69910,299.07},-94.,TEXT("Lichtspiel"),12.},
+        {{-187431,24702,2793.09},11.56,TEXT("Brunnhof"),0.}
     };
     static const TCHAR* const Codes[]={TEXT("1"),TEXT("2"),TEXT("3"),TEXT("4"),TEXT("5"),TEXT("6"),TEXT("7"),TEXT("8"),TEXT("9"),TEXT("0"),TEXT("N"),TEXT("I"),TEXT("T"),TEXT("Y"),TEXT("F6"),TEXT("F7"),TEXT("F3"),TEXT("F4"),TEXT("F5"),TEXT("F8"),TEXT("F1"),TEXT("F2"),TEXT("B"),TEXT("V"),TEXT("Shift+1"),TEXT("Shift+2"),TEXT("Shift+3"),TEXT("Shift+4"),TEXT("Shift+5"),TEXT("Shift+6"),TEXT("Shift+7"),TEXT("Shift+8"),TEXT("Shift+9"),TEXT("Shift+0"),TEXT("Shift+N"),TEXT("Shift+I"),TEXT("Shift+T"),TEXT("Shift+Y"),TEXT("Shift+B"),TEXT("Shift+V"),TEXT("Shift+F1"),TEXT("Shift+F2"),TEXT("Shift+F3"),TEXT("Shift+F4"),TEXT("Shift+F5"),TEXT("Shift+F6"),TEXT("Shift+F7"),TEXT("Shift+F8"),
         TEXT("Alt+1"),TEXT("Alt+2"),TEXT("Alt+3"),TEXT("Alt+4"),TEXT("Alt+5"),TEXT("Alt+6"),TEXT("Alt+7"),TEXT("Alt+8"),TEXT("Alt+9"),TEXT("Alt+0"),TEXT("Alt+N"),TEXT("Alt+I"),TEXT("Alt+T"),TEXT("Alt+Y"),TEXT("Alt+B"),TEXT("Alt+V"),TEXT("Alt+F1"),TEXT("Alt+F2"),TEXT("Alt+F3"),TEXT("Alt+F4"),TEXT("Alt+F5"),TEXT("Alt+F6"),TEXT("Alt+F7"),TEXT("Alt+F8"),
         TEXT("S+A+1"),TEXT("S+A+2"),TEXT("S+A+3"),TEXT("S+A+4"),TEXT("S+A+5"),TEXT("S+A+6"),TEXT("S+A+7"),TEXT("S+A+8"),TEXT("S+A+9"),TEXT("S+A+0"),TEXT("S+A+N"),TEXT("S+A+I"),TEXT("S+A+T"),TEXT("S+A+Y"),TEXT("S+A+B"),TEXT("S+A+V"),TEXT("S+A+F1"),TEXT("S+A+F2"),TEXT("S+A+F3"),TEXT("S+A+F4"),TEXT("S+A+F5"),TEXT("S+A+F6"),TEXT("S+A+F7"),TEXT("S+A+F8"),
         TEXT("Z+1"),TEXT("Z+2"),TEXT("Z+3"),TEXT("Z+4"),TEXT("Z+5"),TEXT("Z+6"),TEXT("Z+7"),TEXT("Z+8"),TEXT("Z+9"),TEXT("Z+0"),
-        TEXT("Z+N"),TEXT("Z+I"),TEXT("Z+T"),TEXT("Z+Y"),TEXT("Z+B"),TEXT("Z+V"),TEXT("Z+F1"),TEXT("Z+F2"),TEXT("Z+F3"),TEXT("Z+F4"),TEXT("Z+F5"),TEXT("Z+F6"),TEXT("Z+F7")};
+        TEXT("Z+N"),TEXT("Z+I"),TEXT("Z+T"),TEXT("Z+Y"),TEXT("Z+B"),TEXT("Z+V"),TEXT("Z+F1"),TEXT("Z+F2"),TEXT("Z+F3"),TEXT("Z+F4"),TEXT("Z+F5"),TEXT("Z+F6"),TEXT("Z+F7"),TEXT("Z+F8"),
+        TEXT("S+Z+1"),TEXT("S+Z+2"),TEXT("S+Z+3"),TEXT("S+Z+4")};
     static_assert(UE_ARRAY_COUNT(Codes)==UE_ARRAY_COUNT(Stops));
     inline constexpr int PageCount=(UE_ARRAY_COUNT(Stops)+PageSize-1)/PageSize;
-    static_assert(PageCount==5);
+    static_assert(PageCount==6);
     inline bool Latched(APlayerController* PC){
         return PC && PagingOwner.Get()==PC && Page(PC)==Browsing;
     }
@@ -1150,7 +1157,7 @@ namespace SLPlaces
         // Local exploration only. Advance once per key press, including after
         // walking away from the last viewpoint. A failed landing skips no steps.
         if(!Player->bMap && Field->Phase==ESLRound::Explore && PC->WasInputKeyJustPressed(EKeys::U)){
-            static constexpr int Tour[]={4,111,17,106,107,108,109,110,112,113,114,115,116,117,118};
+            static constexpr int Tour[]={4,111,17,106,107,108,109,110,112,113,114,115,116,117,118,119,120,121,122,123};
             static TWeakObjectPtr<ASLRunner> TourOwner;
             static int Next=0;
             if(TourOwner.Get()!=Player){TourOwner=Player;Next=0;}
@@ -1168,7 +1175,8 @@ namespace SLPlaces
             EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,EKeys::Five,EKeys::Six,EKeys::Seven,EKeys::Eight,EKeys::Nine,EKeys::Zero,EKeys::N,EKeys::I,EKeys::T,EKeys::Y,EKeys::B,EKeys::V,EKeys::F1,EKeys::F2,EKeys::F3,EKeys::F4,EKeys::F5,EKeys::F6,EKeys::F7,EKeys::F8,
             EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,EKeys::Five,EKeys::Six,EKeys::Seven,EKeys::Eight,EKeys::Nine,EKeys::Zero,EKeys::N,EKeys::I,EKeys::T,EKeys::Y,EKeys::B,EKeys::V,EKeys::F1,EKeys::F2,EKeys::F3,EKeys::F4,EKeys::F5,EKeys::F6,EKeys::F7,EKeys::F8,
             EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,EKeys::Five,EKeys::Six,EKeys::Seven,EKeys::Eight,EKeys::Nine,EKeys::Zero,
-            EKeys::N,EKeys::I,EKeys::T,EKeys::Y,EKeys::B,EKeys::V,EKeys::F1,EKeys::F2,EKeys::F3,EKeys::F4,EKeys::F5,EKeys::F6,EKeys::F7};
+            EKeys::N,EKeys::I,EKeys::T,EKeys::Y,EKeys::B,EKeys::V,EKeys::F1,EKeys::F2,EKeys::F3,EKeys::F4,EKeys::F5,EKeys::F6,EKeys::F7,EKeys::F8,
+            EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four};
         static_assert(UE_ARRAY_COUNT(Keys)==UE_ARRAY_COUNT(Stops));
         // Travel and the on-screen map must select the same range, including on macOS Option.
         const int First=Player->bMap?Page(PC)*PageSize:0;
@@ -1750,7 +1758,7 @@ void ASLHud::DrawHUD()
         }
         if(Regional)
         {
-            const TCHAR* Quick=MapPage==4?TEXT("Z"):MapPage==3?TEXT("Shift + Alt"):
+            const TCHAR* Quick=MapPage==5?TEXT("Shift + Z"):MapPage==4?TEXT("Z"):MapPage==3?TEXT("Shift + Alt"):
                 MapPage==2?TEXT("Alt"):MapPage==1?TEXT("Shift"):TEXT("Shift / Alt / Z");
             const FString Hint=Explore?FString::Printf(TEXT("%d/%d   ·   Links / Rechts   ·   %s   ·   M zurück"),
                 MapPage+1,SLPlaces::PageCount,SLPlaces::Latched(PlayerOwner)?TEXT("Ziel wählen"):Quick):

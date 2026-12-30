@@ -25,6 +25,34 @@
 
 namespace SLRegion
 {
+    // Local Fab material dependencies are optional. A streamed-out cell cannot receive late marks.
+    inline void ApplyPatina(AActor* Host,const TCHAR* Short,const FVector& Spot,const FRotator& Angle,
+                            double Width,double Height,double Depth,int32 Layer,float Amount){
+        if(!Host || !FApp::CanEverRender() || Host->GetNetMode()==NM_DedicatedServer || Amount<=0.f)return;
+        const FString Base=FString(TEXT("/Game/Seekerland/CityProps/M_Paint_Site_"))+Short;
+        if(!FPackageName::DoesPackageExist(Base))return;
+        const FSoftObjectPath Path(Base+TEXT(".")+FPackageName::GetShortName(Base));
+        const TWeakObjectPtr<AActor> Weak(Host);
+        auto Place=[Weak,Path,Spot,Angle,Width,Height,Depth,Layer,Amount](){
+            auto* Owner=Weak.Get();
+            auto* Film=Cast<UMaterialInterface>(Path.ResolveObject());
+            if(!Owner || !Owner->GetRootComponent() || !Film || Owner->IsActorBeingDestroyed())return;
+            auto* Mark=NewObject<UDecalComponent>(Owner);
+            Owner->AddInstanceComponent(Mark);
+            Mark->SetupAttachment(Owner->GetRootComponent());
+            Mark->SetRelativeLocationAndRotation(Spot-Owner->GetActorLocation(),Angle);
+            Mark->DecalSize=FVector(Depth,Height*.5,Width*.5);
+            Mark->SetSortOrder(Layer);
+            Mark->SetFadeScreenSize(.018f);
+            Mark->SetDecalMaterial(Film);
+            if(auto* Instance=Mark->CreateDynamicMaterialInstance())
+                Instance->SetScalarParameterValue(TEXT("PatinaAmount"),FMath::Clamp(Amount,0.f,1.f));
+            Mark->RegisterComponent();
+        };
+        if(Path.ResolveObject())Place();
+        else if(UAssetManager::IsInitialized())UAssetManager::GetStreamableManager().RequestAsyncLoad(
+            Path,FStreamableDelegate::CreateLambda(Place));
+    }
 inline constexpr const TCHAR* StationAsphalt=TEXT("/Game/VehicleVarietyPack/Materials/Masters/M_Floor.M_Floor");
 inline const TCHAR* StreetAsphalt(){
 #if PLATFORM_MAC
@@ -534,6 +562,28 @@ struct FGrid
             }
         }
         DZGartenWiese(Mesh,O,Trees,Beds,Paths);
+        // Reuse the existing local foliage batch. Anchor roots at the surface of the four planters.
+        if((O.X== -63000. || O.X== -75600.) && O.Y== -50400.){
+            static const FVector Pots[]={{-61297.5,-41288.9,3987},{-62970.7,-42445.8,3997},
+                                         {-65263.7,-41254.2,3980},{-61663.1,-39924.3,3983}};
+            for(int I=0;I<4;++I)for(int J=0;J<4;++J){
+                if(Pots[I].X<O.X || Pots[I].X>=O.X+12600.)continue;
+                const int Type=J==3?10:8;
+                if(!Trees[Type] && !Missing[Type]){
+                    Trees[Type]=LoadObject<UStaticMesh>(nullptr,Paths[Type],nullptr,LOAD_NoWarn | LOAD_Quiet);
+                    Missing[Type]=!Trees[Type];
+                }
+                if(!Trees[Type])continue;
+                const auto Bounds=Trees[Type]->GetBoundingBox();
+                const FVector Size=Bounds.GetSize();
+                const double Radius=J==3?0.:24.,Angle=I*1.47+J*2.094;
+                const double S=FMath::Min(59./FMath::Max(1.,FMath::Max(Size.X,Size.Y)),83./FMath::Max(1.,Size.Z));
+                const FQuat Twist(FVector::UpVector,Angle);
+                FVector Pivot=Bounds.GetCenter();Pivot.Z=Bounds.Min.Z;
+                const FVector Foot=Pots[I]+FVector(FMath::Cos(Angle)*Radius,FMath::Sin(Angle)*Radius,-3.);
+                Beds[Type].Emplace(Twist,Foot-O-Twist.RotateVector(Pivot*S),FVector(S));
+            }
+        }
         for(int K=0;K<Species;++K) if(Trees[K] && Beds[K].Num())
         {
             auto* Cluster=NewObject<UInstancedStaticMeshComponent>(Actor);
@@ -1538,6 +1588,7 @@ struct FGrid
     inline static const FVector Schwarztor[]={
         {-187260,21465,0},{-181860,21480,0},{-175000,21605,0},{-171800,21570,0},{-167655,21250,0},{-166320,21425,0},
         {-164900,21700,0},{-161700,22310,0},{-156800,23240,0},{-151300,24280,0},{-148560,24796,0},{-146587,25138,0}};
+    inline static const FVector Brunnhof[]={{-187260,21465,0},{-186782,26985,0}};
     inline static const FVector Brunnmatt[]={{-188200,10365,0},{-187955,13435,0},{-187620,17305,0},{-187260,21465,0}};
     inline static const FVector Philosophenweg[]={
         {-161760,48710,0},{-160930,48790,0},{-158920,49120,0},{-157580,49242,0},{-156463,49277,0},
@@ -1613,6 +1664,7 @@ struct FGrid
             case 15:return Easting< -18537.?420.:Easting< -13000.?325.:470.;
             case 16:return 410.;
             case 42:return 480.;
+            case 43:return 345.;
             case 17:return 470.;
             case 18:case 19:return 300.;
             case 21:return 275.;
@@ -1631,7 +1683,7 @@ struct FGrid
     };
     static TConstArrayView<FDistrictRoad> DistrictRoads(){
         static const FDistrictRoad Roads[]={
-            {Schwarztor,26,530},{Brunnmatt,26,535},
+            {Schwarztor,26,530},{Brunnmatt,26,535},{Brunnhof,43,750},
             {Philosophenweg,20,235},
             {Ziegler,26,565},
             {Belp,28,530},
@@ -1726,6 +1778,62 @@ struct FGrid
         }
         auto* Base=Mesh->GetProcMeshSection(0); if(!Base)return;
         FCollisionQueryParams Ray; Ray.bTraceComplex=true; Ray.bReturnFaceIndex=true;
+        // Selected local patches. Positions are dressing, not a municipal utility inventory.
+        // Short traces are restricted to the original terrain section in the owning tile.
+        struct FSurfaceMark { double E,S,H,Yaw; int Kind; };
+        static const FSurfaceMark Marks[]={
+            // Schwarztor
+            {-184051,21281,2817.5,0,1},{-176711,21703,2743.66,1,3},{-168644,21517,2664.68,-4,0},{-162435,22334,2630.99,10,0},{-152295,23906,2564.84,10,2},
+            // Ziegler
+            {-169981,11098,2814,78,2},{-168791,16511,2710.34,77,2},{-166887,23941,2641.1,77,2},{-165795,29286,2596.31,77,1},{-163301,42186,2487.49,77,2},{-162000,48405,2460.62,77,2},{-160349,54626,2421.51,78,0},
+            // Brunnmatt
+            {-188060,12468,2949.81,85,2},{-187450,19589,2862.08,85,0},
+            // Brunnhof
+            {-186980,24378,2795.95,85,0},
+            // Bernastrasse
+            {-23179,30546,3073.24,122,1},{-26734,37396,2908.42,81,0},{-26070,42676,2845.41,79,1},{-24744,50171,2774.73,79,0},
+            // NydeggGasse
+            {31191,-23319,2293.98,7,2},{36968,-22648,2127.24,6,0},
+            // Matte
+            {46959,-25656,96.11,91,0},{45499,-19737,-112.06,107,0},{41988,-13908,-56.26,131,1},{36952,-9923,-61.09,147,1},{31619,-5664,-56.1,146,1},
+            // WabDorf
+            {-29890,184995,5191.24,126,2},{-33415,190416,5471.95,112,3},{-35422,195374,5848.21,112,0},
+            // Suedbahnhof
+            {-155802,112700,4573.76,-37,1},{-150204,108490,4267.97,-37,0},
+            // Aarstrasse
+            {-50680,17154,233.49,123,0},
+            // Brueckenstrasse
+            {-55016,20473,234.27,172,0},{-60973,21304,249.47,173,3},
+            // MarziliSued
+            {-53885,23498,216.97,115,1},{-56691,29409,235.63,117,3},
+            // Schwarzenburg
+            {-160157,69845,2976.04,136,2},{-165792,73734,3415.9,145,3},{-170708,76762,3759.15,154,0},{-176130,80922,4127.16,130,0},{-179784,87260,4514,120,2},
+            // Laupen
+            {-110892,-7247,4146.2,-178,1},{-118101,-7632,4049.53,-176,0},{-124589,-8019,3981.3,-176,1},{-133163,-8264,3921.76,-175,0},{-141659,-9132,3887.63,-176,2},{-147127,-9357,3880.17,-178,0},{-153022,-9643,3893.68,-177,2},{-160331,-10322,3940.89,-166,2},{-166868,-13017,4002.43,-155,1},{-174698,-15761,4148.71,-171,0},
+            // InselZufahrt
+            {-171551,6267,2946.53,-95,2},{-172280,-736,3399.27,-99,1},{-173927,-9044,3808.07,-100,0},{-174864,-14550,4115.64,-96,0},{-179721,-17282,4375.77,-157,2},{-186077,-13826,4322.91,155,0},{-191566,-11658,4365.98,156,1},
+            // Bundesgasse
+            {-108608,8694,3787.4,-16,1},{-102634,6948,3905.58,-16,2},{-96747,5068,3966.23,-10,0},{-88835,3250,4041.98,-13,1},{-83760,1646,4082.09,-13,1},{-74625,-344,4184.22,-13,0},{-64771,-2387,4250.41,-13,0},
+            // Hodler
+            {-58520,-42016,3768.24,-140,0},{-64435,-46606,3613.83,-138,1},
+            // EigerWest
+            {-159640,58500,2422.27,74,0},
+        };
+        static const TCHAR* const Paints[]={TEXT("ManholeRound_01"),TEXT("ManholeRound_02"),
+                                            TEXT("ManholeRound_03"),TEXT("Pothole_02")};
+        for(const auto& Dot:Marks){
+            if(!Owns(Dot.E,Dot.S))continue;
+            const FVector Q(Dot.E,Dot.S,Dot.H);
+            FHitResult H;
+            if(!Mesh->LineTraceComponent(H,Q+FVector(0,0,22),Q-FVector(0,0,22),Ray) ||
+               H.FaceIndex<0 || H.FaceIndex>=Base->ProcIndexBuffer.Num()/3 || H.ImpactNormal.Z<.98 ||
+               FMath::Abs(H.ImpactPoint.Z-Dot.H)>4.)continue;
+            const auto R=FRotationMatrix::MakeFromXZ(-H.ImpactNormal,FRotator(0,Dot.Yaw,0).Vector());
+            const bool Split=Dot.Kind==3;
+            const double W=Split?94.:74.+Dot.Kind*6.;
+            ApplyPatina(Host,Paints[Dot.Kind],H.ImpactPoint+H.ImpactNormal*1.2,R.Rotator(),
+                        W,Split?W*.81:W,3.2,2,Split?.56f:.91f);
+        }
         for(const auto& R:DistrictRoads()){
             const int M=R.Mode;
             if(!R.Near(X+6300.,Y+6300.,6790.) || !(M==12||M==14||(M>=16&&M<=19)||M==21||M==25||M==26||M==28||M==30))continue;
@@ -1801,12 +1909,39 @@ struct FGrid
                 const double Levels[]={2.9,1.7,2.65,.78,1.63,1.55,1.10,1.70,.98,1.21,1.17,1.04,.78};
                 static_assert(UE_ARRAY_COUNT(Levels)==UE_ARRAY_COUNT(Marks));
                 // Side streets pass underneath the continuous tram surface at a junction.
-                const double Bias=Mode==3 && Ink==3?-.19:Mode==607?-.36:Mode==40?-.29:Mode==41?.22:Mode==39?-.46:Mode==606?-.38:Mode==605?.39:(Mode>=91 && Mode<=97)?-.07-.027*(Mode-91):Mode==37?.58:Mode==36?-.17:Mode==35?.38:(Mode==32 || Mode==604)?-.31:(Mode==28 && Start.Y<9000.)?.32:Mode==31?.45:Mode==15 || Mode==17 || Mode==25 || Mode==28 || Mode==33?.64:Mode==18?.27:Mode==20 || Mode==22?-.26:Mode==13?.34:0.;
+                const double Bias=Mode==3 && Ink==3?-.19:Mode==607?-.36:Mode==43?.41:Mode==40?-.29:Mode==41?.22:Mode==39?-.46:Mode==606?-.38:Mode==605?.39:(Mode>=91 && Mode<=97)?-.07-.027*(Mode-91):Mode==37?.58:Mode==36?-.17:Mode==35?.38:(Mode==32 || Mode==604)?-.31:(Mode==28 && Start.Y<9000.)?.32:Mode==31?.45:Mode==15 || Mode==17 || Mode==25 || Mode==28 || Mode==33?.64:Mode==18?.27:Mode==20 || Mode==22?-.26:Mode==13?.34:0.;
                 for(const auto& Q:Polygon) Batch.Points.Add(BasePoint+Dir*Q.X+Across*Q.Y+FVector(0,0,Q.Z+Levels[Ink]+Bias));
                 for(int32 K=2;K<Polygon.Num();++K) Batch.Triangles.Append({Base,Base+K-1,Base+K});
             };
             if(Road){
                 const double W=Road->Carriage(Start.X);
+                if(Mode==43){
+                    // Brunnmattstrasse. Track centres 3.50 m apart, metre gauge.
+                    Paint(3,0,Len,-W,W);
+                    for(double D:{-225.,-125.,125.,225.}){
+                        Paint(7,0,Len,D-8,D+8);
+                        Paint(2,0,Len,D-3,D+3);
+                    }
+                    // Open the east sidewalk onto Schwarztorstrasse at the junction.
+                    Paint(8,531.,Len,-750.,-W);
+                    Paint(8,0.,Len,W,548.);
+                    Paint(6,531.,Len,-W-17.,-W);
+                    Paint(6,0.,Len,W,W+17.);
+                    Paint(1,531.,Len,-W-3.,-W+1.);
+                    Paint(1,0.,Len,W-1.,W+3.);
+                    for(int Stripe=-4;Stripe<=4;++Stripe){
+                        const double D=72.*Stripe;
+                        Paint(0,725.,1065.,D-19.,D+19.);
+                    }
+                    for(int Rib=0;Rib<6;++Rib){
+                        Paint(5,4010.,4380.,-424.+7.*Rib,-420.+7.*Rib);
+                        Paint(5,4380.+7.*Rib,4384.+7.*Rib,-609.,-377.);
+                    }
+                    // Black strip at the edge and short joints between individual kerbs.
+                    Paint(7,1090.,Len,-343.,-332.);
+                    for(double S=1160.;S<Len-5.;S+=94.)Paint(1,S,S+2.,-370.,-345.);
+                    continue;
+                }
                 if(Mode==42){
                     const bool SouthStop=Start.Y==106000.;
                     const bool Platform=SouthStop || Start.Y==64800.;
@@ -1903,7 +2038,8 @@ struct FGrid
                     continue;
                 }
                 const bool Stop=Mode==15 && Start.X==-18537.;
-                const bool Rails=Mode==15 || Mode==17 || Mode==25 || Mode==28 || Mode==33;
+                const bool AtBrunn=Mode==26 && Road->Route.GetData()==Brunnmatt;
+                const bool Rails=AtBrunn || Mode==15 || Mode==17 || Mode==25 || Mode==28 || Mode==33;
                 const bool Foot=Mode==20 || Mode==22 || Mode==24 || Mode==27;
                 if(Foot){
                     if(Mode==24 && Start.X>42000.){
@@ -1920,7 +2056,7 @@ struct FGrid
                 }
                 Paint(Mode<=13?6:3,0,Len,-W,W);
                 if(Rails){
-                    const double Offset=(Mode==25 || (Mode==28 && Start.Y<9000.))?200.:(Mode==15 || Mode==28 || Mode==33)?170.:195.;
+                    const double Offset=AtBrunn?175.:(Mode==25 || (Mode==28 && Start.Y<9000.))?200.:(Mode==15 || Mode==28 || Mode==33)?170.:195.;
                     for(double D:{-Offset,Offset})for(double S:{-50.,50.}){
                         const double T=D+S;
                         const double Taper=Mode==28 && Start.X==-139544.?(D>0.?30.:-30.)/Len:0.;
@@ -1989,7 +2125,7 @@ struct FGrid
                     if(Mode==26){
                         if(Start.X==-188200.)Begin=Sign<0.?435.:458.;
                         if(End.X==-187260. && Sign<0.)EndU=3830.;
-                        if(Start.X==-187260. && Sign<0.)Begin=344.;
+                        if(Start.X==-187260.)Begin=Sign<0.?344.:380.;
                         if(End.X==-167655.)EndU=Sign<0.?3658.:3860.;
                         if(Start.X==-167655.)Begin=Sign<0.?300.:560.;
                         if(End.X==-146587.)EndU=Sign<0.?1698.:1510.;

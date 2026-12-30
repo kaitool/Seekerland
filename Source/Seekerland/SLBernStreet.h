@@ -63,6 +63,12 @@ struct FBuilder
 #include "SLLanggasse.inl"
 #include "SLOstblick.inl"
 #include "SLKaWeDe.inl"
+#include "SLBrunnhof.inl"
+#include "SLMonbijouDetail.inl"
+#include "SLNydeggKirche.inl"
+#include "SLProgr.inl"
+#include "SLSandrain.inl"
+#include "SLWallAge.inl"
     void Share(const FBuilder& Base){Host=Base.Host;Palette=Base.Palette;}
     V Origin = V::ZeroVector, Along = V::ForwardVector, Out = V::RightVector;
     double Span = 0.;
@@ -11100,6 +11106,10 @@ struct FBuilder
         return false;
     }
     // Project only onto the receiver. In the decal shader UVs run along local Z,Y.
+    void Patina(const TCHAR* Key,V P,double Width,double Height,int Order,double Opacity){
+        SLRegion::ApplyPatina(Host,Key,At(P),FRotationMatrix::MakeFromXY(-Out,-V::UpVector).Rotator(),
+                              Width,Height,3.,Order,float(Opacity));
+    }
     void Wear(V P,bool Vertical,double Size,bool Edge=false){
         if(!FApp::CanEverRender() || Host->GetNetMode()==NM_DedicatedServer)return;
         const TCHAR* Path=Edge?TEXT("/Game/RestaurantScene/Materials/MI_EdgeNormalDecal.MI_EdgeNormalDecal"):
@@ -14221,6 +14231,10 @@ inline void Build(AGameStateBase* Clock, UMaterialInterface* Paving)
         { FBuilder Eglise; Eglise.Share(B); Eglise.FranzoesischeKirche(); Eglise.Commit(StoneMat,Master,37500.f); }
         { FBuilder Ost; Ost.Share(B); Ost.Ostblick(); Ost.Commit(StoneMat,Master,18000.f); }
         { FBuilder Bad; Bad.Share(B); Bad.KaWeDe(); Bad.Commit(StoneMat,Master,22500.f); }
+        { FBuilder Zone; Zone.Share(B); Zone.Brunnhof(); Zone.Commit(StoneMat,Master,14500.f); }
+        { FBuilder Zone; Zone.Share(B); Zone.MonbijouDetail(); Zone.Commit(StoneMat,Master,15500.f); }
+        { FBuilder Zone; Zone.Share(B); Zone.NydeggKirche(); Zone.Commit(StoneMat,Master,41000.f); }
+        { FBuilder Zone; Zone.Share(B); Zone.ProgrHof(); Zone.Commit(StoneMat,Master,20500.f); }
         FBuilder Art; Art.Share(B); Art.Kunsthalle(); Art.Commit(StoneMat,Master,28600.f);
         FBuilder Platform; Platform.Share(B); Platform.HelvetiaStop(); Platform.Commit(StoneMat,Master,28500.f);
         FBuilder Ticket; Ticket.Share(B); Ticket.NydeggStop(); Ticket.Commit(StoneMat,Master,19500.f);
@@ -14230,7 +14244,8 @@ inline void Build(AGameStateBase* Clock, UMaterialInterface* Paving)
     FBuilder Dmb; Dmb.Share(B); Dmb.Marzilibahn(); Dmb.Commit(StoneMat,Master,41000.f);
     FBuilder Palace; Palace.Share(B); Palace.Parliament(); Palace.Bundesplatz(); Palace.Bundesbanken(); Palace.Baerenplatz(); Palace.Commit(StoneMat,Master,41400.f);
     {
-        FBuilder Works; Works.Share(B); Works.Dampfzentrale(); Works.Commit(StoneMat,Master,24100.f);
+        FBuilder Works; Works.Share(B); Works.Dampfzentrale(); Works.Sandrain(); Works.Commit(StoneMat,Master,24100.f);
+        { FBuilder Age; Age.Share(B); Age.WallAge(); }
         FBuilder Pool; Pool.Share(B); Pool.Marzilibad(); Pool.Commit(StoneMat,Master,29800.f);
         FBuilder Rotary; Rotary.Share(B); Rotary.MarziliRing(); Rotary.Commit(StoneMat,Master,17800.f);
         for(int J=0;J+6<int(UE_ARRAY_COUNT(FBuilder::MonbiWire));J+=6){
@@ -14245,7 +14260,7 @@ inline void Build(AGameStateBase* Clock, UMaterialInterface* Paving)
         FBuilder Kram; Kram.Share(B); Kram.Kramlauben(2); Kram.Zaehringer(false,false,2); Kram.Commit(StoneMat,Master,24700.f);
         FBuilder Kreuz; Kreuz.Share(B); Kreuz.Kramlauben(3); Kreuz.KreuzgasseWest(); Kreuz.KreuzgasseSeile(); Kreuz.Commit(StoneMat,Master,21600.f);
         FBuilder Justice; Justice.Share(B); Justice.Kramlauben(1); Justice.Zaehringer(false,true); Justice.Erlacherhof(); Justice.Commit(StoneMat,Master,22500.f);
-        FBuilder Mill; Mill.Share(B); Mill.Muehle(); Mill.Woeschhuesi(); Mill.Commit(StoneMat,Master,17200.f);
+        FBuilder Mill; Mill.Share(B); Mill.Muehle(); Mill.MuehlenplatzPatina(); Mill.Woeschhuesi(); Mill.Commit(StoneMat,Master,17200.f);
         FBuilder Korn; Korn.Share(B); Korn.Kornhaus(); Korn.Stadttheater(); Korn.Mosesbrunnen(true); Korn.Commit(StoneMat,Master,38000.f);
         FBuilder Civic; Civic.Share(B); Civic.Rathaus(); Civic.Commit(StoneMat,Master,39000.f);
         FBuilder Venner; Venner.Share(B); Venner.Zaehringer(true); Venner.Commit(StoneMat,Master,14500.f);

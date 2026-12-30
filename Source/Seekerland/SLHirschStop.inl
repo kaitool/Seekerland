@@ -21,7 +21,40 @@
             Face(Slate,P,L,M,Q,V::UpVector);
             Face(Slate,L,V(A,750,H.Z),V(B,750,K.Z),M,V::UpVector);
             Face(Slate,P,Q,Q-V(0,0,46),P-V(0,0,46),-V::RightVector);
-            if(!Render || J<=2 || J>21)continue;
+            if(!Render)continue;
+            // Same four vertices and same diagonal as each of the two physical ramps.
+            // The outer apron runs into the existing footway below grade.
+            const V LiftDeck(0,0,.34),Edge(0,-.26,0);
+            Face(Asphalt,L+LiftDeck,V(A,750,H.Z+.34),V(B,750,K.Z+.34),M+LiftDeck,V::UpVector);
+            Face(GraniteBase,P+Edge+LiftDeck,Q+Edge+LiftDeck,Q+Edge-V(0,0,30),P+Edge-V(0,0,30),-V::RightVector);
+            if(J<=2 || J>21){
+                Face(Concrete,P+LiftDeck,L+LiftDeck,M+LiftDeck,Q+LiftDeck,V::UpVector);
+                continue;
+            }
+            // The outer triangle F >= G carries the slotted inlets. No floating
+            // horizontal decals on the roughly 3 percent longitudinal slope.
+            auto Apron=[&](double X,double D,double Up){
+                return V(A+X,546+D,H.Y+(K.Y-H.Y)*(X/200.)+(K.Z-K.Y)*(D/204.)+Up);
+            };
+            auto Strip=[&](int Id,double X0,double X1,double D0,double D1,double Up){
+                Face(Id,Apron(X0,D0,Up),Apron(X1,D0,Up),Apron(X1,D1,Up),Apron(X0,D1,Up),V::UpVector);
+            };
+            Strip(Lead,24,199,1,3,.54);
+            if(J==5 || J==10 || J==17 || J==20){
+                Strip(GraniteBase,109,191,46,106,.63);
+                Strip(Graphite,116,184,52,100,.89);
+                for(int K2=0;K2<13;++K2)Strip(Zinc,119+K2*5,121+K2*5,54,98,1.1);
+                Strip(PowderSteel,117,183,75,78,1.29);
+                // Fallen leaflets catch at the uphill edge under the horse chestnuts.
+                FRandomStream Seed(1238+J);
+                for(int N=0;N<5;++N){
+                    const double X=Seed.FRandRange(94.f,108.f),D=52.+N*7.,Z=.74+N*.08;
+                    const double Length=Seed.FRandRange(5.f,10.f);
+                    const V Root=Apron(X,D,Z),Tip=Apron(X+Length,D+2,Z+.37);
+                    const V Side=Apron(X+.51*Length,D-2.,Z+.9);
+                    Face(N%2?Thyme:Oak,Root,Side,Tip,Apron(X+.4*Length,D+3.,Z+.4),V::UpVector);
+                }
+            }
             // Interpolate with the same diagonal as the collision surface.
             auto Point=[&](double X,double Y,double Lift){
                 const double F=(X-A)/200.,G=(Y-343.)/203.;
@@ -34,6 +67,18 @@
             Inlay(GraniteBase,A,B,343,378,.34);
             Inlay(Concrete,A,B,378,546,.34);
             Inlay(Recess,A,A+1.2,344,545,.61);
+            Inlay(HonedLimestone,A+1.2,B,343,345,.63);
+            // Occasional spalled joints and bituminous repairs at the boarding edge.
+            if(J%3!=0){
+                const double D=348.+(J*13)%24;
+                Face(Grey,Point(A+1,D,.79),Point(A+2,D-4,.79),
+                    Point(A+5+J%4,D-.4,.79),Point(A+2,D+1.,.79),V::UpVector);
+            }
+            if(J==7 || J==14 || J==21){
+                Face(Asphalt,Point(A+17,496,.57),Point(A+147,489,.57),
+                    Point(A+154,544,.57),Point(A+21,544,.57),V::UpVector);
+                Inlay(Lead,A+24,A+148,538,539,.82);
+            }
             for(double D:{385.,393.,401.})Inlay(Chalk,A,B,D,D+3.3,.71);
             for(double X:Doors)if(X+63.>A && X-63.<B){
                 Inlay(Grey,X-63.,X+63.,411,475,.62);
@@ -44,6 +89,8 @@
         const V HirschRoof[]={{2240,-590,4054.64},{2440,-590,4047.63},{2640,-590,4044.87},{2840,-590,4040.77}};
         Block(2540,-590,4176,308,13,141);
         Block(2540,-517.5,4319,308,97.5,11);
+        // Two slatted seats share one envelope behind the walking line.
+        Block(2640,-554,4063,188,23,26);
         if(Render){
             for(int J=0;J<4;++J){
                 const V P=HirschRoof[J];
@@ -79,6 +126,60 @@
             Box(Zinc,2234,2846,-427,-420,4311,4330);
             Rod(Alloy,V(2840,-600,4040),V(2840,-600,4306),3.5,7);
             for(double X:{2240.,2840.})Box(Lead,X-8,X+8,-608,-426,4310,4330);
+            // Sampled rear and front edges at 50 cm stations, entirely behind
+            // the painted kerb. Dark stone below the seat, a scuffed steel drip edge.
+            const V Plinth[]={
+                {2240,4054.29,4052.08},{2290,4052.95,4051.38},{2340,4051.19,4050.67},
+                {2390,4049.44,4049.74},{2440,4047.68,4047.99},{2490,4045.93,4046.23},
+                {2540,4045.53,4045.29},{2590,4045.22,4044.95},{2640,4044.71,4043.92},
+                {2690,4043.69,4042.90},{2740,4042.67,4041.87},{2790,4041.64,4040.85},
+                {2840,4040.62,4039.82}};
+            for(int I=1;I<int(UE_ARRAY_COUNT(Plinth));++I){
+                const V A=Plinth[I-1],B=Plinth[I];
+                auto Tile=[&](V P,double D,double Z){
+                    return V(P.X,D,FMath::Lerp(P.Y,P.Z,(D+577.)/68.)+Z);
+                };
+                Face(GraniteBase,Tile(A,-577,.96),Tile(A,-509,.96),Tile(B,-509,.96),Tile(B,-577,.96),V::UpVector);
+                Face(I==4 || I==10?Grey:Zinc,Tile(A,-514,1.19),Tile(A,-509,1.19),
+                     Tile(B,-509,1.19),Tile(B,-514,1.19),V::UpVector);
+                const V T=FMath::Lerp(A,B,.022);
+                Face(Graphite,Tile(A,-576,1.28),Tile(A,-515,1.28),Tile(T,-515,1.28),Tile(T,-576,1.28),V::UpVector);
+            }
+            // Timber, brushed fixings, replaceable front slat. The feet follow the
+            // surveyed fall while both seats have a level top 41 to 49 cm high.
+            for(double X:{2540.,2740.}){
+                for(double S:{-1.,1.}){
+                    const double U=X+S*64.;
+                    const double Z=X<2600.?(S<0.?4046.5:4044.8):(S<0.?4043.7:4041.);
+                    Box(PowderSteel,U-3,U+3,-576,-534,4079,4085);
+                    Rod(BridgeSteel,V(U,-565,Z),V(U,-548,4081),3.5,7);
+                    Box(Zinc,U-7,U+7,-572,-558,Z-1,Z+2.8);
+                    Rod(Alloy,V(U,-565,4089),V(U,-574,4119),2.,6);
+                }
+                for(int N=0;N<5;++N){
+                    const double Y=-576.+N*9.;
+                    Box(N==4?Lamella:WalnutSeat,X-88,X+88,Y,Y+8.,4085,4089);
+                    for(double D:{-64.,64.})
+                        Box(Zinc,X+D-.75,X+D+.75,Y+3.25,Y+4.75,4089,4089.3);
+                }
+                for(double Z:{4104.,4115.})Box(WalnutSeat,X-88,X+88,-574,-570,Z,Z+9);
+                Box(Lamella,X-84,X+84,-532,-531,4087,4088);
+            }
+            // Printed network case behind the first pane. Keep boarding sightlines open.
+            Box(PowderSteel,2280,2400,-588,-581,4131,4257);
+            Box(Canvas,2284,2396,-581,-580,4135,4253);
+            Box(Vermilion,2284,2396,-580,-579,4236,4253);
+            Letter(TEXT("BERNMOBIL"),V(2340,-578,4244),12.,FColor::White);
+            for(int I=0;I<3;++I){
+                const double Z=4161.+I*21.;
+                const int Shade=I==0?Myrtle:I==1?RailBlue:Vermilion;
+                Rod(Shade,V(2290,-579,Z),V(2317,-579,Z),1.2,4);
+                Rod(Shade,V(2317,-579,Z),V(2336,-579,4188.+I*3.),1.2,4);
+                Rod(Shade,V(2336,-579,4188.+I*3.),V(2351,-579,4188.+I*3.),1.2,4);
+                Rod(Shade,V(2351,-579,4188.+I*3.),V(2387,-579,4219.-I*24.),1.2,4);
+                for(double X:{2294.,2306.,2318.})Box(Graphite,X-1,X+1,-578,-577,Z-2,Z+2);
+            }
+            Face(ShopPane,V(2284,-576,4135),V(2396,-576,4135),V(2396,-576,4253),V(2284,-576,4253),V::RightVector);
         }
         const V HirschFlags[]={{730,-506,4107.0},{5210,635,3965.0}};
         for(const V& Anchor:HirschFlags){
@@ -91,15 +192,21 @@
             Rod(Zinc,V(0,0,-28),V(0,0,345),5.2,12);
             Rod(Graphite,V(0,0,-9),V(0,0,14),9,12);
             Rod(Alloy,V(0,0,14),V(0,0,18),9.6,12);
-            Box(PowderSteel,-128,128,-9,9,235,343);
-            Box(Zinc,-130,130,-12,12,343,347);
+            Box(PowderSteel,-114,114,-9,9,235,331);
+            Box(Zinc,-116,116,-12,12,331,334);
+            Box(Graphite,-71,71,-6,6,343,372);
+            for(double X:{-35.,35.})Box(Zinc,X-2,X+2,-4,4,333,345);
             Box(PowderSteel,-36,36,-9,9,87,188);
             for(double Side:{1.,-1.}){
                 Frame(Pole,Pole+To*Side);
-                Box(RedMetal,-126,126,9,10,294,341);
-                Box(Canvas,-126,126,9,10,237,294);
-                Letter(TEXT("BERNMOBIL"),V(0,10.8,318),24,FColor::White);
-                Letter(TEXT("Hirschengraben"),V(0,10.8,267),25,FColor(20,24,26));
+                // BERNMOBIL stop plan: C on the eastern kerb, B on the central island.
+                // Show directions only. This is not a running timetable.
+                Box(Graphite,-108,108,9,10,242,326);
+                Box(Zinc,-104,104,10,10.5,293,294);
+                Letter(Anchor.Y<0.?TEXT("Kante C"):TEXT("Kante B"),V(0,7,358),23,FColor::White);
+                Letter(TEXT("Hirschengraben"),V(0,11,309),20,FColor(236,236,232));
+                Letter(Anchor.Y<0.?TEXT("9   Wankdorf Bhf"):TEXT("9   Wabern"),V(0,11,270),21,FColor(255,177,54));
+                for(double Z:{241.,326.})Box(Lead,-112,112,9,12,Z,Z+1.5);
                 Box(Canvas,-33,33,9,10,90,185);
                 Box(Vermilion,-32,32,10,10.6,174,185);
                 for(int J=0;J<11;++J){

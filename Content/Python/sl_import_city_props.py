@@ -96,6 +96,11 @@ def create(archive, model, folder, temp, dest, inputs=None):
         props(material, material_domain=u.MaterialDomain.MD_DEFERRED_DECAL,
               blend_mode=u.BlendMode.BLEND_TRANSLUCENT)
         props(items["NORMAL"], flip_green_channel=True)
+        # Keep aspect on the physical projector. Power-of-two GPU storage enables mip streaming.
+        mode = getattr(getattr(u, "TexturePowerOfTwoSetting", None), "STRETCH_TO_POWER_OF_TWO", None)
+        if mode is not None:
+            for tex in items.values():
+                props(tex, power_of_two_mode=mode)
     edit = u.MaterialEditingLibrary
     sampler = u.MaterialSamplerType
     for i, (channel, texture) in enumerate(items.items()):
@@ -107,7 +112,16 @@ def create(archive, model, folder, temp, dest, inputs=None):
         if not edit.connect_material_property(sample, output, getattr(u.MaterialProperty, "MP_" + channel)):
             raise RuntimeError("Cannot connect " + channel)
         if decal and channel == "BASE_COLOR":
-            if not edit.connect_material_property(sample, "A", u.MaterialProperty.MP_OPACITY):
+            output_node, pin = sample, "A"
+            if model.startswith("Paint_Site_"):
+                amount = edit.create_material_expression(material, u.MaterialExpressionScalarParameter, -390, -205)
+                props(amount, parameter_name="PatinaAmount", default_value=1.0)
+                mix = edit.create_material_expression(material, u.MaterialExpressionMultiply, -135, -115)
+                if not (edit.connect_material_expressions(sample, "A", mix, "A") and
+                        edit.connect_material_expressions(amount, "", mix, "B")):
+                    raise RuntimeError("Cannot wire patina strength")
+                output_node, pin = mix, ""
+            if not edit.connect_material_property(output_node, pin, u.MaterialProperty.MP_OPACITY):
                 raise RuntimeError("Cannot connect decal opacity")
     edit.recompile_material(material)
     for i in range(len(slots)):
@@ -149,6 +163,20 @@ def extra_packs():
                         for channel, suffix in maps]
     yield ("citydecalpack_v20_vol_graffiti.zip",
            "fe6fee1f6ffab0bbe5eeb0d02e17a63da0a5b0fb80b0921784abd272c6823c9d", paint)
+    # Only the specified PNGs from the Fab archive are read. No scripts or project files.
+    wear = {}
+    for group, keys in (
+            ("Wall", ("WaterStain_01", "WaterStain_02", "WaterStain_03", "PlasterPeelBrickM_01",
+                      "PlasterPeelBrickM_02", "FlyerTearTabs_01", "PosterTorn_01", "PosterTorn_03")),
+            ("Utility", ("ManholeRound_01", "ManholeRound_02", "ManholeRound_03")),
+            ("Asphalt", ("Pothole_02",))):
+        for key in keys:
+            model = "Paint_Site_" + key
+            stem = "Textures/" + group + "/Decal_" + group + "_" + key
+            wear[model] = [("T_" + model + "_" + suffix, stem + "_" + suffix + ".png", channel)
+                           for channel, suffix in maps]
+    yield ("citydecalpack_v20_fab_freesampler.zip",
+           "788bbe1321dfa271a98e0bc172c8d843bd296f27e7a4ac8dba77b3ad5c2a82c7", wear)
 
 
 def run_extras():

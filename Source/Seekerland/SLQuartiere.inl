@@ -1,6 +1,31 @@
 // Bern survey, cm relative to LV95 2601001 / 1199499, heights relative to LN02 500.
 // Included at three sites so the base mesh, automatic trim and custom geometry agree.
 #if defined(SL_QUARTIER_TRIM)
+            if(Site.X> -70300. && Site.X< -67600. && Site.Y>68450. && Site.Y<69000. &&
+               (FVector::DistSquared2D(Site,FVector(-69952.5,68718,0))<4. ||
+                FVector::DistSquared2D(Site,FVector(-70284,68971,0))<4. ||
+                FVector::DistSquared2D(Site,FVector(-69657,68462,0))<4. ||
+                FVector::DistSquared2D(Site,FVector(-69176.5,68720,0))<4. ||
+                FVector::DistSquared2D(Site,FVector(-67616,68620,0))<4.))continue;
+            if((FMath::Abs(Site.X+120152.5)<2. && FMath::Abs(Site.Y-26174.5)<2.) ||
+               (FMath::Abs(Site.X+120832.)<2. && FMath::Abs(Site.Y-24563.)<2.) ||
+               (FMath::Abs(Site.X+120143.)<2. && FMath::Abs(Site.Y-24954.)<2.))continue;
+            if(Site.X>41000. && Site.X<43900. && Site.Y> -26550. && Site.Y< -23300.){
+                static const FVector2D NydeggWalls[]={{41283.5,-23702.5},{41103,-24232.5},{41224.5,-24621.5},
+                    {41783,-23445},{42851.5,-24104.5},{42827.5,-26163.5},{42127,-25360.5},{42994,-26478},
+                    {43215,-25980.5},{43424.5,-26370},{43739.5,-24891},{43757,-25124},{43801,-25782}};
+                bool Church=false;
+                for(const auto& W:NydeggWalls)if((FVector2D(Site.X,Site.Y)-W).SizeSquared()<4.){Church=true;break;}
+                if(Church)continue;
+            }
+            // Exclude only the inner faces of the three PROGR wings. Keep street-side reveals.
+            if(Site.X> -67900. && Site.X< -59900. && Site.Y> -44700. && Site.Y< -37200.){
+                const double DX=Site.X+62034.,DY=Site.Y+42246.;
+                const double U=DX*.764554235+DY*.644559402,H=-DX*.644559402+DY*.764554235;
+                if((U>=-2790. && U<=1818. && H>=-3. && H<=107. && N.Y>.55) ||
+                   (H>=634. && H<=3025. && FMath::Abs(U-1958.-.24736*(H-639.))<18. && N.X<-.65) ||
+                   (H>=23. && H<=3759. && FMath::Abs(U+3326.-.13478*(H-25.))<10. && N.X>.5))continue;
+            }
             // Stop automatic windows only on measured segments with bespoke reveals.
             if(Site.X> -44500. && Site.X< -37000. && Site.Y> -28800. && Site.Y< -24900.){
                 const double FX=Site.X+43644.,FY=Site.Y+27946.;

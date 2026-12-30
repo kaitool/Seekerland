@@ -1,3 +1,25 @@
+// A tapered split in an existing slab. Each break follows both halves of
+// the ground mesh, including on the sloping side of the service threshold.
+// The two Y planes in ShapeLines use different coefficients for the taper.
+template<class TPaint>
+static void DZSlabSplit(TPaint& Draw,double Left,double Right,double Low,double High,
+                        double X0,double Y0,double Direction,int Seed)
+{
+    if(Right<X0 || Left>X0+89. || High<Y0-85. || Low>Y0+85.)return;
+    FRandomStream Mark(16337+Seed*619);
+    double A=X0,B=Y0;
+    for(int I=0;I<6;++I){
+        const double W=Mark.FRandRange(7.f,14.f),Slope=Direction*Mark.FRandRange(-.26f,.92f);
+        const double Thick=.85-I*.105;
+        Draw(1,A,A+W,B-Slope*A,B+Thick-(Slope-.105/W)*A,-Slope,.105/W);
+        if(I==1 || I==4){
+            const double Split=-Direction*.61;
+            Draw(1,A,A+13.,B-Split*A,B+.48-(Split-.025)*A,-Split,.025);
+        }
+        A+=W;B+=W*Slope;
+    }
+}
+
 // Inside SLRegion::FGrid. Clip the courtyard and gravel margins to the same
 // triangles as the survey. No independent plane to float above the footpath.
 template<class TPaint>
@@ -34,6 +56,34 @@ static void DZGartenBelag(TPaint& Draw,double Length,double Left,double Right,
             Draw(1,0.,1330.,V,V+1.);
         for(double U=173.;U<1330.;U+=173.)
             Draw(1,U,U+1.,145.,898.);
+        // The terrace is paved in two campaigns. Irregular repair corners
+        // stop short of the drain. Keep the upper surface flush across joints.
+        for(int Row=0;Row<5;++Row){
+            const double B=145.+Row*130.;
+            if(Low>B+130. || High<B)continue;
+            for(int Col=0;Col<7;++Col){
+                const double A=Col*173.;
+                if(Left>A+173. || Right<A)continue;
+                const int Index=Row*7+Col;
+                if(Index==5 || Index==15 || Index==23){
+                    const double U=A+1.5,V1=B+1.4;
+                    Draw(6,U,U+67.,V1,V1+43.+.28*U,0.,.28);
+                    Draw(1,U,U+67.,V1+43.+.28*U,V1+44.+.28*U,.28);
+                    Draw(1,U+66.,U+67.,V1,V1+25.);
+                }else if(Index%6==2){
+                    DZSlabSplit(Draw,Left,Right,Low,High,A+1.,B+59.,Col%2?-1.:1.,Index);
+                }
+                // Exposed aggregate clusters around chipped joints.
+                FRandomStream Pits(7009+Index*281);
+                const double Notch=Pits.FRandRange(14.f,117.f);
+                for(int Pit=0;Pit<5;++Pit){
+                    const double U=A+Pits.FRandRange(1.6f,14.f);
+                    const double D=B+Notch+Pits.FRandRange(-8.f,8.f);
+                    const double R=Pits.FRandRange(1.1f,3.4f);
+                    Draw(Pit==0?1:9,U,U+R,D+.26*U,D+.26*U+.39*R,.26);
+                }
+            }
+        }
         Draw(3,Length,Length+190.,145.,414.);
         Draw(6,Length,Length+190.,395.,414.);
         Draw(3,Length,Length+350.,414.,660.);
@@ -98,8 +148,13 @@ static void DZAareBelag(TPaint& Draw,double Length,double Left,double Right,doub
     for(double X:{57.,706.,Length-103.}){
         if(Right<X-16. || Left>X+16. || Low>69. || High<26.)continue;
         Draw(1,X-16.,X+16.,26.,69.);
+        // Galvanised perimeter straps follow the receiver, just like the bars.
+        for(double D:{26.,66.})Draw(2,X-17.,X+17.,D,D+2.4);
+        for(double U:{X-16.,X+14.})Draw(2,U,U+2.,28.,66.);
         for(int J=0;J<7;++J)Draw(2,X-14.,X+14.,29.+5.7*J,31.+5.7*J);
     }
+    for(double X:{710.,1635.,2635.})
+        DZSlabSplit(Draw,Left,Right,Low,High,X,108.,X==1635.?-1.:1.,int(X));
     for(double X:{359.,1080.,1441.,1801.,2162.,2522.,2882.}){
         if(Right<X-24. || Left>X+24. || Low>27.)continue;
         Draw(6,X-24.,X+24.,0.,27.);
@@ -123,6 +178,8 @@ static void DZWestBelag(TPaint& Draw,double Length,double Left,double Right,doub
             if(Y0>165. || Y0< -166.)Draw(1,499.,527.,Y0,Y0+1.);
         }
         for(double X0=174.;X0<526.;X0+=174.)Draw(1,X0,X0+1.,-620.,1224.);
+        DZSlabSplit(Draw,Left,Right,Low,High,294.,-64.,1.,53);
+        DZSlabSplit(Draw,Left,Right,Low,High,177.,704.,-1.,43);
         Draw(1,499.,516.,-166.,165.);
         if(Right>=499. && Left<=516.)
             for(double Y0=-162.;Y0<160.;Y0+=11.)Draw(2,501.,514.,Y0,Y0+2.);
@@ -144,7 +201,7 @@ static void DZGartenWiese(UProceduralMeshComponent* Mesh,const FVector& O,
     const auto* Ground=Mesh->GetProcMeshSection(0);
     if(!Ground)return;
     // Reuse resident foliage. Never force the asset streamer to flush on entry.
-    for(int Id:{8,9})if(!SpeciesMesh[Id])SpeciesMesh[Id]=FindObject<UStaticMesh>(nullptr,Paths[Id]);
+    for(int Id:{8,9,10})if(!SpeciesMesh[Id])SpeciesMesh[Id]=FindObject<UStaticMesh>(nullptr,Paths[Id]);
     if(!SpeciesMesh[8])SpeciesMesh[8]=FindObject<UStaticMesh>(nullptr,
         TEXT("/Game/PN_FoliageCollection/Meshes/groundPlantMesh/ground_05_05.ground_05_05"));
     if(!SpeciesMesh[8] && !SpeciesMesh[9])return;
@@ -178,12 +235,17 @@ static void DZGartenWiese(UProceduralMeshComponent* Mesh,const FVector& O,
             const double U=Delta|Along,V0=Delta|Out;
             if(U< -2080. || U>2550. || V0<1140. || V0>3890. || Point.X> -55700.)continue;
             const double Patch=FMath::Sin(U*.017)*FMath::Cos(V0*.021)+.52*FMath::Cos((U+V0)*.008);
-            if(Patch<.55 || InRoad(Point,62.))continue;
+            // Low, trampled margins, taller species in the sheltered tufts.
+            const double Swale=FMath::Sin(.0081*U+.0037*V0)+.31*FMath::Cos(.014*V0);
+            const double Density=Patch+.17*Swale;
+            if(Density<.55 || InRoad(Point,62.))continue;
             int Type=R.FRand()<.19f?8:9;
             if(!SpeciesMesh[Type])Type=Type==8?9:8;
             if(!SpeciesMesh[Type])continue;
-            const double Size=R.FRandRange(.37f,.72f);
-            const double Height=Size*R.FRandRange(.40f,.67f);
+            const double Shelter=FMath::SmoothStep(.55,1.32,Density);
+            if(SpeciesMesh[10] && Swale>.63 && Shelter>.33 && (J/3+K)%4==1)Type=10;
+            const double Size=R.FRandRange(.36f,.57f)+.19*Shelter;
+            const double Height=Size*(R.FRandRange(.33f,.53f)+.19*Shelter);
             const double Base=SpeciesMesh[Type]->GetBoundingBox().Min.Z*Height+1.1;
             const FQuat Spin(FVector::UpVector,R.FRand()*2.*PI);
             const FQuat Tilt=FQuat::FindBetweenNormals(FVector::UpVector,Normal);

@@ -26,6 +26,22 @@
             const double Mid=J*Bay+(J==0?4.:J==N?-4.:0.);
             const double L=FMath::Max(0.,Mid-23.),R=FMath::Min(Span,Mid+23.);
             const double Top=33.7+PlinthRise(J,N);
+            // Run the end grain around the pier. Original core and cap stay intact.
+            if(J>0 && J<N){
+                const double Y0=162.25,Y1=227.9;
+                for(double S:{-1.,1.}){
+                    const double X=Mid+28.65*S;
+                    Face(GraniteBase,V(X,Y0,-54),V(X,Y1,-54),V(X,Y1,Top),V(X,Y0,Top),V(S,0,0));
+                    const double X1=Mid+23.48*S;
+                    Face(HonedLimestone,V(X1,169,Top+8.),V(X1,222,Top+8.),V(X1,222,208),V(X1,169,208),V(S,0,0));
+                }
+                const double PierStart=Top+8.;
+                Face(WarmAshlar,V(L,222.74,PierStart),V(R,222.74,PierStart),V(R,222.74,208),V(L,222.74,208),V::RightVector);
+                const double Chip=FMath::Sin(Origin.X+J*2.12);
+                const double U=Mid+12.*Chip;
+                Face(CutStone,V(U-5.,229.6,Top-2.),V(U+3.,229.6,Top-4.),
+                     V(U+8.,227.6,Top+4.),V(U-10.,227.6,Top+6.),V::RightVector);
+            }
             Face(GraniteBase,V(L-5,228.9,-51),V(R+5,228.9,-51),V(R+5,228.9,Top),V(L-5,228.9,Top),V::RightVector);
             for(int32 K=1;K<5;++K){
                 const double H=42.+33.*K+((Style+K)%3-1)*1.6;
@@ -62,10 +78,112 @@
         }
     }
 
+    // Follow each individual sash opening, including the short top storey.
+    // The worn return under a sill gets two runnels at the ends of its drip lip.
+    void LaubenRender(int32 Style,double Eave,int32 Columns,double Step){
+        const int Levels=Eave>1240.?3:2;
+        const double Belt=379.+Style%3*9.,Lift=(Eave-41.-Belt)/Levels;
+        const double Half=FMath::Min(55.5,Step*.205),Wall=224.52;
+        const int Finish=Style%4==1?AgedLime:Style%3?PaintedPlaster:WornPlaster;
+        auto Skin=[&](double L,double R,double Base,double Top,double Left,double Right,double Soil){
+            if(R<=L || Top<=Base)return;
+            auto& Batch=Parts[Finish];
+            const int32 First=Batch.P.Num();
+            Face(Finish,V(L,Wall,Base),V(R,Wall,Base),V(R,Wall,Top),V(L,Wall,Top),V::RightVector);
+            for(int32 I=First;I<Batch.P.Num();++I){
+                const V& World=Batch.P[I];
+                const double X=V::DotProduct(World-Origin,Along);
+                const double Patina=FMath::Lerp(Left,Right,FMath::Clamp((X-L)/(R-L),0.,1.));
+                const double T=FMath::Clamp((World.Z-Origin.Z-Base)/(Top-Base),0.,1.);
+                Batch.Paint[I].R=uint8(FMath::Lerp(Soil,Patina,T));
+            }
+        };
+        for(int F=0;F<Levels;++F){
+            const double Z=Belt+Lift*F,Sill=Z+Lift*.25;
+            const double Head=Sill+Lift*(F==Levels-1?.46:.57);
+            for(int I=0;I<Columns;++I){
+                const double Mid=(I+.5)*Step,L=Mid-Step*.5,R=Mid+Step*.5;
+                const double Low=F?Z:Z+22.,High=Z+Lift;
+                const double Damp=83.+49.*FMath::Sin(.073*Origin.X+2.7*I+F);
+                // Bands run under the protruding masonry. Leave the reveal and glass clear.
+                Skin(L,Mid-Half-17.,Low,Sill-8.,17.,Damp,25.);
+                Skin(Mid-Half-17.,Mid-Half-6.,Low,Sill-8.,Damp,19.,11.);
+                Skin(Mid-Half-6.,Mid+Half+5.,Low,Sill-8.,19.,23.,12.);
+                Skin(Mid+Half+5.,Mid+Half+15.,Low,Sill-8.,23.,156.-Damp,14.);
+                Skin(Mid+Half+15.,R,Low,Sill-8.,156.-Damp,17.,26.);
+                Skin(L,Mid-Half-4.,Sill-8.,Head+12.,22.,36.,18.);
+                Skin(Mid+Half+4.,R,Sill-8.,Head+12.,35.,I==Columns-1?86.:17.,22.);
+                Skin(L,R,Head+12.,High,F==Levels-1?79.:17.,F==Levels-1?44.:19.,18.);
+                const double A=Mid-Half-17.,B=Mid+Half+17.;
+                Face((I+Style)%4?WarmAshlar:HonedLimestone,V(A,252.7,Sill-11.),V(B,252.7,Sill-11.),
+                     V(B,252.7,Sill-3.),V(A,252.7,Sill-3.),V::RightVector);
+                Face(CutStone,V(A,252.7,Sill-11.),V(B,252.7,Sill-11.),
+                     V(B,250.,Sill-12.8),V(A,250.,Sill-12.8),V(0,1,-1));
+            }
+        }
+    }
+
+    // Small gullies fitted against region.bin. Anchor, centre height and signed
+    // changes over the two half-extents (28 x 25 cm), all heights in millimetres.
+    // Omit broken crossfalls, cellar hatches and cafe bays. No runtime traces.
+    void KramOutlet(int32 Anchor){
+        struct FDrain { int32 Parcel,Height,AlongMM,OutMM; };
+        static constexpr FDrain Survey[]={
+                {5057,-87,-6,-18},{5653,-88,-5,-16},{6804,-90,-3,-18},{7908,-80,-3,-8},
+                {8501,-153,-1,-12},{9656,-90,-4,-13},{11465,-70,-8,-13},{12082,-138,2,-6},
+                {13753,-115,-5,-7},{14964,-152,-10,-5},{13510,-22,-5,-9},{12396,-31,5,-22},
+                {12041,29,5,1},{11220,-11,1,-14},{10141,53,1,-13},{9299,34,4,-12},
+                {6700,65,8,-9},{-906,-128,-1,-3},{973,-161,-6,-5},{2114,59,1,-4},
+                {972,65,0,-14},{15778,-148,-18,-8},{16398,-190,-8,3},{17836,-127,-14,-4},
+                {19431,-198,-16,-6},{18068,59,16,-6},{-22596,-97,-12,-14},{-21940,-95,5,-4},
+                {-21441,-148,-10,-5},{-20484,-95,-7,-13},{-19778,-98,-1,-4},{-18882,-149,-7,-4},
+                {-20351,-78,13,-10},{-19251,-54,-2,-18},{-18878,-45,2,-11},{-18025,7,6,-5},
+                {-16822,-189,-4,-8},{-15033,-139,-4,-14},{-14496,-62,-7,-8},{-13712,-106,-1,-19},
+                {-13139,-102,-9,-19},{-12506,-118,4,-16},{-12145,-105,7,-14},{-9784,32,5,-10},
+                {-10742,-45,1,-13},{-11470,-40,6,-13},{-11921,-4,11,-6},{-13104,21,4,-9},
+                {-13654,11,10,-10},{-15848,-26,15,-10},{-17159,71,6,-5},{-8658,-114,1,-7},
+                {-7204,-71,-10,-7},{-6665,-151,-7,-13},{-3738,-60,-2,-3},{-3182,-43,-6,-4},
+                {-2681,-75,-5,0},{-2004,-139,-7,-12},{-19,27,-3,-11},{-895,13,-7,-4}
+        };
+        for(const auto& Drain:Survey){
+            if(Drain.Parcel!=Anchor)continue;
+            auto Point=[&](double X,double Y,double Offset){
+                const double Surface=.1*(Drain.Height+X*Drain.AlongMM/28.+Y*Drain.OutMM/25.);
+                return V(Span-34.+X,256.+Y,Surface+Offset);
+            };
+            auto Panel=[&](int Material,double A,double B,double C,double D,double Lift){
+                Face(Material,Point(A,C,Lift),Point(B,C,Lift),Point(B,D,Lift),Point(A,D,Lift),V::UpVector);
+            };
+            Panel(GraniteBase,-28,28,-25,25,.87);
+            Panel(Graphite,-20,20,-17,17,1.12);
+            Panel(Recess,-17,17,-14,14,1.29);
+            for(int J=-3;J<=3;++J){
+                const double U=4.7*J;
+                Panel(Forged,U-1.3,U+1.3,-14,14,1.48);
+            }
+            Panel(Forged,-17,17,-1.3,1.3,1.64);
+            for(double S:{-1.,1.}){
+                const double X=18.*S;
+                Panel(Zinc,X-.7,X+.7,-.7,.7,1.51);
+                Panel(HonedLimestone,-27.5,27.5,21.*S-2.1,21.*S+2.1,1.14);
+            }
+            // Impact sleeve and retaining straps on the existing zinc pipe.
+            const V Socket(Span-16.,231.,0.);
+            Rod(Graphite,Socket-V(0,0,35),Socket+V(0,0,83),6.9,9);
+            for(double Z:{21.,79.}){
+                Rod(Forged,Socket+V(0,0,Z),Socket+V(0,0,Z+3.5),7.9,9);
+                Rod(Zinc,Socket+V(0,6,Z+1.7),Socket+V(0,9,Z+1.7),1.45,6);
+            }
+            break;
+        }
+    }
+
     void KramStreetDress(double Anchor,int32 Style,double E)
     {
         if(!FApp::CanEverRender() || Host->GetNetMode()==NM_DedicatedServer)return;
         const auto [Cols,Pitch,M,Sill]=DressWindow(Style,E);
+        LaubenRender(Style,E,Cols,Pitch);
+        KramOutlet(int32(Anchor));
         if(HasWindowBox(int32(Anchor))){
             Herbs(M,253,Sill-2.,FMath::Min(46.,.2*Pitch),int32(FMath::Abs(Anchor)));
             return;
@@ -184,8 +302,30 @@
             Box(WarmAshlar,X-167,X+167,4,25,3699,3716);
             Box(Cap,X-15,X+15,22,32,3688,3721);
         }
-        Rod(Lead,V(86,38,3359),V(86,38,4660),5.1,8);
-        for(double Z:{3421.,3690.,4010.,4360.,4590.})Rod(Graphite,V(86,3,Z),V(86,44,Z),7.3,8);
+        // The old downpipe ended 24 cm above the pavement. Wrap its last metre
+        // in an iron shoe, strapped into the return, and feed it from the eaves.
+        Rod(Graphite,V(86,38,3308),V(86,38,3445),6.8,10);
+        Rod(Lead,V(86,38,3444),V(86,38,4622),5.1,10);
+        Rod(Zinc,V(86,38,4621),V(86,51,4643),5.3,10);
+        Rod(Zinc,V(86,51,4642),V(86,51,4665),7.7,10);
+        Rod(Zinc,V(1,43,4667),V(Span-1,43,4667),7.4,12);
+        for(double Z:{3421.,3690.,4010.,4360.,4590.}){
+            Rod(Graphite,V(86,3,Z),V(86,39,Z),3.1,7);
+            Rod(Forged,V(86,38,Z-2),V(86,38,Z+2),7.8,10);
+        }
+        for(int I=0;I<3;++I){
+            const double X=74.+Step*(1.+2.*I),Base=Levels[2*I+1]+73.;
+            // Limestone aprons close the daylight gap between the sill and skirting.
+            for(int J=0;J<5;++J){
+                const double U=X-238.+95.2*J;
+                Panel(J%2?HonedLimestone:WarmAshlar,U,U+94.5,20.1,Base-44.,Base-14.);
+                Panel(Graphite,U,U+94.5,20.6,Base-18.,Base-14.);
+            }
+            for(int J=-2;J<=2;++J)Panel(I==1?GreenCedar:Lamella,X+J*61.-2,X+J*61.+2,23.,3652,3699);
+            Box(Brass,X-165,X+165,21,24,3668,3671);
+            Box(Graphite,X-241,X+241,18,33,3717,3722);
+            Box(Zinc,X-244,X+244,17,38,3722,3725);
+        }
     }
 
     // Attach to the masonry at both ends, rather than a fixed height in space.

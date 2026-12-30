@@ -396,6 +396,13 @@ def terrain():
     if len(axis)!=len(heights) or len(axis)<23:
         raise ValueError('Incomplete Schwarzenburg profile')
     needed={(-100800,100800),(-100800,113400),(-100800,-25200),(0,-12600),(0,0),(12600,0),(12600,12600),(-25200,12600)}
+    stops=(SRC/'SLField.cpp').read_text().split('static const FStop Stops[]={')[1].split('};',1)[0]
+    for line in re.findall(r'\{\{([-\d.,]+)\}',stops)[115:]:
+        x,y,_=map(float,line.split(','))
+        for i in (-100,100):
+            for j in (-100,100):
+                needed.add(((x+i)//12600*12600,(y+j)//12600*12600))
+    needed.update({(-75600,-50400),(-63000,-50400)})
     for name,kind,width in district_roads():
         for x,y,_ in samples(points('BernPreview.h',name),400):
             for dx in (-250.,0.,250.):
@@ -2410,7 +2417,7 @@ class Survey(unittest.TestCase):
                 self.assertGreater(nz,.75,(name,x,y))
                 previous=x,y,h
                 probes+=1
-        self.assertEqual(probes,28326)
+        self.assertEqual(probes,28451)  # 125 additional centreline probes south of Schwarztorstrasse
 
     def test_belp_car_clearance(self):
         rail=points('SLBernStreet.h','Stops')
@@ -2491,13 +2498,60 @@ class Survey(unittest.TestCase):
 
     def test_neighbourhood_camera_footing(self):
         data=(SRC/'SLField.cpp').read_text().split('static const FStop Stops[]={')[1].split('};',1)[0]
-        for row in re.findall(r'\{\{([-\d.,]+)\}',data)[-4:]:
+        for row in re.findall(r'\{\{([-\d.,]+)\}',data)[115:]:
             x,y,z=map(float,row.split(','))
             for i in range(16):
                 theta=i*math.pi/8
                 h,nz=self.floor(x+48*math.cos(theta),y+48*math.sin(theta))
                 self.assertGreater(nz,.90)
                 self.assertLess(abs(h-z),12)
+
+    def test_surface_projectors_follow_their_terrain_cells(self):
+        code=(SRC/'BernPreview.h').read_text()
+        block=code.split('static const FSurfaceMark Marks[]={')[1].split('};')[0]
+        data=re.findall(r'\{([-\d.,]+)\}',block)
+        self.assertEqual(len(data),68)
+        seen=set()
+        for row in data:
+            x,y,z,yaw,kind=map(float,row.split(','))
+            self.assertIn(kind,range(4))
+            self.assertNotIn((x,y),seen)
+            seen.add((x,y))
+            self.assertGreater(min(x%12600,y%12600,12600-x%12600,12600-y%12600),90.)
+            ground,nz=self.floor(x,y)
+            self.assertAlmostEqual(ground,z,delta=.2,msg=row)
+            self.assertGreater(nz,.98,row)
+            a=self.floor(x+1,y)[0]-ground
+            b=self.floor(x,y+1)[0]-ground
+            for angle in range(0,360,15):
+                u=56.*math.cos(math.radians(angle))
+                v=56.*math.sin(math.radians(angle))
+                self.assertLess(abs(self.floor(x+u,y+v)[0]-ground-u*a-v*b),2.3,row)
+        self.assertIn('ApplyPatina(Host,Paints[Dot.Kind]',code)
+        self.assertIn('Owner->IsActorBeingDestroyed()',code)
+
+    def test_progr_courtyard_planter_cell_and_seating(self):
+        source=(SRC/'SLProgr.inl').read_text()
+        plants=points('BernPreview.h','Pots')
+        def positions(section):
+            return [tuple(map(float,v.split(','))) for v in re.findall(r'\{([-\d.,]+)\}',section)]
+        courtyard=positions(source.split('V Pots[]={')[1].split('};')[0])
+        benches=positions(source.split('V Benches[]={')[1].split('};')[0])
+        self.assertEqual((len(courtyard),len(benches),len(plants)),(4,3,4))
+        d=math.hypot(1389,1171)
+        def project(a,b):
+            return -62034+(a*1389-b*1171)/d, -42246+(a*1171+b*1389)/d
+        for (u,v,z),(x,y,top) in zip(courtyard,plants):
+            self.assertLess(math.dist(project(u,v),(x,y)),.2)
+            self.assertEqual(top,z+57)
+            self.assertLess(abs(self.floor(x,y)[0]-z),1.)
+            self.assertIn(x//12600,(-6,-5))
+            self.assertEqual(y//12600,-4)
+        for u,v,z in benches:
+            for i in (-72,72):
+                for j in (-16,16):
+                    h,_=self.floor(*project(u+i,v+j))
+                    self.assertTrue(37.<z+47-h<56.)
 
     def test_bath_approach_and_materials(self):
         code=(SRC/'SLKaWeDe.inl').read_text()
@@ -2529,7 +2583,8 @@ class Survey(unittest.TestCase):
                      'Eigerplatz','Dählhölzli','Eichholz','Rosengarten','Rathausplatz','Casinoplatz','Hasler',
                      'Gerechtigkeitsgasse','Kleine Schanze','Marzilibad','Mühlenplatz','Bärengraben',
                      'Inselplatz','Mattentreppe','Kornhausplatz','Eigerplatz Süd','Schwarzenburgstr.',
-                     'Französische Kirche','Uni Länggasse','Muristalden','Ka-We-De'):
+                     'Französische Kirche','Uni Länggasse','Muristalden','Ka-We-De',
+                     'PROGR','Nydeggkirche','Monbijoustrasse 22','Lichtspiel','Brunnhof'):
             match=re.search(r'\{\{(-?\d+),(-?\d+),([-\d.]+)\},[-.\d]+,TEXT\("'+name+r'"\),([-.\d]+)\}',code)
             self.assertIsNotNone(match,name)
             x,y,z,pitch=map(float,match.groups())
@@ -2892,7 +2947,7 @@ class BernDetails(unittest.TestCase):
     def test_district_geometry(self):
         table=self.region.split('static const FDistrictRoad Roads[]={',1)[1].split('};',1)[0]
         roads=re.findall(r'\{(\w+),(\d+),(\d+)\}',table)
-        self.assertEqual(len(roads),48)
+        self.assertEqual(len(roads),49)
         length=0
         for name,mode,outer in roads:
             line=points('BernPreview.h',name)
@@ -2905,7 +2960,8 @@ class BernDetails(unittest.TestCase):
             for i,(a,b) in enumerate(segments(line)):
                 self.assertLess(abs(mitres[i])*int(outer),120.,name)
                 self.assertGreater(math.dist(a,b)-abs(mitres[i]+mitres[i+1])*int(outer),0.,name)
-        self.assertAlmostEqual(length/100,12596.28,delta=.05)
+        self.assertAlmostEqual(length/100,12651.69,delta=.05)
+        self.assertEqual(points('BernPreview.h','Brunnmatt')[-1],points('BernPreview.h','Brunnhof')[0])
         self.assertEqual(points('BernPreview.h','KramLine')[-1][:2],points('BernPreview.h','NydeggGasse')[0][:2])
         self.assertEqual(points('BernPreview.h','TramRoute')[-1][:2],points('BernPreview.h','Effinger')[0][:2])
         self.assertIn(points('BernPreview.h','EichZugang')[0],points('BernPreview.h','EichUfer'))
@@ -2919,14 +2975,15 @@ class BernDetails(unittest.TestCase):
         stops=code.split('static const FStop Stops[]={',1)[1].split('};',1)[0]
         labels=code.split('static const TCHAR* const Codes[]={',1)[1].split('};',1)[0]
         keys=code.split('static const FKey Keys[]={',1)[1].split('};',1)[0]
-        self.assertEqual(stops.count('TEXT('),119)
-        self.assertEqual(labels.count('TEXT('),119)
-        self.assertEqual(keys.count('EKeys::'),119)
+        self.assertEqual(stops.count('TEXT('),124)
+        self.assertEqual(labels.count('TEXT('),124)
+        self.assertEqual(keys.count('EKeys::'),124)
         titles=re.findall(r'TEXT\("([^"]+)"\)',stops)
         tour=list(map(int,code.split('int Tour[]={',1)[1].split('}',1)[0].split(',')))
         self.assertEqual([titles[i] for i in tour],['Bahnhofplatz','Confiserie','Welle Bern',
             'Hirschengraben','Sulgenau','Wander','Dampf · Garten','Münsterchor','Reitschule','Schweizerhof','Landoltstrasse 24',
-            'Französische Kirche','Uni Länggasse','Muristalden','Ka-We-De'])
+            'Französische Kirche','Uni Länggasse','Muristalden','Ka-We-De',
+            'PROGR','Nydeggkirche','Monbijoustrasse 22','Lichtspiel','Brunnhof'])
         self.assertIn('GetNetMode() == NM_Standalone',code.split('SLPlaces::Update(Field,GetWorld());')[0])
         self.assertIn('!Player->bMap && Field->Phase==ESLRound::Explore && PC->WasInputKeyJustPressed(EKeys::U)',code)
         self.assertIn('Next=(Next+1)%N;',code)
@@ -2942,11 +2999,16 @@ class BernDetails(unittest.TestCase):
             self.assertEqual(len(parts[i:i+24]),len(set(parts[i:i+24])))
         self.assertEqual(parts[48:72],parts[24:48])
         self.assertEqual(parts[72:96],parts[24:48])
-        self.assertEqual(parts[96:],parts[24:24+len(parts)-96])
+        self.assertEqual(parts[96:120],parts[24:48])
+        self.assertEqual(parts[120:],parts[24:24+len(parts)-120])
+        self.assertIn('static_assert(PageCount==6);',code)
+        self.assertIn('EKeys::RightShift)))return 5;',code)
+        self.assertEqual(re.findall(r'S\+Z\+([A-Z0-9]+)"',labels),
+                         re.findall(r'Shift\+([A-Z0-9]+)"',labels)[:len(parts)-120])
         self.assertIn('if(PC->IsInputKeyDown(EKeys::Z))return 4;',code)
         self.assertIn('Browsing=(Page(PC)+PageCount+Step)%PageCount;',code)
         self.assertIn('if(!Player->bMap || PagingOwner.Get()!=PC)',code)
-        self.assertEqual(re.findall(r'Z\+([0-9])"',labels),list('1234567890'))
+        self.assertEqual(re.findall(r'"Z\+([0-9])"',labels),list('1234567890'))
         self.assertEqual(re.findall(r'S\+A\+([A-Z0-9]+)"',labels),
                          re.findall(r'Shift\+([A-Z0-9]+)"',labels)[:len(parts)-72])
         self.assertIn('return (Alt?2:0)+(Shift?1:0)',code)
@@ -4083,14 +4145,17 @@ class ReitDevelopmentWalk(unittest.TestCase):
         func=next(n for n in ast.parse(script).body if isinstance(n,ast.FunctionDef) and n.name=='extra_packs')
         exec(compile(ast.Module(body=[func],type_ignores=[]),str(src),'exec'),env)
         packs=list(env['extra_packs']())
-        self.assertEqual(len(packs),3)
+        self.assertEqual(len(packs),4)
         props=(SRC/'SLReitProps.inl').read_text()
         sources=set()
         for filename,key,models in packs:
             archive=Path.home()/'Downloads'/filename
             local=archive.is_file() and not archive.is_symlink() and hashlib.sha256(archive.read_bytes()).hexdigest()==key
             for model,entries in models.items():
-                if model.startswith('Paint_'):
+                if model.startswith('Paint_Site_'):
+                    targets=''.join((SRC/n).read_text() for n in ('SLProgr.inl','SLWallAge.inl','BernPreview.h'))
+                    self.assertIn('TEXT("'+model[11:]+'")',targets)
+                elif model.startswith('Paint_'):
                     self.assertIn('TEXT("'+model[6:]+'")',props)
                 else:
                     self.assertIn('/CityProps/SM_'+model+'"',props)
@@ -4105,7 +4170,7 @@ class ReitDevelopmentWalk(unittest.TestCase):
                             self.assertGreater(z.getinfo(item).file_size,20)
                             if model.startswith("Paint_") and channel=="BASE_COLOR":
                                 self.assertEqual(z.read(item)[25],6)  # RGBA
-        self.assertEqual(len(sources),44)
+        self.assertEqual(len(sources),80)
         self.assertIn('flip_green_channel=True',script)
         self.assertIn('u.MaterialProperty.MP_OPACITY',script)
 

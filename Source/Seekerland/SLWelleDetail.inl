@@ -37,6 +37,96 @@
                 Drain(-639,Last,Island(I)-154.);Last=Island(I)+154.;
             }
             Drain(-639,Last,4355.);
+
+            // White attention fields beside the six open stairs, separated by the
+            // actual west rail returns. They end before the longitudinal guides.
+            // Midpoints of the six transverse fields in Welle(), not the slightly
+            // offset lift centres. Each short spur terminates at its own guide.
+            constexpr double Junction[]={-4261.5,-2378.5,-822.,734.5,2238.,3801.};
+            for(int I=0;I<6;++I){
+                const double Y=Island(I),Door=Y+132.;
+                for(double T:{-16.,16.})for(int J=-1;J<=1;++J){
+                    const double D=Junction[I]+T+J*6.;
+                    Pave(Canvas,-553,-349,D-1.55,D+1.55,1.13);
+                }
+                Pave(GraniteBase,-652,-553,Y-142,Y+142,.81);
+                Pave(Zinc,-654,-649,Y-145,Y+145,.95);
+                for(int N=0;N<14;++N){
+                    const double X=-644.+N*6.4;
+                    Pave(Canvas,X,X+3.1,Y-137,Y+137,1.13);
+                }
+                // Two lift sills, inset guide channels and a flamed stone apron.
+                Pave(HonedLimestone,-22,194,Door+13,Door+111,.86);
+                Pave(Zinc,-6,178,Door+13,Door+32,1.06);
+                for(double D:{17.,24.})Pave(Graphite,-5,177,Door+D,Door+D+2.3,1.28);
+                for(double X:{13.,86.,159.})Pave(Grey,X,X+.95,Door+33,Door+110,1.04);
+                for(int J=-3;J<=3;++J)
+                    Pave(Canvas,52,120,Door+71+8*J,Door+74+8*J,1.31);
+                for(double D:{0.,6.,12.})Pave(Canvas,122,375,Door+65+D,Door+68+D,1.26);
+                // Lower return panels, door seals and small wear plates below the buttons.
+                for(double X:{44.,128.})Box(BridgeSteel,X-39,X+39,Door+11,Door+12.5,3,19);
+                Box(Graphite,84,88,Door+11,Door+12,4,211);
+                Box(Zinc,182,210,Door+11,Door+12,15,78);
+                for(int J=0;J<4;++J)Box(Lead,187,205,Door+12,Door+12.7,64+J*3,65+J*3);
+            }
+            // Station approach from Schanzenbruecke. Stone nosings, flexible
+            // movement joints and an inset service plate. The middle lane stays clear.
+            for(double Y:{2791.,3355.}){
+                Pave(GraniteBase,657,1656,Y,Y+53.,.81);
+                for(int J=1;J<10;++J)Pave(Graphite,656.+100*J,657.+100*J,Y,Y+53.,1.08);
+            }
+            for(double X:{686.,1598.}){
+                Pave(Graphite,X,X+14.,2789,3410,1.17);
+                for(double D:{0.,11.})Pave(Zinc,X+D,X+D+3.,2789,3410,1.39);
+            }
+            Pave(Graphite,1294,1376,2865,2947,.89);
+            Pave(BridgeSteel,1298,1372,2869,2943,1.11);
+            for(int J=0;J<8;++J)Pave(Zinc,1303+J*8.,1305+J*8.,2874,2938,1.31);
+            for(double X:{1300.,1364.})Pave(Recess,X,X+5,2899,2913,1.46);
+
+            // Rubber arcs at turns and broken fragments at a few expansion joints.
+            // A repeatable distribution leaves the two white guide tracks untouched.
+            FRandomStream Footwear(54748);
+            for(int I=0;I<32;++I){
+                const double X=(I%2? -197.:502.)+Footwear.FRandRange(-36.f,36.f);
+                const double Y=-4270.+I*269.+Footwear.FRandRange(-50.f,50.f);
+                const double R=Footwear.FRandRange(7.f,18.f),T=Footwear.FRandRange(0.f,6.28f);
+                auto Mark=[&](int J,double W){
+                    return V(X+(R+W)*FMath::Cos(T+.29*J),Y+(R+W)*FMath::Sin(T+.29*J),.91);
+                };
+                for(int J=0;J<4;++J)
+                    Face(I%3?Grey:Graphite,Mark(J,0),Mark(J+1,0),Mark(J+1,J==3?.22:1.1),Mark(J,.8),V::UpVector);
+                if(I%4==0){
+                    const double V0=-4270.+I*286.;
+                    Face(Grey,V(X,V0,.87),V(X+13,V0-1.4,.87),V(X+16,V0+1,.87),V(X+8,V0+2.6,.87),V::UpVector);
+                }
+            }
+            // Glass-fronted yellow departure sheets clipped to the lift mullions.
+            // Cases stay inside the footprint of the two outer steel posts.
+            for(int I:{1,3,4}){
+                const double Y=Island(I)-9.;
+                Box(BridgeSteel,220,228,Y-63,Y+63,96,216);
+                Box(Amber,228,229,Y-59,Y+59,100,212);
+                Box(SbbBlue,229,230,Y-59,Y+59,195,212);
+                auto Print=[&](int Id,double X,double L,double R,double B,double T){
+                    Face(Id,V(X,L,B),V(X,R,B),V(X,R,T),V(X,L,T),V::ForwardVector);
+                };
+                for(int C=0;C<3;++C){
+                    const double T=Y-54+C*37.;
+                    Print(Honey,229.5,T,T+34,103,193);
+                    for(int N=0;N<15;++N){
+                        const double Z=188.-5.8*N;
+                        const int Ink=N%5?Graphite:SbbBlue;
+                        Print(Ink,230.,T+1,T+7,Z-1.6,Z);
+                        Print(Ink,230.,T+9,T+33-(N+2*C)%5,Z-1.2,Z);
+                    }
+                }
+                Face(ShopPane,V(231,Y-59,100),V(231,Y+59,100),V(231,Y+59,212),V(231,Y-59,212),V::ForwardVector);
+                const V Run=Along,Cross=Out;
+                Along=-Cross; Out=Run;
+                Letter(TEXT("Abfahrt   /   Départ"),V(-Y,232,203.5),10.,FColor::White);
+                Along=Run; Out=Cross;
+            }
         }
         // Street-level observations: accessible retail counters, brushed steel, light boxes.
         // Survey walls are retained behind both cabinets, including on dedicated servers.
@@ -103,6 +193,37 @@
                     }
                     Box(PowderSteel,M-66,M+15,8,34,155,159);
                     Front(ShopPane,M-64,M+13,34,107,155);
+                    // Distinct product mix at the two counters. Pretzels hang on the
+                    // northern rack, the longer counter has a lit magazine display.
+                    if(Span<400.){
+                        for(int J=0;J<3;++J){
+                            const double U=M-46.+J*21.;
+                            Rod(Zinc,V(U,7,175),V(U,23,175),1.2,6);
+                            auto Knot=[&](int N){
+                                const double T=N*PI/7.;
+                                return V(U+8.5*FMath::Sin(T),21+.62*FMath::Sin(2*T),
+                                         170.5+6.7*FMath::Cos(T)-2.6*FMath::Cos(2*T));
+                            };
+                            for(int N=0;N<14;++N)Rod(Oak,Knot(N),Knot(N+1),1.45,5);
+                            for(double S:{-1.,1.})Rod(Amber,Knot(S>0.?2:12),Knot(S>0.?9:5),1.15,5);
+                        }
+                    }else{
+                        for(int J=0;J<5;++J){
+                            const double U=M-160+J*18.;
+                            Front(J%2?RailBlue:Vermilion,U,U+17,13,108,138);
+                            Front(Canvas,U+1,U+16,14,130,136);
+                            Front(Linen,U+2,U+15,14,113,119+J);
+                        }
+                        Box(Zinc,M-161,M-70,12,19,104,109);
+                    }
+                    // Card reader in front of the display, within the 36 cm counter lip.
+                    Box(BridgeSteel,M-83,M-67,30.4,35.4,101,105);
+                    Box(Graphite,M-83,M-67,31,35,104,121);
+                    Front(Myrtle,M-82,M-68,35.4,112,120);
+                    for(int Row=0;Row<3;++Row)for(int N=0;N<3;++N){
+                        const double X=M-81.+N*4.3,Z=105.+Row*2.3;
+                        Front(N==2 && !Row?Myrtle:Grey,X,X+3.,35.4,Z,Z+1.5);
+                    }
                     Box(PowderSteel,M+22,M+64,9,31,101,106);
                     Box(BridgeSteel,M+23,M+63,10,16,105,145);
                     Box(Alloy,M+22,M+64,9,32,132,149);

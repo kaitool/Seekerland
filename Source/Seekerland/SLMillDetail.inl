@@ -48,6 +48,37 @@
             Panel(KilnRed,Trim-10.,Trim+10.,35.4,Sill,Spring);
             for(double H=Sill+14.;H<Spring-12.;H+=45.)Panel(OchreBrick,Trim-10.,Trim+10.,35.9,H,H+8.);
         }
+        // Narrow oxidation at the old hinge rails and calcium runs below
+        // the sill. Vary each bay independently, including the shorter bays.
+        FRandomStream Patina(7319+Bay*179);
+        for(int I=0;I<Columns;++I){
+            const double Edge=L+Pitch*I+2.1;
+            const double Bottom=Sill+Step*(1+Patina.RandRange(0,Rows-2))+2.5;
+            const double Run=Patina.FRandRange(7.f,21.f);
+            Face(I%2?Bronze:WornWood,V(Edge,27,Bottom),V(Edge+2.2,27,Bottom),
+                 V(Edge+1.,27,Bottom+Run),V(Edge,27,Bottom+Run+3.),V::RightVector);
+            const double U=Edge+Patina.FRandRange(2.f,17.f);
+            const double H=Sill-11.4;
+            Face(AgedLime,V(U,49.8,H+6),V(U+2.8,49.8,H+8),
+                 V(U+1.8,49.8,H+1),V(U,49.8,H+.8),V::RightVector);
+        }
+        for(double Sign:{-1.,1.}){
+            const double U=X+Sign*(W+10.);
+            const double High=Spring-14.;
+            for(double H:{Sill+28.,High}){
+                Panel(BridgeSteel,U-4.7,U+4.7,36.4,H-6.,H+6.);
+                Rod(Zinc,V(U,36.4,H),V(U,38.,H),2.,14);
+            }
+            if(!South){
+                const double Stop=427.+Patina.FRandRange(0.f,22.f);
+                for(int K=0;K<4;++K){
+                    const double P=U+Patina.FRandRange(-7.f,7.f);
+                    const double End=Stop+Patina.FRandRange(0.f,31.f);
+                    Face(K==2?AgedLime:OchreBrick,V(P,12.5,Sill-18.),V(P+2+K,12.5,Sill-18.),
+                         V(P+1.,12.5,End+1.),V(P,12.5,End),V::RightVector);
+                }
+            }
+        }
         // Chamfered sill with a drip course.
         const V A(L-15,42,Sill),B(R+15,42,Sill);
         Face(GraniteBase,A,B,B+V(0,7,-4),A+V(0,7,-4),V(0,1,1));
@@ -81,7 +112,30 @@
                 if((J+I*3)%5!=2)continue;
                 const V Elbow=P+V(I%2?15.:-13.,19.,-5.);
                 Rod(Lamella,P,Elbow,1.65,5);
-                Rod(Lamella,Elbow,Elbow+V(-7,9,-16-(J*7+I*11)%31),1.2,4);
+                const V Tip=Elbow+V(-7,9,-16-(J*7+I*11)%31);
+                Rod(Lamella,Elbow,Tip,1.2,4);
+                // Folded, backlit sprays beneath the existing Fab vine canopy.
+                // Each petiole follows its actual support, including the slope.
+                for(int Bud=0;Bud<5;++Bud){
+                    const V Stem=FMath::Lerp(Elbow,Tip,.16+.20*Bud);
+                    const double A=2.38*Bud+I*.97+J*1.63;
+                    const V Radial(FMath::Cos(A),FMath::Sin(A),0.);
+                    const V Left(-Radial.Y,Radial.X,0.);
+                    const double Scale=7.+(J+I*5+Bud*3)%7;
+                    const V Vein=Stem+Scale*(Radial-V(0,0,.18+.11*Bud));
+                    const V Apex=Vein+Scale*(Radial*.52-V(0,0,.65));
+                    const V Wing=Scale*.54*Left;
+                    const int Dye=(Bud+I)%4?Myrtle:Thyme;
+                    for(double Side:{-1.,1.}){
+                        const V Mid=Vein+Wing*Side+V(0,0,2.);
+                        const V Shoulder=Stem+(Mid-Stem)*.5+Wing*(Side*.34);
+                        Face(Dye,Stem,Shoulder,Mid,Vein,V::UpVector);
+                        Face(Dye,Stem,Vein,Mid,Shoulder,-V::UpVector);
+                        const V Spur=FMath::Lerp(Mid,Apex,.37)+Wing*(Side*.14);
+                        Face(Dye,Vein,Mid,Spur,Apex,V::UpVector);
+                        Face(Thyme,Vein,Apex,Spur,Mid,-V::UpVector);
+                    }
+                }
             }
         }
         for(double Y:{55.,198.,368.,470.}){
@@ -171,6 +225,24 @@
             Face(Canvas,A,B,C,D,V::UpVector);
             Face(Canvas,D,C,B,A,-V::UpVector);
             Rod(Bronze,B,C,1.6,5);
+            // Reinforced edge and a shallow scalloped hem, visible from the
+            // garden. Respect the 17 cm gap above the self-service sign.
+            const V U0=FMath::Lerp(A,B,.965),V1=FMath::Lerp(D,C,.965);
+            Face(Linen,U0+V(0,0,.34),B+V(0,0,.34),C+V(0,0,.34),V1+V(0,0,.34),V::UpVector);
+            if(J%2==0){
+                Rod(Linen,A,B,.8,4);
+                Rod(Zinc,B-V(1,0,0),B+V(1,0,0),2.6,14);
+            }
+            auto Seam=[&](int N){
+                const double Fraction=N*.25;
+                return FMath::Lerp(B,C,Fraction)+V(0,1.5,-5.-5.*FMath::Sin(PI*Fraction));
+            };
+            for(int N=0;N<4;++N){
+                const V P=FMath::Lerp(B,C,N*.25),Q=FMath::Lerp(B,C,(N+1)*.25);
+                Face(Canvas,P,Q,Seam(N+1),Seam(N),V::RightVector);
+                Face(Linen,P,Seam(N),Seam(N+1),Q,-V::RightVector);
+                Rod(Linen,Seam(N),Seam(N+1),.68,4);
+            }
             const V Bulb=String(J);
             Rod(Forged,Bulb,String(J+1),1.2,5);
             if(J%2){
@@ -179,6 +251,26 @@
             }
         }
         for(double T:{.2,.8})Rod(Lead,Edge(T,true),V(545+625*T,510,586),1.8,5);
+        // Bar service. Keep the taps, the three existing Fab mugs and the
+        // customers' side of the serving counter clear.
+        for(double X:{453.,494.,936.}){
+            Rod(HonedLimestone,V(X,265,428),V(X,265,430),14.,14);
+            const int Cups=X>900.?3:5;
+            for(int I=0;I<Cups;++I){
+                const V B(X,265,430.+I*4.4);
+                Rod(Linen,B,B+V(0,0,7.9),5.2,10);
+                Rod(Canvas,B+V(0,0,7.7),B+V(0,0,9.),6.,14);
+                if(I==Cups-1)Rod(Oak,B+V(0,0,9.),B+V(0,0,9.3),4.4,14);
+            }
+        }
+        // Drainage slots and a bent copper return below the granite edge.
+        Box(BridgeSteel,1093,1184,220,292,428,428.7);
+        for(int I=0;I<10;++I)Box(Zinc,1097+9*I,1100+9*I,223,289,428.7,429.6);
+        for(double U0:{458.,741.,1019.}){
+            Box(BridgeSteel,U0-21,U0+21,297.5,300,390,412);
+            for(int J=0;J<4;++J)Box(Zinc,U0-19,U0+19,300,302,392+5*J,393+5*J);
+        }
+        Rod(Bronze,V(398,298,415),V(1203,298,415),1.3,7);
         // A lower return on the downhill side of the counter. Level service
         // surface, continuous plinth buried below all four ground samples.
         Box(WalnutSeat,1210,1516,205,301,287,402);
@@ -294,9 +386,143 @@
         Box(Graphite,234,306,12,38,488,539);
         Box(Brass,237,303,38,39,492,495);
         Letter(TEXT("DAMPFZENTRALE"),V(270,40,514),7,FColor(250,236,182));
+        // The two small fanlights carry the same continuous brass lamp rail
+        // as the restaurant portal. The bulbs use the existing emissive finish.
+        for(double X:{165.,675.}){
+            for(double Side:{-1.,1.}){
+                const double U=X+64.*Side;
+                Rod(Bronze,V(U,34,409),V(U,34,568),1.6,6);
+                for(int J=0;J<5;++J){
+                    const V P(U,34,420.+31.*J);
+                    Rod(Forged,P,P+V(0,4,0),4.,6);
+                    Rod(Honey,P+V(0,4,0),P+V(0,7,0),3.1,14);
+                }
+            }
+            auto Curve=[&](int J){
+                return V(X+64.*FMath::Cos(J*PI/14.),34.,568.+64.*FMath::Sin(J*PI/14.));
+            };
+            for(int J=0;J<14;++J){
+                Rod(Bronze,Curve(J),Curve(J+1),1.6,6);
+                if(J%2){
+                    const V P=Curve(J);
+                    Rod(Forged,P,P+V(0,4,0),4.,6);
+                    Rod(Honey,P+V(0,4,0),P+V(0,7,0),3.1,14);
+                }
+            }
+            // Interior glazing bars seen behind the arched reveal.
+            Rod(Brass,V(X-57,24,568),V(X+57,24,568),2.,6);
+            for(double D:{-35.,0.,35.})
+                Rod(Forged,V(X+D,24,568),V(X+D,24,568+FMath::Sqrt(57.*57.-D*D)),1.2,5);
+        }
+        // A small glazed specials case beneath the existing name plate.
+        Box(Lamella,241,299,13,26,408,482);
+        Box(Graphite,244,296,26,27,411,479);
+        Box(Linen,248,292,27,27.6,415,475);
+        Letter(TEXT("MENÜ"),V(270,28.5,466),8.,FColor(48,43,38));
+        for(int I=0;I<4;++I){
+            const double H=421.+10.*I;
+            Box(Forged,252.,275.+(7*I)%10,27.6,28,H,H+1.3);
+            Box(Oxblood,284.,289.,27.6,28,H,H+1.3);
+        }
         for(const V& P:DZPots){
             Rod(Terracotta,P-V(0,0,4),P+V(0,0,31),23.,14);
+            Rod(Copper,P+V(0,0,3),P+V(0,0,4.5),23.6,14);
+            Rod(OchreBrick,P+V(0,0,23),P+V(0,0,25),23.7,14);
             Rod(Oxblood,P+V(0,0,27),P+V(0,0,33),25.,14);
             Rod(Recess,P+V(0,0,33),P+V(0,0,34),21.,14);
+        }
+    }
+
+    // The two bowls and the Stadtbach use the same axes as Muehle().
+    // All additions are surface finishes. Leave the bridge and the street open.
+    void MuehlenplatzPatina(){
+        if(!FApp::CanEverRender() || Host->GetNetMode()==NM_DedicatedServer)return;
+        Frame(V(31655,-4510,-33),V(34204,-6222,-33));
+        const V Up=V::UpVector;
+        FRandomStream Weather(4319);
+        for(double S:{-1.,1.}){
+            // Follow the 20 original facets. The outer return is mineral-stained
+            // and the inner course is dark at the waterline.
+            auto Lip=[&](int K,double A,double B,double H){
+                const double T=(K+.5)*PI/10.;
+                auto Curve=[](double Q){return FMath::Sign(Q)*FMath::Sqrt(FMath::Abs(Q));};
+                return V(S*120.+A*Curve(FMath::Cos(T)),B*Curve(FMath::Sin(T)),H);
+            };
+            for(int K=0;K<20;++K){
+                const V N=V(FMath::Cos((K+1)*PI/10.),FMath::Sin((K+1)*PI/10.),0.);
+                const V P=Lip(K,103.,74.,74.4),Q=Lip(K+1,103.,74.,74.4);
+                const V U=Lip(K,97.,69.,78.38),W=Lip(K+1,97.,69.,78.38);
+                Face(CutStone,P,Q,W,U,N+Up);
+                Face(HonedLimestone,U,W,Lip(K+1,83.,54.,78.38),Lip(K,83.,54.,78.38),Up);
+                const V Pool(S*120.,0,69.11),WetA=Lip(K,80.,51.,69.11),WetB=Lip(K+1,80.,51.,69.11);
+                Face(Ridge,WetA,WetB,FMath::Lerp(Pool,WetB,.001),FMath::Lerp(Pool,WetA,.001),Up);
+                Face(ConcourseGranite,Lip(K,78.7,49.7,68.9),Lip(K+1,78.7,49.7,68.9),
+                     Lip(K+1,80.8,51.2,73.1),Lip(K,80.8,51.2,73.1),-N);
+                Face(WarmAshlar,Lip(K,85.5,63.5,21.),Lip(K+1,85.5,63.5,21.),
+                     Lip(K+1,85.5,63.5,51.),Lip(K,85.5,63.5,51.),N);
+                if((K+int(S))%3){
+                    const double T=Weather.FRandRange(.14f,.71f);
+                    auto Stain=[&](double U0,double Drop){
+                        const double R=Drop/9.;
+                        return FMath::Lerp(Lip(K,104.6-13.*R,74.6-7.*R,69.-Drop),
+                                           Lip(K+1,104.6-13.*R,74.6-7.*R,69.-Drop),U0);
+                    };
+                    const double Extent=Weather.FRandRange(4.f,8.f);
+                    Face(AgedLime,Stain(T,0.),Stain(T+.11,0.),Stain(T+.04,Extent),Stain(T,Extent),N);
+                }
+            }
+            const V Arm(80*S,0,126);
+            Rod(Bronze,Arm-V(10*S,0,0),Arm,3.8,14);
+            Rod(CopperShade,Arm,Arm+V(3*S,0,-1),3.2,14);
+            Rod(Brass,Arm-V(9*S,0,0),Arm-V(7*S,0,0),4.4,9);
+            // Tiny broken arcs at the actual landing point of each jet.
+            for(int Row=0;Row<3;++Row){
+                auto Splash=[&](int K,double Offset){
+                    const double Angle=2.*PI*K/17.;
+                    const double R=5.+8.*Row+Offset+.66*FMath::Sin(Angle*3.+S);
+                    return V(104*S+R*FMath::Cos(Angle),R*.87*FMath::Sin(Angle),69.27+.046*Row);
+                };
+                for(int K=0;K<17;++K)if((K+Row*2)%5)
+                    Face(Row==0?Linen:RailShade,Splash(K,0.),Splash(K+1,0.),Splash(K+1,.36),Splash(K,.77),Up);
+            }
+        }
+        // Channel coping stones, slim water stains, and deposits under the cap.
+        auto Brook=[](double X,double D,double H){return V(X,-524.-.085*X+D,-26.-.006*X+H);};
+        for(double S:{-1.,1.})for(int K=0;K<19;++K){
+            const double A=-1499.+150.*K,B=A+148.;
+            const V N(0,S,0);
+            Face(K%7==1?WarmAshlar:HonedLimestone,Brook(A,58*S,12.4),Brook(B,58*S,12.4),
+                 Brook(B,105*S,12.4),Brook(A,105*S,12.4),Up);
+            Face(CutStone,Brook(A,105.45*S,-18),Brook(B,105.45*S,-18),
+                 Brook(B,105.45*S,12.32),Brook(A,105.45*S,12.32),N);
+            Face(ConcourseGranite,Brook(A,57.6*S,-1),Brook(B,57.6*S,-1),
+                 Brook(B,57.6*S,3.+K%3),Brook(A,57.6*S,3.+(K+2)%4),-N);
+            for(int J=0;J<4;++J){
+                const double X=A+Weather.FRandRange(4.f,137.f);
+                const double H=Weather.FRandRange(-9.f,3.f);
+                Face(J%3?WarmAshlar:AgedLime,Brook(X,106*S,11.),Brook(X+3.+J,106*S,11.),
+                     Brook(X+1.1,106*S,H),Brook(X,106*S,H-2.),N);
+            }
+            if(K%3==1 && (A < -670. || A> -320.)){
+                const double X=A+51.+K;
+                for(int J=0;J<5;++J){
+                    const V P=Brook(X+Weather.FRandRange(-16.f,12.f),S*Weather.FRandRange(67.f,92.f),12.85+.05*J);
+                    const V D(4.,Weather.FRandRange(-4.f,4.f),.16),T(-D.Y*.45,1.8,.39);
+                    Face(J%3?Oak:Thyme,P-D,P+T,P+D,P-T,Up);
+                }
+            }
+        }
+        // Thin bridge edge straps bonded to the existing flush cover slab.
+        for(double X:{-507.,-333.}){
+            Box(BridgeSteel,X-8,X+8,-687,-279,-3.81,-3.28);
+            for(int J=0;J<7;++J){
+                const V Pin(X,-667.+61.*J,-3.29);
+                Rod(Zinc,Pin,Pin+Up*.48,1.75,14);
+            }
+        }
+        for(int J=0;J<5;++J){
+            const double Y=-687.+81.6*J;
+            Face(HonedLimestone,V(-498,Y,-3.42),V(-342,Y,-3.42),
+                 V(-342,Y+80.5,-3.42),V(-498,Y+80.5,-3.42),Up);
         }
     }
