@@ -555,6 +555,7 @@ struct FTownAction
             Attacker=Player; Impact=Now+Beat; Next=Now+(Hand?.64:.60); SwingEnd=Next;
         }
         if(Impact>=0. && Now>=Impact)ResolvePlayerBlow(W,Player,Crowd,Now);
+        Player->CheckMeleeView(Crowd.Pedestrians,Now);
     }
 
     void ResolvePlayerBlow(UWorld* W,ASLRunner* Player,FResidentMotion& Crowd,double Now)

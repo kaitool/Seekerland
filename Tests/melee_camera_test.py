@@ -1,6 +1,7 @@
 """Melee camera and trial. Centimetres, landscape horizontal field of view."""
 from math import radians, exp, sin, cos, tan, atan2, hypot
 from pathlib import Path
+import re
 import unittest
 
 
@@ -54,7 +55,7 @@ class MeleeCamera(unittest.TestCase):
         self.assertIn('Desired==0. && MeleeBlend<.001', RUNNER)
 
     def test_windup_never_tracks_a_moving_target(self):
-        windup = RUNNER.split('void ASLRunner::FrameMelee', 1)[1].split('void ASLRunner::UpdateCameraRig', 1)[0]
+        windup = RUNNER.split('void ASLRunner::FrameMelee', 1)[1].split('\n}', 1)[0]
         for token in ('NM_Standalone', 'if(!bPlayerAttack)return;', 'FMath::Square(95.)',
                       'FMath::Abs(Turn)<=74.', 'StrikeYaw=GetActorRotation().Yaw+Turn;'):
             self.assertIn(token, windup)
@@ -81,6 +82,55 @@ class MeleeCamera(unittest.TestCase):
         self.assertEqual(TRIAL.count('SetIgnoreLookInput(false)'), 1)
         self.assertNotIn('ResetIgnoreLookInput', TRIAL)
         self.assertIn('T.ReleaseLook()', TRIAL.split('case ETrial::Save:')[1])
+
+    def test_fall_and_floor_need_both_clear_bones(self):
+        check = TRIAL.split('auto Visible=', 1)[1].split('++T.CheckedViews', 1)[0]
+        for token in ('if(Strike)return true;', 'Session(World).Walkers',
+                      'Other==T.Target->GetOwner()', 'Other->IsHidden()',
+                      'GetSocketLocation(TEXT("pelvis"))', 'GetSocketLocation(TEXT("neck_01"))',
+                      'SegmentDistToSegmentSafe(Eye,End,Hip,Neck,OnRay,OnBody)',
+                      'Visible(TEXT("pelvis"),&HipBlocker)', 'Visible(TEXT("spine_03"),&ChestBlocker)',
+                      'Strike?(ChestClear || Visible(TEXT("head"))):(HipClear && ChestClear)',
+                      '(!Strike || Side>=70.) && BodyClear'):
+            self.assertIn(token, check)
+        self.assertLess(check.index('LineTraceTestByChannel'), check.index('if(Strike)return true;'))
+        self.assertIn('hip_clear=%d chest_clear=%d hip_blocker=%u chest_blocker=%u', TRIAL)
+
+    def test_perron_foreground_torso_blocks_the_projected_pelvis(self):
+        # The 1280x720 Perron 5/6 trial logged these exact pelvis pixels.
+        # Reconstruct the foreground torso from the pictures at plausible
+        # depths in cm. Sample its axis independently of UE's segment solver.
+        radius = float(re.search(r'DistSquared\(OnRay,OnBody\)>FMath::Square\(([\d.]+)\)', TRIAL)[1])
+        focal = 640/tan(radians(78)/2)
+
+        def camera(pixel, depth):
+            return depth, (pixel[0]-640)*depth/focal, (360-pixel[1])*depth/focal
+
+        def dot(a, b):
+            return sum(x*y for x, y in zip(a, b))
+
+        def blocked(pixel, hip, neck, depth):
+            ray = camera(pixel, 500.)
+            a, b = camera(hip, depth), camera(neck, depth)
+            length2 = dot(ray, ray)
+            if max(dot(a, ray), dot(b, ray)) <= 0 or min(dot(a, ray), dot(b, ray)) >= length2:
+                return False
+            for i in range(101):
+                point = tuple(u+(v-u)*i/100 for u, v in zip(a, b))
+                t = min(1., max(0., dot(point, ray)/length2))
+                if sum((p-t*q)**2 for p, q in zip(point, ray)) <= radius**2:
+                    return True
+            return False
+
+        for pelvis, hip, neck in (((452, 443), (457, 537), (408, 391)),
+                                  ((474, 466), (470, 541), (433, 391))):
+            for depth in (240., 275., 315.):
+                self.assertTrue(blocked(pelvis, hip, neck, depth))
+                self.assertFalse(blocked((1280-pelvis[0], pelvis[1]), hip, neck, depth))
+                self.assertFalse(blocked(pelvis, (hip[0], 310), (neck[0], 160), depth))
+            # Even a nearly aligned figure beyond the subject cannot block it.
+            self.assertFalse(blocked(pelvis, pelvis, (pelvis[0], pelvis[1]-70), 510.))
+            self.assertFalse(blocked(pelvis, hip, neck, -10.))
 
 
 if __name__ == '__main__':

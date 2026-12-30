@@ -71,6 +71,50 @@ class SurveyResult(unittest.TestCase):
 
 
 class Launch(unittest.TestCase):
+    def test_melee_uses_the_clear_shoulder_in_a_crowd(self):
+        code=(SOURCE/'SLRunner.cpp').read_text()
+        logic=code.split('void ASLRunner::CheckMeleeView',1)[1].split('\n}',1)[0]
+        self.assertIn('Player->CheckMeleeView(Crowd.Pedestrians,Now)', (SOURCE/'SLTownLife.inl').read_text())
+        self.assertIn('Now>=MeleeUntil || bMirrorMelee || bManualMelee',logic)
+        self.assertIn('Now+.10',logic)
+        self.assertIn('X>32. || X< -Boom',logic)
+        self.assertIn('FMath::Abs(Delta.Z)>145.',logic)
+        self.assertIn('X)/(85.+Boom)',logic)
+        self.assertIn('X)/(155.+Boom)',logic)
+        self.assertIn('Y>=-Far-36. && Y<=-Near+36.',logic)
+        self.assertLess(logic.index('SweepTestByChannel'),logic.index('bMirrorMelee=true'))
+        self.assertNotRegex(logic,r'SetActor|SetControlRotation|Rig\.right\s*=')
+
+        def mirror(people, shoulder, length, wall=False):
+            blocked=False
+            for x,y,z in people:
+                if x>32 or x< -length or abs(z)>145:
+                    continue
+                width=38*(1+.0074*length)
+                near,far=(width*(d-x)/(d+length) for d in (85,155))
+                if -far-36<=shoulder*y<=-near+36:
+                    return False
+                blocked |= near-36<=shoulder*y<=far+36
+            return blocked and not wall
+        for side in (-1,1):
+            for length in (255,358,420):
+                occluder=(-73,60*side,0)
+                self.assertTrue(mirror([occluder],side,length))
+                self.assertFalse(mirror([occluder],side,length,wall=True))
+                self.assertFalse(mirror([occluder],-side,length))
+                for order in (1,-1):
+                    self.assertFalse(mirror([occluder,(-73,-60*side,0)][::order],side,length))
+                self.assertFalse(mirror([(86,0,0),(-73,side*60,290),(-600,0,0)],side,length))
+                for hz in (15,30,60,90,144):
+                    # Before the first strike reaches its contact frame.
+                    t=math.floor(.18*hz)/hz
+                    m=1-math.exp(-21*t)
+                    dist=38*(1-2*m)*(1+.0074*length*(1-math.exp(-11*t)))
+                    self.assertLess(dist,-70)
+        self.assertIn('Rig.shoulder*(1.-2.*MirrorBlend)',code)
+        self.assertIn('bManualMelee=true',code)
+        self.assertEqual(code.count('MirrorBlend=0.;bMirrorMelee=bManualMelee=false;'),2)
+
     def test_enhanced_input_for_game_and_ui(self):
         # The Enhanced Input subsystem changes mode tags at the first viewport
         # transition. A legacy player input leaves its player reference null.

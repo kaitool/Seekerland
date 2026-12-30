@@ -100,7 +100,7 @@ In den letzten 0,12 Sekunden eines eigenen Schlags kannst du bereits **N** zum P
 
 Beim Ausholen dreht sich die stehende Figur bis zu 74 Grad in deine Blickrichtung. Wer ausweicht, kann den Schlag ins Leere laufen lassen und während des Ausschwingens kontern. Auch ein niedriges Geländer oder eine Person dazwischen kann die Faust abfangen. Bei zwei Treffern im selben Bild zählt der frühere Kontakt. Bei exakt gleicher Zeit hat der NPC Vorrang.
 
-Die Schulterkamera rückt beim Schlag seitlich nach aussen und etwas nach oben. Das erleichtert den Blick auf das Gegenüber und auf den Boden beim Sturz. Unter tiefen Decken und beim Heranzoomen wird die Bewegung kleiner.
+Die Schulterkamera rückt beim Schlag seitlich nach aussen und etwas nach oben. Versperrt eine Person im Vordergrund die Sicht, kann die Kamera für diesen Schlagabtausch auf die freie Gegenseite wechseln. Ein manueller Schulterwechsel hat Vorrang. Das erleichtert den Blick auf das Gegenüber und auf den Boden beim Sturz. Unter tiefen Decken und beim Heranzoomen wird die Bewegung kleiner.
 
 Verfolger können kurz sprinten und bis zu 18 Sekunden dranbleiben. Hinter einer Ecke gehen sie zuerst zur letzten Stelle, an der sie dich gesehen haben. Nähern sie sich diesem Punkt, kann die Suche von 2,25 auf bis zu 4,25 Sekunden dauern. Wer vor dir flieht und sieht, wie du den Weg abschneidest, kann die Richtung wechseln. Beim Umgehen eines Hindernisses behalten sie die gewählte Seite kurz bei. Wenn zwei Personen aus derselben Richtung angreifen, versucht die hintere, zur Seite zu treten. Bei einem K. o. senkt sich die Kamera mit der Figur. Nach der Schwarzblende stehst du im Normalfall am Ausgang des Inselspitals zur Freiburgstrasse. Die Ortsanzeige berücksichtigt den Eingang und die Rampe.
 
@@ -532,7 +532,7 @@ Wähle pro Instanz der Entwicklungsversion eine Zeile aus der Tabelle. Die Probe
 | `-SLCabinTrial` | Bei offener Tür einsteigen, nach Abfahrt hinsetzen, die Fensterseite wechseln und wieder aufstehen. | `SL_CABIN_TRIAL done` |
 | `-SLCabinTrial -SLBusOnly` | Dieselbe Probe gezielt im Bus 19 ausführen. | `SL_CABIN_TRIAL done` |
 
-Bei `-SLStreetTrial` bleibt die manuelle Blicksteuerung während der Probe gesperrt. Für Schlag, Sturz und Bodenlage protokolliert `SL_STREET_VIEW` Blickrichtung, Schulterversatz und die Position des Beckens im Bild. `framed=1` erfordert für alle drei Aufnahmen freie Sicht auf Kopf oder Oberkörper. Prüfe die Bilder zusätzlich von Hand auf Verdeckungen durch Arme, Haare und Kleidung.
+Bei `-SLStreetTrial` bleibt die manuelle Blicksteuerung während der Probe gesperrt. Für Schlag, Sturz und Bodenlage protokolliert `SL_STREET_VIEW` Blickrichtung, Schulterversatz und die Position des Beckens im Bild. Beim Schlag muss der Kopf oder der Oberkörper sichtbar sein. Bei Sturz und Bodenlage verlangt `framed=1` freie Sicht auf Becken und Brust. Die Felder `hip_blocker` und `chest_blocker` nennen die ID eines verdeckenden Passanten. Bei einer freien Sichtlinie steht dort 0. Prüfe die Bilder zusätzlich von Hand auf Verdeckungen durch Arme, Haare und Kleidung.
 
 Die Schlagbewegungen verwenden die vorhandenen RamsterZ-Clips. Für den Sturz liest das Spiel zusätzlich den Knockdown aus MC Sample aus. Die Landungsrollen verwenden die beiden UEFN-Clips für den linken und rechten Fuss. Die Animationspakete müssen lokal im Unreal-Projekt vorhanden sein.
 

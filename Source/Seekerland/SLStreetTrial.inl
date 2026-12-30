@@ -62,8 +62,8 @@ void StreetTrial(ASLRunner* P,APlayerController* PC,UWorld* World)
             const FVector Offset=Eye-P->GetActorLocation();
             const double Side=FMath::Abs(Offset|FRotator(0,Input.Yaw+90.,0).Vector());
             const bool Strike=T.Step==ETrial::Strike;
-            auto Visible=[&](FName Bone){
-                if(!T.Target->DoesSocketExist(Bone))return false;
+            auto Visible=[&](FName Bone,uint32* Blocker=nullptr){
+                if(!T.Target.IsValid() || !T.Target->DoesSocketExist(Bone))return false;
                 const FVector End=T.Target->GetSocketLocation(Bone);
                 FVector2D Pixel;
                 if(!PC->ProjectWorldLocationToScreen(End,Pixel,true) ||
@@ -77,18 +77,47 @@ void StreetTrial(ASLRunner* P,APlayerController* PC,UWorld* World)
                 if(Near.SizeSquared2D()<FMath::Square(16.) && FMath::Abs(Near.Z)<91.)return false;
                 FCollisionQueryParams Query(NAME_None,false,P);
                 Query.AddIgnoredActor(T.Target->GetOwner());
-                return !World->LineTraceTestByChannel(Eye,End,ECC_Visibility,Query);
+                if(World->LineTraceTestByChannel(Eye,End,ECC_Visibility,Query))return false;
+                if(Strike)return true;
+                // Residents have collision disabled. Their pose, unlike the
+                // actor origin, follows a lean or fall across the sight line.
+                for(const auto& Item:SLLanes::Ride::Session(World).Walkers){
+                    auto* Other=Item.Body.Get();
+                    if(!Other || Other==P || Other==T.Target->GetOwner() || Other->IsHidden() ||
+                       FMath::PointDistToSegmentSquared(Other->GetActorLocation(),Eye,End)>250.*250.)continue;
+                    TInlineComponentArray<USkeletalMeshComponent*> Parts(Other);
+                    for(auto* M:Parts){
+                        if(!M->GetSkeletalMeshAsset() || !M->GetName().StartsWith(TEXT("VisualMesh")))continue;
+                        const FVector Hip=M->DoesSocketExist(TEXT("pelvis"))?
+                            M->GetSocketLocation(TEXT("pelvis")):M->GetComponentLocation()+FVector(0,0,90);
+                        const FVector Neck=M->DoesSocketExist(TEXT("neck_01"))?
+                            M->GetSocketLocation(TEXT("neck_01")):Hip+FVector(0,0,58);
+                        if(((Hip-Eye)|Ray)<=0. && ((Neck-Eye)|Ray)<=0.)continue;
+                        if(((Hip-End)|Ray)>=0. && ((Neck-End)|Ray)>=0.)continue;
+                        FVector OnRay,OnBody;
+                        FMath::SegmentDistToSegmentSafe(Eye,End,Hip,Neck,OnRay,OnBody);
+                        if(FVector::DistSquared(OnRay,OnBody)>FMath::Square(25.))continue;
+                        if(Blocker)*Blocker=Other->GetUniqueID();
+                        return false;
+                    }
+                }
+                return true;
             };
+            uint32 HipBlocker=0,ChestBlocker=0;
+            const bool HipClear=!Strike && Visible(TEXT("pelvis"),&HipBlocker);
+            const bool ChestClear=Visible(TEXT("spine_03"),&ChestBlocker);
+            const bool BodyClear=Strike?(ChestClear || Visible(TEXT("head"))):(HipClear && ChestClear);
             const bool InFrame=T.Target.IsValid() && PC->GetViewTarget()==P &&
-                (!Strike || Side>=70.) && (Visible(TEXT("head")) || Visible(TEXT("spine_03"))) &&
                 PC->ProjectWorldLocationToScreen(T.Target->GetSocketLocation(TEXT("pelvis")),Screen,true) &&
                 Screen.X>0. && Screen.Y>0. && Screen.X<Width && Screen.Y<Height &&
+                (!Strike || Side>=70.) && BodyClear &&
                 FMath::Abs(FRotator::NormalizeAxis(Look.Yaw-Input.Yaw))<3. &&
                 FMath::Abs(FRotator::NormalizeAxis(Input.Yaw+20.64489))<2. &&
                 FMath::Abs(Input.Pitch+8.)<2. && Look.Pitch>=-31. && Look.Pitch<=-5.;
             ++T.CheckedViews;T.FramingOK&=InFrame;
-            UE_LOG(LogTemp,Display,TEXT("SL_STREET_VIEW photo=%s ok=%d input=%.1f,%.1f lens=%.1f,%.1f pelvis=%.0f,%.0f side=%.1f"),
-                Label,int(InFrame),Input.Yaw,Input.Pitch,Look.Yaw,Look.Pitch,Screen.X,Screen.Y,Side);
+            UE_LOG(LogTemp,Display,TEXT("SL_STREET_VIEW photo=%s ok=%d input=%.1f,%.1f lens=%.1f,%.1f pelvis=%.0f,%.0f side=%.1f hip_clear=%d chest_clear=%d hip_blocker=%u chest_blocker=%u"),
+                Label,int(InFrame),Input.Yaw,Input.Pitch,Look.Yaw,Look.Pitch,Screen.X,Screen.Y,Side,
+                Strike?-1:int(HipClear),int(ChestClear),HipBlocker,ChestBlocker);
         }
         T.Images.Add(Shot);
         FScreenshotRequest::RequestScreenshot(Shot,false,false,false,FIntRect(),true);
