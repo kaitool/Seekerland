@@ -1,3 +1,5 @@
+#include "SLEichholzUfer.inl"
+
     // Strandweg 45. Surveyed offsets separate the two fronts: the check-in
     // counter faces the approach, the bistro terrace faces the river.
     void CampingEichholz()
@@ -117,6 +119,14 @@
         // first row is where EichZugang joins the terrace from the river walk.
         const V Tables[]={{-845,-990,679.2},{-534,-990,681},{-226,-990,675.9},{420,-990,671.5},
                           {728,-990,666.6},{-1100,-1470,664.2},{-727,-1470,662.5},{-350,-1470,660.8}};
+        // The three unoccupied picnic tables behind the path fork use the
+        // measured café set. Keep the old timber seats if it isn't installed.
+        const TCHAR* Woven=TEXT("/Game/PatioGardenCafe8/Meshes/SM_A_03_Woven_Cafe_Bistro_Chair.SM_A_03_Woven_Cafe_Bistro_Chair");
+        const TCHAR* Parasol=TEXT("/Game/PatioGardenCafe8/Meshes/SM_A_04_Striped_Canvas_Market_Umbrella.SM_A_04_Striped_Canvas_Market_Umbrella");
+        const TCHAR* Mug=TEXT("/Game/TerrazzoCafeCounterStarter/Meshes/SM_TerrazzoCafeCounterStarter_MugStoneware.SM_TerrazzoCafeCounterStarter_MugStoneware");
+        const TCHAR* Saucer=TEXT("/Game/TerrazzoCafeCounterStarter/Meshes/SM_TerrazzoCafeCounterStarter_CupSaucerPair.SM_TerrazzoCafeCounterStarter_CupSaucerPair");
+        const TCHAR* Napkin=TEXT("/Game/ParisianStreet/Meshes/SM_SeatingKit_Napkin_C.SM_SeatingKit_Napkin_C");
+        const bool Wicker=Draw && SLFab::Exists(Woven),Striped=Draw && SLFab::Exists(Parasol);
         int Index=0;
         for(const V& Q:Tables){
             const double U=Q.X,D=Q.Y,H=Q.Z;
@@ -127,6 +137,10 @@
             for(double K:{-1.,1.}){
                 for(double S:{-1.,1.})
                     Box(PowderSteel,U+K*34-2,U+K*34+2,D+S*29-2,D+S*29+2,H-8,H+69);
+                if(Index>=5 && Wicker){
+                    QuartierProp(Woven,Q+V(68*K,0,-1.3),90.,90.*K,49.);
+                    continue;
+                }
                 const double A=U+65*K;
                 Box(WornWood,A-16,A+16,D-18,D+18,H+41,H+44);
                 Box(WornWood,A+K*16-2,A+K*16+2,D-18,D+18,H+59,H+79);
@@ -138,8 +152,26 @@
             if(Index<5){
                 QuartierProp(TEXT("/Game/RestaurantScene/Meshes/SM_Plate.SM_Plate"),Q+V(-20,8,75),3.,11.*Index,27.);
                 QuartierProp(TEXT("/Game/RestaurantScene/Meshes/SM_CoffeMug.SM_CoffeMug"),Q+V(21,-15,75),11.,39.*Index,15.);
+            }else if(Index==5){
+                if(SLFab::Exists(FCafeKit::Jug))QuartierProp(FCafeKit::Jug,Q+V(-20,-16,75),17.2,24.,15.6);
+                if(SLFab::Exists(FCafeKit::Tarts))QuartierProp(FCafeKit::Tarts,Q+V(8,14,75),5.6,0.,47.);
+                if(SLFab::Exists(Mug))QuartierProp(Mug,Q+V(24,-16,75),9.5,7.,12.);
+            }else if(Index==6){
+                if(SLFab::Exists(FCafeKit::Kettle))QuartierProp(FCafeKit::Kettle,Q+V(0,-16,75),19.,-6.,24.);
+                if(SLFab::Exists(Saucer))for(double S:{-1.,1.})
+                    QuartierProp(Saucer,Q+V(S*23,5,75),7.4,90.*S,15.);
+                if(SLFab::Exists(Napkin))QuartierProp(Napkin,Q+V(0,22,75),.54,4.,16.5);
+            }else{
+                if(SLFab::Exists(FCafeKit::Paperback))QuartierProp(FCafeKit::Paperback,Q+V(17,14,75),2.5,-17.,20.);
+                if(SLFab::Exists(Mug))QuartierProp(Mug,Q+V(25,-13,75),9.5,-36.,12.);
+                if(SLFab::Exists(FCafeKit::Glass))QuartierProp(FCafeKit::Glass,Q+V(-21,-3,75),7.5,0.,7.5);
             }
             const V P=Q-V(0,91,0);
+            if(Index>=5 && Striped){
+                QuartierProp(Parasol,P-V(0,0,3.6),264.2,0.,276.);
+                ++Index;
+                continue;
+            }
             Rod(Graphite,P-V(0,0,11),P+V(0,0,6),23,14);
             Rod(Bronze,P,P+V(0,0,265),2.8,7);
             auto Rim=[&](int I,double R,double Z){

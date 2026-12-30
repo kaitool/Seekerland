@@ -27,6 +27,7 @@
                 continue;
             }
 #elif defined(SL_QUARTIER_TRIM)
+#include "SLUniHoefe.inl"
             if(Site.X> -126000. && Site.X< -121000. && Site.Y> -49200. && Site.Y< -46800.){
                 const FVector U=FVector(-1682,-1901,0).GetSafeNormal2D();
                 const FVector Q=Site-FVector(-124016,-47125,0);
@@ -193,7 +194,11 @@
             Rod(Honey,V(X,-287,6431),V(X,-287,6425),15.,16);
         }
         QuartierProp(TEXT("/Game/RestaurantScene/Meshes/SM_NapkinDispenser.SM_NapkinDispenser"),V(814,-299,6296),17,26.);
-        QuartierProp(TEXT("/Game/RestaurantScene/Meshes/SM_CoffeMug.SM_CoffeMug"),V(681,-292,6296),10,149.);
+        if(SLFab::Exists(FUniKit::Cup))QuartierProp(FUniKit::Cup,V(686,-292,6296),7.4,149.,15.);
+        else QuartierProp(TEXT("/Game/RestaurantScene/Meshes/SM_CoffeMug.SM_CoffeMug"),V(681,-292,6296),10,149.);
+        if(SLFab::Exists(FCafeKit::Espresso))QuartierProp(FCafeKit::Espresso,V(746,-307,6296),44.5,0.,83.);
+        if(SLFab::Exists(FCafeKit::Tarts))QuartierProp(FCafeKit::Tarts,V(651,-307,6296),5.6,0.,44.);
+        if(SLFab::Exists(FCafeKit::Glass))QuartierProp(FCafeKit::Glass,V(841,-296,6296),8.,24.,8.);
         QuartierProp(TEXT("/Game/RestaurantScene/Meshes/SM_PlantPot.SM_PlantPot"),V(603,-305,6296),44,21.,37.);
 
         // Salmon brick, cut surrounds, paired shutters and drip ledges.
@@ -297,6 +302,8 @@
         for(int J=0;J<5;++J)Box(Alloy,44+J*98,51+J*98,10,18,6170,6418);
         Box(Honey,45,444,12,20,6382,6387);
         Box(WalnutSeat,154,436,7,46,6268,6275);
+        if(SLFab::Exists(FUniKit::Novel))QuartierProp(FUniKit::Novel,V(190,32,6275),2.82,-12.,20.);
+        if(SLFab::Exists(FUniKit::Folio))QuartierProp(FUniKit::Folio,V(293,32,6275),3.36,7.,20.);
         Letter(TEXT("KIOSK"),V(243,99,6447),19,FColor(56,63,58));
         for(int J=0;J<6;++J){
             const double X=169.+J*44.;

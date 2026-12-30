@@ -125,8 +125,9 @@ struct FReitWalk
         if(SampleTime>0.){
             const float WallMs=float((TickTime-SampleTime)*1000.);
             DeltaMS.Add(WallMs);
-            if(WallMs>50.f)UE_LOG(LogTemp,Display,TEXT("SL_WALK_SLOW target=%d m=%.1f ms=%.2f x=%.0f y=%.0f z=%.0f"),
-                Waypoint,Travel*.01,WallMs,Pos.X,Pos.Y,Pos.Z);
+            if(WallMs>50.f)UE_LOG(LogTemp,Display,TEXT("SL_WALK_SLOW target=%d m=%.1f ms=%.2f x=%.0f y=%.0f z=%.0f game_ms=%.2f render_ms=%.2f rhi_ms=%.2f"),
+                Waypoint,Travel*.01,WallMs,Pos.X,Pos.Y,Pos.Z,FPlatformTime::ToMilliseconds(GGameThreadTime),
+                FPlatformTime::ToMilliseconds(GRenderThreadTime),FPlatformTime::ToMilliseconds(GRHIThreadTime));
         }
         SampleTime=TickTime;
         LastTime=Now;Previous=Pos;++Frames;
@@ -406,6 +407,12 @@ struct FReitWalk
                     TEXT("WelleOben34"),TEXT("WellePerron34")})
                     for(const auto& View:Views)if(FCString::Strcmp(Name,View.Label)==0){Selected.Add(View);break;}
                 if(FParse::Param(FCommandLine::Get(),TEXT("SLFabPhotos"))){
+                    Selected.Add(FFrame{TEXT("Buecherhof"),{-108593,-41338,6330},{-109598,-40958,6360},97.f,116});
+                    Selected.Add(FFrame{TEXT("Teegarten"),{-100305,-46007,6263},{-100380,-45520,6207},92.f,116});
+                    Selected.Add(FFrame{TEXT("FalkenKaffee"),{-124535,-47638,6363},{-124724,-47465,6325},81.f,163});
+                    Selected.Add(FFrame{TEXT("KiesuferBoote"),{43130,135113,649},{43513,134500,591},76.f,103});
+                    Selected.Add(FFrame{TEXT("SchoenauPumpe"),{-44998,140084,694},{-45126,140681,647},75.f,93});
+                    Selected.Add(FFrame{TEXT("SeriniGarten"),{27835,150390,795},{27206,150362,770},80.f,137});
                     Selected.Add(FFrame{TEXT("HofFruehstueck"),{-49545,10179,516},{-50154,9810,469},77.f,199});
                     Selected.Add(FFrame{TEXT("MarktFenster"),{-53286,-16222,4320},{-52941,-17578,4850},85.f,187});
                     Selected.Add(FFrame{TEXT("KramFenster"),{-25315,-16112,4110},{-25327,-14712,4670},85.f,24});

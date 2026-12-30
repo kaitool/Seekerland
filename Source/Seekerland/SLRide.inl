@@ -39,7 +39,7 @@ struct FVehicle
     double Axles=104., Accel=175., Decel=435.;
     double TopSpeed=0.,SteerLock=0.,LateralGrip=0.,Damage=0.,ImpactAfter=0.;
     uint8 Scuffs=0;
-    int Package=0;
+    int Package=0,Chassis=INDEX_NONE;
     bool Ignited=false;
     TWeakObjectPtr<USLBernMesh> Accent;
     bool Occupied=false, Kerbside=false;
@@ -125,8 +125,32 @@ struct FRunout
 struct FSession
 {
     TWeakObjectPtr<ASLChaosCar> Chaos;
-    TSharedPtr<FStreamableHandle> ChassisLoad;
-    bool RequestedChassis=false;
+    // Warm just the two most recent nearby models. An idle pedestrian
+    // should not pin every skeletal car and its physics data for the session.
+    struct FDoorLoad
+    {
+        TSharedPtr<FStreamableHandle> Handle;
+        int32 Model=INDEX_NONE;
+        double Until=0.;
+    };
+    FDoorLoad Prefetch[2];
+    double NextDoorLoad=0.,NextWalkerSample=0.;
+    FVector WalkerEye=FVector::ZeroVector;
+    void WarmDoor(int32 Model,double Now){
+        bool Ready=false;
+        for(auto& Slot:Prefetch){
+            if(Slot.Model==Model && Model!=INDEX_NONE){
+                Slot.Until=Now+12.;
+                Ready=true;
+            }else if(Slot.Model!=INDEX_NONE && Now>Slot.Until)Slot=FDoorLoad{};
+        }
+        if(Ready || Model==INDEX_NONE || Now<NextDoorLoad || !UAssetManager::IsInitialized())return;
+        auto& Oldest=Prefetch[Prefetch[1].Until<Prefetch[0].Until?1:0];
+        Oldest.Handle=ASLChaosCar::Preload(Model);
+        Oldest.Model=Model;
+        Oldest.Until=Now+12.;
+        NextDoorLoad=Now+.35;
+    }
     TArray<TWeakObjectPtr<UBoxComponent>> ChaosHulls;
     TArray<FRunout> Runouts;
     TArray<TPair<TWeakObjectPtr<ASLChaosCar>,FVector>,TInlineAllocator<2>> ChaosVelocities;
@@ -231,6 +255,12 @@ void TrackPedestrian(AActor* A)
 
 void SampleWalkers(FSession& S,const FVector& Eye,double Now)
 {
+    // Prediction samples at 13 Hz. The narrow phase always reads live
+    // transforms. Refresh immediately on a jump or a fast vehicle approach.
+    if(Now<S.NextWalkerSample && S.NextWalkerSample-Now<=.076 &&
+       FVector::DistSquared2D(S.WalkerEye,Eye)<FMath::Square(380.))return;
+    S.NextWalkerSample=Now+.075;
+    S.WalkerEye=Eye;
     for(auto& Item:S.Walkers){
         auto* A=Item.Body.Get();
         if(!A || A->IsHidden() || FVector::DistSquared2D(Eye,A->GetActorLocation())>FMath::Square(3500.)){
@@ -396,6 +426,7 @@ FVehicle& Park(AActor* A,int I,const TArray<USceneComponent*>& Wheels,const FKer
         if(FApp::CanEverRender())AutomotiveGlass(Model);
         Car.Half=Bounds.GetExtent();
         const FString Name=Model->GetStaticMesh()->GetName();
+        Car.Chassis=ASLChaosCar::ModelIndex(Name);
         const bool Sport=Name==TEXT("SM_SportsCar"), Truck=Name==TEXT("SM_Pickup"), SUV=Name==TEXT("SM_SUV");
         Car.SportsCar=Sport;
         Car.ModelName=Sport?TEXT("Sportwagen"):Truck?TEXT("Pickup"):SUV?TEXT("SUV"):TEXT("Kompaktwagen");
@@ -681,7 +712,8 @@ void TryBodyRoll(FSession& S,FVehicle& Car,UWorld* W,const FCollisionQueryParams
 
 int Nearest(FSession& S,UWorld* W,ASLRunner* P)
 {
-    int Pick=INDEX_NONE;
+    int Pick=INDEX_NONE,ClosestModel=INDEX_NONE;
+    double ClosestGap=1450.;
     // The courtyard arrival is just over twelve metres from the courier
     // bike. The longer hint range never extends the physical door reach.
     double Best=174., GuideRange=1500.;
@@ -694,10 +726,6 @@ int Nearest(FSession& S,UWorld* W,ASLRunner* P)
         AActor* A=Car.Object.Get();
         if(!A || !Car.Block.IsValid() || FVector::DistSquared2D(A->GetActorLocation(),Here)>FMath::Square(4700.))continue;
         if(Car.Ready && (A->IsHidden() || S.Active!=INDEX_NONE || FVector::DistSquared2D(A->GetActorLocation(),Here)>FMath::Square(1900.)))continue;
-        if(!Car.Bike && !S.RequestedChassis && UAssetManager::IsInitialized()){
-            S.RequestedChassis=true;
-            S.ChassisLoad=ASLChaosCar::Preload();
-        }
         if(!Car.Ready && Now<Car.RetryAt)continue;
         FCollisionQueryParams Q(NAME_None,false);
         Q.AddIgnoredActor(A);
@@ -731,6 +759,10 @@ int Nearest(FSession& S,UWorld* W,ASLRunner* P)
         const double Gap=FMath::Abs(Local.Y)-Car.Half.Y;
         const double Along=FMath::Max(0.,FMath::Abs(Local.X)-Car.Half.X*.82);
         const double Dist=FMath::Sqrt(Along*Along+Gap*Gap);
+        if(Car.Chassis!=INDEX_NONE && Dist<ClosestGap){
+            ClosestModel=Car.Chassis;
+            ClosestGap=Dist;
+        }
         const bool Rack=Car.Kerbside && Car.Bike;
         // A bicycle can be reached from either end as well as the saddle.
         // The same sight line and full rider sweep still guard the mount.
@@ -748,6 +780,7 @@ int Nearest(FSession& S,UWorld* W,ASLRunner* P)
         }
         if(Side){Best=Dist;Pick=I;}
     }
+    S.WarmDoor(ClosestModel,Now);
     return Pick;
 }
 

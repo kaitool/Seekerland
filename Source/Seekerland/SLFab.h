@@ -69,6 +69,14 @@ namespace SLFab
         TEXT("/Game/ChaosDrift/Blueprints/ChaosDriftVehicles/Interceptor/Physics/CT_TorqueCurve_Interceptor"),
         TEXT("/Game/ChaosDrift/Blueprints/ChaosDriftVehicles/Tuner/Physics/CT_TorqueCurve_TunerCar"),
         TEXT("/Game/PatioGardenCafe8/Meshes/SM_A_04_Striped_Canvas_Market_Umbrella"),
+        TEXT("/Game/ParisianStreet/Meshes/SM_BookKit_Leather_B"),
+        TEXT("/Game/ParisianStreet/Meshes/SM_BookKit_Paperback_D"),
+        TEXT("/Game/ParisianStreet/Meshes/SM_SeatingKit_Napkin_C"),
+        TEXT("/Game/PatioGardenCafe8/Meshes/SM_A_01_Slatted_Teak_Garden_Bench"),
+        TEXT("/Game/PatioGardenCafe8/Meshes/SM_A_06_Hanging_Lantern_Bollard_Post"),
+        TEXT("/Game/PatioGardenCafe8/Meshes/SM_A_07_Stone_Garden_Water_Fountain"),
+        TEXT("/Game/TerrazzoCafeCounterStarter/Meshes/SM_TerrazzoCafeCounterStarter_TblRoundTrav"),
+        TEXT("/Game/TerrazzoCafeCounterStarter/Meshes/SM_TerrazzoCafeCounterStarter_ChairSculptWd"),
     };
 #endif
 }

@@ -1,6 +1,6 @@
 // Included in FTownAction. Active only in standalone exploration. Keep the
 // route clock suspended until the resident physically walks back to the pause.
-enum class EResponse : uint8 { Flee, Pursue, Return };
+enum class EResponse : uint8 { Flee, Pursue, Return, ClearLane };
 struct FResponse
 {
     TWeakObjectPtr<AActor> Actor;
@@ -17,6 +17,8 @@ struct FResponse
     double RecoilTime=-1., RecoilDone=0., RecoilLength=24.;
     double SearchYaw=0., SprintUntil=0., Speed=0.;
     FVector Escape=FVector::ZeroVector;
+    FVector Refuge=FVector::ZeroVector;
+    TWeakObjectPtr<AActor> Hazard;
     double PlanAt=0., ReactionAt=0., PivotUntil=0., Nerve=0., RestUntil=0.;
     double BypassUntil=0., CheckHandAt=0.;
     double LastDetour=-1., DetourStart=0., BestGap=0.;
@@ -85,7 +87,7 @@ bool ClearPunch(const FResidentMotion& Crowd,AActor* Source,AActor* Target,
 // The visual child has collision disabled. Use a body volume in addition to
 // floor support, with separate checks for other visual actors and live traffic.
 static bool LaneFree(const FResidentMotion& Crowd,AActor* Self,ASLRunner* Player,
-                     FVector A,FVector B,double Radius)
+                     FVector A,FVector B,double Radius,const AActor* Leaving=nullptr)
 {
     const FVector Segment(B.X-A.X,B.Y-A.Y,0);
     const double Segment2=Segment.SizeSquared();
@@ -107,16 +109,50 @@ static bool LaneFree(const FResidentMotion& Crowd,AActor* Self,ASLRunner* Player
         if(Other && Other!=Self && !Other->IsHidden() && Crowded(Other->GetActorLocation(),Radius+35.))return false;
     }
     const auto& Roads=SLLanes::Ride::Session(Self->GetWorld());
-    for(const auto& Car:Roads.Traffic)
-        if(SLLanes::Ride::Touch(Car,A,FVector::ForwardVector,FVector(Radius+5.,Radius+5.,88.),
-                               Car.Velocity*.18-(B-A)))return false;
+    const FVector Hull(Radius+5.,Radius+5.,88.);
+    auto ClearOf=[&](const SLLanes::Ride::FTraffic& Car){
+        const auto* Unit=Car.Unit.Get();
+        if(!Unit || Unit==Leaving || Unit->IsHidden())return true;
+        // Project the whole path, including the traffic look-ahead, into a
+        // world-axis box before asking for the oriented sweep. Keep even the
+        // corner of a long articulated segment in the candidate set.
+        const FVector Centre=Unit->GetActorLocation();
+        const double Reach=Car.Half.X+Car.Half.Y+Hull.X;
+        if(Centre.X<MinX-Reach-FMath::Max(0.,Car.Velocity.X*.18) ||
+           Centre.X>MaxX+Reach-FMath::Min(0.,Car.Velocity.X*.18) ||
+           Centre.Y<MinY-Reach-FMath::Max(0.,Car.Velocity.Y*.18) ||
+           Centre.Y>MaxY+Reach-FMath::Min(0.,Car.Velocity.Y*.18))return true;
+        return !SLLanes::Ride::Touch(Car,A,FVector::ForwardVector,Hull,Car.Velocity*.18-(B-A));
+    };
+    for(const auto& Car:Roads.Traffic)if(!ClearOf(Car))return false;
+    // The active vehicle leaves its lane timer on takeover. A driver and
+    // a rolling car after a bail-out still occupy more space than a capsule.
+    auto ClearOfRide=[&](int32 I,FVector Motion){
+        if(!Roads.Vehicles.IsValidIndex(I))return true;
+        const auto& V=Roads.Vehicles[I];
+        SLLanes::Ride::FTraffic Car;
+        Car.Unit=V.Object;Car.Half=V.Half;Car.Velocity=Motion;
+        return ClearOf(Car);
+    };
+    // For a fall, the impacting car already intersects the actor. Exclude
+    // that one sweep only. Other lanes, cars and footpaths remain solid.
+    const bool ContactProbe=!Player && !Leaving;
+    if(Roads.Vehicles.IsValidIndex(Roads.Active) &&
+       !(ContactProbe && Roads.PassedWalkers.Contains(TWeakObjectPtr<AActor>(Self)))){
+        const auto* Mount=Roads.Vehicles[Roads.Active].Object.Get();
+        if(Mount && !ClearOfRide(Roads.Active,Roads.Chaos.IsValid()?Roads.Chaos->Velocity:
+                                  Mount->GetActorForwardVector()*Roads.Speed))return false;
+    }
+    for(const auto& Roll:Roads.Runouts)
+        if(Roll.Solver.IsValid() && !(ContactProbe && Roll.Passed.Contains(TWeakObjectPtr<AActor>(Self))) &&
+           !ClearOfRide(Roll.Index,Roll.Solver->Velocity))return false;
     return true;
 }
 
 static bool GroundStep(const FResidentMotion& Crowd,AActor* Self,ASLRunner* Player,
-                       FVector A,FVector& B,double Radius=32.)
+                       FVector A,FVector& B,double Radius=32.,const AActor* Leaving=nullptr)
 {
-    if(!LaneFree(Crowd,Self,Player,A,B,Radius))return false;
+    if(!LaneFree(Crowd,Self,Player,A,B,Radius,Leaving))return false;
     UWorld* W=Self->GetWorld();
     FCollisionQueryParams Params(NAME_None,false,Self);
     // LaneFree already tests the player's capsule in the horizontal plane.
@@ -205,6 +241,24 @@ bool VehicleHit(FResidentMotion& Crowd,AActor* Walker,ASLRunner* Driver,FVector 
     return true;
 }
 
+FResponse* SaveRoute(USkeletalMeshComponent* Mesh)
+{
+    auto* Person=Mesh->GetOwner();
+    auto* Node=Mesh->GetSingleNodeInstance();
+    if(!Node || !Node->GetCurrentAsset())return nullptr;
+    auto* R=&Responses.AddDefaulted_GetRef();
+    R->Actor=Person; R->Body=Mesh; R->Home=Person->GetActorLocation();
+    R->Facing=Person->GetActorRotation();
+    R->Height=FMath::Clamp(R->Home.Z-Mesh->GetComponentLocation().Z,0.,135.);
+    R->Original=Node->GetCurrentAsset();
+    R->Loop=Node->IsLooping(); R->Playing=Node->IsPlaying();
+    R->Position=Node->GetCurrentTime(); R->Rate=Node->GetPlayRate();
+    R->Trail.Reserve(96);
+    R->Lead=Responses.Num()&1;
+    R->Nerve=double((Person->GetUniqueID()*2654435761u)>>24)/255.;
+    return R;
+}
+
 void Respond(USkeletalMeshComponent* Mesh,ASLRunner* Player,bool Group,bool Down,double Now,double Recovery,
              bool Witness=false)
 {
@@ -214,18 +268,8 @@ void Respond(USkeletalMeshComponent* Mesh,ASLRunner* Player,bool Group,bool Down
         // The nearest observers may run, but cannot occupy the four slots
         // reserved for a later direct hit and the victim's partner.
         if(Responses.Num()>=4 && (Witness || Responses.Num()>=8))return;
-        auto* Node=Mesh->GetSingleNodeInstance();
-        if(!Node || !Node->GetCurrentAsset())return;
-        R=&Responses.AddDefaulted_GetRef();
-        R->Actor=Person; R->Body=Mesh; R->Home=Person->GetActorLocation();
-        R->Facing=Person->GetActorRotation();
-        R->Height=FMath::Clamp(R->Home.Z-Mesh->GetComponentLocation().Z,0.,135.);
-        R->Original=Node->GetCurrentAsset();
-        R->Loop=Node->IsLooping(); R->Playing=Node->IsPlaying();
-        R->Position=Node->GetCurrentTime(); R->Rate=Node->GetPlayRate();
-        R->Trail.Reserve(96);
-        R->Lead=Responses.Num()&1;
-        R->Nerve=double((Person->GetUniqueID()*2654435761u)>>24)/255.;
+        R=SaveRoute(Mesh);
+        if(!R)return;
     }else{
         // A hit interrupts both a wind-up and the open arm after a parry.
         for(int32 I=Layers.Num()-1;I>=0;--I){
@@ -237,6 +281,7 @@ void Respond(USkeletalMeshComponent* Mesh,ASLRunner* Player,bool Group,bool Down
         }
     }
     if(Opponent.Get()!=Player){Opponent=Player;LastBlow=-20.;Evading=DefenceUntil=-1.;}
+    R->Hazard.Reset();
     R->Mode=Down?EResponse::Return:Group?EResponse::Pursue:EResponse::Flee;
     R->LastSeen=Player->GetActorLocation();
     R->ReactionAt=R->PlanAt=Now;
@@ -544,8 +589,11 @@ void TakeBlow(ASLRunner* Player,FVector Away,double Now,const FResidentMotion& C
     CounterHit(Player,Away,Knockout);
 }
 
+#include "SLStreetSafety.inl"
+
 void Encounter(UWorld* W,APlayerController* PC,ASLRunner* Player,FResidentMotion& Crowd,double Now,bool Explore)
 {
+    if(Explore && Player)WatchRoad(W,Player,Crowd,Now);
     if(Responses.IsEmpty()){DefenceUntil=-1.;LowerGuard();return;}
     auto Active=[&](){
         return Explore && Player && Player==Opponent.Get() && !Player->IsHidden() &&
@@ -567,6 +615,14 @@ void Encounter(UWorld* W,APlayerController* PC,ASLRunner* Player,FResidentMotion
         const FVector Chest=Feet+FVector(0,0,123);
         const FVector ToPlayer=Player?Player->GetActorLocation()-Here:FVector::ZeroVector;
         const double Range=ToPlayer.Size2D();
+        if(R.Mode==EResponse::ClearLane){
+            if(Explore && StepAside(R,Crowd,Player,A,Now,Here,Feet))continue;
+            R.Mode=EResponse::Return;
+            UE_LOG(LogTemp,Verbose,TEXT("SL_LANE return=%u moved_cm=%.1f seconds=%.2f"),
+                A->GetUniqueID(),FVector::Dist2D(Here,R.Home),Now-R.ReactionAt);
+            R.Hazard.Reset();
+            R.StepAt=Now;
+        }
         const bool ActiveNow=Active() && Range<2950. && FMath::Abs(ToPlayer.Z)<220.;
         const bool Chasing=R.Mode==EResponse::Pursue;
         if(!ActiveNow || Now>=R.Until || R.Trail.Num()>=448){

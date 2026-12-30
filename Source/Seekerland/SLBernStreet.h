@@ -8117,8 +8117,14 @@ struct FBuilder
         auto* ChairMesh=Prop(TEXT("/Game/RestaurantScene/Meshes/SM_Chair.SM_Chair"));
         auto* MugMesh=Prop(TEXT("/Game/RestaurantScene/Meshes/SM_CoffeMug.SM_CoffeMug"));
         auto* PlantMesh=Prop(TEXT("/Game/RestaurantScene/Meshes/SM_PlantPot.SM_PlantPot"));
-        auto* SmallCar=Prop(TEXT("/Game/VehicleVarietyPack/Meshes/SM_Hatchback.SM_Hatchback"));
-        auto* EstateCar=Prop(TEXT("/Game/VehicleVarietyPack/Meshes/SM_SUV.SM_SUV"));
+        // A parked car is an interactive object in standalone simulation,
+        // even when there is no viewport. Keep decorative loads render-only.
+        auto RoadCar=[this,Visual](const TCHAR* Path)->UStaticMesh*{
+            return Visual || (Host && Host->GetNetMode()==NM_Standalone)?
+                SLFab::Load<UStaticMesh>(Path):nullptr;
+        };
+        auto* SmallCar=RoadCar(TEXT("/Game/VehicleVarietyPack/Meshes/SM_Hatchback.SM_Hatchback"));
+        auto* EstateCar=RoadCar(TEXT("/Game/VehicleVarietyPack/Meshes/SM_SUV.SM_SUV"));
         Frame(V(-92110,-21346,4090),V(-86451,-22739,4090));
         auto* Press=Prop(TEXT("/Game/RestaurantScene/Meshes/SM_NewsPaper.SM_NewsPaper"));
         // Centre models using their authored bounds. This also handles top pivots on pendant lamps.
@@ -14659,8 +14665,8 @@ inline void Build(AGameStateBase* Clock, UMaterialInterface* Paving)
         FBuilder Viaduct; Viaduct.Share(B); Viaduct.ValleyBridge(true); Viaduct.Commit(StoneMat,Master,41000.f);
         FBuilder Tower; Tower.Share(B); Tower.WKS(); Tower.Commit(StoneMat,Master,36600.f);
         FBuilder West; West.Share(B); West.Kocherpark(); West.GleisKnoten(); West.Commit(StoneMat,Master,33000.f);
-        FBuilder Schoenau; Schoenau.Share(B); Schoenau.Schoenausteg(); Schoenau.SchoenauBrunnen(); Schoenau.Commit(StoneMat,Master,44000.f);
-        FBuilder Grove; Grove.Share(B); Grove.Eichholz(); Grove.Commit(StoneMat,Master,21000.f);
+        FBuilder Schoenau; Schoenau.Share(B); Schoenau.Schoenausteg(); Schoenau.SchoenauBrunnen(); Schoenau.PumpwerkGarten(); Schoenau.Commit(StoneMat,Master,44000.f);
+        FBuilder Grove; Grove.Share(B); Grove.Eichholz(); Grove.KiesuferRast(); Grove.Commit(StoneMat,Master,21000.f);
         FBuilder Park; Park.Share(B); Park.Baerenpark(); Park.BearSteps(BearLift(Clock,StoneMat,Master)); Park.AltesDepot(); Park.Commit(StoneMat,Master,42500.f);
         {FBuilder Q;Q.Share(B);Q.SchweizerhofLounge();Q.Commit(StoneMat,Master,33500.f);}
         {FBuilder Q;Q.Share(B);Q.Landolt24();Q.Commit(StoneMat,Master,18500.f);}

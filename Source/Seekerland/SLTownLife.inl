@@ -753,7 +753,9 @@ struct FTownLife
         static constexpr int32 Visits=6;
         FVisit Day[Visits];
         double Period=0.,Paused=0.,Welcome=-100.,AlertUntil=-100.,Voice=0.;
-        int32 Preferred=INDEX_NONE, KeeperBay=INDEX_NONE;
+        int32 Preferred=INDEX_NONE, KeeperBay=INDEX_NONE, KeeperIndex=INDEX_NONE;
+        double KeeperRetry=0.;
+        FVector MinFeet=FVector::ZeroVector,MaxFeet=FVector::ZeroVector;
         double Waited=0.;
         EDuty Duty=EDuty::Regular;
         bool Outdoors=false,Ticket=false;
@@ -762,6 +764,11 @@ struct FTownLife
         void SetUp(const FRoute& R,const TCHAR* Name){
             for(int32 I=0;I<int32(UE_ARRAY_COUNT(Ride::Bays));++I)
                 if(R.Job==FName(Ride::Bays[I].Keeper)){KeeperBay=I;break;}
+            // The largest admission horizon for a new resident is 63 m.
+            // Inflate once, including the 2.5 vertical weighting in Nearby.
+            const FVector Margin(6301.,6301.,2521.);
+            MinFeet=R.A.ComponentMin(R.B)-Margin;
+            MaxFeet=R.A.ComponentMax(R.B)+Margin;
             // Do not consume the placement stream when adding pauses. Duplicate
             // stop jobs (northbound/southbound) have independent seed positions.
             uint32 Seed=2166136261u;
@@ -795,6 +802,10 @@ struct FTownLife
         }
     };
     TArray<FRoutine> Diary;
+    // These retain their allocation between polls. The route table is much
+    // larger than the pool of active residents.
+    TArray<int32> Current;
+    TArray<uint8> Wanted;
     struct FSlot
     {
         TWeakObjectPtr<AActor> Owner, Person;
@@ -1168,8 +1179,8 @@ struct FTownLife
         // Poll only. A conversation is one admission/eviction, never two singles.
         struct FGroup { int32 First,Count; double Cost,Range; bool Keep; };
         TArray<FGroup,TInlineAllocator<64>> Groups;
-        TArray<int32,TInlineAllocator<64>> Current;
-        Current.Init(INDEX_NONE,Routes.Num());
+        Current.SetNumUninitialized(Routes.Num());
+        for(auto& Value:Current)Value=INDEX_NONE;
         for(int32 I=0;I<Capacity;++I)
             if(Slots[I].Route!=INDEX_NONE) Current[Slots[I].Route]=I;
         const FVector Feet=P-FVector(0,0,90);
@@ -1180,6 +1191,15 @@ struct FTownLife
             bool Keep=false,InFront=false;
             for(int32 J=I;J<I+Count;++J){
                 const FRoute& R=Routes[J];
+                // Never cull a resident or a conversation partner before the
+                // visibility and reaction checks. An off-route person can be
+                // far from the position where the walk was suspended.
+                if(!Resident && Current[J]==INDEX_NONE && Count==1){
+                    const auto& Bounds=Diary[J];
+                    if(Feet.X<Bounds.MinFeet.X || Feet.X>Bounds.MaxFeet.X ||
+                       Feet.Y<Bounds.MinFeet.Y || Feet.Y>Bounds.MaxFeet.Y ||
+                       Feet.Z<Bounds.MinFeet.Z || Feet.Z>Bounds.MaxFeet.Z)continue;
+                }
                 const FVector Near=R.A==R.B?R.A:FMath::ClosestPointOnSegment(Feet,R.A,R.B);
                 FVector Delta=Near-Feet;
                 Delta.Z*=2.5; // discriminate between platform and lower arcade
@@ -1204,8 +1224,8 @@ struct FTownLife
             if(A.Keep!=B.Keep) return A.Keep;
             return A.Cost!=B.Cost?A.Cost<B.Cost:A.First<B.First;
         });
-        TArray<uint8,TInlineAllocator<64>> Wanted;
-        Wanted.Init(0,Routes.Num());
+        Wanted.SetNumUninitialized(Routes.Num());
+        for(auto& Value:Wanted)Value=0;
         int32 Left=Capacity,Distant=0;
         for(const FGroup& G:Groups){
             if(Left<G.Count) continue;
@@ -1338,8 +1358,8 @@ struct FTownLife
         }
         if(!Active) return;
         const bool Explore=W->GetNetMode()==NM_Standalone && Field->Phase==ESLRound::Explore;
-        auto* Local=Explore?W->GetFirstPlayerController():nullptr;
-        const auto* View=W->GetFirstPlayerController();
+        auto* View=W->GetFirstPlayerController();
+        auto* Local=Explore?View:nullptr;
         const FVector Observer=View && View->PlayerCameraManager?View->PlayerCameraManager->GetCameraLocation():
             View && View->GetPawn()?View->GetPawn()->GetActorLocation():FVector::ZeroVector;
         const APawn* Visitor=Local?Local->GetPawn():nullptr;
@@ -1355,13 +1375,17 @@ struct FTownLife
             if(!Body || !A){S.StopAmbient();continue;}
             const bool Reacting=S.Clock.Held(A,Now);
             const double Distance2=FVector::DistSquared(Observer,A->GetActorLocation());
-            const int32 Band=Reacting || Distance2<FMath::Square(1850.)?0:Distance2<FMath::Square(3900.)?1:2;
-            const float Interval=Band==2?.083f:Band==1?.042f:0.f;
+            // Keep full animation for contact and immediate neighbours.
+            // Offscreen residents still advance their route clock. A camera
+            // cut restores their regular pose cadence on the next render.
+            const bool Unseen=!Reacting && Distance2>FMath::Square(1150.) && !A->WasRecentlyRendered(.36f);
+            const int32 Band=Unseen?3:Reacting || Distance2<FMath::Square(1850.)?0:Distance2<FMath::Square(3900.)?1:2;
+            const float Interval=Band==3?.125f:Band==2?.083f:Band==1?.042f:0.f;
             if(S.Band!=Band){
                 S.Band=Band;
                 TInlineComponentArray<USkeletalMeshComponent*> Parts(A);
                 for(auto* M:Parts)if(M->GetSkeletalMeshAsset())M->SetComponentTickInterval(Interval);
-                Body->VisibilityBasedAnimTickOption=Band==2?EVisibilityBasedAnimTickOption::OnlyTickPoseWhenRendered:
+                Body->VisibilityBasedAnimTickOption=Band>=2?EVisibilityBasedAnimTickOption::OnlyTickPoseWhenRendered:
                     EVisibilityBasedAnimTickOption::AlwaysTickPoseAndRefreshBones;
             }
             if(Reacting){S.StopAmbient();continue;}
@@ -1490,21 +1514,39 @@ struct FTownLife
             }
             if(Routine.KeeperBay!=INDEX_NONE && W->GetNetMode()==NM_Standalone){
                 auto& Fleet=Ride::Session(W);
-                for(auto& Vehicle:Fleet.Vehicles){
-                    if(Vehicle.BayIndex!=Routine.KeeperBay)continue;
-                    Vehicle.Keeper=A;
-                    if(Rate>.12 || !Vehicle.Object.IsValid()) break;
-                    const FVector Relative=Vehicle.Object->GetActorLocation()-Feet;
-                    if(Relative.SizeSquared2D()<FMath::Square(536.)){
-                        Yaw=Relative.Rotation().Yaw;
-                        if(Fleet.Active!=INDEX_NONE && &Vehicle==&Fleet.Vehicles[Fleet.Active])
-                            Cue=FMath::Fmod(Clock,13.);
+                // Vehicle indices survive handover. Never cache a pointer to a
+                // movable array element or scan every parked car every frame.
+                if(!Fleet.Vehicles.IsValidIndex(Routine.KeeperIndex) ||
+                   Fleet.Vehicles[Routine.KeeperIndex].BayIndex!=Routine.KeeperBay){
+                    Routine.KeeperIndex=INDEX_NONE;
+                    if(Now>=Routine.KeeperRetry){
+                        Routine.KeeperRetry=Now+.4;
+                        for(int32 Index=0;Index<Fleet.Vehicles.Num();++Index){
+                            const auto& Vehicle=Fleet.Vehicles[Index];
+                            if(Vehicle.BayIndex!=Routine.KeeperBay)continue;
+                            Routine.KeeperIndex=Index;
+                            break;
+                        }
                     }
-                    break;
+                }
+                if(Routine.KeeperIndex!=INDEX_NONE){
+                    auto& Vehicle=Fleet.Vehicles[Routine.KeeperIndex];
+                    Vehicle.Keeper=A;
+                    if(Rate<=.12 && Vehicle.Object.IsValid()){
+                        const FVector Relative=Vehicle.Object->GetActorLocation()-Feet;
+                        if(Relative.SizeSquared2D()<FMath::Square(536.)){
+                            Yaw=Relative.Rotation().Yaw;
+                            if(Fleet.Active==Routine.KeeperIndex)Cue=FMath::Fmod(Clock,13.);
+                        }
+                    }
                 }
             }
             if(Now>=S.TraceAt){
-                S.TraceAt=Now+(Rate>.01?.09:.36)+Interval;
+                // Distant idle feet stay on the same support. Stagger those
+                // checks while retaining full cadence at doors and stops.
+                const bool IdleFar=Rate<=.01 && Rest>1.35 && Band>=2 && S.Grounded &&
+                    Routine.TransitStop==INDEX_NONE && R.Cue!=ECue::Service;
+                S.TraceAt=Now+(IdleFar?.86+.025*(Id%7):Rate>.01?.09:.36)+Interval;
                 FCollisionQueryParams Params=Clips->FloorQuery(W);
                 Params.AddIgnoredActor(A);
                 FHitResult Hit;
@@ -1550,8 +1592,10 @@ struct FTownLife
                     Node->SetPosition(float(Start),false);
                 }
             }
-            if(auto* Node=Body->GetSingleNodeInstance())
-                Node->SetPlayRate(Gesture?1.f:Walking?float(Rate*Pace/142.):float(.83+.195*Routine.Voice));
+            if(auto* Node=Body->GetSingleNodeInstance()){
+                const float WantedRate=Gesture?1.f:Walking?float(Rate*Pace/142.):float(.83+.195*Routine.Voice);
+                if(!FMath::IsNearlyEqual(Node->GetPlayRate(),WantedRate))Node->SetPlayRate(WantedRate);
+            }
             FRotator Facing(0,Yaw,0);
             const double Dt=Now-S.Last;
             if(S.Last>=0. && Dt<.2){

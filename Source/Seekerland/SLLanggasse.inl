@@ -1,6 +1,7 @@
 // Uni Bern, Grosse Schanze. South-facing wall runs from region.bin layer 2.
 // The central portal and the surveyed mansards are retained. The side pavilions
 // have three axes each, joined to the portal by two five-axis galleries.
+#include "SLUniHoefe.inl"
 void Langgasse()
 {
     struct FRun { V A,B; int N; double Toe; };
@@ -103,4 +104,6 @@ void Langgasse()
                          V(C+K*125,149,Row.Toe+30),46.,83.*K,39.);
         }
     }
+    UniBuecherhof();
+    UniTeegarten();
 }

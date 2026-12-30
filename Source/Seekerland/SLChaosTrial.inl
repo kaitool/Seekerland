@@ -4,7 +4,7 @@
 static void ChaosTrial(UWorld* World)
 {
     using namespace SLLanes::Ride;
-    enum class EPhase { Spawn, Settle, Launch, Stop, Reverse, Done };
+    enum class EPhase { Spawn, Settle, Launch, Stop, Reverse, Approach, Measure, Lever, Done };
     struct FCheck
     {
         TWeakObjectPtr<UWorld> Owner;
@@ -13,6 +13,10 @@ static void ChaosTrial(UWorld* World)
         EPhase Stage=EPhase::Spawn;
         FSLCarTune Tune{};
         int32 Model=0,Pass=0,MaxGear=0,Contacts=0;
+        int32 PassIndex=0;
+        FVector BrakePoint=FVector::ZeroVector;
+        double StartSpeed=0.,Dry=0.,Yaw=0.;
+        bool RearSlide=false;
         double Since=0.,Peak=0.,PeakRPM=0.,Steering=0.,Spring=0.,StopStart=0.;
     };
     static FCheck Check;
@@ -51,7 +55,7 @@ static void ChaosTrial(UWorld* World)
         auto* Box=NewObject<UBoxComponent>(Platform);
         Platform->AddInstanceComponent(Box);Platform->SetRootComponent(Box);
         Box->SetCollisionProfileName(TEXT("BlockAll"));
-        Box->InitBoxExtent(FVector(19000.,5500.,40.));
+        Box->InitBoxExtent(FVector(25000.,12000.,40.));
         Box->SetWorldLocation(Start+FVector(12000.,0.,-40.));
         Box->RegisterComponent();
         auto* Skin=NewObject<UStaticMeshComponent>(Shell);
@@ -104,9 +108,47 @@ static void ChaosTrial(UWorld* World)
         break;
     case EPhase::Reverse:
         Car->Control(Check.Tune,-1.,0.,1.,false,false,true);
-        if(Car->Gear<0 && Speed<-50. && Car->Grounded>=3)Finish(true,TEXT("ok"));
-        else if(Age>3.)Finish(false,TEXT("reverse"));
+        if(Car->Gear<0 && Speed<-50. && Car->Grounded>=3){
+            Check.Tune.Limit=50./.036;
+            Next(EPhase::Approach);
+        }else if(Age>3.)Finish(false,TEXT("reverse"));
         break;
+    case EPhase::Approach:
+        // Reach the test speed on engine power for each pass. Holding it
+        // briefly eliminates kick-down and the reversal at the start.
+        Car->Control(Check.Tune,1.,0.,1.,false,false,false);
+        if(Age>4.5 && Speed*.036>=48. && Car->Grounded==4){
+            Check.BrakePoint=Pose.GetLocation();
+            Check.StartSpeed=Speed;
+            Check.Yaw=Pose.Rotator().Yaw;
+            Next(Check.PassIndex<2?EPhase::Measure:EPhase::Lever);
+        }else if(Age>8.)Finish(false,TEXT("cruise"));
+        break;
+    case EPhase::Measure:
+        Car->Control(Check.Tune,0.,0.,Check.PassIndex==0?1.:.76,true,false,false);
+        if(Car->Velocity.Size()<14. && Car->Grounded>=3){
+            const double Distance=FVector::Dist2D(Check.BrakePoint,Pose.GetLocation())*.01;
+            UE_LOG(LogTemp,Display,TEXT("SL_GRIP model=%d wet=%d from_kmh=%.2f stop_m=%.2f"),
+                Check.Model,Check.PassIndex,Check.StartSpeed*.036,Distance);
+            if(Check.PassIndex==0)Check.Dry=Distance;
+            else if(Distance<Check.Dry*.98){Finish(false,TEXT("wet_shorter"));return;}
+            ++Check.PassIndex;
+            Next(EPhase::Approach);
+        }else if(Age>5.)Finish(false,TEXT("stop-distance"));
+        break;
+    case EPhase::Lever:{
+        const bool Held=Age>.18 && Age<.68;
+        Car->Control(Check.Tune,0.,Age<.55?.7:Age<.89?-.35:0.,1.,Age>1.,Held,false);
+        Check.RearSlide|=Held && Car->Slip>.04;
+        if(Age>1.25){
+            const double Change=FMath::Abs(FRotator::NormalizeAxis(Pose.Rotator().Yaw-Check.Yaw));
+            UE_LOG(LogTemp,Display,TEXT("SL_HANDBRAKE model=%d turn_deg=%.2f slide=%d contacts=%d"),
+                Check.Model,Change,int(Check.RearSlide),Car->Grounded);
+            const bool Stable=Check.RearSlide && Change>2. && Change<145. && Car->Grounded>=3 && Pose.GetRotation().GetUpVector().Z>.85;
+            Finish(Stable,Stable?TEXT("ok"):TEXT("handbrake"));
+        }
+        break;
+    }
     default:break;
     }
 }

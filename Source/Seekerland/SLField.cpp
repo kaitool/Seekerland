@@ -15,6 +15,7 @@
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "UnrealClient.h"
+#include "RenderTimer.h"
 #include "InputKeyEventArgs.h"
 #endif
 #include "HAL/IConsoleManager.h"
@@ -176,9 +177,15 @@ namespace SLLanes
         if(Fabric && Jacket) Jacket->SetMaterial(0,Fabric);
         UE_LOG(LogTemp,Display,TEXT("SL_SEAT guest=1"));
         FTimerHandle Check;
-        W->GetTimerManager().SetTimer(Check,FTimerDelegate::CreateWeakLambda(Guest,[Guest,Child,W,Pose,Seat,Placed=false,Live=true]()mutable{
+        W->GetTimerManager().SetTimer(Check,FTimerDelegate::CreateWeakLambda(Guest,[Guest,Child,W,Pose,Seat,Placed=false,Live=true,Reduced=false]()mutable{
             auto* PC=W->GetFirstPlayerController(); const APawn* P=PC?PC->GetPawn():nullptr;
-            const bool Close=P && FVector::DistSquared2D(P->GetActorLocation(),Seat)<FMath::Square(7600.);
+            const double Dist2=P?FVector::DistSquared2D(P->GetActorLocation(),Seat):MAX_dbl;
+            const bool Close=Dist2<FMath::Square(Live?7850.:7600.);
+            const bool Distant=Placed && Close && Dist2>FMath::Square(Reduced?2750.:3150.);
+            if(Distant!=Reduced){
+                Reduced=Distant;
+                Pose->SetComponentTickInterval(Reduced?.0625f:0.f);
+            }
             if(Live!=Close){
                 Live=Close; Pose->SetComponentTickEnabled(Close);
                 TInlineComponentArray<USkeletalMeshComponent*> Parts(Guest);
@@ -192,7 +199,7 @@ namespace SLLanes
                 }
             }
             Guest->SetActorHiddenInGame(!Placed || !Close);
-        }),.35f,true);
+        }),.35f,FTimerManagerTimerParameters{true,true,.05f+.01f*(Pose->GetUniqueID()%29)});
     }
 #include "SLWardrobe.inl"
     void Passenger(UWorld* W, AActor* Owner, bool Bike, int Number, bool TramSeat=false, int Identity=0)
@@ -265,7 +272,7 @@ namespace SLLanes
         Pose->SetComponentTickEnabled(false);
         for(auto* Part:Pieces)if(Part->GetSkeletalMeshAsset())Part->SetComponentTickEnabled(false);
         FTimerHandle Adjust;
-        W->GetTimerManager().SetTimer(Adjust,FTimerDelegate::CreateWeakLambda(Guest,[Guest,Pose,Seat,Owner,W,Child,Bound,Active=false,Fit=Standing,Standing,Range=TramSeat?7950.:Bike?5500.:3250.]()mutable{
+        W->GetTimerManager().SetTimer(Adjust,FTimerDelegate::CreateWeakLambda(Guest,[Guest,Pose,Seat,Owner,W,Child,Bound,Active=false,Reduced=false,Fit=Standing,Standing,Range=TramSeat?7950.:Bike?5500.:3250.]()mutable{
             const auto* PC=W->GetFirstPlayerController(); const APawn* Local=PC?PC->GetPawn():nullptr;
             if(!Bound){
                 TInlineComponentArray<USkeletalMeshComponent*> Clothing(Guest);
@@ -303,7 +310,15 @@ namespace SLLanes
             }
             const bool Displaced=Owner->ActorHasTag(TEXT("SL.Taken"));
             const FVector Point=Displaced?Pose->GetComponentLocation():Owner->GetActorLocation();
-            const bool Near=Local && (Displaced || !Owner->IsHidden()) && FVector::DistSquared2D(Local->GetActorLocation(),Point)<FMath::Square(Range);
+            const double Dist2=Local?FVector::DistSquared2D(Local->GetActorLocation(),Point):MAX_dbl;
+            const bool Near=(Displaced || !Owner->IsHidden()) && Dist2<FMath::Square(Range+(Active?200.:0.));
+            // Keep the rider, bicycle and newly ejected driver at full cadence
+            // nearby. Only thin the pose graph, never a vehicle transform.
+            const bool Distant=Near && Active && Fit && !Displaced && Dist2>FMath::Square(Reduced?1650.:2050.);
+            if(Distant!=Reduced){
+                Reduced=Distant;
+                Pose->SetComponentTickInterval(Reduced?.045f:0.f);
+            }
             if(Active!=Near){
                 Active=Near; Pose->SetComponentTickEnabled(Near);
                 TInlineComponentArray<USkeletalMeshComponent*> Parts(Guest);
@@ -319,7 +334,7 @@ namespace SLLanes
                 }
             }
             Guest->SetActorHiddenInGame(!Near || (!Fit && !Displaced));
-        }),.18f,true);
+        }),.18f,FTimerManagerTimerParameters{true,true,.025f+.005f*(Pose->GetUniqueID()%31)});
     }
 #include "SLStreetRoutes.inl"
 

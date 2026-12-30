@@ -92,7 +92,8 @@ class SEEKERLAND_API ASLChaosCar final : public APawn
     GENERATED_BODY()
 public:
     ASLChaosCar();
-    static TSharedPtr<struct FStreamableHandle> Preload();
+    static int32 ModelIndex(const FString& Name);
+    static TSharedPtr<struct FStreamableHandle> Preload(int32 Index);
     bool Start(UStaticMeshComponent* Shell,const FSLCarTune& Tune,FVector InitialVelocity);
     void Control(const FSLCarTune& Tune,double Pedal,double Turn,double Grip,bool Brake,bool Hand,bool Slow);
     bool ReadPose(FTransform& Pose);
@@ -117,6 +118,8 @@ private:
     TObjectPtr<class UChaosWheeledVehicleMovementComponent> Drive;
     TWeakObjectPtr<UStaticMeshComponent> Parked;
     FTransform Hubs[4];
+    FVector LastWheelPose[4]{};
+    bool DrawnWheels=false,HandActive=false;
     FTransform Origin=FTransform::Identity,Safe=FTransform::Identity;
     FTransform PreviousSafe=FTransform::Identity;
     FVector HalfExtent=FVector::ZeroVector;

@@ -63,7 +63,7 @@ namespace SLChassis
         Wheel.MaxSteerAngle=Front?40.f:0.f;
         Wheel.MaxBrakeTorque=Front?2050.f:1520.f;
         Wheel.MaxHandBrakeTorque=Front?0.f:3650.f;
-        Wheel.FrictionForceMultiplier=2.55f;
+        Wheel.FrictionForceMultiplier=2.54f;
         Wheel.CorneringStiffness=Kind==Sport?1120.f:880.f;
         Wheel.SideSlipModifier=Front?.98f:Kind==Pickup?.81f:.91f;
         Wheel.SlipThreshold=60.f;
@@ -131,12 +131,17 @@ namespace SLChassis
         // UE samples steering in mph. Keep the tight full lock for parking.
         Angles->AddKey(0.f,1.f);
         Angles->AddKey(12.f,.92f);
-        Angles->AddKey(32.f,.46f);
+        Angles->AddKey(32.f,.52f);
         Angles->AddKey(65.f,.19f);
-        Angles->AddKey(120.f,.078f);
-        Angles->AddKey(190.f,.043f);
-        Move.SteeringInputRate.RiseRate=Fast?4.5f:3.6f;
-        Move.SteeringInputRate.FallRate=6.5f;
+        Angles->AddKey(120.f,.073f);
+        Angles->AddKey(190.f,.034f);
+        // A squared stick followed by a falling steering curve used to
+        // consume nearly the whole first third of travel at road speeds.
+        Move.SteeringInputRate.InputCurveFunction=EInputFunctionType::LinearFunction;
+        Move.SteeringInputRate.RiseRate=Fast?4.6f:C.Kg<1300.f?4.1f:3.5f;
+        Move.SteeringInputRate.FallRate=6.8f;
+        Move.BrakeInputRate.RiseRate=8.f;
+        Move.BrakeInputRate.FallRate=11.f;
     }
 }
 
@@ -180,12 +185,20 @@ USLSportRearWheel::USLSportRearWheel(const FObjectInitializer& Init) : UChaosVeh
     SLChassis::ConfigureWheel(*this,SLChassis::Sport,false);
 }
 
-TSharedPtr<FStreamableHandle> ASLChaosCar::Preload()
+int32 ASLChaosCar::ModelIndex(const FString& Name)
 {
+    for(int32 I=0;I<UE_ARRAY_COUNT(SLChassis::Specs);++I)
+        if(Name==SLChassis::Specs[I].Name)return I;
+    return INDEX_NONE;
+}
+
+TSharedPtr<FStreamableHandle> ASLChaosCar::Preload(int32 Index)
+{
+    if(Index<0 || Index>=UE_ARRAY_COUNT(SLChassis::Specs))return {};
+    const auto& Car=SLChassis::Specs[Index];
     TArray<FSoftObjectPath> Assets;
-    for(const auto& Car:SLChassis::Specs)
-        for(const TCHAR* Path:{Car.Skeleton,Car.Curve})
-            if(SLFab::Exists(Path))Assets.AddUnique(FSoftObjectPath(Path));
+    for(const TCHAR* Path:{Car.Skeleton,Car.Curve})
+        if(SLFab::Exists(Path))Assets.AddUnique(FSoftObjectPath(Path));
     if(Assets.IsEmpty())return {};
     return UAssetManager::GetStreamableManager().RequestAsyncLoad(MoveTemp(Assets));
 }
@@ -217,8 +230,8 @@ bool ASLChaosCar::Start(UStaticMeshComponent* Shell,const FSLCarTune& Tune,FVect
     using namespace SLChassis;
     if(!Shell || !Shell->GetStaticMesh() || Drive)return false;
     const FString Name=Shell->GetStaticMesh()->GetName();
-    for(Kind=0;Kind<UE_ARRAY_COUNT(Specs);++Kind)if(Name==Specs[Kind].Name)break;
-    if(Kind==UE_ARRAY_COUNT(Specs))return false;
+    Kind=ModelIndex(Name);
+    if(Kind==INDEX_NONE)return false;
     const auto& C=Specs[Kind];
     auto* Rig=SLFab::Load<USkeletalMesh>(C.Skeleton);
     if(!Rig || !Rig->GetPhysicsAsset() || Rig->GetPhysicsAsset()->FindBodyIndex(TEXT("Vehicle_ROOT"))==INDEX_NONE)
@@ -293,9 +306,20 @@ bool ASLChaosCar::Start(UStaticMeshComponent* Shell,const FSLCarTune& Tune,FVect
 void ASLChaosCar::Control(const FSLCarTune& Tune,double Pedal,double Turn,double Grip,bool Brake,bool Hand,bool Slow)
 {
     const auto& C=SLChassis::Specs[Kind];
-    const double Friction=FMath::Clamp(2.54*Grip*Tune.Lateral/780.*(1.-.16*Tune.Damage),1.28,3.8);
-    if(FMath::Abs(LastFriction-Friction)>.015){
-        for(int32 I=0;I<4;++I)Drive->SetWheelFrictionMultiplier(I,Friction);
+    // Both axles share the weather film. The parking lever bypasses ABS
+    // only on the rear wheels and lets them slide under lateral load.
+    const double Film=FMath::Square(FMath::Clamp(Grip,.65,1.));
+    const double Friction=FMath::Clamp(2.54*Film*Tune.Lateral/780.*(1.-.16*Tune.Damage),.82,3.8);
+    if(FMath::Abs(LastFriction-Friction)>.015 || Hand!=HandActive){
+        for(int32 I=0;I<4;++I){
+            const bool Rear=I>=2;
+            if(Rear && Hand!=HandActive){
+                Drive->SetABSEnabled(I,!Hand);
+                Drive->SetTractionControlEnabled(I,!Hand);
+            }
+            Drive->SetWheelFrictionMultiplier(I,Friction*(Rear && Hand?.64:1.));
+        }
+        HandActive=Hand;
         LastFriction=Friction;
     }
     const double BaseAccel[]={453.,399.,349.,615.};
@@ -323,11 +347,17 @@ void ASLChaosCar::Control(const FSLCarTune& Tune,double Pedal,double Turn,double
     }
     const double Limit=Slow?150.:ForwardSpeed < -28.?880.:Tune.Limit*(1.-.37*Tune.Damage);
     const double Over=FMath::Abs(ForwardSpeed)-Limit;
-    const double Gas=Halt?0.:FMath::Abs(Pedal)*FMath::Clamp(-Over/55.,0.,1.);
+    // Keep parking controllable at the first millimetres of trigger travel.
+    // Chaos squares the throttle after interpolation, so scale by sqrt.
+    const double Ramp=Slow?34.:72.;
+    const double Demand=FMath::Abs(Pedal)*FMath::Clamp(-Over/Ramp,0.,1.);
+    const double Gas=Halt || Hand?0.:FMath::Sqrt(Demand*(Slow?.34:1.));
     Drive->SetThrottleInput(Gas);
-    Drive->SetBrakeInput(Halt?1.:FMath::Clamp(Over/110.,0.,1.));
+    Drive->SetBrakeInput(Halt?1.:FMath::Clamp(Over/(Slow?52.:118.),0.,1.));
     Drive->SetHandbrakeInput(Hand);
-    Drive->SetSteeringInput(FMath::Clamp(Turn,-1.,1.));
+    const double Stick=FMath::Clamp(Turn,-1.,1.);
+    const double Precision=FMath::Lerp(.84,.53,FMath::SmoothStep(800.,3600.,FMath::Abs(ForwardSpeed)));
+    Drive->SetSteeringInput(Stick*FMath::Lerp(Precision,1.,FMath::Abs(Stick)));
 }
 
 bool ASLChaosCar::ReadPose(FTransform& Pose)
@@ -360,11 +390,17 @@ bool ASLChaosCar::ReadPose(FTransform& Pose)
         if(I<2)Steering+=.5*Angle/FMath::Max(1.,LastLock);
         const double Offset=Wheel->GetSuspensionOffset();
         Travel=FMath::Max(Travel,FMath::Abs(Offset));
+        // A brake hold still needs contact and ABS telemetry. Avoid marking
+        // the poseable mesh dirty four times per frame for stationary hubs.
+        const FVector State(Wheel->GetRotationAngle(),Angle,Offset);
+        if(DrawnWheels && State.Equals(LastWheelPose[I],.025))continue;
+        LastWheelPose[I]=State;
         FTransform Hub=Hubs[I];
         Hub.AddToTranslation(FVector(0,0,Offset));
-        Hub.SetRotation(FRotator(Wheel->GetRotationAngle(),Angle,0).Quaternion()*Hub.GetRotation());
+        Hub.SetRotation(FRotator(State.X,Angle,0).Quaternion()*Hub.GetRotation());
         Visual->SetBoneTransformByName(SLChassis::Bones[I],Hub,EBoneSpaces::ComponentSpace);
     }
+    DrawnWheels=true;
     if(Grounded==4 && Body->GetUpVector().Z>.91 && FMath::Abs(Velocity.Z)<220. && Pending.Delta<=0. &&
        FVector::DistSquared2D(Safe.GetLocation(),Body->GetComponentLocation())>FMath::Square(520.)){
         PreviousSafe=Safe;
