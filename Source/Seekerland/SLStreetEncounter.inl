@@ -341,8 +341,20 @@ void Encounter(UWorld* W,APlayerController* PC,ASLRunner* Player,FResidentMotion
                 const double GuardAge=Now-ParryAt;
                 const bool Frontal=(Player->GetActorForwardVector() | -ToPlayer.GetSafeNormal2D())>.55;
                 const bool Timed=GuardAge>=.065 && GuardAge<=.30;
-                if(Frontal && (Timed || Braced) && !Player->bPhone && !Player->bMap &&
-                   Player->GetCharacterMovement()->IsMovingOnGround()){
+                const bool Defended=Frontal && (Timed || Braced) && !Player->bPhone && !Player->bMap &&
+                    Player->GetCharacterMovement()->IsMovingOnGround();
+#if UE_BUILD_DEVELOPMENT
+                // Record the guard before release or recoil changes its state.
+                // A miss, interrupted wind-up or late frame never enters this branch.
+                const bool Grace=IncidentState.Victim.Get()==Player && Now<IncidentState.Grace;
+                const TCHAR* Result=Defended?(Braced?TEXT("block"):TEXT("parry")):
+                    Grace?TEXT("grace"):TEXT("hit");
+                UE_LOG(LogTemp,Display,TEXT("SL_GUARD time=%.3f attacker=%u range_cm=%.1f late_ms=%.1f guard_ms=%.1f body_yaw=%.1f view_yaw=%.1f bearing_yaw=%.1f frontal=%d braced=%d result=%s"),
+                    Now,A->GetUniqueID(),Range,Late*1000.,ParryAt<0.?-1.:GuardAge*1000.,
+                    Player->GetActorRotation().Yaw,PC?PC->GetControlRotation().Yaw:Player->GetActorRotation().Yaw,
+                    (-ToPlayer).Rotation().Yaw,int32(Frontal),int32(Braced),Result);
+#endif
+                if(Defended){
                     // A deflected arm must stop extending through the guard.
                     for(int32 J=Layers.Num()-1;J>=0;--J){
                         if(Layers[J].Move!=EMove::Swing || Layers[J].Subject.Get()!=A)continue;
@@ -405,21 +417,42 @@ void Encounter(UWorld* W,APlayerController* PC,ASLRunner* Player,FResidentMotion
         FVector Goal=R.LastSeen;
         if(Return)Goal=R.Trail.IsEmpty()?R.Home:R.Trail.Last();
         else if(!Pursue)Goal=Here+(Here-R.LastSeen).GetSafeNormal2D()*440.;
-        // Lead only a visible target. Partners fan out before closing to strike.
+        // Lead only a visible target. Never lead an actual punch.
         if(Pursue && R.Visible && Range>125.){
             const double Blend=FMath::Clamp((Range-125.)/155.,0.,1.);
             const FVector LeadMotion=Player->GetVelocity().GetClampedToMaxSize2D(360.);
             Goal+=FVector(LeadMotion.X,LeadMotion.Y,0.)*(.16*Blend);
+        }
+        // Keep the nearer partner on the direct line. The rear one sidesteps
+        // until the player can see both wind-ups, including at striking range.
+        // Stay on the existing side. Only break an exact tie by actor identity.
+        const FVector Forward=ToPlayer.GetSafeNormal2D();
+        FVector Flank=FVector::ZeroVector;
+        bool CanSwap=false;
+        if(Pursue && R.Visible && Range<360.){
             if(const auto* Mate=FindResponse(Companions.FindRef(A).Get());
-               Mate && Mate->Mode==EResponse::Pursue && Mate->Actor.IsValid()){
-                const double SideSign=A->GetUniqueID()<Mate->Actor->GetUniqueID()?1.:-1.;
-                Goal+=(FVector::UpVector^ToPlayer.GetSafeNormal2D())*(SideSign*92.*Blend);
+               Mate && Mate->Mode==EResponse::Pursue && Mate->Visible && Mate->Actor.IsValid() &&
+               !Mate->Actor->IsHidden() && Now<Mate->Until){
+                const FVector Other=Player->GetActorLocation()-Mate->Actor->GetActorLocation();
+                const double Gap=Range-Other.Size2D();
+                const bool Second=A->GetUniqueID()>Mate->Actor->GetUniqueID();
+                if((Gap>0. || (Gap==0. && Second)) && (Forward|Other.GetSafeNormal2D())>.54){
+                    const FVector Across=FVector::UpVector^Forward;
+                    const double Offset=Other|Across;
+                    Flank=Across*(FMath::Abs(Offset)>.01?FMath::Sign(Offset):(Second?1.:-1.));
+                    CanSwap=FMath::Abs(Offset)<12.;
+                    // Approach diagonally from a distance. Beside the partner
+                    // travel tangentially to avoid walking through their body.
+                    Goal=Here+Flank*108.+Forward*FMath::Clamp(Gap-84.,0.,128.);
+                }
             }
         }
+        const bool Spreading=!Flank.IsNearlyZero();
         const FVector Dir=(Goal-Here).GetSafeNormal2D();
-        const FRotator Aim=Dir.IsNearlyZero()?A->GetActorRotation():Dir.Rotation();
+        const FVector LookDir=Spreading?Forward:Dir;
+        const FRotator Aim=LookDir.IsNearlyZero()?A->GetActorRotation():LookDir.Rotation();
         const FRotator Turn=FMath::RInterpConstantTo(A->GetActorRotation(),Aim,float(Dt),Pursue?485.f:385.f);
-        if(Pursue && R.Visible && Range<=109.){
+        if(Pursue && R.Visible && Range<=109. && !Spreading){
             A->SetActorRotation(Turn); Pace(R,Crowd,0.);
             if(Now>=NextCounter && Now>=R.AttackAt && (Turn.Vector()|Dir)>.97 && ClearSight(W,A,Player,Eyes)){
                 R.Lead=1-R.Lead;
@@ -438,7 +471,7 @@ void Encounter(UWorld* W,APlayerController* PC,ASLRunner* Player,FResidentMotion
                 FRotator(0,R.SearchYaw+Sweep,0),float(Dt),270.f));
             Pace(R,Crowd,0.); continue;
         }
-        if((Turn.Vector()|Dir)<.70 && !Dir.IsNearlyZero()){
+        if((Turn.Vector()|LookDir)<.70 && !LookDir.IsNearlyZero()){
             A->SetActorRotation(Turn); Pace(R,Crowd,0.);continue;
         }
         const double Speed=Return?155.:Pursue?279.:268.;
@@ -448,14 +481,19 @@ void Encounter(UWorld* W,APlayerController* PC,ASLRunner* Player,FResidentMotion
         // Never simplify a return around a corner with an unchecked straight line.
         // On blockage the actor waits rather than cutting through a passing car.
         for(int32 Try=0;Try<(Return?1:3);++Try){
-            const FVector Along=Try?Dir.RotateAngleAxis(Try==1?Side*42.:-Side*54.,FVector::UpVector):Dir;
+            FVector Along=Dir;
+            if(Try && Spreading){
+                if(Try==1)Along=(Flank-Forward*.38).GetSafeNormal2D();
+                else if(CanSwap)Along=-Flank;
+                else break;
+            }else if(Try)Along=Dir.RotateAngleAxis(Try==1?Side*42.:-Side*54.,FVector::UpVector);
             FVector Landing=Feet+Along*Step;
             if(!GroundStep(Crowd,A,Player,Feet,Landing))continue;
             if(!Return && (R.Trail.IsEmpty() || FVector::DistSquared2D(Here,R.Trail.Last())>18.*18. ||
                            ((Here-R.Trail.Last()).GetSafeNormal2D()|Along)<.985))
                 R.Trail.Add(Here);
             if(Return && !R.Trail.IsEmpty() && FVector::DistSquared2D(Landing,Goal)<.25)R.Trail.Pop(EAllowShrinking::No);
-            const FRotator Look=Try?FMath::RInterpConstantTo(Turn,Along.Rotation(),float(Dt),320.f):Turn;
+            const FRotator Look=Try && !Spreading?FMath::RInterpConstantTo(Turn,Along.Rotation(),float(Dt),320.f):Turn;
             A->SetActorLocationAndRotation(Landing+FVector(0,0,R.Height),Look,false);
             Pace(R,Crowd,Speed); R.Blocked=-1.; Advanced=true; break;
         }

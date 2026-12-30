@@ -332,11 +332,13 @@ inline const FVector Seats[]={
     {-123192,-46292,6169.48},{-123295,-46401,6167.47},{-123424,-46554,6167.0},
     {-144883.91,127179.38,4204},{-145612.87,126319.20,4204},
     // Tracks 3/4. Alternating sides, each 155 cm off the walkway centre.
-    {-106602.19,-21799.22,4076.5},{-103076.69,-23889.25,4076.5},{-99414.66,-26017.04,4076.5}
+    {-106602.19,-21799.22,4076.5},{-103076.69,-23889.25,4076.5},{-99414.66,-26017.04,4076.5},
+    // Waiting areas on tracks 5/6 and 7/8. Face the open side of the platform.
+    {-98829.21,-28937.38,4076.5},{-99343.91,-30791.41,4076.5}
 };
 inline double SeatFacing(int Seat){
     constexpr double TreeYaw[]={130.02864,40.02864,-94.97136,-4.97136,130.02864,-139.97136,-49.97136,40.02864};
-    constexpr double PlatformYaw[]={-110.77385,59.75532,-127.83};
+    constexpr double PlatformYaw[]={-110.77385,59.75532,-127.83,50.35511,50.47456};
     static_assert(59+UE_ARRAY_COUNT(PlatformYaw)==UE_ARRAY_COUNT(Seats));
     if(Seat>=59 && Seat<int(UE_ARRAY_COUNT(Seats)))return PlatformYaw[Seat-59];
     if(Seat==57 || Seat==58)return 135.1934;
@@ -3561,7 +3563,8 @@ struct FGrid
             if(Only>=0 && Id!=Only)continue;
             auto& Layer=Marks[Id]; if(Layer.Points.IsEmpty())continue;
             TArray<FVector> N;N.Init(FVector::UpVector,Layer.Points.Num());
-            const int Section=Id==7?28:Id==12?34:Id==8?29:Id==10?32:Id==11?33:Id==9?30:Id==6?21:Id<3?8+Id:14+Id;
+            // Only the shared terrain component needs reserved collision and deck slots.
+            const int Section=Only>=0?Mesh->GetNumSections():Id==7?28:Id==12?34:Id==8?29:Id==10?32:Id==11?33:Id==9?30:Id==6?21:Id<3?8+Id:14+Id;
             TArray<FVector2D> Mapping; Mapping.Reserve(Layer.Points.Num());
             const bool Stripe=(Id==0 || Id==5) && Usable(MarkingFinish.Get()) &&
                               Layer.StrokeEnds.Num()==Layer.Points.Num() && Layer.Crossfall.Num()==Layer.Points.Num();
@@ -3712,7 +3715,9 @@ struct FGrid
             Layer->SetCollisionEnabled(ECollisionEnabled::NoCollision);
             Layer->SetGenerateOverlapEvents(false);
             Layer->SetCanEverAffectNavigation(false);
-            if(!Decor->Street)Layer->SetCullDistance(30200.f);
+            // The paint sits directly on the ground, which already casts the shadow.
+            if(Decor->Street)Layer->SetCastShadow(false);
+            else Layer->SetCullDistance(30200.f);
             DecorLayer=Layer;
         }
         do {

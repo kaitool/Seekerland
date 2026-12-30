@@ -14,6 +14,7 @@ struct FJourney
     FVector Return=FVector::ZeroVector;
     FRotator Facing=FRotator::ZeroRotator;
     bool Request=false,WasHidden=false,Sitting=false,BoardingBlocked=false;
+    bool ArmProbe=true;
     FTransform MeshHome=FTransform::Identity;
     double SeatAlpha=0.,SeatEnd=0.;
     bool Rising=false;
@@ -39,6 +40,32 @@ void CancelWaiting(UWorld* W)
     Trip=FJourney();
 }
 
+// Probe the landing once, using the same shoulder and pivot as the follow
+// camera. A frontal view through the door would put the boom inside the car.
+// Prefer facing out; turn along the platform only to gain room for the lens.
+static FRotator PlatformLook(ASLRunner* P,const FVector& Landing,const FRotator& Out)
+{
+    const auto* Arm=P->Arm.Get();
+    FRotator Best(-11.,Out.Yaw,0.);
+    if(P->bCloseView || Arm->TargetArmLength<105.f)return Best;
+    const FVector Pivot=Landing+Arm->TargetOffset;
+    const FCollisionQueryParams Query(NAME_None,false,P);
+    const auto Probe=FCollisionShape::MakeSphere(Arm->ProbeSize+4.f);
+    double Score=-1.;
+    for(double Angle:{0.,-38.,38.,-58.,58.,-74.,74.}){
+        const FRotator Look(-11.,Out.Yaw+Angle,0.);
+        const FVector Path=Look.RotateVector(Arm->SocketOffset-FVector(Arm->TargetArmLength,0,0));
+        FHitResult Hit;
+        const bool Blocked=P->GetWorld()->SweepSingleByChannel(Hit,Pivot,Pivot+Path,
+            FQuat::Identity,Arm->ProbeChannel,Probe,Query);
+        const double Free=Blocked?double(Hit.Distance):Path.Size();
+        const double Value=FMath::Min(Free,245.)-.42*FMath::Abs(Angle);
+        if(Value>Score){Score=Value;Best=Look;}
+        if(!Blocked || Free>=245.)break;
+    }
+    return Best.GetNormalized();
+}
+
 void Leave(FJourney& J,APlayerController* PC,const FVector& Target)
 {
     if(J.Run){J.Run->Requested=false;J.Run->ExitBlocked=false;}
@@ -49,6 +76,7 @@ void Leave(FJourney& J,APlayerController* PC,const FVector& Target)
         P->Tags.Remove(FName(TEXT("SL.TramPassenger")));
         P->Tags.Remove(FName(TEXT("SLMounted")));
         P->SetActorEnableCollision(true);
+        P->Arm->bDoCollisionTest=J.ArmProbe;
         P->SetCabinHidden(J.WasHidden);
         P->StopJumping();
         P->ConsumeMovementInputVector();
@@ -61,6 +89,19 @@ void Leave(FJourney& J,APlayerController* PC,const FVector& Target)
             P->EnableInput(PC);
             PC->RotationInput=FRotator::ZeroRotator;
             PC->SetControlRotation(J.Facing);
+            if(auto* Arm=Cast<USLFollowArm>(P->Arm.Get()))Arm->SnapAfterRide();
+#if UE_BUILD_DEVELOPMENT
+            // Measure the restored lens in the door car's frame, before switching the view target.
+            if(J.Run && J.Run->Car.IsValid() && J.View.IsValid()){
+                const auto& Frame=J.Run->Car->GetActorTransform();
+                const FVector Lens=P->View->GetComponentLocation();
+                const double Side=J.Run->Side();
+                UE_LOG(LogTemp,Display,TEXT("SL_EXIT_CAMERA line=%d stop=%d seated=%d pawn_side_cm=%.1f lens_side_cm=%.1f boom_cm=%.1f"),
+                    J.Run->Number(),J.Run->Here,int32(J.Sitting),
+                    Side*Frame.InverseTransformPosition(Target).Y,Side*Frame.InverseTransformPosition(Lens).Y,
+                    FVector::Dist(Lens,Target+P->Arm->TargetOffset));
+            }
+#endif
             if(PC->PlayerCameraManager)PC->PlayerCameraManager->SetGameCameraCutThisFrame();
             PC->SetViewTarget(J.Previous.IsValid()?J.Previous.Get():static_cast<AActor*>(P));
         }
@@ -158,6 +199,10 @@ bool Enter(FJourney& J,UWorld* W,ASLRunner* P,APlayerController* PC,const TShare
     J.Return=P->GetActorLocation();J.Facing=PC->GetControlRotation();
     J.MeshHome=P->GetMesh()->GetRelativeTransform();
     J.WasHidden=P->IsHidden();J.Window=Side;J.Yaw=Side*86.;
+    // The passenger uses the cabin camera. Skip the unused follow arm sweep
+    // from inside the moving carriage until the controller returns to walking.
+    J.ArmProbe=P->Arm->bDoCollisionTest;
+    P->Arm->bDoCollisionTest=false;
     P->Tags.AddUnique(FName(TEXT("SLMounted")));
     P->Tags.AddUnique(FName(TEXT("SL.TramPassenger")));
     J.UseAfter=W->GetTimeSeconds()+.32;
@@ -369,13 +414,18 @@ bool Update(ASLRunner* P,APlayerController* PC,UWorld* W)
             J.Rising=PlaySeat(61,false);
             if(!J.Rising)Stand();
         }else if(Node && P->CabinSeatClip(11) && (PlaySeat(60,false) || PlaySeat(11,true))){
-            J.Sitting=true;J.Yaw=-24.;J.Pitch=-12.;
+            J.Sitting=true;
+            if(Run.Bus){J.Yaw=-24.;J.Pitch=-12.;}
+            else{J.Window=-1.;J.Yaw=-58.;J.Pitch=-10.;}
         }else P->ClientNotice(TEXT("Sitzanimation fehlt"));
     }
     J.SeatAlpha=FMath::FInterpConstantTo(J.SeatAlpha,J.Sitting?1.:0.,Dt,3.8);
     if(J.Sitting && Pose){
         const FVector Hip=Pose->GetSocketTransform(FName(TEXT("pelvis")),RTS_Component).GetLocation();
         FVector Anchor=FVector(184,-81,101);
+        // The middle tram seat faces the open door bay. The end seat at
+        // +184 has just 62 cm to the partition. Leave the occupied rear row free.
+        if(!Run.Bus)Anchor.X=-75.;
         if(J.SeatEnd>0.){
             Anchor.Z=FMath::Clamp(Hip.Z+41.,101.,147.);
             Anchor.Y+=FMath::SmoothStep(101.,144.,Anchor.Z)*46.;
@@ -383,7 +433,7 @@ bool Update(ASLRunner* P,APlayerController* PC,UWorld* W)
         const FVector Local=Yaw.UnrotateVector(Car->GetActorTransform().TransformPosition(Anchor)-P->GetActorLocation());
         const FQuat Rotation=Yaw.Quaternion().Inverse()*Car->GetActorQuat()*FRotator(0,-90,0).Quaternion();
         Pose->SetRelativeLocationAndRotation(Local-Rotation.RotateVector(Hip),Rotation);
-        P->SetCabinHidden(J.SeatAlpha<.25);
+        P->SetCabinHidden(J.SeatAlpha<(Run.Bus?.25:.65));
     }
     SLLanes::Ride::Contact(Fleet,P,Dt,W->GetTimeSeconds());
     float DX=0,DY=0;PC->GetInputMouseDelta(DX,DY);
@@ -396,7 +446,10 @@ bool Update(ASLRunner* P,APlayerController* PC,UWorld* W)
     const double Spring=1.-.52*J.SeatAlpha;
     J.PitchLag=FMath::FInterpTo(J.PitchLag,-Run.Accel*.003*Spring,Dt,5.);
     J.Sway=FMath::FInterpTo(J.Sway,-Run.Accel*.009*Spring,Dt,6.);
-    const FVector Seat=FMath::Lerp(FVector(-47,23*J.Window,185),FVector(32,-11,190),
+    // Leave the standing passenger at (-151,0) behind the lens. The seated
+    // tram view looks obliquely through the glass, between the two handrails.
+    const FVector SeatedEye=Run.Bus?FVector(32,-11,190):FVector(-108,28,194);
+    const FVector Seat=FMath::Lerp(FVector(-47,23*J.Window,185),SeatedEye,
         FMath::SmoothStep(0.,1.,J.SeatAlpha));
     J.View->SetActorRelativeLocation(Seat+FVector(J.Sway,0.,0.));
     J.View->SetActorRelativeRotation(FRotator(J.Pitch+J.PitchLag,J.Yaw,0.));
@@ -457,6 +510,7 @@ bool Update(ASLRunner* P,APlayerController* PC,UWorld* W)
         if(Platform(W,P,Run,Landing)){
             J.Facing=(Car->GetActorRightVector()*Run.Side()).Rotation();
             P->SetActorRotation(FRotator(0.,J.Facing.Yaw,0.));
+            J.Facing=PlatformLook(P,Landing,J.Facing);
             const FString Stop(Run.Name(Run.Here));
             UE_LOG(LogTemp,Display,TEXT("SL_BOARD exited line=%d stop=%d"),Run.Number(),Run.Here);
             Leave(J,PC,Landing);

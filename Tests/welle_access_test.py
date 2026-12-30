@@ -17,6 +17,7 @@ STREET = (SRC / 'SLBernStreet.h').read_text()
 WELLE = STREET.split('void Welle()', 1)[1].split('WelleDetail();', 1)[0]
 STAIRS = STREET.split('void Platforms()', 1)[1].split('// Southern concourse', 1)[0]
 DETAIL = (SRC / 'SLWelleDetail.inl').read_text()
+CLOCK = DETAIL.split('void WelleClock(', 1)[1].split('void WelleHallGuides()', 1)[0]
 RUNNER = (SRC / 'SLRunner.cpp').read_text()
 PREVIEW = (SRC / 'BernPreview.h').read_text()
 GUIDES = DETAIL.split('void WelleHallGuides()', 1)[1].split('void WelleDetail()', 1)[0]
@@ -131,6 +132,73 @@ def heights(faces, x, y):
 
 
 class Welle(unittest.TestCase):
+    def test_clock_orientation_and_geometry(self):
+        self.assertIn('for(double Side:{-1.,1.})', CLOCK)
+        self.assertIn('Side*FMath::Sin(A),0,FMath::Cos(A)', CLOCK)
+        self.assertIn('Minute*UE_DOUBLE_PI/30.', CLOCK)
+        self.assertIn('Index(Recess,50.+Minute/12.', CLOCK)
+        self.assertIn('Disc(Vermilion,Tip+N*.2', CLOCK)
+        minute, = numbers(CLOCK, r'constexpr double Minute=([\d.]+)')
+        marks, = numbers(CLOCK, r'K<(\d+);\+\+K\)Index\(Recess,K')
+        self.assertEqual(marks, 60)
+        for face in (-1, 1):
+            for slot, degrees in ((0, 0), (15, 90), (minute, 54), (50+minute/12, 304.5)):
+                radians = slot*2*math.pi/marks
+                x, z = face*math.sin(radians), math.cos(radians)
+                # A pedestrian approaching from the opposite side sees
+                # the opposite local X as screen right.
+                self.assertAlmostEqual(math.degrees(math.atan2(face*x, z)) % 360, degrees)
+        self.assertNotRegex(CLOCK, r'\b(?:Block|Glow|Letter|SetTimer|NewObject)\b')
+        self.assertEqual(CLOCK.count('Rod('), 2)  # only the suspension
+
+    def test_clock_mounts_and_headroom(self):
+        self.assertIn('if(I!=1)WelleClock(Y,Point(15,.5,115));', WELLE)
+        self.assertNotIn('Tick(53', WELLE)
+        x, z = numbers(CLOCK, r'Centre\((-?\d+),Y,(\d+)\)')
+        radius, depth = numbers(CLOCK, r'Radius=([\d.]+),Depth=([\d.]+)')
+        board, = numbers(WELLE, r'Box\(Zinc,(-?\d+),-100,Y-13')
+        self.assertLess(x+radius, board)
+        self.assertGreater(z-radius, 2*HALF+BOOM*math.sin(math.radians(18))+3+PROBE)
+        h = rows(WELLE, 'H[][8]=')
+        for i, y in enumerate(values(DETAIL, 'Junction')):
+            if i == 1:
+                continue
+            # K=15 is the node at the third roof span, directly on the middle rib.
+            fix = h[i][15//5]-DECK-115
+            self.assertGreater(fix-5, z+radius)
+            # From the white path six metres either way, neither the board
+            # nor the west column covers even the outer edge of the dial.
+            for side in (-1, 1):
+                eye = y+side*600
+                face = y+side*depth
+                for u, v in samples([(-315, eye), (x-radius, face)], 3):
+                    if abs(v-MID[i]-193) <= 13:
+                        self.assertGreater(u, -582+13)
+                for u, v in samples([(-315, eye), (x+radius, face)], 3):
+                    if abs(v-y) <= 17:
+                        self.assertLess(u, board)
+
+    @unittest.skipUnless(REGION.is_file(), 'local Bern region not installed')
+    def test_clock_faces_clear_the_survey(self):
+        if __package__:
+            from .station_shell_test import clip
+        else:
+            from station_shell_test import clip
+        faces = list(survey())
+        x, z = numbers(CLOCK, r'Centre\((-?\d+),Y,(\d+)\)')
+        radius, depth = numbers(CLOCK, r'Radius=([\d.]+),Depth=([\d.]+)')
+        for i, y in enumerate(values(DETAIL, 'Junction')):
+            if i == 1:
+                continue
+            for tri in faces:
+                poly = tri
+                for k, center, half in ((0, x, radius), (1, y, depth+2), (2, DECK+z, radius)):
+                    poly = clip(poly, lambda p: p[k]-center+half)
+                    poly = clip(poly, lambda p: center+half-p[k])
+                    if not poly:
+                        break
+                self.assertFalse(poly, (i, tri))
+
     def test_eastern_signs_and_frame(self):
         self.assertNotRegex(GUIDES, r'\bFrame\(|\b(?:Origin|Along|Out|Span)\s*=')
         self.assertNotRegex(GUIDES, r'\bBlock\(|\b(?:Slate|Stone)\b')

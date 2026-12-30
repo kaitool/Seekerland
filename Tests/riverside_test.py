@@ -3814,16 +3814,21 @@ class Survey(unittest.TestCase):
             self.assertTrue(2670<u<3530 and -20700<d<-6065)
             self.assertGreater(h,4090-443+322)
             return 4090-443+7,1.
-        if place=='Perron 3/4':
+        if place in ('Perron 3/4','Perron 5/6','Perron 7/8'):
             src=(SRC/'SLBernStreet.h').read_text().split('void ThroughPerrons(){',1)[1]
             self.assertIn('Band(Slate,-A,A,-B,B,0.)',src)
             dx,dy=x+115764,y+21138
             u=(964*dx-268*dy)/math.hypot(964,268)
             d=(268*dx+964*dy)/math.hypot(964,268)
-            a,b=Station.through_rows()[2:4]
-            self.assertTrue(a[0]<u<b[0])
-            self.assertLess(abs(d-a[5]-(b[5]-a[5])*(u-a[0])/(b[0]-a[0])),290)
-            floor=points('BernPreview.h','PerronCuts')[1][2]+3.5
+            platform={'Perron 3/4':1,'Perron 5/6':2,'Perron 7/8':3}[place]
+            col=6-platform
+            a,b=next((a,b) for a,b in segments(Station.through_rows()) if a[0]<=u<=b[0])
+            # The camera-footing probe samples a 48 cm ring around the exact spawn.
+            # Account for the oblique section when projecting the ring onto local D.
+            slope=(b[col]-a[col])/(b[0]-a[0])
+            gap=abs(d-a[col]-slope*(u-a[0]))
+            self.assertLess(gap,290 if platform==1 else 48*math.hypot(1,slope)+.02)
+            floor=points('BernPreview.h','PerronCuts')[platform][2]+3.5
             self.assertLess(h,floor)
             return floor,1.
         if -18100<x<-16700 and 198800<y<199800:
@@ -4418,7 +4423,7 @@ class Survey(unittest.TestCase):
 
     def test_eichholz_standup(self):
         seats=points('BernPreview.h','Seats')
-        self.assertEqual(len(seats),62)
+        self.assertEqual(len(seats),64)
         # Seat 25 sits on a purpose-built stage, whose floor is checked separately.
         for (x,y,z),angle in ((seats[23],-135),(seats[24],-80),(seats[26],-114.29152),(seats[35],-165.96375653),(seats[36],-87.28),
                              (seats[37],118.351),(seats[38],118.351),(seats[52],15.739),(seats[53],15.739),
@@ -4789,7 +4794,7 @@ class BernDetails(unittest.TestCase):
         field=(SRC/'SLField.cpp').read_text()
         runner=(SRC/'SLRunner.cpp').read_text()
         stops=field.split('static const FStop Stops[]={',1)[1].split('};',1)[0]
-        self.assertEqual(stops.count('TEXT('),187)
+        self.assertEqual(stops.count('TEXT('),191)
         for legacy in ('FKey Keys[]={','int Tour[]={','DisplayCode(', 'ShortcutBank','PagingOwner',
                        'if(Visit(World,PC,Player,I))','U   Tour','1–9   Fahrt','Latched('):
             self.assertNotIn(legacy,field)
@@ -4843,7 +4848,7 @@ class BernDetails(unittest.TestCase):
         self.assertIn('if(!Usable(Mat))Mat=LoadObject<UMaterialInterface>',self.region)
         self.assertIn('IsGameThreadShaderMapComplete()',self.region)
         self.assertIn('SLRegion::Usable(Finish)',self.street)
-        self.assertIn('const int Section=Id==7?28:',self.region)
+        self.assertIn('const int Section=Only>=0?Mesh->GetNumSections():Id==7?28:',self.region)
 
 
 class Station(unittest.TestCase):
@@ -6066,7 +6071,8 @@ class ReitDevelopmentWalk(unittest.TestCase):
                          'HallenAbzweig','TunnelPortal','TunnelMitte','TunnelTreppe34','PerronMitte34',
                          'WelleKehre34','SulgenauBlumentuer','WanderBuskante','WandererEingang','WandererTheke',
                          'Neuengang','NeuengasseStufen','WerdtNord','Glashof',
-                         'WalderRampe','WalderTheke','WerdtUhren','Panetteria','Stadtmodell'])
+                         'WalderRampe','WalderTheke','WerdtUhren','Panetteria','Stadtmodell',
+                         'Perron56','Perron78','Seilerbrunnen','Schuetzenbrunnen'])
         for label,idx in re.findall(r'TEXT\("(\w+)"\).*?\.f,(\d+)\}',views):
             shown={'Hotelhalle':'Schweizerhof','Landoltstrasse24':'Landoltstrasse 24',
                 'Aare':'Bärenpark','Baerenlift':'Bärenpark','Baerengraben':'Bärengraben',
@@ -6126,7 +6132,8 @@ class ReitDevelopmentWalk(unittest.TestCase):
                 **dict.fromkeys(('WerdtNord','Glashof'),'Von-Werdt-Passage'),
                 **dict.fromkeys(('WalderRampe','WalderTheke'),'Chocolaterie Walder'),
                 **dict.fromkeys(('WerdtUhren','Panetteria'),'Spitalgasse · Backwaren'),
-                'Stadtmodell':'Kornhaus · Stadtmodell',
+                'Stadtmodell':'Kornhaus · Stadtmodell','Perron56':'Perron 5/6','Perron78':'Perron 7/8',
+                'Seilerbrunnen':'Anna-Seiler-Brunnen','Schuetzenbrunnen':'Schützenbrunnen',
                 **dict.fromkeys(('MatteOben','MattePodest','MatteUnten'),'Mattentreppe'),
                 **dict.fromkeys(('KramWest','KramOst','KramVitrine'),'Kramgasse'),
                 **dict.fromkeys(('GerechtigkeitWest','GerechtigkeitOst','GerechtigkeitVitrine'),'Gerechtigkeitsgasse'),

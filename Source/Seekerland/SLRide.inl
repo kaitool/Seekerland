@@ -41,7 +41,7 @@ struct FTraffic
     TWeakObjectPtr<AActor> Unit;
     FVector Half, Previous;
     bool Tracked=false;
-    TWeakObjectPtr<UBoxComponent> Guard;
+    TWeakObjectPtr<UBoxComponent> Guard,CameraHull;
     FVector Velocity=FVector::ZeroVector;
     double MovingUntil=0.;
 };
@@ -52,6 +52,28 @@ struct FWalker
     TWeakObjectPtr<AActor> Body;
     FVector Last=FVector::ZeroVector,Velocity=FVector::ZeroVector;
     double Stamp=-1.;
+};
+// A slow uphill or parking manoeuvre can fail the movement sweep at every
+// substep. Notify once per obstruction, even with a held trigger and wheel jitter.
+struct FObstacleNotice
+{
+    double Trying=0.,ClearTime=0.;
+    bool Shown=false;
+    void Clear(double Dt)
+    {
+        if((Shown || Trying>0.) && (ClearTime+=Dt)>=.35){
+            Trying=0.;Shown=false;
+        }
+    }
+    bool Blocked(double Dt,bool Impact,bool Driving)
+    {
+        ClearTime=0.;
+        if(Shown)return false;
+        Trying=Driving?Trying+Dt:0.;
+        if(!Impact && Trying<.28)return false;
+        Shown=true;
+        return true;
+    }
 };
 struct FSession
 {
@@ -71,6 +93,7 @@ struct FSession
     bool Manoeuvre=false, Effort=false, RearProbe=false;
     double ProbeAfter=0., ParkingView=0.;
     int BumperCm=INDEX_NONE;
+    FObstacleNotice Obstacle;
 };
 
 FSession& Session(UWorld* W)
@@ -324,6 +347,13 @@ void Contact(FSession& S,ASLRunner* P,double Dt,double Now)
             T.MovingUntil=Now+.16;
             T.Velocity=Sample && T.Tracked?(Delta/Dt).GetClampedToMaxSize(1100.):FVector::ZeroVector;
         }else if(Now>T.MovingUntil)T.Velocity=FVector::ZeroVector;
+        // Every section passing the player can cover the lens, including the
+        // tail after departure. Keep distant cars out of the camera broad phase.
+        if(auto* Screen=T.CameraHull.Get()){
+            const bool Enabled=Screen->GetCollisionEnabled()!=ECollisionEnabled::NoCollision;
+            const bool Near=T.Tracked && FVector::DistSquared2D(Here,Pos)<FMath::Square(Enabled?2400.:2000.);
+            if(Enabled!=Near)Screen->SetCollisionEnabled(Near?ECollisionEnabled::QueryOnly:ECollisionEnabled::NoCollision);
+        }
         // Stops block pedestrians. Never enable a new hull around an existing pawn.
         if(auto* Guard=T.Guard.Get()){
             const bool On=Guard->GetCollisionEnabled()!=ECollisionEnabled::NoCollision;
@@ -599,6 +629,7 @@ void Enter(FSession& S,ASLRunner* P,APlayerController* PC)
     S.ViewDistance=Car.Bike?389.:660.;
     S.LookAhead=S.ShiftDelay=S.Speed=S.Steer=S.BrakeUntil=S.ProbeAfter=S.ParkingView=0.;
     S.LookingBack=S.Manoeuvre=S.Effort=false;
+    S.Obstacle=FObstacleNotice{};
     S.BumperCm=INDEX_NONE;
     P->Arm->TargetArmLength=float(S.ViewDistance);
     P->Arm->TargetOffset=FVector(0,0,Car.Bike?63.:105.);
@@ -711,6 +742,7 @@ void Step(FSession& S,FVehicle& Car,UWorld* W,ASLRunner* P,double Dt,double Thro
     FRotator Face=A->GetActorRotation();
     const double Arc=(Initial+S.Speed)*.5*Dt;
     if(FMath::Abs(Arc)<.0001){
+        S.Obstacle.Clear(Dt);
         if(Car.Bike && FMath::Abs(Face.Roll)>.001){
             Face.Roll*=FMath::Exp(-13.*Dt);A->SetActorRotation(Face);
         }
@@ -759,9 +791,15 @@ void Step(FSession& S,FVehicle& Car,UWorld* W,ASLRunner* P,double Dt,double Thro
         }
     }
     if(!Open){
-        if(FMath::Abs(S.Speed)>240.)P->ClientNotice(TEXT("Hindernis · gebremst"));
+        const bool Impact=FMath::Abs(S.Speed)>240.;
+        if(S.Obstacle.Blocked(Dt,Impact,!Slowing && Throttle!=0.)){
+            if(Impact)P->ClientNotice(TEXT("Hindernis · gebremst"));
+            else P->ClientNotice(Throttle<0.?TEXT("Weg hinten blockiert · vorwärts versuchen"):
+                                              TEXT("Weg vorne blockiert · zurücksetzen"));
+        }
         S.Speed=0.;return;
     }
+    S.Obstacle.Clear(Dt);
     A->SetActorLocationAndRotation(To,Face);
     if(Car.Bike){
         // On a bend the front hub travels a longer arc. The freehub
@@ -931,6 +969,22 @@ void ObserveTraffic(AActor* Unit,double X,double Y,double Z)
     Hull->SetCollisionResponseToAllChannels(ECR_Ignore);
     Hull->SetCollisionResponseToChannel(ECC_Pawn,ECR_Block);
     Hull->RegisterComponent();T.Guard=Hull;
+    // The two transit hull sizes are 269 cm (each tram module) and 590 cm
+    // (bus). Use an independent camera query, never a solid moving pawn hull.
+    // Overlap at articulations and allow for one timetable step at the nose.
+    if(X>=269.){
+        auto* Screen=NewObject<UBoxComponent>(Unit);
+        Unit->AddInstanceComponent(Screen);Screen->SetupAttachment(Unit->GetRootComponent());
+        Screen->SetBoxExtent(FVector(X+120.,135.,167.));
+        Screen->SetRelativeLocation(FVector(0,0,167));
+        Screen->SetCanEverAffectNavigation(false);Screen->CanCharacterStepUpOn=ECB_No;
+        Screen->SetGenerateOverlapEvents(false);
+        Screen->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+        Screen->SetCollisionObjectType(ECC_WorldDynamic);
+        Screen->SetCollisionResponseToAllChannels(ECR_Ignore);
+        Screen->SetCollisionResponseToChannel(ECC_Camera,ECR_Block);
+        Screen->RegisterComponent();T.CameraHull=Screen;
+    }
 }
 // Project each unoccupied parked footprint onto the approaching lane.
 double ParkedAhead(UWorld* W,const FVector& P,const FVector& Tangent,double Nose,double Width,double Free)

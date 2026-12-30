@@ -108,8 +108,8 @@ def survey(section):
 
 
 def platform_benches():
-    angles=rail.values(rail.PREVIEW,'PlatformYaw')
-    seats=bern.points('BernPreview.h','Seats')[59:]
+    angles=rail.values(rail.PREVIEW,'PlatformYaw')[:3]
+    seats=bern.points('BernPreview.h','Seats')[59:62]
     assert len(angles)==len(seats)==3
     for anchor,yaw in zip(seats,angles):
         c,s=math.cos(math.radians(yaw)),math.sin(math.radians(yaw))

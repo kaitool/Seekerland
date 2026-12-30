@@ -30,6 +30,44 @@ def swept(gap, shift, span):
 
 
 class Driving(unittest.TestCase):
+    def test_blocked_at_walking_speed(self):
+        timeout, = values(r'if\(!Impact && Trying<([\d.]+)\)')
+        rearm, = values(r'\(ClearTime\+=Dt\)>=([\d.]+)')
+        threshold, = values(r'Impact=FMath::Abs\(S.Speed\)>([\d.]+)', STEP)
+        self.assertIn('S.Obstacle.Blocked(Dt,Impact,!Slowing && Throttle!=0.)', STEP)
+        self.assertIn('if(Shown)return false;', RIDE)
+        self.assertEqual(STEP.count('S.Obstacle.Clear(Dt)'), 2)
+        self.assertIn('S.Obstacle=FObstacleNotice{}', RIDE)
+        self.assertIn('Throttle<0.?TEXT("Weg hinten blockiert', STEP)
+        # Time is measured in physics substeps. A held input produces one
+        # warning, brief gaps do not re-arm it. A new attempt does.
+        for fps in (12, 30, 60, 144):
+            dt = 1. / (fps*math.ceil(60/fps))
+            trying = clear = 0.
+            shown = False
+            notices = []
+            for seconds, speed, driving, blocked in (
+                    (1., 0, False, True), (3., 80, True, True),
+                    (.12, 0, False, False), (1., 80, True, True),
+                    (.5, 0, False, False), (2., -110, True, True),
+                    (.5, 0, False, False), (.2, 350, False, True)):
+                for i in range(round(seconds/dt)):
+                    if not blocked:
+                        clear += dt
+                        if clear >= rearm:
+                            trying, shown = 0., False
+                        continue
+                    clear = 0.
+                    if shown:
+                        continue
+                    trying = trying+dt if driving else 0.
+                    if abs(speed)>threshold or trying>=timeout:
+                        notices.append((speed, (i+1)*dt))
+                        shown = True
+            self.assertEqual([v for v, _ in notices], [80, -110, 350])
+            self.assertTrue(all(.25 <= t < .35 for _, t in notices[:2]))
+            self.assertEqual(notices[2][1], dt)
+
     def test_weather_and_reverse(self):
         # At weather phase 165 both surfaces have reached their peak moisture.
         weather = (SRC / 'SeekerAtmosphere.h').read_text(encoding='utf-8')

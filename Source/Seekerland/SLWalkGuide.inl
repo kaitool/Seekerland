@@ -1,5 +1,11 @@
 // Local, opt-in directions. The guide only observes the player after atlas travel.
-enum class EWalkPath : uint8 { Direct, Matte, Welle, Sulgenau, Reitschule, Station, Shops, Passage, Walder, Kornhaus };
+enum class EWalkPath : uint8 { Direct, Matte, Welle, Sulgenau, Reitschule, Station, Shops, Passage, Walder, Kornhaus, Transfer, Markt };
+
+// Follow the south side of the two metre-gauge tracks, outside the basin footprints.
+inline const FVector MarktTurns[]={
+    {-56000,-16895,4151.57},{-53000,-16205,4138.88},{-50000,-15550,4136.75},
+    {-46000,-14860,4127.5},{-43100,-14704,4115.9},{-41200,-14560,4107}
+};
 
 // From Bahnhofplatz to the gate. Z describes the walking surface, not the
 // centre of the character capsule. The opt-in movement test shares these XYs.
@@ -70,6 +76,8 @@ struct FWalkRoute
         const bool Passage=Route==EWalkPath::Passage || Route==EWalkPath::Walder;
         const bool Up=(Route==EWalkPath::Sulgenau || Route==EWalkPath::Shops || Passage) ? From.Ground.Y>To.Ground.Y :
             Route==EWalkPath::Kornhaus ? From.Ground.Y<To.Ground.Y :
+            Route==EWalkPath::Transfer ? From.Ground.Y<To.Ground.Y :
+            Route==EWalkPath::Markt ? From.Ground.X>To.Ground.X :
             Route==EWalkPath::Station ? From.Ground.X<To.Ground.X : From.Ground.Z<To.Ground.Z;
         // Keep the entire bus arrival circle at least two metres off the
         // centreline. A player standing in the braking zone stops the bus.
@@ -102,6 +110,10 @@ struct FWalkRoute
             if(Route==EWalkPath::Walder)Points.Append(SpitalAisle);
         }else if(Route==EWalkPath::Kornhaus){
             Points.Append(KornhausTurns);
+        }else if(Route==EWalkPath::Transfer){
+            SLBernStreet::FBuilder::TransferPath(Points);
+        }else if(Route==EWalkPath::Markt){
+            Points.Append(MarktTurns);
         }else if(Route==EWalkPath::Station){
             SLBernStreet::FBuilder::StationPath(Points);
         }else if(Route==EWalkPath::Reitschule){

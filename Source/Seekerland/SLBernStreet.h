@@ -101,6 +101,7 @@ struct FBuilder
 #include "SLCafeWander.inl"
 #include "SLDreifaltigkeit.inl"
 #include "SLLaeuferbrunnen.inl"
+#include "SLMarktgasse.inl"
 #include "SLEigerpark.inl"
 #include "SLGenerationentor.inl"
 #include "SLKunstmuseum.inl"
@@ -7474,6 +7475,7 @@ struct FBuilder
                     for(double A:{-1.,1.})Rod(Canvas,Arrow-V(0,0,19),Arrow+V(A*13,0,-6),2.3,5);
                 }
                 Origin=SavedOrigin;Along=SavedAlong;Out=SavedOut;
+                if(I!=1)WelleClock(Y,Point(15,.5,115));
             }
         }
         // Tie each glulam shell to its neighbour with a shallow barrel of glazing.
@@ -7591,25 +7593,6 @@ struct FBuilder
             Box(SbbBlue,A,B,R+5,R+15,227,283);
             const FString Name=FString::Printf(TEXT("Lift     %d   %d"),I?11-2*I:12,I?12-2*I:13);
             Letter(*Name,V(C,R+17,254),33,FColor::White);
-            if(I==0 || I==3 || I==4 || I==5){
-                const V O(-175,R+126,310);
-                const V Fix=Skin(I,18,.7305,115),Head(O.X,O.Y,Fix.Z-25.);
-                Rod(PowderSteel,O+V(0,0,47),Head,3.6,8);
-                Rod(Alloy,Head,Fix,4.,7);
-                Rod(Zinc,Fix-V(0,0,7),Fix+V(0,0,1),9.,8);
-                for(double Side:{-1.,1.}){
-                    const V N(0,Side,0),P=O+N*8.;
-                    Rod(Lead,O,P,50.,40); Rod(Canvas,P,P+N*1.8,46.,40);
-                    auto Tick=[&](int J,double R0,double R1,double Offset,int Id,double Width){
-                        const V D(Side*FMath::Sin(J*PI/30.),0,FMath::Cos(J*PI/30.));
-                        Rod(Id,P+D*R0+N*Offset,P+D*R1+N*Offset,Width,5);
-                    };
-                    for(int J=0;J<60;++J)Tick(J,J%5?39.:34.,43.,2.,Recess,J%5?.59:1.9);
-                    Tick(53,-6,26,3,Recess,3.); Tick(9,-7,39,4,Recess,2.);
-                    Tick(32,-7,35,6,Vermilion,.95);
-                    Rod(Vermilion,P+V(-Side*3.4,Side*6.,-32.),P+V(-Side*3.4,Side*7.,-32.),3.6,16);
-                }
-            }
         }
         WelleDetail();
         RoadBridge();
@@ -13880,6 +13863,10 @@ struct FBuilder
             {.34,.31,.27,.53,0},{.26,.25,.23,.64,0},{.22,.307,.28,.48,.22},{.021,.054,.059,.13,.01}};
         static_assert(UE_ARRAY_COUNT(Finishes)==Count);
         int32 Triangles=0;
+        // Keep the survey-facing slots 0..2 stable. A small street prop can use
+        // the last palette colour without allocating every preceding section.
+        static_assert(Stone==0 && Cap==1 && Slate==2);
+        int32 NextSection=Slate+1;
         // CreateMeshSection updates physics even on decorative sections. Defer both collision sections.
         for(int32 Pass=0;Pass<2;++Pass)for(int32 Id=0;Id<Count;++Id)
         {
@@ -13888,7 +13875,8 @@ struct FBuilder
             FBatch B=MoveTemp(Parts[Id]); if(B.P.IsEmpty())continue;
             if(!Solid && !FApp::CanEverRender()) continue;
             checkSlow(B.Paint.IsEmpty() || B.Paint.Num()==B.P.Num());
-            Mesh->CreateMeshSection(Id,B.P,B.I,B.N,B.UV,{},{},{},B.Paint,B.T,false);
+            const int32 Slot=Id<=Slate?Id:NextSection++;
+            Mesh->CreateMeshSection(Slot,B.P,B.I,B.N,B.UV,{},{},{},B.Paint,B.T,false);
             Triangles+=B.I.Num()/3;
             if(!FApp::CanEverRender())continue;
             if(Id==BasinWater && Palette){
@@ -13898,7 +13886,7 @@ struct FBuilder
                     if(SLRegion::Usable(Film))Palette->PoolFinish=UMaterialInstanceDynamic::Create(Film,Host);
                 }
                 if(Palette->PoolFinish.IsValid()){
-                    Mesh->SetMaterial(Id,Palette->PoolFinish.Get());
+                    Mesh->SetMaterial(Slot,Palette->PoolFinish.Get());
                     continue;
                 }
             }
@@ -13916,18 +13904,18 @@ struct FBuilder
                             Palette->SchuetzenmatteWet=UMaterialInstanceDynamic::Create(LocalMat,Host);
                         if(Palette->SchuetzenmatteWet.IsValid())LocalMat=Palette->SchuetzenmatteWet.Get();
                     }
-                    Mesh->SetMaterial(Id,LocalMat);
+                    Mesh->SetMaterial(Slot,LocalMat);
                     continue;
                 }
             }
             // The wet river piers use a different stone material. Never share those two finishes.
             const bool Cache=Palette && Id!=Stone && Id!=Masonry && Id<Lamella;
             if(Cache && Palette->Swatches[Id].IsValid()){
-                Mesh->SetMaterial(Id,Palette->Swatches[Id].Get());continue;
+                Mesh->SetMaterial(Slot,Palette->Swatches[Id].Get());continue;
             }
             auto Apply=[&](UMaterialInterface* Paint){
                 if(Cache)Palette->Swatches[Id]=Paint;
-                Mesh->SetMaterial(Id,Paint);
+                Mesh->SetMaterial(Slot,Paint);
             };
             if(Id==Vermilion && BodyFinish){Apply(BodyFinish);continue;}
             if(Id>=Lamella && Id<=SageMetal && FApp::CanEverRender()){
@@ -13955,10 +13943,10 @@ struct FBuilder
                 // for a material, and never retain a district through a callback.
                 if(UAssetManager::IsInitialized() && FPackageName::DoesPackageExist(LibraryPath.GetLongPackageName())){
                     UAssetManager::GetStreamableManager().RequestAsyncLoad(LibraryPath,
-                        FStreamableDelegate::CreateWeakLambda(Mesh,[Mesh,Id,LibraryPath](){
+                        FStreamableDelegate::CreateWeakLambda(Mesh,[Mesh,Slot,LibraryPath](){
                             auto* Ready=Cast<UMaterialInterface>(LibraryPath.ResolveObject());
-                            if(Mesh->IsRegistered() && Mesh->GetProcMeshSection(Id) && CoatingReady(Ready))
-                                Mesh->SetMaterial(Id,Ready);
+                            if(Mesh->IsRegistered() && Mesh->GetProcMeshSection(Slot) && CoatingReady(Ready))
+                                Mesh->SetMaterial(Slot,Ready);
                         }));
                 }
             }
@@ -14464,6 +14452,7 @@ inline void Build(AGameStateBase* Clock, UMaterialInterface* Paving)
         FBuilder Apron; Apron.Share(B); Apron.Schuetzenmatte(); Apron.Commit(Paving?Paving:StoneMat,Master);
         FBuilder Rail; Rail.Share(B); Rail.SchuetzenViadukt(); Rail.Commit(StoneMat,Master,44800.f);
         FBuilder Kultur; Kultur.Share(B); Kultur.ReitHall(); Kultur.ReitRanges(); Kultur.Commit(StoneMat,Master,38700.f);
+        B.CommitReitInterior(StoneMat,Master);
         FBuilder Hof; Hof.Share(B); Hof.ReitCourt(); Hof.ReitDressing(); Hof.Commit(StoneMat,Master,14800.f);
         FBuilder Sommer; Sommer.Share(B); Sommer.ReitGrove(); Sommer.Commit(StoneMat,Master,28700.f);
     }
@@ -14515,6 +14504,11 @@ inline void Build(AGameStateBase* Clock, UMaterialInterface* Paving)
         { FBuilder Zone; Zone.Share(B); Zone.Kloesterli(); Zone.Commit(StoneMat,Master,21800.f); }
         { FBuilder Zone; Zone.Share(B); Zone.Bundesarchiv(); Zone.Commit(StoneMat,Master,27700.f); }
         { FBuilder Zone; Zone.Share(B); Zone.Zaehringer(); Zone.Commit(StoneMat,Master,19500.f); }
+        for(bool Seiler:{true,false})for(bool Detail:{false,true}){
+            FBuilder Fountain; Fountain.Share(B); Fountain.Marktbrunnen(Seiler,Detail);
+            Fountain.Commit(StoneMat,Master,Detail?3750.f:16500.f);
+        }
+        { FBuilder Wires; Wires.Share(B); Wires.MarktLeitung(); Wires.Commit(StoneMat,Master,22000.f); }
         { FBuilder Zone; Zone.Share(B); Zone.Kaffeehalle(); Zone.Commit(StoneMat,Master,20800.f); }
         { FBuilder Zone; Zone.Share(B); Zone.Bellevue(); Zone.Commit(StoneMat,Master,32500.f); }
         { FBuilder Zone; Zone.Share(B); Zone.CafeWander(); Zone.Commit(StoneMat,Master,21600.f); }

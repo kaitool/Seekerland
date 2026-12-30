@@ -17,13 +17,13 @@ UCLASS()
 class SEEKERLAND_API USLFollowArm : public USpringArmComponent
 {
     GENERATED_BODY()
+public:
+    void SnapAfterRide();
 protected:
-    virtual FVector BlendLocations(const FVector& Desired, const FVector& Hit,
-                                   bool bBlocked, float Dt) override;
+    virtual FVector BlendLocations(const FVector& Desired, const FVector& Hit, bool bBlocked, float Dt) override;
 private:
     seeker::BoomRecovery Recovery;
 };
-
 USTRUCT()
 struct FSLClue
 {
@@ -159,6 +159,10 @@ private:
     void FocusOut();
     void ToggleInertia();
     void UpdateCameraRig(float Dt);
+    double FallBlend=0.;
+#if !UE_BUILD_SHIPPING
+    void SampleBernFrame(bool Mounted,bool Down);
+#endif
     bool bSentReady = false;
     double NextInput = 0;
     double NextCapture = 0;

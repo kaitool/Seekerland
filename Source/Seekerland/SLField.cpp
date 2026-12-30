@@ -1292,7 +1292,11 @@ namespace SLPlaces
         {{-77876.16,-21920.6,4141},166.43,TEXT("Chocolaterie Walder"),-6.,false,true},
         {{-75473.1,-17281.79,4188},-103.25,TEXT("Spitalgasse · Backwaren"),-4.,false,true},
         {{-33846.14,-24875.95,3924},-167.75,TEXT("Kornhaus · Vinoteca"),-5.,false,true},
-        {{-34113.98,-23642.70,3924},-77.75,TEXT("Kornhaus · Stadtmodell"),-11.,false,true}
+        {{-34113.98,-23642.70,3924},-77.75,TEXT("Kornhaus · Stadtmodell"),-11.,false,true},
+        {{-57550,-17060,4173.1},-47.2,TEXT("Anna-Seiler-Brunnen"),5.},
+        {{-40250,-14460,4105.2},-135.9,TEXT("Schützenbrunnen"),5.},
+        {{-99643.11,-30352.68,4076.5},-39.53,TEXT("Perron 7/8"),-6.,true},
+        {{-99127.49,-28498.02,4076.5},-39.64,TEXT("Perron 5/6"),-6.,true}
     };
     int32 Nearby(const FVector& P)
     {
@@ -1430,7 +1434,11 @@ namespace SLPlaces
             {{{-77876.16,-21920.6,4141},-13.57,TEXT("Walder · Theke"),-6.},TEXT("Durch die Passage zur Backwarenabteilung"),EWalkPath::Walder},
             {{{-75473.1,-17281.79,4188},76.75,TEXT("Spitalgasse 34 · Laden"),-4.},TEXT("An den Vitrinen vorbei zur Chocolaterie"),EWalkPath::Walder},
             {{{-34113.98,-23642.70,3924},12.25,TEXT("Kornhaus · Stadtmodell"),-7.},TEXT("Über die Terrasse zur Vinoteca"),EWalkPath::Kornhaus},
-            {{{-33846.14,-24875.95,3924},12.25,TEXT("Kornhaus · Vinoteca"),-7.},TEXT("Zum Stadtmodell im Forum"),EWalkPath::Kornhaus}
+            {{{-33846.14,-24875.95,3924},12.25,TEXT("Kornhaus · Vinoteca"),-7.},TEXT("Zum Stadtmodell im Forum"),EWalkPath::Kornhaus},
+            {{{-99127.49,-28498.02,4076.5},-39.64,TEXT("Perron 5/6"),-6.},TEXT("Durch die Unterführung zu Gleis 7/8  ·  52 Stufen"),EWalkPath::Transfer},
+            {{{-99643.11,-30352.68,4076.5},-39.53,TEXT("Perron 7/8"),-6.},TEXT("Durch die Unterführung zu Gleis 5/6  ·  52 Stufen"),EWalkPath::Transfer},
+            {{{-57550,-17060,4173.1},6.08,TEXT("Anna-Seiler-Brunnen"),-4.},TEXT("Die Marktgasse hinab zum Schützenbrunnen"),EWalkPath::Markt},
+            {{{-40250,-14460,4105.2},-173.99,TEXT("Schützenbrunnen"),-4.},TEXT("Zum Anna-Seiler-Brunnen am Käfigturm"),EWalkPath::Markt}
         };
         static_assert(UE_ARRAY_COUNT(Walks)%2==0 && Rows%2==0);
         const FWalk& Walk(int Row)const{return Walks[Offset+Row];}
@@ -2422,8 +2430,14 @@ void ASLHud::DrawHUD()
         DrawRect(Red,18*S,18*S,2.5f*S,45*S);
         Label(TEXT("BERN"),30,24,1.1f,White);
         Label(FString::Printf(TEXT("%03d°  %s"),Azimuth,Directions[((Azimuth+22)/45)%8]),132,25,.94f,Quiet);
-        const int32 Near=SLPlaces::Nearby(P->GetActorLocation());
-        Label(P->bSeated?TEXT("E   ·   Aufstehen"):Speed<10.f && Near>=0 ? SLPlaces::Stops[Near].Name:Gait,30,43,.86f,Sprint ? Red : Quiet);
+        const TCHAR* Caption=Gait;
+        if(P->bSeated)Caption=TEXT("E   ·   Aufstehen");
+        else if(Speed<10.f){
+            const FVector Where=P->GetActorLocation();
+            if(SLLanes::AtHospitalExit(Where))Caption=TEXT("Inselspital");
+            else if(const int32 Near=SLPlaces::Nearby(Where);Near>=0)Caption=SLPlaces::Stops[Near].Name;
+        }
+        Label(Caption,30,43,.86f,Sprint ? Red : Quiet);
         if(Speed>10.f) Label(FString::Printf(TEXT("%.1f km/h"),Speed*.036f),117,43,.83f,White);
         if(Speed>10.f) DrawRect(Red,18*S,62*S,185.f*S*FMath::Clamp(Speed/828.f,0.f,1.f),1.35f*S);
         if (!P->bPhone && (GetWorld()->GetTimeSeconds()<14. || Speed<10.f))

@@ -27,7 +27,9 @@ inline static const V BollwerkNord[]={
 void Schuetzenmatte()
 {
     LocalFloor=Stone;
-    Frame(V::ZeroVector,V::ForwardVector);
+    // Keep metre UVs local for the derivative-filtered aggregate shader.
+    const V Centre((ReitWest+ReitEast)*.5,(ReitNorth-50400)*.5,0);
+    Frame(Centre,Centre+V::ForwardVector);
     constexpr int EdgeZ[]={5226,5207,5185,5165,5138,5106,5074,5040,5016,4989,4962,4931,4896,4860,4825,4790,4754,4720,4688,4690,4692,4701,
         4000,3995,3991,3986,3972,3980,3982,3977,3995,3988,3992,3999,3995,3997,3990,3996,3999,3997,4000,3996,3991,4003,
         3996,3996,4006,4016,3582,3582,3585,3585,3575,3562,3566,3572,3572,3573,3579,3577,3579,3575,3574,3577,3578,3601,
@@ -39,14 +41,24 @@ void Schuetzenmatte()
     auto Terrain=[](double X,double Y,double Z){
         return V(X,Y,FMath::Lerp(ReitGround,Z,FMath::Clamp((Y+56600.)/6200.,0.,1.)));
     };
+    // Avoid 2 x 240 m slivers across the flat yard. Fan each 6 m bay out
+    // to all three 2 m survey intervals at the toe, without T-junctions.
+    constexpr int ToeY=-56600,JoinY=ToeY-600,Row=1800;
+    static_assert((ReitEast-ReitWest)%600==0 && (JoinY-ReitNorth)%Row==0);
+    auto Flat=[&](double X,double Y){return V(X,Y,ReitGround)-Centre;};
+    for(int X=ReitWest;X<ReitEast;X+=600){
+        for(int Y=ReitNorth;Y<JoinY;Y+=Row)
+            Face(Stone,Flat(X,Y),Flat(X+600,Y),Flat(X+600,Y+Row),Flat(X,Y+Row),V::UpVector);
+        const V A=Flat(X,JoinY),D=Flat(X+400,ToeY);
+        Face(Stone,Flat(X+600,JoinY),Flat(X+600,ToeY),D,A,V::UpVector);
+        Face(Stone,A,D,Flat(X+200,ToeY),Flat(X,ToeY),V::UpVector);
+    }
     for(int I=0;I<int(UE_ARRAY_COUNT(EdgeZ))-1;++I){
         const double X=ReitWest+200.*I;
-        for(int J=0;J<2;++J){
-            const double A=J?-56600.:double(ReitNorth), B=J?-50400.:-56600.;
-            Face(Stone,Terrain(X,A,EdgeZ[I]),Terrain(X+200,A,EdgeZ[I+1]),
-                 Terrain(X+200,B,EdgeZ[I+1]),Terrain(X,B,EdgeZ[I]),V::UpVector);
-        }
+        Face(Stone,Flat(X,ToeY),Flat(X+200,ToeY),
+             Terrain(X+200,-50400.,EdgeZ[I+1])-Centre,Terrain(X,-50400.,EdgeZ[I])-Centre,V::UpVector);
     }
+    Frame(V::ZeroVector,V::ForwardVector);
     // Low retaining edges along the three new outer boundaries. Keep the whole
     // south edge open. The gap to the stock region is zero even on the embankment.
     Box(Slate,ReitWest,ReitEast,ReitNorth,ReitNorth+128,3320,3510);
@@ -100,6 +112,26 @@ void Schuetzenmatte()
     auto Ground=[](V P){return V(P.X,P.Y,ReitGround-2.);};
     Face(Stone,TopOut,MidOut,Ground(MidOut),Ground(TopOut),-WestSide(6));
     Face(Stone,MidOut,Corner,Ground(Corner),Ground(MidOut),-WestSide(8));
+    if(FApp::CanEverRender()){
+        // The 65 cm step opposite the brake pier is easy to mistake for a
+        // driveable slope. Trace its foot and mark the high edge until it
+        // tapers to the square. Both paints share the road batches.
+        auto MarkRamp=[&](V A,V B,int I){
+            const V P=Ground(A)+V(0,0,2.8),Q=Ground(B)+V(0,0,2.8);
+            const V U=-WestSide(I),W=-WestSide(I+1);
+            Face(Chalk,P+U*4,Q+W*4,Q+W*13,P+U*13,V::UpVector);
+            const double Length=V::Dist2D(A,B);
+            const V Dir=(B-A)/Length,Normal(Dir.Y,-Dir.X,0);
+            for(double D=42.;D+72.<Length;D+=145.){
+                const V Left=A+Dir*D+Normal*.55,Right=Left+Dir*72.;
+                if(Right.Z-ReitGround<16.)break;
+                const V Drop(0,0,12);
+                Face(TrafficYellow,Left,Right,Right-Drop,Left-Drop,Normal);
+            }
+        };
+        MarkRamp(TopOut,MidOut,6);
+        MarkRamp(MidOut,Corner,7);
+    }
     auto Road=[&](const auto& Path,double Half,const double* Profile=nullptr){
         const int N=int(UE_ARRAY_COUNT(Path));
         auto Across=[&](int I){
@@ -214,7 +246,18 @@ void SchuetzenViadukt()
         const double Y=S*986;
         Box(BridgeSteel,L,R,Y-9,Y+9,474,608);
         for(double Z:{475.,602.})Box(Graphite,L,R,Y-16,Y+16,Z,Z+10);
-        for(double A=L+45;A<R;A+=228.)Box(PowderSteel,A,A+9,Y-13,Y+13,479,605);
+        // Only the front and two short returns protrude from the girder.
+        // The flanges cover the ends, the deck covers the back.
+        const double Web=Y+S*9,Outer=Y+S*13;
+        const V Rise(0,0,602-485);
+        for(double A=L+45;A<R;A+=228.){
+            const V P(A,Outer,485),Q(A+9,Outer,485);
+            Face(PowderSteel,P,Q,Q+Rise,P+Rise,V(0,S,0));
+            for(double X:{A,A+9}){
+                const V U(X,Web,485),W(X,Outer,485);
+                Face(PowderSteel,U,W,W+Rise,U+Rise,V(X==A?-1.:1.,0,0));
+            }
+        }
         for(double A=L+52;A<R;A+=302.)Box(Forged,A,A+7,Y-4,Y+4,608,728);
         for(double Z:{656.,724.})Box(Forged,L,R,Y-3,Y+3,Z,Z+5);
     }
@@ -517,9 +560,6 @@ void ReitSoundcheck()
         if(I%4==0)Rod(Brass,V(X,-2437,636),V(X,-2437,652),2.,5);
     }
     Rod(Graphite,V(-919,-2437,653),V(919,-2437,653),6.,8);
-    Box(Recess,-386,386,-2411,-2406,301,579);
-    Letter(TEXT("GROSSE HALLE"),V(0,-2403,465),91,FColor(246,223,175));
-    Letter(TEXT("R E I T S C H U L E    /    B E R N"),V(0,-2403,371),31,FColor(239,123,74));
     // Four 12 m house rigs (Grosse Halle factsheet, April 2026).
     // Concert trim is a staging choice. Chain motors hang under timber bents.
     for(int J=1;J<=4;++J){
@@ -634,6 +674,16 @@ void ReitSoundcheck()
     }
 }
 
+// Allow the enclosed equipment to be culled independently of the roof and
+// street elevations. Soundcheck also places the five permanent collision boxes.
+void CommitReitInterior(UMaterialInterface* StoneMat,UMaterialInterface* Master)
+{
+    FBuilder Interior;
+    Interior.Share(*this);
+    Interior.ReitSoundcheck();
+    Interior.Commit(StoneMat,Master,8000.f);
+}
+
 // Gable and folded timber doors. Keep the lower reveal clear across the
 // full collision opening. These details use the same batches as the shell.
 void ReitFrontDetails()
@@ -713,7 +763,6 @@ void ReitHall()
     Arch(0,2538,494,Door,162,38,730);
     Box(Slate,-887,887,-2440,-1700,0,95);
     for(int I=0;I<5;++I)Box(Slate,-887,-666,-1700+I*32,-1668+I*32,0,95-I*19);
-    ReitSoundcheck();
     if(!FApp::CanEverRender())return;
     // Reverse faces line the inside, the lantern continues all the way to the gables.
     auto Roof=[&](V A,V B,V C,V D,int Finish){
@@ -725,6 +774,10 @@ void ReitHall()
     Box(WalnutSeat,-Half+1,Half-1,-End+1,End-1,.2,1.6);
     Box(WornWood,-888,888,-2441,-1701,94,96.2);
     Box(Recess,-922,922,-2475,-2450,95,669);
+    // Keep the backboard with the shell for the long view through the portal.
+    Box(Recess,-386,386,-2411,-2406,301,579);
+    Letter(TEXT("GROSSE HALLE"),V(0,-2403,465),91,FColor(246,223,175));
+    Letter(TEXT("R E I T S C H U L E    /    B E R N"),V(0,-2403,371),31,FColor(239,123,74));
     for(double S:{-1.,1.}){
         Roof(V(S*1558,-2610,685),V(S*1558,2610,685),V(S*352,2610,1360),V(S*352,-2610,1360),Graphite);
         Roof(V(S*412,-2580,1580),V(S*412,2580,1580),V(0,2580,1800),V(0,-2580,1800),Graphite);
@@ -1218,9 +1271,13 @@ void ReitCourt()
         }
         if(J%2==0)Wear(V(X,Y,.94),false,93.);
     }
+    // Represent the 4–5 mm grate relief as a surface above the dark inset.
+    auto GrateBar=[this](double L,double R,double Back,double Front,double Z){
+        Face(Forged,V(L,Back,Z),V(R,Back,Z),V(R,Front,Z),V(L,Front,Z),V::UpVector);
+    };
     for(double Y:{-820.,-1810.,-2530.,-3360.}){
         Box(Recess,-1541,-1498,Y-27,Y+27,.8,1.7);
-        for(int K=0;K<9;++K)Box(Forged,-1541,-1498,Y-26.+K*6,Y-23.+K*6,1.7,2.18);
+        for(int K=0;K<9;++K)GrateBar(-1541,-1498,Y-26.+K*6,Y-23.+K*6,2.18);
     }
     // The forecourt drains into a narrow channel along the facade.
     // Keep a gap opposite each door. None of the slot covers block movement.
@@ -1230,7 +1287,7 @@ void ReitCourt()
             Box(GraniteBase,X-51,X+51,2640,2676,.09,.62);
             Box(Recess,X-49,X+49,2646,2670,.62,.95);
             for(int K=0;K<12;++K)
-                Box(Forged,X-48+8*K,X-44+8*K,2646,2670,.95,1.38);
+                GrateBar(X-48+8*K,X-44+8*K,2646,2670,1.38);
         }
     }
     for(int J=0;J<92;++J){
@@ -1382,20 +1439,33 @@ static void ReitCanopy(AActor* Owner,UStaticMesh* Plant,int J)
     auto* Batch=NewObject<UInstancedStaticMeshComponent>(Owner);
     Owner->AddInstanceComponent(Batch);
     Batch->SetupAttachment(Owner->GetRootComponent());
+    Batch->SetMobility(EComponentMobility::Static);
     Batch->SetStaticMesh(Plant);
     Batch->SetCollisionEnabled(ECollisionEnabled::NoCollision);
     Batch->SetCanEverAffectNavigation(false);
     Batch->SetGenerateOverlapEvents(false);
+#if PLATFORM_MAC
+    // Same SimpleWind field meshes as BernPreview. Limit near geometry on
+    // Metal, leaving normal LOD selection and shadows on the approach.
+    Batch->bOverrideMinLOD=true;
+    Batch->MinLOD=3;
+    Batch->SetWorldPositionOffsetDisableDistance(5100);
+    Batch->SetCullDistances(17600,21700);
+#else
     Batch->SetCullDistances(18200,32500);
+#endif
     const auto Bounds=Plant->GetBoundingBox();
+    TArray<FTransform> Transforms;
+    Transforms.Reserve((UE_ARRAY_COUNT(ReitTrees)+2)/3);
     for(int I=J;I<int(UE_ARRAY_COUNT(ReitTrees));I+=3){
         const V P=ReitTrees[I];
         const double Scale=P.Z/FMath::Max(1.,Bounds.Max.Z-Bounds.Min.Z);
         const V Foot(P.X,P.Y,ReitGround);
         const double Width=Scale*(I<8?.72:.96);
-        Batch->AddInstance(FTransform(FRotator(0,I*137.,0),
-            Foot-Owner->GetActorLocation()-V(0,0,Bounds.Min.Z*Scale+8),V(Width,Width,Scale)));
+        Transforms.Emplace(FRotator(0,I*137.,0),
+            Foot-Owner->GetActorLocation()-V(0,0,Bounds.Min.Z*Scale+8),V(Width,Width,Scale));
     }
+    Batch->AddInstances(Transforms,false,false,false);
     Batch->RegisterComponent();
 }
 void ReitGrove()

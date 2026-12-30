@@ -138,6 +138,73 @@ class TownLife(unittest.TestCase):
         self.assertIn('Responses.Num()>=4', FIGHT)
         self.assertIn('Capacity=12', TOWN)
 
+    def test_partner_clears_the_sightline_before_winding_up(self):
+        move = FIGHT.split('FVector Goal=R.LastSeen;',1)[1]
+        self.assertIn('Pursue && R.Visible && Range<=109. && !Spreading', move)
+        self.assertIn('Mate->Mode==EResponse::Pursue && Mate->Visible', move)
+        self.assertIn('Gap>0. || (Gap==0. && Second)', move)
+        self.assertIn('LookDir=Spreading?Forward:Dir', move)
+        self.assertLess(move.index('else if(CanSwap)Along=-Flank'),
+                        move.index('if(!GroundStep(Crowd,A,Player,Feet,Landing))continue;'))
+        self.assertEqual(move.count('SetActorLocation'), 1)
+        limit = float(re.search(r'Forward\|Other.GetSafeNormal2D\(\)\)>([\d.]+)', move)[1])
+        lateral, gap, cap = map(float, re.search(
+            r'Flank\*([\d.]+)\.\+Forward\*FMath::Clamp\(Gap-([\d.]+),0.,([\d.]+)\)', move).groups())
+        # Complex coordinates, player at the origin, first partner already
+        # in reach. Test a clear path and a wall on the preferred side.
+        first = 96+0j
+        for fps in (15, 30, 60, 120, 144):
+            dt = min(.054, math.ceil(.016*fps)/fps)
+            for start in (163., 176., 220., 275., 350.):
+                for side in (-1., 1.):
+                    for wall in (True, False):
+                        p = complex(start)
+                        for _ in range(math.ceil(1.8/dt)):
+                            forward = -p/abs(p)
+                            across = 1j*forward
+                            spacing = abs(p)-abs(first)
+                            dot = (forward.conjugate()*-first).real/abs(first)
+                            offset = (across.conjugate()*-first).real
+                            if spacing>0. and dot>limit:
+                                flank = across*(math.copysign(1., offset) if abs(offset)>.01 else side)
+                                options = [flank*lateral+forward*min(cap,max(0.,spacing-gap)),
+                                           flank-forward*.38]
+                                if abs(offset)<12.:
+                                    options.append(-flank)
+                            elif abs(p)<=109.:
+                                self.assertGreater(math.degrees(math.acos(dot)), 53.)
+                                self.assertGreater(abs(p.imag), 72.)
+                                break
+                            else:
+                                options = [forward]
+                            for option in options:
+                                step = option/abs(option)*279*dt
+                                q = p+step
+                                if wall and q.imag*side < -1e-6:
+                                    continue
+                                u = ((first-p).conjugate()*step).real/abs(step)**2
+                                closest = abs(p+step*min(1.,max(0.,u))-first)
+                                if closest+1e-6 < 67. or abs(q)<72.:
+                                    continue
+                                p = q
+                                break
+                            else:
+                                self.fail('Both sides blocked in an open half-plane')
+                        else:
+                            self.fail('Partner did not reach a separate attack position')
+
+    def test_guard_trace_records_resolved_contacts_only(self):
+        contact = FIGHT.split('if(R.Contact>=0.', 1)[1].split('// Test the full body', 1)[0]
+        trace = contact.split('#if UE_BUILD_DEVELOPMENT', 1)[1].split('#endif', 1)[0]
+        self.assertEqual(FIGHT.count('SL_GUARD '), 1)
+        self.assertLess(contact.index('ClearSight('), contact.index('SL_GUARD '))
+        self.assertLess(contact.index('SL_GUARD '), contact.index('if(Defended)'))
+        for field in ('time=', 'late_ms=', 'guard_ms=', 'view_yaw=', 'body_yaw=',
+                      'bearing_yaw=', 'result=', 'ParryAt<0.?-1.:GuardAge*1000.'):
+            self.assertIn(field, trace)
+        for result in ('block', 'parry', 'hit', 'grace'):
+            self.assertIn('TEXT("'+result+'")', trace)
+
     def test_counter_timing_and_retreat(self):
         # Recreate the contact checks at the slowest supported update and after
         # a hitch. A wind-up must finish before recovery and allow a sidestep.

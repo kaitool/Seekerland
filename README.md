@@ -10,7 +10,7 @@ Du startest in der freien Erkundung. Mit **WASD** gehst du, mit der Maus schaust
 
 ### Die Karte bedienen
 
-Die Karte umfasst 3 × 3 km und 187 Orte. **M** öffnet immer den Reiter **Neueste**. Mit **←** und **→** wechselst du im Kreis zwischen **Neueste**, **Nähe**, **A – Z**, **ÖV** und **Wege**.
+Die Karte umfasst 3 × 3 km und 191 Orte. **M** öffnet immer den Reiter **Neueste**. Mit **←** und **→** wechselst du im Kreis zwischen **Neueste**, **Nähe**, **A – Z**, **ÖV** und **Wege**.
 
 - **↑** und **↓** markieren die vorherige oder nächste Zeile, auch über die Seitengrenze hinweg. **Eingabe** bringt dich zum markierten Ziel.
 - **1–8** wählen sofort die entsprechende Zeile auf der sichtbaren Seite. Du kannst auch eine Zeile oder einen Kartenpunkt anklicken.
@@ -36,6 +36,8 @@ Für ein bestimmtes Ziel wie **M → A – Z → Bahnhofhalle** öffnest du mit 
 | 3 | 1 / 2 | Bahnhofhalle · Ost ↔ Spitalgasse 36 über die Neuengasse und die Von-Werdt-Passage | 244 m |
 | 3 | 3 / 4 | Walder · Theke ↔ Spitalgasse 34 · Laden | 96 m |
 | 3 | 5 / 6 | Kornhaus · Stadtmodell ↔ Kornhaus · Vinoteca über die Terrasse | 31 m |
+| 3 | 7 / 8 | Perron 5/6 ↔ Perron 7/8 über die Hauptunterführung · 52 Stufen | 220 m |
+| 4 | 1 / 2 | Anna-Seiler-Brunnen ↔ Schützenbrunnen entlang der Marktgasse | 175 m |
 
 ### Tram und Bus
 
@@ -49,6 +51,8 @@ Stell dich bei geschlossener Karte an die markierte Tür. Mit **T** steigst du e
 
 Im Fahrzeug wechselst du mit **E** zwischen Sitzen und Stehen und mit **C** zur Fensteransicht. Während der Fahrt setzt oder löschst du mit **T** den Haltewunsch. Mit Haltewunsch steigst du am nächsten Halt automatisch aus, sobald der Weg frei ist. Bei offener Tür kannst du auch direkt mit **T** aussteigen. Danach steht dir die Karte wieder zur Verfügung.
 
+Der Sitzplatz im Tram liegt am mittleren Fenster. Beim Aussteigen prüft die Verfolgerkamera den Platz hinter der Figur und weicht bei Bedarf seitlich entlang der Haltekante aus. Auch der hintere Teil eines abfahrenden Trams begrenzt den Kameraschwenk.
+
 **Ein späteres Ziel wählen.** Im Fahrzeug zeigt die Leiste die Halte in Fahrtrichtung. Die Ziffern entsprechen der ÖV-Karte. Steigst du am Bahnhof ins Tram 3 Richtung Eigerplatz, kannst du direkt **4** für Hasler drücken. Du bleibst an den Zwischenhalten im Tram. Das gewählte Ziel ist gelb markiert. Drücke dieselbe Ziffer oder **T**, um den Wunsch zu löschen. Ein anderes vorausliegendes Ziel ersetzt die Auswahl. Im Bus 19 gelten **6** für Wander und **7** für Sulgenau. Die Karte zeigt an jedem Halt die Richtung der nächsten Abfahrt.
 
 Bleibt die Tür blockiert, versucht die Figur es während des Halts erneut. Schliesst die Tür vorher, erlischt die Vormerkung. Drücke **T** erneut, wenn du mit dem nächsten Fahrzeug mitfahren oder am nächsten Halt aussteigen möchtest.
@@ -61,11 +65,15 @@ In der freien Erkundung findest du bei der **Reitschule** die Autos und das Kuri
 - Halte **Z** zum Rangieren. Die Kamera fährt höher, das Tempo sinkt auf Schrittgeschwindigkeit. Die Anzeige schätzt den Abstand zum nächsten Hindernis vorne oder hinten bis 2,5 m.
 - Mit **Shift + W** trittst du auf dem Velo kräftiger. Lass **W** los, um auszurollen. Auf dem Controller entsprechen **LB** dem Rangieren und **RB** dem kräftigeren Treten.
 
+Blockiert das Fahrzeug beim langsamen Rangieren, erscheint nach kurzem Druck auf die Fahrttaste ein Richtungshinweis. Der erhöhte Rand unter dem Viadukt vor der Reitschule hat eine helle Markierung. Dort bleibt der Absatz 65 cm hoch.
+
 ### Begegnungen in der Stadt
 
 Quartierbewohner bremsen, wenn du ihren Weg kreuzt, und gehen danach wieder an. Im Nahkampf in der freien Erkundung schlägst du mit **Linksklick**. Richte den Blick zum Gegenüber. Drücke kurz vor dem Treffer **N** zum Parieren und nutze **Linksklick** für den Konter. Hältst du **N** weiter gedrückt, schützt die Deckung für insgesamt rund eine Sekunde gegen einen einzelnen frontalen Treffer.
 
 Mit **U** oder der **mittleren Maustaste** weichst du aus. Mit **A** oder **D** gibst du die Seite vor. Ohne Richtung probiert die Figur bei einem Hindernis auch die andere Seite.
+
+Wenn zwei Personen aus derselben Richtung angreifen, versucht die hintere, zur Seite zu treten. Bei einem K. o. senkt sich die Kamera mit der Figur. Nach der Schwarzblende stehst du im Normalfall am Ausgang des Inselspitals zur Freiburgstrasse. Die Ortsanzeige berücksichtigt den Eingang und die Rampe.
 
 ### Bewegung und Kamera
 
@@ -76,13 +84,26 @@ Mit **U** oder der **mittleren Maustaste** weichst du aus. Mit **A** oder **D** 
 
 ### Die neue Karte prüfen
 
-Für das **Kornhaus** drückst du **M**, **←**, zweimal **Page Down** und **5**. Vom Stadtmodell geht es durch die offene Tür über die markierten Stufen, am Pflanzkübel vorbei und in die Vinoteca. **6** führt zurück. Unter **M → Neueste → 1** kannst du dir direkt die Vitrine ansehen. Die frei gestaltete Miniatur zeigt die Aareschlaufe, drei Brücken, die Bundeshauskuppel, den Zytglogge und das Münster.
+Für den **Perronwechsel** drückst du **M**, **←**, zweimal **Page Down** und **7**. Geh an der Bank vorbei zum Abgang. Folge dem Pfeil durch die Hauptunterführung und den nächsten Aufgang hinauf. Auf derselben Seite startet **8** den Rückweg. An beiden neuen Stahlbänken kannst du dich mit **E** hinsetzen.
+
+Für die **Marktgasse** drückst du **M**, **←**, dreimal **Page Down** und **1**. Beim Käfigturm steht der Anna-Seiler-Brunnen. Folge der Südseite der Gasse in Richtung Zytglogge bis zum Schützenbrunnen. Mit **2** startest du dort in der Gegenrichtung.
+
+Für das **Kornhaus** drückst du **M**, **←**, zweimal **Page Down** und **5**. Vom Stadtmodell geht es durch die offene Tür über die markierten Stufen, am Pflanzkübel vorbei und in die Vinoteca. **6** führt zurück. Unter **M → Neueste → 5** kannst du dir direkt die Vitrine ansehen. Die frei gestaltete Miniatur zeigt die Aareschlaufe, drei Brücken, die Bundeshauskuppel, den Zytglogge und das Münster.
 
 Für die **Von-Werdt-Passage** wählst du auf der dritten Wegeseite **1**. Du startest in der unteren Bahnhofhalle. Geh die 24 Stufen zur Neuengasse hinauf und folge dem Pfeil durch den Glashof bis zur Spitalgasse 36. Mit **2** gehst du zurück. Achte an den beiden Ausgängen auf die Höhe der Wegweiser und im niedrigen südlichen Durchgang auf die Kamera.
 
 Auf derselben Seite führt **3** von der Theke der Chocolaterie Walder über die flache Türschwelle und an den Uhrenvitrinen vorbei zur Backwarenabteilung an der Spitalgasse 34. **4** führt zurück. Die Rampe überbrückt rund 20 cm Höhenunterschied. Die Vitrinen, Kinoplakate und Details am Glasdach sind für das Spiel gestaltet.
 
-Für einen direkten Ortswechsel ohne Wegpfeil wählst du unter **M → Neueste** die **1** für das Stadtmodell, **2** für die Vinoteca, **3** für die Backwarenabteilung, **4** für die Chocolaterie, **5** für Perron 3/4 oder **6** für die Hauptunterführung.
+Unter **M → Neueste** gelangst du ohne Wegpfeil direkt zu den neuen Orten.
+
+| Taste | Ziel | Taste | Ziel |
+| --- | --- | --- | --- |
+| 1 | Perron 5/6 | 5 | Kornhaus · Stadtmodell |
+| 2 | Perron 7/8 | 6 | Kornhaus · Vinoteca |
+| 3 | Schützenbrunnen | 7 | Spitalgasse · Backwaren |
+| 4 | Anna-Seiler-Brunnen | 8 | Chocolaterie Walder |
+
+Auf der zweiten Seite stehen **Perron 3/4** und **Hauptunterführung** an erster und zweiter Stelle.
 
 Mit **M → Wege → Seite 2 → 5** beginnt der Bahnhofweg. Die **6** führt von der Welle zurück.
 
@@ -300,7 +321,7 @@ Am Helvetiaplatz führen Treppen zum gerundeten Vorbau der Kunsthalle. Gegenübe
 
 Als Vorlagen dienten die [Pläne zum Inselplatz](https://www.bern.ch/politik-und-verwaltung/stadtverwaltung/tvs/tiefbau/projekte/abgeschlossene-projekte/optimierung-inselplatz-fuer-oev-und-veloverkehr), die [Fassaden von sitem-insel](https://buero-b.ch/projekt/sitem-insel/), die [Kunsthalle](https://www.mqb.ch/de/institutionen/kunsthalle-bern), das [Hochhaus am Eigerplatz](https://www.emchberger.ch/de/referenz/hochhaus-eigerplatz), die [Kleine Schanze](https://www.openhouse-bern.org/programm/kleine-schanze), der [Situationsplan Marzili](https://www.bern.ch/politik-und-verwaltung/stadtverwaltung/prd/hochbau-stadt-bern/bauprojekte/gesamtsanierung-und-erneuerung-freibad-marzili/projektbeschrieb/beilagen/Situationsplan.jpg/download), die [Beschreibung der Matte](https://www.bern.ch/politik-und-verwaltung/stadtverwaltung/tvs/tiefbau/gestaltung_nutzung/platzgeschichten/matte) und die [Mattentreppe](https://commons.wikimedia.org/wiki/File:Mattetreppe.jpg). Die Höhenprüfungen verwenden die lokalen Dreiecke des Geländes. Die Fab-Pakete bleiben im lokalen Unreal-Projekt.
 
-Mit `python3 -B Tests/riverside_test.py` werden bei vorhandener lokaler `region.bin` unter anderem 27’086 Höhenproben über 47 Streckenzüge mit insgesamt 12,04 km Länge, die Antritte beider Rathaustreppen und das Höhenprofil des Trams geprüft. Die Entwicklungsversion misst 240 aufeinanderfolgende Bilder bei aktivem Fenster. Nach grösseren Ortswechseln beginnt eine neue Messung. Die Felder `peak_x`, `peak_y` und `peak_z` geben die Position der Spielfigur beim langsamsten Einzelbild an. Im Log stehen dafür `SL_BERN_TIMING` und bei mehr als vier Millisekunden pro nachgeladener Zelle `SL_CELL`.
+Mit `python3 -B Tests/riverside_test.py` werden bei vorhandener lokaler `region.bin` unter anderem 27’086 Höhenproben über 47 Streckenzüge mit insgesamt 12,04 km Länge, die Antritte beider Rathaustreppen und das Höhenprofil des Trams geprüft. Die Entwicklungsversion misst bei aktivem Fenster fortlaufend je 240 Bildintervalle. Jede Messreihe gehört zu einem Bewegungsmodus. Ortswechsel und Moduswechsel beginnen eine neue Reihe. Die Felder `peak_x`, `peak_y` und `peak_z` geben die Position der Spielfigur beim langsamsten Einzelbild an. Im Log stehen dafür `SL_BERN_TIMING` und bei mehr als vier Millisekunden pro nachgeladener Zelle `SL_CELL`.
 
 ## Vom Bubenbergdenkmal zum Widmannbrunnen
 
@@ -309,6 +330,12 @@ Starte bei **M → A – Z → Bubenbergdenkmal**. Geh am Sockel vorbei und folg
 Die beiden Denkmäler sind von Hand modelliert. Die 25 Baumstandorte sind eine Schätzung aus den Oberflächenhöhen. Die Spitzahorne stehen hier für die Kastanien. Die Tramkurve ist zwischen Haltepunkten interpoliert. Das Café, die Standorte der parkierten Autos und die Laternen sind gestalterische Ergänzungen. Die abgestellten Fahrzeuge am Platz bleiben stehen. Auf der Schanzenbrücke fahren zwei Autos und zwei Velos.
 
 Für den Bau werden die lokal lizenzierten Inhalte aus City Sample Buildings, FreeStoneWall01A, Advanced Glass Pack, RestaurantScene, Deko Matrix, Executive Office Furniture Starter, Vehicle Variety Pack, European Beech, European Hornbeam, Game Animation Sample und MetaHuman Crowd benötigt. Die Projektkonfiguration nennt die verwendeten Pakete. Die kommerziellen Quelldateien liegen ausserhalb des Git-Repositorys. Die neue Passerellenrampe überbrückt die Senke am Nordende. Am Trottoir der Schanzenstrasse ist die Grube im Höhenmodell geschlossen.
+
+## Marktgasse zwischen Käfigturm und Zytglogge
+
+Zwischen den vorhandenen Tramgleisen stehen zwei Brunnen mit abgestuften Steinbecken. Anna Seiler hält Krug und Schale. Am zweiten Brunnen trägt der Schützenvenner eine Fahne. Zwischen seinen Stiefeln sitzt ein kleiner Bär. Beim Näherkommen werden der Blumenschmuck und die vier Wasserstrahlen sichtbar. Elf Querdrähte führen zu Befestigungen an den vermessenen Fassaden.
+
+Als Vorbilder dienten die Google-Street-View-Panoramen am [Schützenbrunnen](https://www.google.com/maps/@?api=1&map_action=pano&pano=CIHM0ogKEICAgICBmYveFw&viewpoint=46.947924,7.4464318&heading=110&pitch=-6&fov=83) und beim [Käfigturm](https://www.google.com/maps/@?api=1&map_action=pano&pano=CIHM0ogKEICAgICK1sizLg&viewpoint=46.9481412,7.4436074&heading=351&pitch=-1&fov=75) sowie die [Brunnenbeschreibungen von Bern Welcome](https://bern.com/de/aktuelles/stories-und-tipps/brunnenstadt-bern). Die Standorte orientieren sich an den Objekten 611 und 648 im [Kulturgüterschutzinventar für den Kanton Bern](https://www.babs.admin.ch/dam/de/sd-web/nOo--EYBz9R7/KGS-Liste%20BE%202026.pdf). Die Becken sind an die Gleislage im Spiel angepasst. Figuren, Ornamente und Fahrleitungen sind vereinfacht modelliert. Die Wasserstrahlen sind statisch.
 
 ## Vom Bahnhofplatz zur Welle
 
@@ -321,6 +348,10 @@ Vom Platz gelangst du durch die Glastüren ins Erdgeschoss. Auf beiden Seiten de
 Hinter den Läden führt die südliche Verbindung zum **Perron 1 / 2**. Treppen verbinden die Perrons mit der Welle. Über **M → A – Z → Welle Bern** gelangst du auf die Passerelle. Wähle **Schanzenbrücke** für den Blick vom Trottoir. Die Lenker und Velofahrer bewegen sich mit ihren Fahrzeugen.
 
 Auf dem Bahnhofweg weisen blaue Bodenmarkierungen zum **Perron 3/4**. In der niedrigen Unterführung rückt die Kamera näher an die Figur. Nimm den zweiten Aufgang links und folge dem Perron Richtung **Welle**. An den drei neuen Bänken kannst du mit **E** Platz nehmen und wieder aufstehen. Die Wegweiser zeigen je nach Blickrichtung **Welle** oder **Halle**. Am Westende gehst du zunächst am Geländer entlang und biegst am Treppenfuss um. Insgesamt liegen auf dem Weg 91 Stufen. Die Wegweiser und Wartebereiche sind für das Spiel gestaltet.
+
+Auf **Perron 5/6 und 7/8** führen die Dächer jeweils rund 54 m weiter nach Westen. Unter den Lichtbändern stehen Wegweiser, Bänke, Abfahrtskästen und Recyclingbehälter. Neben den Schienen liegen Kabelkanäle und zwischen den Schienen gelbe Balisen. Die Aushänge sind Kulissen. Der Weg durch die Hauptunterführung hat im Spiel zwei Treppen mit je 26 Stufen.
+
+Die Holzrippen, die Aufhängung der Uhren und die dunklen Tafeln orientieren sich am [Street-View-Panorama auf der Welle](https://www.google.com/maps/@?api=1&map_action=pano&pano=CIHM0ogKEICAgICEuc3DDA&viewpoint=46.9484061,7.4365526&heading=25&pitch=4&fov=90). Die fünf beidseitig lesbaren Analoguhren zeigen fest 10.09 Uhr. Die Perronaufteilung folgt dem Bahnhofplan. Lage und Details der Wartebereiche sind für das Spiel gestaltet.
 
 Grundlage sind der [SBB-Bahnhofplan](https://cdnsource.sbb.ch/content/dam/infrastruktur/trafimage/bahnhofplaene/plan-bern-a4.pdf.sbbdownload.pdf), der [Bahnhofsbeschrieb](https://www.sbb.ch/de/reiseinformationen/bahnhoefe/bahnhof-finden/bahnhof-bern/bahnhofsbeschrieb.html) und die [Fassadenfotos von Atelier 5](https://atelier5.ch/arbeiten/2005-bahnhof-bern). Die Verglasung, die Verteilung der Treppen und der Treffpunkt orientieren sich am Vorbild. Geschosshöhen, Ladengrössen, die südliche Verbindung und die Anzeigen sind angenähert. An den sechs östlichen Treppenaustritten liegen gekrümmte Perronabschnitte mit Gleisen, Schwellen, Fahrdrähten, Lichtbändern, Stützen und Gleisnummern. Die Geländeausschnitte und die Mittellinien der Treppen haben gemeinsame Anschlusspunkte. Die Gleislage ist aus den Perronkanten angenähert. Bei Gleis 9 weicht das äussere Ende für den Gleisabstand von den Stützpunkten ab. Fünf Perrons verbinden die Ostseite mit der Welle. Sechs Fussgänger bewegen sich in der Unterführung, zwei auf der Welle. Zur Neuengasse, zur Christoffelpassage und zu Gleis 49/50 gibt es vereinfachte Zugänge. Die RBS-Ebene, betriebsfähige Lifte und der Zugverkehr fehlen.
 
@@ -398,6 +429,12 @@ Für die Strecken und die neuen Details gibt es weitere Prüfungen ohne Unreal. 
 | --- | --- |
 | `python3 -B Tests/walks_test.py` | Startpunkte, Wegführung, Durchgänge und Kartenbedienung |
 | `python3 -B Tests/station_walk_test.py` | Bahnhofweg in beiden Richtungen, Kamerahöhe, zwei neue Landepunkte und beide Türen in Sulgenau |
+| `python3 -B Tests/station_platform_test.py` | Weg zwischen Perron 5/6 und 7/8, Unterführung, Bankabstände und Bildausschnitte |
+| `python3 -B Tests/welle_access_test.py` | Treppenkanten, Welle, Halterungen und Sicht auf beide Uhrseiten |
+| `python3 -B Tests/marktgasse_test.py` | Schienenabstände, Brunnen, Weg zur Zytglogge und 22 Fassadenanker |
+| `python3 -B Tests/oev_camera_test.py` | Blickwinkel, Tramfenster und Übergang zur Verfolgerkamera |
+| `python3 -B Tests/bern_frame_test.py` | Bildzeitfenster, K. o., Ortsanzeige und Materialzuordnung |
+| `python3 -B Tests/reit_performance_test.py` | Sichtweiten, Baumbewegung, Vorplatz und Rampenmarkierung |
 | `python3 -B Tests/station_shell_test.py` | Vermessungswände im Tunnel, Treppen, Geländer und Sitzbereiche auf Perron 3/4 |
 | `python3 -B Tests/passage_walk_test.py` | Beide Wege durch die Von-Werdt-Passage in beiden Richtungen, Türöffnungen, Gehhöhe und Kamera |
 | `python3 -B Tests/werdt_detail_test.py` | Anschluss der Rampe an das Gelände, Vitrinen, Wegweiser und freie Breite im Glashof |
@@ -416,12 +453,19 @@ Das Kartenbild wird im Hintergrund entpackt. Beim Nachladen der Stadt kommen Str
 
 Ein vorhandenes Unreal-Protokoll lässt sich mit `python3 -B Tools/studio.py check-survey-log --log Survey.log` prüfen. Ersetze `Survey.log` durch den Pfad zum Protokoll. Der Befehl startet kein Spiel. Er erwartet genau einen erfolgreichen Lauf von `Seekerland.Bern.Survey` und die Zähler aus `SL_SURVEY`. Von den 576 Zellen der Stadtkarte müssen am Start 46 bereit sein. Weitere Zellen können schon geladen sein. Bei langen Bildzeiten zeigt `SL_CELL_COST`, wie lange Geometrie, Kollision und Registrierung einer Zelle gedauert haben.
 
+### Vergleich im nächsten Spieltest
+
+- Laufe die Strecke vom Bahnhofplatz zuerst ohne Bildschirmfotos. Vergleiche besonders die Meter 449 bis 491 vor der Reitschule. Auf dem Mac endet dort die Windbewegung der Bäume bei 51 m. Für die Bühnentechnik in der Halle und die Fassade gelten separate Sichtweiten.
+- Fahre mit Bus 19 von Wander nach Sulgenau und mit Tram 3 vom Eigerplatz zum Kocherpark. Steige je einmal im Sitzen und im Stehen aus und lass die Maus bis zur Abfahrt ruhig. Prüfe die Sicht ab dem ersten Bild und beim Vorbeifahren des letzten Tramteils. `SL_EXIT_CAMERA` protokolliert den seitlichen Abstand der Figur und der Kamera von der Fahrzeugmitte sowie die Kameradistanz am Übergang.
+- `SL_BERN_TIMING` und `SL_HITCH` nennen mit `mode` den Bewegungsmodus. `transit` steht für die ÖV-Fahrt, `car` für Auto und `bike` für Velo. Beim Wechsel meldet `SL_MODE_CHANGE` die Dauer des Übergangsbildes separat.
+- Prüfe am Bahnhofplatz Parade, gehaltene Deckung, Gegenschlag und die Rückkehr nach K. o. Bei bestätigtem Kontakt verzeichnet `SL_GUARD` in der Entwicklungsversion das Ergebnis, die Zeit seit Beginn der Abwehr und die Blickrichtung.
+
 ### Wegtest zur Reitschule in der Entwicklungsversion
 
 Die folgenden Startoptionen gelten für die Bern-Karte im Einzelspiel. Für diesen Quellstand steht die Prüfung in der App noch aus.
 
 - `-SLReitWalkOnly` startet den automatischen Fussweg vom Bahnhofplatz über das Bollwerk zur Reitschule.
-- `-SLReitTest` nimmt zuerst die Fototour mit 178 Ansichten auf und startet anschliessend denselben Wegtest. Die letzte Ansicht zeigt das Berner Stadtmodell im Kornhaus. **WASD** beendet den Test und gibt dir die Steuerung zurück. Mit **Z + Rückschritt** lässt sich ein beendeter Test erneut starten.
+- `-SLReitTest` nimmt zuerst die Fototour mit 182 Ansichten auf und startet anschliessend denselben Wegtest. Die letzten vier Ansichten zeigen die beiden neuen Wartebereiche und die beiden Brunnen in der Marktgasse. **WASD** beendet den Test und gibt dir die Steuerung zurück. Mit **Z + Rückschritt** lässt sich ein beendeter Test erneut starten.
 
 Im Log meldet `SL_REIT_ROUTE result=PASS` einen erfolgreichen Wegtest. `SL_WALK_TIME` enthält die gemessenen Bildzeiten. Bei der Fototour nennt `SL_REIT_DIR` den Speicherort. `SL_REIT_FILES` vergleicht die Zahl der geschriebenen Bilder mit der erwarteten Anzahl. Bildausschnitt, Sichtlinien und Beleuchtung müssen im Bild geprüft werden.
 

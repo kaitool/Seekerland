@@ -1,0 +1,131 @@
+"""Transit camera geometry and handoff. Run python3 -B Tests/oev_camera_test.py."""
+import math
+from pathlib import Path
+import re
+import unittest
+
+SRC = Path(__file__).resolve().parents[1] / 'Source' / 'Seekerland'
+RIDE, TRIP, RUNNER, ARM, CAB, SERVICE, BUS, STREET = [
+    (SRC / name).read_text(encoding='utf-8') for name in
+    ('SLRide.inl', 'SLTramRide.inl', 'SLRunner.cpp', 'SLRunner.h', 'SLTramCab.inl',
+     'SLTramService.inl', 'SLBus.inl', 'SLBernStreet.h')]
+LOOK = TRIP.split('static FRotator PlatformLook(')[1].split('void Leave(')[0]
+
+
+def numbers(pattern, source):
+    match = re.search(pattern, source)
+    if not match:
+        raise AssertionError('Missing expression ' + pattern)
+    return tuple(map(float, match.groups()))
+
+
+PAD, WIDTH, HEIGHT = numbers(r'Screen->SetBoxExtent\(FVector\(X\+([\d.]+),([\d.]+),([\d.]+)\)', RIDE)
+RADIUS, = numbers(r'Arm->ProbeSize = (\d+)', RUNNER)
+EXTRA, = numbers(r'ProbeSize\+([\d.]+)f', LOOK)
+PITCH, = numbers(r'FRotator Look\(([-\d.]+),', LOOK)
+CAP, WEIGHT = numbers(r'Min\(Free,([\d.]+)\)-([\d.]+)\*FMath::Abs\(Angle\)', LOOK)
+ANGLES = tuple(map(float, LOOK.split('for(double Angle:{')[1].split('}')[0].split(',')))
+
+
+def choose(offset, side, arm, shoulder, wall=0):
+    """Local platform. Y points away from the car. Optional end wall at +/- 90 cm."""
+    length = math.hypot(arm, shoulder)
+    best = (-1.,)
+    for angle in ANGLES:
+        yaw = math.radians(side*90 + angle)
+        a = -arm * math.cos(math.radians(PITCH))
+        dx = a*math.cos(yaw) - shoulder*math.sin(yaw)
+        dy = side*(a*math.sin(yaw) + shoulder*math.cos(yaw))
+        gap = offset-WIDTH-RADIUS-EXTRA
+        fraction = min(1., gap/max(-dy, .001), (90-RADIUS-EXTRA)/max(wall*dx, .001))
+        free = fraction*length
+        score = min(free, CAP) - WEIGHT*abs(angle)
+        if score > best[0]:
+            best = (score, free, angle, dy*fraction, dx*fraction)
+        if fraction >= 1 or free >= CAP:
+            break
+    return best[1:]
+
+
+class TransitCamera(unittest.TestCase):
+    def test_first_frame(self):
+        leave = TRIP.split('void Leave(')[1].split('bool Platform(')[0]
+        order = ['SetRelativeTransform(J.MeshHome)', 'SetActorLocation(Target',
+                 'bDoCollisionTest=J.ArmProbe', 'SetControlRotation(J.Facing)',
+                 'SnapAfterRide()', 'SL_EXIT_CAMERA line=', 'SetViewTarget(']
+        self.assertEqual([leave.index(x) for x in order], sorted(leave.index(x) for x in order))
+        self.assertIn('void SnapAfterRide();', ARM)
+        snap = RUNNER.split('void USLFollowArm::SnapAfterRide()')[1].split('\n}', 1)[0]
+        self.assertLess(snap.index('Recovery=seeker::BoomRecovery{}'),
+                        snap.index('UpdateDesiredArmLocation(bDoCollisionTest,false,false,0.f)'))
+        self.assertIn('J.ArmProbe=P->Arm->bDoCollisionTest;', TRIP)
+        self.assertLess(TRIP.index('Ride::Contact(Fleet'), TRIP.index('J.Facing=PlatformLook('))
+        exit_code = TRIP.split('if(Platform(W,P,Run,Landing))')[1].split('Leave(J,PC,Landing)')[0]
+        self.assertIn('J.Facing=PlatformLook(P,Landing,J.Facing)', exit_code)
+        self.assertNotIn('Sitting', exit_code)
+
+    def test_moving_hulls(self):
+        camera = RIDE.split('if(X>=269.)')[1].split('T.CameraHull=Screen')[0]
+        self.assertIn('SetCollisionResponseToAllChannels(ECR_Ignore)', camera)
+        self.assertIn('SetCollisionResponseToChannel(ECC_Camera,ECR_Block)', camera)
+        self.assertNotIn('ECC_Pawn', camera)
+        active = RIDE.split('if(auto* Screen=T.CameraHull.Get())')[1].split('if(auto* Guard=')[0]
+        self.assertNotIn('MovingUntil', active)
+        self.assertIn('T.Tracked &&', active)
+        off, on = numbers(r'Enabled\?([\d.]+):([\d.]+)', active)
+        self.assertGreater(off, on)
+        # Include the longest car camera, bus nose, probe and one timer step.
+        self.assertGreater(on, 751 + 590 + PAD + RADIUS + 829*.12)
+        self.assertGreaterEqual(PAD, max(829*.12, 313-269+745*.10))
+        self.assertGreaterEqual(2*HEIGHT, 330)
+        self.assertGreaterEqual(WIDTH, 124)
+        self.assertIn('ObserveTraffic(Car,590.,124.,158.)', BUS)
+        self.assertIn('ObserveTraffic(Car,269.,124.,155.)', STREET)
+        self.assertIn('Centre+(3-K)*538.', STREET)
+        # On departure the boom must stay protected through each articulation.
+        for sign in (-1, 1):
+            for step in range(0, 1883, 15):
+                nearest = min(abs(sign*step + (3-k)*538) for k in range(7))
+                self.assertLess(nearest, 269 + PAD)
+
+    def test_both_platform_sides_and_shoulders(self):
+        self.assertIn('Arm->SocketOffset-FVector(Arm->TargetArmLength,0,0)', LOOK)
+        self.assertIn('P->bCloseView', LOOK)
+        for side in (-1, 1):
+            for shoulder in (-38, 38):
+                for offset in (240, 292, 364, 435):
+                    for arm in (110, 255, 358, 420):
+                        free, yaw, dy, _ = choose(offset, side, arm, shoulder)
+                        self.assertGreaterEqual(free, min(245, arm))
+                        self.assertGreater(offset+dy, WIDTH + RADIUS)
+                        self.assertLess(abs(yaw), 90)
+                        if offset == 435:
+                            self.assertEqual(yaw, 0)
+                for wall in (-1, 1):
+                    free, _, dy, dx = choose(240, side, 358, shoulder, wall)
+                    self.assertGreater(free, 210)
+                    self.assertLess(wall*dx, 0)
+                    self.assertGreater(240+dy, WIDTH + RADIUS)
+
+    def test_tram_seat_and_window(self):
+        x, y, z = numbers(r'SeatedEye=Run.Bus\?FVector\([^)]+\):FVector\(([-\d.]+),([-\d.]+),([-\d.]+)\)', TRIP)
+        yaw, pitch = numbers(r'J.Window=-1.;J.Yaw=([-\d.]+);J.Pitch=([-\d.]+)', TRIP)
+        self.assertIn('if(!Run.Bus)Anchor.X=-75.', TRIP)
+        self.assertIn('for(double U:{-184.,-75.,184.})', CAB)
+        self.assertIn('Face(ShopPane,V(U+5,112*S,115),V(U+122,112*S,115)', CAB)
+        self.assertIn('-215.,215.', SERVICE)
+        for accel in (-215., 0., 215.):
+            for heading, tilt in ((yaw, pitch), (-86., -5.), (86., -5.)):
+                theta = math.radians(heading)
+                side = math.copysign(1., heading)
+                eye = x-accel*.009*.48
+                distance = (112*side-y)/math.sin(theta)
+                glass_x = eye+math.cos(theta)*distance
+                glass_z = z+math.tan(math.radians(tilt-accel*.003*.48))*distance
+                self.assertTrue(-122 < glass_x < -5 and 115 < glass_z < 215)
+                rail_x = eye + (59*side-y)/math.tan(theta)
+                self.assertGreater(min(abs(rail_x-pole) for pole in (-216,-14,141,227)), 10)
+
+
+if __name__ == '__main__':
+    unittest.main()

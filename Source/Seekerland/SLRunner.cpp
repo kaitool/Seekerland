@@ -195,6 +195,13 @@ void ASLRunner::PlayContactSound(FVector Location,int32 Variant)
     }
 }
 
+// Replace the cabin pivot and discard the last wall contact before exposing the follow camera.
+void USLFollowArm::SnapAfterRide()
+{
+    Recovery=seeker::BoomRecovery{};
+    UpdateDesiredArmLocation(bDoCollisionTest,false,false,0.f);
+}
+
 FVector USLFollowArm::BlendLocations(const FVector& Desired, const FVector& Hit, bool bBlocked, float Dt)
 {
     const FVector Safe = Super::BlendLocations(Desired, Hit, bBlocked, Dt);
@@ -915,6 +922,80 @@ void ASLRunner::UpdateStreetMotion()
     Node->SetPlayRate(FMath::Clamp(Rate,.65f,(Index==24 || Index==26)?4.f:1.32f));
 }
 
+#if !UE_BUILD_SHIPPING
+void ASLRunner::SampleBernFrame(bool Mounted,bool Down)
+{
+    // Standalone editor -game and packaged development builds share this sampler.
+    // Exclude PIE worlds, which can share static state between concurrent clients.
+    if (IsLocallyControlled() && GetWorld()->WorldType == EWorldType::Game)
+    {
+        // Avoid mixed samples across fast travel, changing levels, the map or focus loss.
+        static int32 Frames = 0;
+        static double StartTime = 0.;
+        static double Previous = 0.;
+        static TArray<double> Durations;
+        static FVector FirstLocation=FVector::ZeroVector, PreviousLocation=FVector::ZeroVector;
+        static double Travel=0., PeakMs=0.;
+        static FVector Slowest=FVector::ZeroVector;
+        static TWeakObjectPtr<ASLRunner> Tracked;
+        enum class ETravel : uint8 { Foot, BusOrTram, Bike, Car, Downed };
+        static ETravel LastMode=ETravel::Foot;
+        static constexpr const TCHAR* Labels[]={TEXT("foot"),TEXT("transit"),TEXT("bike"),TEXT("car"),TEXT("down")};
+        ETravel Mode=Down?ETravel::Downed:ETravel::Foot;
+        if(Mounted){
+            const auto* Pose=Cast<USLStrokeMesh>(GetMesh());
+            Mode=ActorHasTag(TEXT("SL.TramPassenger"))?ETravel::BusOrTram:
+                Pose && Pose->TravelPose==1?ETravel::Bike:ETravel::Car;
+        }
+        const auto* Field=GetWorld()->GetGameState<ASLFieldState>();
+        if(!Field || !Field->bSurveyLoaded || bPhone || bJoinAddress || !FApp::HasFocus() ||
+           GetWorld()->GetTimeSeconds()<=8.){
+            Frames=0; Durations.Reset();return;
+        }
+        const FVector Here=GetActorLocation();
+        const double Now=FPlatformTime::Seconds();
+        const TCHAR* Label=Labels[uint8(Mode)];
+        // Include the actual boarding/exit interval, separate from each mode's statistics.
+        if(Frames>0 && Tracked.Get()==this && Mode!=LastMode){
+            UE_LOG(LogTemp,Display,TEXT("SL_MODE_CHANGE from=%s to=%s ms=%.2f x=%.0f y=%.0f partial_frames=%d"),
+                Labels[uint8(LastMode)],Label,(Now-Previous)*1000.,Here.X,Here.Y,Durations.Num());
+        }
+        // Compare consecutive positions. A fast tram can cover over 85 m during one window.
+        if(Tracked.Get()!=this || Mode!=LastMode ||
+           (Frames>0 && FVector::DistSquared(Here,PreviousLocation)>FMath::Square(1250.))){
+            Tracked=this; LastMode=Mode; Frames=0; Durations.Reset();
+        }
+        if (Frames == 0) {
+            StartTime=Now; FirstLocation=Here; Travel=0.; PeakMs=0.; Slowest=Here;
+        } else {
+            const double Elapsed=(Now-Previous)*1000.;
+            if(Elapsed>50.){
+                UE_LOG(LogTemp,Display,TEXT("SL_HITCH ms=%.2f clip=%d airborne=%d speed=%.0f x=%.0f y=%.0f mode=%s"),
+                    Elapsed,StreetClip,int(bAirClip),GetVelocity().Size2D(),Here.X,Here.Y,Label);
+            }
+            Durations.Add(Elapsed);
+            if(Elapsed>PeakMs){PeakMs=Elapsed; Slowest=Here;}
+            Travel+=FVector::Dist(Here,PreviousLocation);
+        }
+        PreviousLocation=Here;
+        Previous = Now;
+        if (Frames == 240)
+        {
+            Durations.Sort();
+            int32 Over50=0,Over100=0;
+            for(double Ms:Durations){Over50+=Ms>50.; Over100+=Ms>100.;}
+            UE_LOG(LogTemp, Display, TEXT("SL_BERN_TIMING frames=240 mean_fps=%.2f median_ms=%.2f p95_ms=%.2f max_ms=%.2f x=%.0f y=%.0f p99_ms=%.2f over50=%d over100=%d start_x=%.0f start_y=%.0f metres=%.1f peak_x=%.0f peak_y=%.0f peak_z=%.0f mode=%s"),
+                240. / (Now - StartTime), (Durations[119] + Durations[120]) * .5, Durations[227], Durations.Last(),Here.X,Here.Y,
+                Durations[237],Over50,Over100,FirstLocation.X,FirstLocation.Y,Travel*.01,Slowest.X,Slowest.Y,Slowest.Z,Label);
+            // The end of this interval is the start of the next. No blind frame at the seam.
+            Durations.Reset(); Frames=0; StartTime=Now; FirstLocation=Here;
+            Travel=0.; PeakMs=0.; Slowest=Here;
+        }
+        ++Frames;
+    }
+}
+#endif
+
 void ASLRunner::Tick(float Dt)
 {
     Super::Tick(Dt);
@@ -931,7 +1012,24 @@ void ASLRunner::Tick(float Dt)
             }
         }
     }
-    if(ActorHasTag(FName(TEXT("SLMounted"))) || ActorHasTag(FName(TEXT("SLKnockedOut"))))return;
+    const bool Mounted=ActorHasTag(TEXT("SLMounted")),Down=ActorHasTag(TEXT("SLKnockedOut"));
+#if !UE_BUILD_SHIPPING
+    SampleBernFrame(Mounted,Down);
+#endif
+    if(Mounted)return;
+    if(Down){
+        // Input and locomotion remain locked. Lower the collision-tested boom with
+        // the body, without changing the preferred zoom or controller rotation.
+        if(IsLocallyControlled()){
+            const double Ease=1.-FMath::Exp(-6.*Dt);
+            FallBlend+=(1.-FallBlend)*Ease;
+            Arm->TargetOffset.Z+=(-22.-Arm->TargetOffset.Z)*Ease;
+            Arm->TargetArmLength=FMath::Lerp(Arm->TargetArmLength,FMath::Max(332.f,Arm->TargetArmLength),float(Ease));
+            Arm->SocketOffset.Y*=1.-Ease;
+        }
+        return;
+    }
+    FallBlend=0.;
     if(ContactLibrary && ContactLibrary->Pending<FSLContactLibrary::MotionCount){
         const int32 Take=ContactLibrary->Pending;
         if(ContactAssets.IsValidIndex(Take) && ContactLibrary->Read(Cast<UAnimSequence>(ContactAssets[Take].Get()))){
@@ -1035,64 +1133,6 @@ void ASLRunner::Tick(float Dt)
             }
         }
     }
-#if !UE_BUILD_SHIPPING
-    // Standalone editor -game and packaged development builds share this sampler.
-    // Exclude PIE worlds, which can share static state between concurrent clients.
-    if (GetWorld()->WorldType == EWorldType::Game)
-    {
-        // Avoid mixed samples across fast travel, changing levels, the map or focus loss.
-        static int32 Frames = 0;
-        static double StartTime = 0.;
-        static double Previous = 0.;
-        static TArray<double> Durations;
-        static FVector SampleOrigin=FVector::ZeroVector;
-        static FVector FirstLocation=FVector::ZeroVector, PreviousLocation=FVector::ZeroVector;
-        static double Travel=0., PeakMs=0.;
-        static FVector Slowest=FVector::ZeroVector;
-        static TWeakObjectPtr<ASLRunner> Tracked;
-        static double NextSample=0.;
-        const FVector Here=GetActorLocation();
-        // Two nearby map stops may be in the same 85 m radius. Reject a teleport within that radius too.
-        if(Tracked.Get()!=this || FVector::DistSquared2D(Here,SampleOrigin)>FMath::Square(8500.) ||
-           (Frames>0 && Frames<=240 && FVector::DistSquared(Here,PreviousLocation)>FMath::Square(1250.))){
-            Tracked=this; SampleOrigin=Here; Frames=0; Durations.Reset(); NextSample=0.;
-        }
-        if(Frames>240 && GetWorld()->GetTimeSeconds()>=NextSample){
-            Frames=0; SampleOrigin=Here;
-        }
-        const bool bSampleActive = Field && Field->bSurveyLoaded && !bPhone && !bJoinAddress && FApp::HasFocus();
-        if (Frames <= 240 && !bSampleActive) { Frames=0; Durations.Reset(); }
-        if (Frames <= 240 && bSampleActive && GetWorld()->GetTimeSeconds() > 8.)
-        {
-            const double Now = FPlatformTime::Seconds();
-            if (Frames == 0) {
-                StartTime=Now; FirstLocation=Here; Travel=0.; PeakMs=0.; Slowest=Here;
-            } else {
-                const double Elapsed=(Now-Previous)*1000.;
-            if(Elapsed>50.){
-                UE_LOG(LogTemp,Display,TEXT("SL_HITCH ms=%.2f clip=%d airborne=%d speed=%.0f x=%.0f y=%.0f"),
-                    Elapsed,StreetClip,int(bAirClip),GetVelocity().Size2D(),Here.X,Here.Y);
-            }
-                Durations.Add(Elapsed);
-                if(Elapsed>PeakMs){PeakMs=Elapsed; Slowest=Here;}
-                Travel+=FVector::Dist(Here,PreviousLocation);
-            }
-            PreviousLocation=Here;
-            Previous = Now;
-            if (Frames == 240)
-            {
-                Durations.Sort();
-                int32 Over50=0,Over100=0;
-                for(double Ms:Durations){Over50+=Ms>50.; Over100+=Ms>100.;}
-                UE_LOG(LogTemp, Display, TEXT("SL_BERN_TIMING frames=240 mean_fps=%.2f median_ms=%.2f p95_ms=%.2f max_ms=%.2f x=%.0f y=%.0f p99_ms=%.2f over50=%d over100=%d start_x=%.0f start_y=%.0f metres=%.1f peak_x=%.0f peak_y=%.0f peak_z=%.0f"),
-                    240. / (Now - StartTime), (Durations[119] + Durations[120]) * .5, Durations[227], Durations.Last(),Here.X,Here.Y,
-                    Durations[237],Over50,Over100,FirstLocation.X,FirstLocation.Y,Travel*.01,Slowest.X,Slowest.Y,Slowest.Z);
-                Durations.Reset(); NextSample=GetWorld()->GetTimeSeconds()+30.;
-            }
-            ++Frames;
-        }
-    }
-#endif
     // Paid destinations in a network hunt stay behind an explicit click and a server check.
     if(auto* PC=Cast<APlayerController>(GetController())){
         const bool Travel=bMap && bPhone && Field && Field->Phase==ESLRound::Hunting &&
@@ -1280,6 +1320,10 @@ void ASLRunner::CalcCamera(float DeltaTime, FMinimalViewInfo& OutResult)
     }
     const FVector Offset = OutResult.Location - GetActorLocation();
     const double Half = GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+    if(FallBlend>0. && Offset.SizeSquared2D()>FMath::Square(65.)){
+        const FRotator Look=(-Offset-FVector(0,0,Half*.58)).Rotation();
+        OutResult.Rotation=FQuat::Slerp(OutResult.Rotation.Quaternion(),Look.Quaternion(),FallBlend).Rotator();
+    }
     const double Radius = OccludedView.IsValid() ? 52. : 43.;
     const bool bInside = Offset.SizeSquared2D() < Radius*Radius && FMath::Abs(Offset.Z) < Half + 18.;
     SetLocalOcclusion(bInside ? PC : nullptr);

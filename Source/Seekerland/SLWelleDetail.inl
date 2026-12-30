@@ -5,6 +5,57 @@
         Kiosk(V(221.10,-2874.82,0),V(-110.51,-2858.03,0),TEXT("Kaffee   |   Brezel"));
     }
 
+    // A static two-sided dial beside the dark platform board. Attach to the
+    // actual middle rib of each shell. The lowest shell leaves 9 cm above it.
+    void WelleClock(double Y,V Fix)
+    {
+        const V Centre(-536,Y,320),Head(Centre.X,Y,Fix.Z-5.);
+        constexpr double Radius=42.,Depth=8.;
+        Rod(PowderSteel,Centre+V(0,0,Radius-2.),Head,3.6,6);
+        Rod(Alloy,Head,Fix,4.,6);
+        Box(Zinc,Fix.X-7,Fix.X+7,Fix.Y-8,Fix.Y+8,Fix.Z-5,Fix.Z+3);
+
+        // One sleeve, then parallel chords per disc instead of a cylinder
+        // per face. The half-step keeps the first and last strips nonzero.
+        auto Rim=[](int K,int Half){
+            const double A=(K+.5)*UE_DOUBLE_PI/Half;
+            return V(FMath::Sin(A),0,FMath::Cos(A));
+        };
+        constexpr int HalfRing=16;
+        const V Back(0,Depth,0);
+        for(int K=0;K<2*HalfRing;++K){
+            const V A=Centre+Rim(K,HalfRing)*Radius,B=Centre+Rim(K+1,HalfRing)*Radius;
+            Face(Zinc,A-Back,B-Back,B+Back,A+Back,A-Centre);
+        }
+        for(double Side:{-1.,1.}){
+            const V N(0,Side,0),Dial=Centre+N*Depth;
+            auto Disc=[&](int Id,V P,double R,int Half){
+                for(int K=0;K<Half-1;++K){
+                    const V A=Rim(K,Half)*R,B=Rim(K+1,Half)*R;
+                    Face(Id,P+A,P+B,P+V(-B.X,0,B.Z),P+V(-A.X,0,A.Z),N);
+                }
+            };
+            Disc(Lead,Dial,Radius,HalfRing);
+            Disc(Canvas,Dial+N*.3,Radius-3.,HalfRing);
+            auto Index=[&](int Id,double Minute,double From,double To,double Half,double Lift){
+                const double A=Minute*UE_DOUBLE_PI/30.;
+                const V D(Side*FMath::Sin(A),0,FMath::Cos(A)),W=V(D.Z,0,-D.X)*Half;
+                const V P=Dial+N*Lift+D*From,Q=Dial+N*Lift+D*To;
+                Face(Id,P-W,Q-W,Q+W,P+W,N);
+                return Q;
+            };
+            for(int K=0;K<60;++K)Index(Recess,K,K%5?34.:29.,37.,K%5?.5:1.6,.65);
+            // Both sides read 10:09. The hour hand has travelled 9/12 of a
+            // minute division since ten. Keep the red disc on the hand axis.
+            constexpr double Minute=9.;
+            Index(Recess,50.+Minute/12.,-6.,23.,2.5,1.);
+            Index(Recess,Minute,-7.,34.,1.7,1.4);
+            const V Tip=Index(Vermilion,32.,-8.,28.,.78,1.8);
+            Disc(Vermilion,Tip+N*.2,3.4,6);
+            Disc(Vermilion,Dial+N*2.,2.5,6);
+        }
+    }
+
     // Tracks 3/4. Keep the Welle frame for the whole run, including the
     // oblique handover to EastPerrons and the head of the tunnel stairs.
     void WelleHallGuides()

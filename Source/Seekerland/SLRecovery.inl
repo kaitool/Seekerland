@@ -30,6 +30,18 @@ static void CounterHit(ASLRunner* Player,FVector Away,bool Knockout)
     Player->DisableInput(PC);
 }
 
+// This entrance is closer to the Zahnklinik map pin than the main hospital.
+// Match the actual exit walls and the short ramp, including the landing alternatives.
+static bool AtHospitalExit(const FVector& Where)
+{
+    const FVector Local=Where-FVector(-192288,-12271,4448);
+    if(FMath::Abs(Local.X)>1150. || FMath::Abs(Local.Y)>1150. || Local.Z< -30. || Local.Z>192.)return false;
+    const FVector Axis=FVector(818,-369,0).GetSafeNormal();
+    const double X=Local|Axis,D=Local|FVector(-Axis.Y,Axis.X,0);
+    return (D>=-604. && D<=0. && X>=65. && X<=835.) ||
+           (D>0. && D<=318. && X>=306. && X<=594.);
+}
+
 static bool RecoverAtHospital(ASLRunner* P,APlayerController* PC,UWorld* W)
 {
     if(!P->ActorHasTag(TEXT("SLKnockedOut")))return false;
