@@ -63,6 +63,13 @@ struct FBuilder
 #include "SLLanggasse.inl"
 #include "SLOstblick.inl"
 #include "SLKaWeDe.inl"
+#include "SLSchifflaube.inl"
+#include "SLTychGelaender.inl"
+#include "SLLandoltBlock.inl"
+#include "SLKloesterli.inl"
+#include "SLBundesarchiv.inl"
+#include "SLZaehringer.inl"
+#include "SLKaffeehalle.inl"
 #include "SLBellevue.inl"
 #include "SLCafeWander.inl"
 #include "SLDreifaltigkeit.inl"
@@ -4105,7 +4112,7 @@ struct FBuilder
                     const V Edge=FMath::Lerp(A,B,U)-FMath::Lerp(Cross(J),Cross(J+1),U);
                     const double Shift=Path==Upper && J<3 && Edge.X>=-16500. && Edge.X<=20200.?WeirLip(Edge.X)-Edge.Y:0.;
                     const V North=FMath::Lerp(A,B,U)+FMath::Lerp(Cross(J),Cross(J+1),U);
-                    const double Retreat=Path==Upper && J<2 && North.X>11000.?TychNorth(North.X)-North.Y:0.;
+                    const double Retreat=Path==Upper && J<2 && North.X>7100.?TychCut(North.X,North.Y)-North.Y:0.;
                     for(int I=0;I<=Steps;++I)
                     {
                         V P=FMath::Lerp(A,B,U)+FMath::Lerp(Cross(J),Cross(J+1),U)*(double(I)/8.-1.);
@@ -14274,6 +14281,13 @@ inline void Build(AGameStateBase* Clock, UMaterialInterface* Paving)
         { FBuilder Eglise; Eglise.Share(B); Eglise.FranzoesischeKirche(); Eglise.Commit(StoneMat,Master,37500.f); }
         { FBuilder Ost; Ost.Share(B); Ost.Ostblick(); Ost.Commit(StoneMat,Master,18000.f); }
         { FBuilder Bad; Bad.Share(B); Bad.KaWeDe(); Bad.Commit(StoneMat,Master,22500.f); }
+        { FBuilder Zone; Zone.Share(B); Zone.Schifflaube(); Zone.Commit(StoneMat,Master,24600.f); }
+        { FBuilder Zone; Zone.Share(B); Zone.TychGelaender(); Zone.Commit(StoneMat,Master,26600.f); }
+        { FBuilder Zone; Zone.Share(B); Zone.LandoltBlock(); Zone.Commit(StoneMat,Master,24800.f); }
+        { FBuilder Zone; Zone.Share(B); Zone.Kloesterli(); Zone.Commit(StoneMat,Master,21800.f); }
+        { FBuilder Zone; Zone.Share(B); Zone.Bundesarchiv(); Zone.Commit(StoneMat,Master,27700.f); }
+        { FBuilder Zone; Zone.Share(B); Zone.Zaehringer(); Zone.Commit(StoneMat,Master,19500.f); }
+        { FBuilder Zone; Zone.Share(B); Zone.Kaffeehalle(); Zone.Commit(StoneMat,Master,20800.f); }
         { FBuilder Zone; Zone.Share(B); Zone.Bellevue(); Zone.Commit(StoneMat,Master,32500.f); }
         { FBuilder Zone; Zone.Share(B); Zone.CafeWander(); Zone.Commit(StoneMat,Master,21600.f); }
         { FBuilder Zone; Zone.Share(B); Zone.Dreifaltigkeit(); Zone.Commit(StoneMat,Master,32500.f); }

@@ -16,7 +16,7 @@ terrain = material("M_BernUfer", family="commons")
 if terrain.get_name() != "M_BernUfer_V3":
     raise RuntimeError("Unexpected Bern material")
 paint = material("M_BernMarkierung", family="stripe")
-if paint.get_name() != "M_BernMarkierung_V3":
+if paint.get_name() != "M_BernMarkierung_V4":
     raise RuntimeError("Unexpected traffic marking")
 road = material("M_BernFahrbahn", family="carriage")
 if road.get_name() != "M_BernFahrbahn_V3":

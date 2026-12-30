@@ -83,6 +83,8 @@ float slPeel = slSalt+.33*slTrim*slWide+.23*slWash;
 float slNear = 1.-smoothstep(.013,.061,slPx);
 PaintMask = 1.-smoothstep(.49,.57,slPeel)*slNear*slWide;
 float3 slPigment = lerp(float3(.659,.632,.548),float3(.837,.493,.044),saturate(SwissYellow));
+// Thin blue lines get the same abrasion and exposed stone as the white paint.
+slPigment = lerp(slPigment,float3(.027,.216,.582),saturate(ZoneBlue));
 float slDull = saturate(.095+.21*slWash+.14*slTrim+.47*slSalt);
 float slDamp = slRain*saturate(.53+.36*slMacro+.27*slPatch);
 StoneNormal=normalize(float3(.66*slRelief*(1.-.52*slDamp),1.));
@@ -570,7 +572,7 @@ def prop(obj, **settings):
 
 
 def material(name, paving=False, family="stone"):
-    name += "_V5" if family == "aare" else "_V4" if family in ("forecourt","hallfloor") else "_V3"
+    name += "_V5" if family == "aare" else "_V4" if family in ("forecourt","hallfloor","stripe") else "_V3"
     path = ROOT + "/" + name
     if A.does_asset_exist(path):
         asset = A.load_asset(path)
@@ -601,7 +603,8 @@ def material(name, paving=False, family="stone"):
         prop(mat, blend_mode=u.BlendMode.BLEND_MASKED, opacity_mask_clip_value=.5)
         inputs.append(('StrokeSides', prop(node(u.MaterialExpressionTextureCoordinate, -961, 350), coordinate_index=1)))
         inputs.append(('EndGaps', prop(node(u.MaterialExpressionTextureCoordinate, -961, 539), coordinate_index=2)))
-        inputs.append(('SwissYellow', node(u.MaterialExpressionVertexColor, -951, 710)))
+        pigment = node(u.MaterialExpressionVertexColor, -951, 710)
+        inputs.extend([('SwissYellow',pigment),('ZoneBlue',pigment)])
     if family in ('carriage', 'footway', 'gasse'):
         foot = family == 'footway'
         setts = family == 'gasse'
@@ -648,7 +651,7 @@ def material(name, paving=False, family="stone"):
                  additional_outputs=[prop(u.CustomOutput(), output_name=k, output_type=t)
                                      for k, t, _ in outputs])
     for key, src in inputs:
-        output = "XYZ" if key == "RiverPosition" else "R" if key in ("GradeMask", "SwissYellow") else ""
+        output = "XYZ" if key == "RiverPosition" else "B" if key == "ZoneBlue" else "R" if key in ("GradeMask", "SwissYellow") else ""
         if not M.connect_material_expressions(src, output, graph, key):
             raise RuntimeError("Cannot connect " + key)
     for key, _, target in [("", None, P.MP_BASE_COLOR)] + outputs:
