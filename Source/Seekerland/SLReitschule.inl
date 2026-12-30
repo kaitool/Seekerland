@@ -446,11 +446,32 @@ void ReitSoundcheck()
     Box(Recess,-386,386,-2411,-2406,301,579);
     Letter(TEXT("GROSSE HALLE"),V(0,-2403,465),91,FColor(246,223,175));
     Letter(TEXT("R E I T S C H U L E    /    B E R N"),V(0,-2403,371),31,FColor(239,123,74));
-    // Triangular truss with alternating diagonal webbing and safety drops.
-    for(double Z:{546.,587.})Rod(PowderSteel,V(-816,-1840,Z),V(816,-1840,Z),3.,6);
-    for(int J=0;J<32;++J){
-        const double X=-816.+51*J;
-        Rod(Zinc,V(X,-1840,J%2?546.:587.),V(X+51,-1840,J%2?587.:546.),1.7,5);
+    // Four 12 m house rigs (Grosse Halle factsheet, April 2026).
+    // Concert trim is a staging choice. Chain motors hang under timber bents.
+    for(int J=1;J<=4;++J){
+        const double Y=-2460.+J*(4920./9.),Z=543.+32.*J;
+        for(double S:{-1.,1.}){
+            const double X=S*492.;
+            Rod(Forged,V(X,Y,Z+39),V(X,Y,995.-283.*492./1414.),2.,5);
+            Box(Graphite,X-19,X+19,Y-12,Y+12,Z+34,Z+70);
+            Box(TrafficYellow,X-13,X+13,Y+12,Y+13,Z+47,Z+57);
+            Rod(PowderSteel,V(-600,Y+S*16,Z),V(600,Y+S*16,Z),3.,6);
+        }
+        Rod(PowderSteel,V(-600,Y,Z+39),V(600,Y,Z+39),3.,6);
+        for(int K=0;K<24;++K){
+            const double X=-600.+50.*K;
+            for(double S:{-1.,1.})
+                Rod(Zinc,V(X,Y+(K%2?0.:16.*S),Z+(K%2?39.:0.)),
+                    V(X+50,Y+(K%2?16.*S:0.),Z+(K%2?0.:39.)),1.8,4);
+            if(K%4==0)Rod(Forged,V(X,Y-16,Z),V(X,Y+16,Z),2.2,5);
+        }
+        Rod(Forged,V(600,Y-16,Z),V(600,Y+16,Z),2.2,5);
+        for(int K=-2;K<=2;++K){
+            const V P(K*200.,Y,Z-10),D(-K*.18,J==1?.54:-.69,-.82);
+            Rod(Graphite,P+V(0,0,10),P,5.,6);
+            Rod(Forged,P,P+D*38.,15.,8);
+            Rod((J+K)%2?LitShade:Honey,P+D*38.,P+D*41.,10.,14);
+        }
     }
     auto Dish=[&](V P,double R){
         Rod(Forged,P,P+V(0,4,0),R,14);
@@ -458,7 +479,6 @@ void ReitSoundcheck()
         Rod(Lead,P+V(0,6,0),P+V(0,8,0),R*.27,9);
     };
     for(double S:{-1.,1.}){
-        Rod(PowderSteel,V(S*697,-1840,585),V(S*697,-1840,846),2.,6);
         for(int I=0;I<5;++I){
             const double X=S*838,Z=131+57*I;
             Dish(V(X,-1874,Z),23.);
@@ -713,6 +733,30 @@ void ReitHall()
             Rod(LitShade,V(0,Y,765),V(0,Y,751),29.,14);
         }
     }
+    // Painted side returns below the windows and the inner portal fanlight.
+    for(double S:{-1.,1.}){
+        HallFrame();
+        const V Wall=At(V(S*1425,0,0)),Dir=Out*S;
+        Frame(Wall,Wall+Dir);
+        for(int J:{1,3,6,7}){
+            const double X=S*(-2190.+J*(4920./9.));
+            ReitPaint(X,1.1,149,431,143,J+(S>0?4:12));
+        }
+    }
+    HallFrame();
+    const V Centre(0,2496,728);
+    auto FanPoint=[&](int K,double R){
+        const double A=K*PI/16.;
+        return Centre+V(R*FMath::Cos(A),0,R*FMath::Sin(A));
+    };
+    for(int K=0;K<16;++K){
+        Face(K%5?FactoryGlass:DeepGlass,FanPoint(K,12),FanPoint(K,282),
+             FanPoint(K+1,282),FanPoint(K+1,12),-V::RightVector);
+        Rod(Oak,FanPoint(K,285),FanPoint(K+1,285),9.,6);
+        if(K%2==0)Rod(Forged,Centre,FanPoint(K,280),4.,5);
+    }
+    Rod(Brass,Centre,Centre-V(0,9,0),21.,16);
+    Box(WornWood,-308,308,2480,2500,711,730);
     // Rotate the long walls so windows, wear and decals face outwards.
     for(double S:{-1.,1.}){
         HallFrame();
@@ -1029,6 +1073,36 @@ void ReitCourt()
             }
         }
         Rod(Forged,V(-2352,Y-139,116),V(-2352,Y+139,116),3.,6);
+    }
+    // A screen-printed programme clipped to the middle planter's steel rail.
+    {
+        const V Mount=At(V(-2352,-2060,116)),Run=-Out;
+        Frame(Mount,Mount+Run);
+        for(double A:{-65.,65.}){
+            Rod(Forged,V(A,0,-2),V(A,0,85),2.,6);
+            Box(Zinc,A-5,A+5,-4,4,-4,4);
+        }
+        Box(WornWood,-85,85,2,6,7,90);
+        Box(Graphite,-87,87,-2,9,90,93);
+        const int Inks[]={RailBlue,RedMetal,TrafficYellow};
+        const TCHAR* Venues[]={TEXT("KINO"),TEXT("TOJO"),TEXT("DACHSTOCK")};
+        for(int K=0;K<3;++K){
+            const double X=(K-1)*54.,Z=K==1?10.:13.;
+            Box(Inks[K],X-25,X+25,6,6.7,Z,Z+73);
+            Letter(Venues[K],V(X,7.6,Z+62),K==2?7.:10.,K==2?FColor(28,30,31):FColor(246,239,216));
+            for(double D:{-20.,20.})Box(Zinc,X+D-2,X+D+2,6.7,7.5,Z+68,Z+71);
+            for(int T=0;T<3;++T)Box(Graphite,X-20,X+18-T*5,6.7,7,Z+6+3*T,Z+7+3*T);
+        }
+        // Film sprockets, theatre curtain and vinyl record.
+        Box(Recess,-75,-33,6.7,7,34,61);
+        Box(Canvas,-70,-38,7,7.3,39,56);
+        for(int J=0;J<7;++J)for(double H:{35.,58.})
+            Box(Chalk,-73+J*5.8,-70+J*5.8,7,7.3,H,H+2);
+        for(double S:{-1.,1.})for(int J=0;J<3;++J)
+            Rod(J%2?Oxblood:Canvas,V(S*(4+J*6),7,60),V(S*(12+J*4),7,29),2.2,5);
+        Rod(Graphite,V(54,6.7,48),V(54,7.2,48),18.,18);
+        Rod(RedMetal,V(54,7.2,48),V(54,7.7,48),6.,14);
+        HallFrame();
     }
     // String lights with sag between the masonry anchors. The forecourt
     // has daylight openings; the bulbs are emissive, not individual lights.

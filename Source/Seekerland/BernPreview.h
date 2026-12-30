@@ -268,7 +268,11 @@ struct FGrid
             // Give three crown centres on the new trail clearance on the uphill side.
             if(InAllee(X,Y))continue;
             const bool InTrail=(X==-27400 && Y==11600)||(X==-32400 && Y==14400)||(X==-33400 && Y==15200);
-            const int PlotY=Y+(InTrail?500:0);
+            // The surveyed trunks would intersect the lift or overhang its steps.
+            int PlotY=Y+(InTrail?500:0);
+            if(X==55400 && Y==-6400)PlotY=-7170;
+            if(X==57000 && Y==-6400)PlotY=-7050;
+            if(X==56200 && Y==-5800)PlotY=-5470;
             // Move stems clear of the track and its footways before bucketing.
             if(Y>=21600 && Y<=24800 && X>=-170800 && X<=-148600){
                 static const int Offset[][4]={{-170800,21800,-170773,22153},{-170200,21600,-170161,22105},
@@ -2530,6 +2534,7 @@ struct FGrid
         Mesh->SetCollisionProfileName(TEXT("BlockAll"));
         Mesh->bUseComplexAsSimpleCollision = true;
         Mesh->bUseAsyncCooking = false;
+        const bool bPaint=FApp::CanEverRender() && PaintCell(X,Y);
         for (int32 S = 0; S < 3; ++S)
         {
             int32 N = 0, M = 0;
@@ -3108,7 +3113,7 @@ struct FGrid
                 Indices=MoveTemp(Kept);
             }
             if(S==0 && X>=-50400 && X<=-25200 && Y>=0 && Y<=12600 && FApp::CanEverRender()) Riverside(Mesh,P,Indices,X,Y);
-            if(S==0 && FApp::CanEverRender() && PaintCell(X,Y)){
+            if(S==0 && bPaint){
                 if(Slice){
                     Decor=MakeShared<FDecor,ESPMode::ThreadSafe>();
                     DecorBase=Mesh;
@@ -3403,7 +3408,7 @@ struct FGrid
         Mesh->FinishBernCollision({0,1,2,6,7,24,31});
         Mesh->SetCanEverAffectNavigation(false);
         Mesh->RegisterComponent();
-        if(FApp::CanEverRender() && World->GetNetMode()!=NM_DedicatedServer && PaintCell(X,Y))RoadWear(Mesh,X,Y);
+        if(bPaint && World->GetNetMode()!=NM_DedicatedServer)RoadWear(Mesh,X,Y);
         if(C.bCore || C.bLandmark) DetailCell(C);
         return true;
     }
@@ -3419,6 +3424,7 @@ struct FGrid
     }
     bool Focus(const FVector& P, bool Boot=false)
     {
+        const double FocusStart=FPlatformTime::Seconds();
         int32 Loaded=0;
         for(auto& C:Cells)
         {
@@ -3437,7 +3443,7 @@ struct FGrid
             if(Boot && !C.Planted && FVector::DistSquared2D(P,C.Centre)<FMath::Square(15800.)) PlantCell(C);
             ++Loaded;
         }
-        UE_LOG(LogTemp,Display,TEXT("SL_REGION cells=%d near=%d x=%.0f y=%.0f"),Cells.Num(),Loaded,P.X,P.Y);
+        UE_LOG(LogTemp,Display,TEXT("SL_REGION cells=%d near=%d x=%.0f y=%.0f focus_ms=%.2f"),Cells.Num(),Loaded,P.X,P.Y,1000.*(FPlatformTime::Seconds()-FocusStart));
         return true;
     }
     void Stream()
@@ -3452,6 +3458,7 @@ struct FGrid
         double TrimDist=FMath::Square(42000.);
         double Best=FMath::Square(59600.), Near=FMath::Square(31400.);
         bool Dropped=false;
+        const double SweepStart=FPlatformTime::Seconds();
         for(auto& C:Cells)
         {
             double D=1.e18;
@@ -3464,6 +3471,10 @@ struct FGrid
             { C.Owner->Destroy(); C.Owner.Reset(); C.Planted=C.Detailed=false; Dropped=true; }
         }
         // Give preceding frames time to release stale physics bodies after teleport.
+        const double SweepMs=1000.*(FPlatformTime::Seconds()-SweepStart);
+#if !UE_BUILD_SHIPPING
+        if(SweepMs>4.)UE_LOG(LogTemp,Display,TEXT("SL_SWEEP dropped=%d ms=%.2f"),int(Dropped),SweepMs);
+#endif
         if(!Next && !Grove && !TrimCell)return;
         const bool AllowTrim=!Next || Best>=FMath::Square(22600.);
         // A slow cell must not make the next timer callback immediately run
@@ -3471,10 +3482,14 @@ struct FGrid
         const double Before=FPlatformTime::Seconds();
         if(Decor || !DelayedGroves.IsEmpty()){
             if(Next && Best<FMath::Square(15000.))Load(*Next);
+#if !UE_BUILD_SHIPPING
+            const double ImmediateMs=1000.*(FPlatformTime::Seconds()-Before);
+            if(ImmediateMs>4.)UE_LOG(LogTemp,Display,TEXT("SL_URGENT ms=%.2f"),ImmediateMs);
+#endif
             return;
         }
         if(AllowTrim && Near>=FMath::Square(22600.) && TrimDist>=FMath::Square(22600.) &&
-            Before<NextDistantWorkAt)return;
+            (Before<NextDistantWorkAt || (Dropped && SweepMs>=1.8)))return;
         const bool Buildings=AllowTrim && TrimCell && (!Grove || TrimDist<=Near);
         const bool Trees=AllowTrim && !Buildings && Grove;
         FCell& Work=Buildings?*TrimCell:Trees?*Grove:*Next;

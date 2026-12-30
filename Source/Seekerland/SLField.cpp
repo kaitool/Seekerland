@@ -1487,8 +1487,8 @@ void ASLHud::DrawHUD()
             }
         }
         if(!P->bPhone && !P->bSeated && SLLanes::AtSeat(P->GetActorLocation())){
-            DrawRect(Ink,18*S,78*S,187*S,33*S);
-            Label(TEXT("E    Auf die Bank setzen"),30,85,.94f,White);
+            DrawRect(Ink,18*S,118*S,187*S,33*S);
+            Label(TEXT("E    Auf die Bank setzen"),30,125,.94f,White);
         }
         if(P->SessionNoticeUntil>GetWorld()->GetRealTimeSeconds())
         {DrawRect(Ink,(W-327)*S,165*S,309*S,33*S); Label(P->SessionNote,W-311,172,1.f,White);}

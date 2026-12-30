@@ -416,6 +416,7 @@ def terrain():
     needed.update({(-88200,-50400),(-50400,126000),(-50400,138600),(-37800,126000)})
     needed.update({(-126000,-50400),(-138600,-50400),(-37800,25200),(-25200,25200),(37800,126000)})
     needed.update({(-176400,113400),(-163800,113400),(-25200,25200),(-25200,12600)})
+    needed.add((50400,-12600))
     cells = defaultdict(list)
     with REGION.open('rb') as stream:
         magic, count = struct.unpack('<4sI', stream.read(8))
@@ -450,7 +451,102 @@ def terrain():
 
 
 @unittest.skipUnless(REGION.exists(), 'local Bern region not installed')
+class ParkService(unittest.TestCase):
+    @staticmethod
+    def anchors():
+        h=(SRC/'SLBernStreet.h').read_text()
+        return [tuple(map(float,re.search(name+r'\{([^}]+)\}',h)[1].split(',')))
+                for name in ('BearLow','BearHigh')]
+
+    def test_lift_clearance_and_doors(self):
+        code=(SRC/'SLBernStreet.h').read_text().split('inline bool BearLift(')[1].split('inline void CityTram(')[0]
+        self.assertIn('W->GetNetMode()!=NM_Standalone',code)
+        self.assertIn('TG_PrePhysics',code)
+        self.assertIn('Phase-Hold*.5',code)
+        self.assertIn('Hold*.5-(I%2?49.-Phase:Phase)',code)
+        start,stop=self.anchors()
+        length=math.dist(start,stop)
+        self.assertAlmostEqual(length,4600,delta=1)
+        travel,hold=map(float,re.search(r'Trip=([\d.]+),Hold=([\d.]+)',code).groups())
+        cycle=float(re.search(r'SetTimelineLength\(([\d.]+)f',code)[1])
+        self.assertEqual(cycle,2*(travel+hold))
+        cruise=float(re.search(r'Size\(\)/([\d.]+);',code)[1])
+        self.assertEqual(cruise,120.)
+        ramp=travel-length/cruise
+        self.assertTrue(0<ramp<travel/2)
+        opened=[0,0]
+        last=None
+        for i in range(round(cycle*100)+1):
+            phase=min(i/100,cycle-i/100)
+            t=min(max(0,phase-hold/2),travel)
+            end=travel-t
+            run=t*t/(2*ramp) if t<ramp else travel-ramp-end*end/(2*ramp) if end<ramp else t-ramp/2
+            distance=run*cruise
+            if last is not None:
+                self.assertLessEqual(abs(distance-last)*100,120.00001)
+            for side,age in enumerate((phase,cycle/2-phase)):
+                if age<hold/2:
+                    self.assertAlmostEqual(distance,side*length)
+                    opened[side]+=1
+            last=distance
+        self.assertEqual(last,0.)
+        for samples in opened:
+            self.assertAlmostEqual(samples/100,hold,delta=.02)
+
+    def test_neighbourhood_gestures_and_ride_hints(self):
+        people=(SRC/'SLTownLife.inl').read_text()
+        for cue in ('Service','CheckIn','Monitor','Watch'):
+            self.assertIn('ECue::'+cue+');',people)
+        self.assertIn('UnregisterOnBoneTransformsFinalizedDelegate(Ambient)',people)
+        self.assertIn('S.StopAmbient(); S.Body=Mesh',people)
+        self.assertIn('S.Clock.Held(A,Now)){ S.StopAmbient()',people)
+        self.assertIn('LineTraceSingleByChannel',people)
+        for name in ('CheckIn','Watches','Brasserie','DoorVisitor','Neighbour','NeighbourGuest',
+                     'Errands','CoffeeBreak','CafeRegular','Florist'):
+            self.assertEqual(people.count('"SL.'+name+'"'),1)
+        ride=(SRC/'SLRide.inl').read_text()
+        self.assertLess(ride.index('LineTraceSingleByChannel(Hit,Here'),ride.index('S.Guide=I;'))
+        self.assertIn('if(!CanBoard)S.Guide=INDEX_NONE',ride)
+        self.assertIn('S.Nearby=S.Guide=INDEX_NONE',ride)
+
+
 class Survey(unittest.TestCase):
+    def test_park_south_connection(self):
+        h=(SRC/'SLBernStreet.h').read_text()
+        low,high=ParkService.anchors()
+        west,east,north,south,divide=map(float,re.search(
+            r'West=([\d.]+),East=([\d.]+),North=(-[\d.]+),South=(-[\d.]+),Divide=(-[\d.]+)',h).groups())
+        self.assertEqual(low[0]-110-west,2)
+        self.assertEqual(east-high[0]-110,2)
+        self.assertTrue(divide+103<low[1]<south-103)
+        self.assertGreater(divide-north,200)
+        rise=(high[2]-low[2])/120
+        step=(east-west-11*80)/120
+        self.assertLess(math.degrees(math.atan2(rise,step)),35)
+        self.assertIn('if(Bank && S<0.)',h)
+        self.assertIn('(-6510.-GA.Y)',h)
+        self.assertIn('(-5940.-GA.Y)',h)
+        # Check corners and centre of the moving deck against actual terrain.
+        for i in range(101):
+            x,y,z=[a+(b-a)*i/100 for a,b in zip(low,high)]
+            for dx in (-110,0,110):
+                for dy in (-103,0,103):
+                    self.assertLess(self.floor(x+dx,y+dy)[0],z)
+        for i in range(12):
+            for j in range(11):
+                x=west+i*(10*step+80)+j*step
+                z=(10*i+j)*rise
+                for y in (north+15,divide-15,(divide+north)/2):
+                    self.assertLess(self.floor(x,y)[0],z)
+        for x in range(57910,58301,10):
+            z=high[2]+max(0,x-58100)*.2
+            for y in range(int(north),int(south)+1,25):
+                gap=z-self.floor(x,y)[0]
+                self.assertGreater(gap,0)
+                if x==58300:
+                    self.assertLess(gap,40)
+
+
     def test_schweizerhof_entries(self):
         h=(SRC/'SLQuartiere.inl').read_text()
         def row(name):
@@ -3821,10 +3917,10 @@ class ReitDevelopmentWalk(unittest.TestCase):
         self.assertIn('FileSize(*Shot)>0',code)
         views=code.split('FFrame Views[]={')[1].split('};',1)[0]
         self.assertEqual(re.findall(r'TEXT\("(\w+)"\)',views),['Vorplatz','Innenhof','GrosseHalle',
-                         'Schweizerhof','Hotelhalle','Landoltstrasse24','Sulgenau','Baerengraben','Aare'])
+                         'Schweizerhof','Hotelhalle','Landoltstrasse24','Sulgenau','Baerengraben','Baerenlift','Aare'])
         for label,idx in re.findall(r'TEXT\("(\w+)"\).*?\.f,(\d+)\}',views):
             shown={'Hotelhalle':'Schweizerhof','Landoltstrasse24':'Landoltstrasse 24',
-                'Aare':'Bärenpark','Baerengraben':'Bärengraben'}.get(label,label)
+                'Aare':'Bärenpark','Baerenlift':'Bärenpark','Baerengraben':'Bärengraben'}.get(label,label)
             self.assertEqual(entries[int(idx)][2],shown)
         self.assertIn('FPlatformTime::Seconds()',walk)
         self.assertIn('SL_WALK_TIME',code)

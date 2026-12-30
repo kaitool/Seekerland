@@ -1,4 +1,4 @@
-"""Apply the Bern source update to a local project at the 0bd5ffe0 baseline.
+"""Apply the Bern source update to a local project from 0bd5ffe0 or 9e71e72e.
 
 Run with Python 3 from the installed Seekerland project root. No binary assets, maps,
 Fab packages or saved games are replaced. Use --check for a read-only preflight.
@@ -23,15 +23,15 @@ from tempfile import TemporaryDirectory, mkdtemp
 FILES = {
     "Source/Seekerland/SLBernStreet.h": [
         "6ad913e3bddc3b509bc7c5e3624a4ecfdf32c9de550c599a252b565d5daab06e",
-        "c9567612416dbfa64a7f344628829c29306f64957c86be57d59949da62f2fc37"
+        "31453474a4e1d30442a3c1c94dfce6330663113530bbd81d74fdf06decc331f4"
     ],
     "Source/Seekerland/BernPreview.h": [
         "912c74f07ff483007609a099b17be51e0fc2b12d462e3ce882ab758980cc726a",
-        "912c74f07ff483007609a099b17be51e0fc2b12d462e3ce882ab758980cc726a"
+        "1fb6719db8015e8d503d1d6459e61898f1c2808af9c63d08782ef61d34642b60"
     ],
     "Source/Seekerland/SLField.cpp": [
         "0fef59fc70fb7275bdcf61a4bd57d91dfbba2855e92f5ff87c9ba21516ae63d7",
-        "19049306de0a026963463798287c33689f338728db1f6f52c748713b34acf969"
+        "2eba2ae258805615cf04c270f478104191913e9d90e936a1aa83280d78df43fd"
     ],
     "Source/Seekerland/SLRunner.cpp": [
         "8662b7d5712afa23ae2182b4ee64fe014065c664ad4c7747e23261c3d8c93e0f",
@@ -39,7 +39,7 @@ FILES = {
     ],
     "Tests/riverside_test.py": [
         "2756eb5633a087788da4a8910ac09f70bef2a8c745e108a75436cfbfc344553b",
-        "0bd8af80129aa5d2c8e57ba5ced1e67e820ed35006cfd509f5af8e59bceadd0f"
+        "ffc2975fcdc40aeaf284ab4df8cbb79f3f4c380895003d71754ac94ad424672f"
     ],
     "Source/Seekerland/SLBernMesh.h": [
         "d64a84392c1c53c8b06199fe411ad981e12559ae53c336247efad02aee1f8bbc",
@@ -111,15 +111,15 @@ FILES = {
     ],
     "Source/Seekerland/SLReitschule.inl": [
         "26e31f6440f7e0c0bc398725892ec759910196e0750e06dff3254ff4b3f664ad",
-        "8eeba8a8d0651eba58cf3a4b5e75e6c12257aa328ff6b9eefd97da74a3eef29b"
+        "ffdb90ba2c3be7fc460c880706dd12557057fd22873014973ef7088a10ed830e"
     ],
     "Source/Seekerland/SLReitRoute.inl": [
         "980856635ac86409fc86e90739870d012401bedb8cfef3c1b996a1b0cf8a2021",
-        "0cab07aa33d0db6175ff0d1280d3dcea3931888d9e3e55c1f1ad8941d3a84a5f"
+        "c20f01fcb6a840029506dd987209d4b892697f05514cdd00e65cfb352220f17f"
     ],
     "Source/Seekerland/SLRide.inl": [
         "de2fcfb0e3664fab0c143738e95b7f8c5d83aa2e619e91bcc2660af2d3412d34",
-        "de2fcfb0e3664fab0c143738e95b7f8c5d83aa2e619e91bcc2660af2d3412d34"
+        "2b3a83f64b4ebf92d91d5639d140a9465883ab05e955d32a79a192abbcc2f54c"
     ],
     "Content/Python/sl_import_city_props.py": [
         "2ceb1277529d4c502abd8039bdc459e9d5b2bd5c288613e344cc632dde7254a7",
@@ -127,7 +127,7 @@ FILES = {
     ],
     "Source/Seekerland/SLTownLife.inl": [
         "05b540a14148930dbfb28cbb16d401dfc562fbc850b9431d9a395268ca4d6aa4",
-        "7fab7bc2b548f8972fa1015814704ef98f879e51d483d0e34426283cc3c24186"
+        "21913f2103ce112dad6d26d9217bf74f30d91553e2afe142f99e7fb1ccd1ae97"
     ],
     "Source/Seekerland/SLReitProps.inl": [
         "c6c7b8c972246881ad16f64905c168d3790bc18fbcc7c262cf34a7fc286cffb3",
@@ -138,6 +138,15 @@ FILES = {
         "7bf16df7c6bf4a0302b14d9fb4aa1386380b7177acc727861c01735ba3efda25"
     ]
 }
+# Also accept the last published version, pinning the exact pre-install digest.
+INTERMEDIATE = {
+    "Source/Seekerland/SLBernStreet.h": "c9567612416dbfa64a7f344628829c29306f64957c86be57d59949da62f2fc37",
+    "Source/Seekerland/SLField.cpp": "19049306de0a026963463798287c33689f338728db1f6f52c748713b34acf969",
+    "Source/Seekerland/SLReitRoute.inl": "0cab07aa33d0db6175ff0d1280d3dcea3931888d9e3e55c1f1ad8941d3a84a5f",
+    "Source/Seekerland/SLReitschule.inl": "8eeba8a8d0651eba58cf3a4b5e75e6c12257aa328ff6b9eefd97da74a3eef29b",
+    "Source/Seekerland/SLTownLife.inl": "7fab7bc2b548f8972fa1015814704ef98f879e51d483d0e34426283cc3c24186",
+    "Tests/riverside_test.py": "0bd8af80129aa5d2c8e57ba5ced1e67e820ed35006cfd509f5af8e59bceadd0f"
+}
 
 
 def digest(path):
@@ -147,7 +156,7 @@ def digest(path):
 
 
 def plan(source, root):
-    changes = []
+    changes = {}
     for name, (old, new) in FILES.items():
         src, dst = source/name, root/name
         if src.resolve() != src or dst.resolve() != dst:
@@ -157,9 +166,9 @@ def plan(source, root):
         current = digest(dst)
         if current == new:
             continue
-        if current != old:
+        if current != old and current != INTERMEDIATE.get(name,old):
             raise SystemExit(f"Lokale Änderung, nichts überschrieben: {name}")
-        changes.append(name)
+        changes[name] = current
     return changes
 
 
@@ -177,14 +186,14 @@ def install(source, root, changes):
             shutil.copy2(source/name, tmp)
             if digest(tmp) != FILES[name][1]:
                 raise SystemExit(f"Fehler beim Kopieren: {name}")
-            if FILES[name][0] is not None:
+            if changes[name] is not None:
                 (backup/name).parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(dst, backup/name)
-                if digest(backup/name) != FILES[name][0]:
+                if digest(backup/name) != changes[name]:
                     raise SystemExit(f"Sicherung prüfen: {name}")
         try:
             for name in changes:
-                if digest(root/name) != FILES[name][0]:
+                if digest(root/name) != changes[name]:
                     raise SystemExit(f"Datei inzwischen geändert: {name}")
                 (Path(work)/name).replace(root/name)
                 installed.append(name)
@@ -195,7 +204,7 @@ def install(source, root, changes):
             for name in reversed(installed):
                 dst = root/name
                 if digest(dst) == FILES[name][1]:
-                    if FILES[name][0] is None:
+                    if changes[name] is None:
                         dst.unlink()
                     else:
                         shutil.copy2(backup/name, dst)
@@ -317,7 +326,7 @@ def launch_mac(app, reit_test=False):
     args=["/usr/bin/open", "-n", str(app)]
     if reit_test:
         args += ["--args", "-SLReitTest", "-windowed", "-ResX=1600", "-ResY=900", "-NoSplash"]
-        print("Reitschule und Quartiere · 9 Fotos, dann Testlauf vom Bahnhof. WASD bricht den Test ab.",flush=True)
+        print("Reitschule und Quartiere · 10 Fotos, dann Testlauf vom Bahnhof. WASD bricht den Test ab.",flush=True)
     subprocess.run(args, check=True)
 
 

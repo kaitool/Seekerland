@@ -5,6 +5,8 @@
 #include "ProceduralMeshComponent.h"
 #include "Components/TextRenderComponent.h"
 #include "Components/BoxComponent.h"
+#include "Components/TimelineComponent.h"
+#include "Curves/CurveFloat.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/Texture.h"
@@ -1497,7 +1499,13 @@ struct FBuilder
                     const V P=A+D*Width*S,Q=B+E*Width*S;
                     const V Down(0,0,Bank?395:115);
                     Face(Stone,P,Q,Q-Down,P-Down,D*S);
-                    Guard(A+D*(Width-7)*S,B+E*(Width-7)*S,Bank && S<0.);
+                    V GA=A+D*(Width-7)*S,GB=B+E*(Width-7)*S;
+                    // Only break the land-side guard, on either side of the bend.
+                    if(Bank && S<0.){
+                        if(J==Path.Num()-2)GB=FMath::Lerp(GA,GB,(-6510.-GA.Y)/(GB.Y-GA.Y));
+                        if(J==Path.Num()-1)GA=FMath::Lerp(GA,GB,(-5940.-GA.Y)/(GB.Y-GA.Y));
+                    }
+                    Guard(GA,GB,Bank && S<0.);
                     if(Bank && S>0.){
                         for(double Z:{54.,159.,278.})Rod(Z==278.?Myrtle:Grey,P-V(0,0,Z),Q-V(0,0,Z),3.,5);
                     }
@@ -1545,6 +1553,96 @@ struct FBuilder
                 }
             }
             Y-=Run;
+        }
+    }
+    // Southern access. The line length follows the lift supplier's 46 m
+    // specification. Landings are fit to the local terrain, not an as-built survey.
+    inline static const V BearLow{53677,-6100,0},BearHigh{57797,-6100,2045};
+    void BearSteps(bool Running){
+        Frame(V::ZeroVector,V::ForwardVector);
+        constexpr double West=53565.,East=57909.,North=-6500.,South=-5950.,Divide=-6230.;
+        Box(Stone,53498,West,North,South,-98,0);
+        Box(Stone,West,53618,North,Divide,-96,0);
+        Box(Stone,East,58100,North,South,1740,2045);
+        Box(Concrete,53498,West,North,South,.05,.35);
+        Box(Concrete,East,58100,North,South,2045.05,2045.35);
+        for(int Mat:{int(Stone),int(Concrete)}){
+            const double DZ=Mat==Stone?0.:.36;
+            Face(Mat,V(58100,North,2045+DZ),V(58300,North,2085+DZ),
+                 V(58300,South,2085+DZ),V(58100,South,2045+DZ),V::UpVector);
+        }
+        // Twelve short flights with flat rests. Contact follows inclined planes
+        // under the tread noses so the capsule doesn't bob 120 times per ascent.
+        constexpr double Tread=(East-West-11.*80.)/120., Rise=2045./120.;
+        for(int I=0;I<12;++I){
+            const double A=West+I*(10.*Tread+80.),B=A+10.*Tread,H=I*10.*Rise,K=H+10.*Rise;
+            Face(Slate,V(A,North,H),V(B,North,K),V(B,Divide,K),V(A,Divide,H),V::UpVector);
+            for(int J=0;J<10;++J){
+                const double X=A+J*Tread,Z=H+(J+1)*Rise;
+                Box(Concrete,X,X+Tread,North,Divide,Z-42.,Z+.24);
+                Box(J==0 || J==9?Chalk:Grey,X,X+4.,North+7,Divide-7,Z+.26,Z+.51);
+            }
+            if(I<11){
+                Box(Stone,B,B+80.,North,Divide,K-37.,K);
+                Box(Concrete,B,B+80.,North,Divide,K+.04,K+.25);
+            }
+            for(double Y:{North+6.,Divide-6.}){
+                const V L(A,Y,H),R(B,Y,K),Up(0,0,104);
+                Rod(Zinc,L+Up,R+Up,3.);
+                Rod(Forged,L-V(0,0,19),R-V(0,0,19),17.,4);
+                for(int N=0;N<=10;++N){
+                    const V Q=FMath::Lerp(L,R,N*.1);
+                    Rod(PowderSteel,Q,Q+Up,N%5?1.1:2.6,5);
+                }
+                // The walkable strip remains 2.4 m wide between the rails.
+                Block((A+B)*.5,Y,(H+K)*.5+53,(R-L).Size()*.5+28.,5.,46.,R-L);
+                if(I<11){
+                    Rod(Zinc,R+Up,R+Up+V(80,0,0),3.);
+                    Rod(Forged,R-V(0,0,19),R+V(80,0,-19),17.,4);
+                    for(double X:{25.,53.})Rod(PowderSteel,R+V(X,0,0),R+V(X,0,104),1.2,5);
+                }
+            }
+        }
+        // Braced steel stringers, sleepers, guide rails and cable.
+        for(double Y:{-69.,69.}){
+            const V Offset(0,Y,-78);
+            Rod(Forged,BearLow+Offset,BearHigh+Offset,10.,4);
+            Rod(Zinc,BearLow+Offset+V(0,0,11),BearHigh+Offset+V(0,0,11),3.,6);
+        }
+        Rod(Lead,BearLow-V(0,0,67),BearHigh-V(0,0,67),1.7);
+        for(int I=0;I<=40;++I){
+            const V C=FMath::Lerp(BearLow,BearHigh,I/40.)-V(0,0,88);
+            Rod(PowderSteel,C-V(0,93,0),C+V(0,93,0),6.,4);
+            if(I%4==0 && I>0){
+                for(double Y:{-64.,64.}){
+                    const V Q=C+V(0,Y,0);
+                    Rod(BridgeSteel,Q,Q-V(0,0,930),10.,6);
+                    Rod(BridgeSteel,Q-V(0,0,160),Q-V(0,Y*2.,0),6.,5);
+                }
+                Rod(Concrete,V(C.X,-6365,C.Z-936),V(C.X,-6365,C.Z+38),36.,6);
+            }
+        }
+        for(bool Upper:{false,true}){
+            const double X=Upper?East:West,H=Upper?2045.:0.,D=Upper?1.:-1.;
+            for(double Y:{-6215.,-5985.}){
+                Box(Graphite,X-7,X+7,Y-9,Y+9,H,H+259);
+                Block(X,Y,H+118,7,9,118);
+                for(int I=0;I<3;++I)Box(Zinc,X-7.5,X+7.5,Y-10,Y+10,H+89+6*I,H+91+6*I);
+                for(int I=0;I<2;++I)Rod(I?Amber:Alloy,V(X,Y,H+120),V(X+D*(12-I),Y,H+120),5.-2.*I,12);
+            }
+            Box(Graphite,X-10,X+10,-6230,-5970,H+225,H+259);
+            Box(Honey,X-4,X+4,-6180,-6020,H+223,H+225);
+            for(int I=0;I<6;++I){
+                const double C=X+D*(18.+6.*I);
+                Box(Chalk,C-1.1,C+1.1,-6430,-6020,H+.4,H+1.3);
+            }
+            if(!Running){
+                Block(X,-6100,H+54,4,108,54);
+                for(int I=1;I<=4;++I)Rod(Forged,V(X,-6215,H+26*I),V(X,-5985,H+26*I),3.);
+            }
+            Frame(V(X,-6100,H),V(X,-6100-D,H));
+            Letter(!Running?TEXT("TREPPE"):Upper?TEXT("AARE"):TEXT("BÄRENPARK"),V(0,10.6,242),19,FColor::White);
+            Frame(V::ZeroVector,V::ForwardVector);
         }
     }
     void Kocherpark(){
@@ -5616,15 +5714,37 @@ struct FBuilder
                 if(S<0.)for(double D:{76.,84.,92.})Layer(Chalk,D-A,D+4-A,D-B,D+4-B,.76);
                 if(!FApp::CanEverRender())continue;
                 const int Bays=FMath::Max(1,FMath::RoundToInt(V::Dist2D(L,R)/306.));
-                Face(Grey,L+Up*67,R+Up*67,R+Up*328,L+Up*328,Normal);
+                // West passage: real openings, folded reveals and alternating truss bays.
                 for(int N=0;N<Bays;++N){
                     const V P=FMath::Lerp(L,R,double(N)/Bays),Q=FMath::Lerp(L,R,double(N+1)/Bays);
-                    const V M=(P+Q)*.5+Normal*5.+Up*((N+J)%2?85.:215.);
-                    Rod(Alloy,M-Normal*4.,M,45.,14);
-                    Rod(Glass,M,M+Normal*2.,39.,14);
-                    Rod(Lead,P+Up*20+Normal*8,Q+Up*314+Normal*8,8.,4);
+                    const V Run=(Q-P).GetSafeNormal2D(),In=V::CrossProduct(Up,Run)*S;
+                    const bool Low=(N+J)%2!=0;
+                    const V Centre=(P+Q)*.5+Up*(Low?124.:257.);
+                    const V Edges[]={P+Up*67,Q+Up*67,Q+Up*328,P+Up*328,P+Up*67};
+                    auto Ring=[&](int I){
+                        const double Phi=(I-6)*(UE_DOUBLE_PI/8.);
+                        return Run*FMath::Cos(Phi)+Up*FMath::Sin(Phi);
+                    };
+                    const V Depth=Normal*7.;
+                    for(int I=0;I<16;++I){
+                        const int Edge=I/4;
+                        const V U=FMath::Lerp(Edges[Edge],Edges[Edge+1],.25*(I%4));
+                        const V T=FMath::Lerp(Edges[Edge],Edges[Edge+1],.25*(I%4+1));
+                        const V C=Centre+Ring(I)*46.,D=Centre+Ring(I+1)*46.;
+                        const V G=Centre+Ring(I)*39.-Depth,H=Centre+Ring(I+1)*39.-Depth;
+                        Face(PowderSteel,U,T,D,C,In);
+                        Face(Grey,U-Depth,T-Depth,H,G,-In);
+                        Face(Alloy,C,D,H,G,In);
+                    }
+                    const V X=Run*40.,Z=Up*40.,Pane=Centre-Depth*.95;
+                    Face(ShopPane,Pane-X-Z,Pane+X-Z,Pane+X+Z,Pane-X+Z,In);
+                    Rod(Lead,P+Up*(Low?55.:310.)+In*8,Q+Up*(Low?310.:55.)+In*8,8.,4);
+                    Rod(Alloy,P+Up*95,P+Up*95+Normal*15,2.,5);
                     if(S>0.){
-                        const V Bar=FMath::Lerp(Pt(J,0,309),Pt(K,0,309),double(N)/Bays);
+                        const double T=double(N)/Bays;
+                        const V Bar=FMath::Lerp(Pt(J,0,309),Pt(K,0,309),T);
+                        const V Width(0,FMath::Lerp(A,B,T)-13.,0);
+                        Rod(Lead,Bar-Width+Up*8,Bar+Width+Up*8,8.,4);
                         Rod(Honey,Bar+Normal*80,Bar-Normal*80,4.,5);
                     }
                 }
@@ -5632,6 +5752,31 @@ struct FBuilder
             const V L=Pt(J,0),R=Pt(K,0);
             Face(Lead,Pt(J,-A,324),Pt(J,A,324),Pt(K,B,324),Pt(K,-B,324),-Up);
             if(J%3==1)Glow((L+R)*.5+Up*253,18000.f,1240.f,4550.f);
+            if(Descent && FApp::CanEverRender() && Host->GetNetMode()!=NM_DedicatedServer){
+                // Branch from the existing guide on the flat landing before the first riser.
+                const V Cross=L+V(102.,(Pt(J-1,0).Y-L.Y)*102./(L.X-Pt(J-1,0).X),1.);
+                for(double D:{-8.,0.,8.}){
+                    const V M=Cross+V(D,0,0),N=M+V(0,86.-A,0),Ink(4,0,0);
+                    Face(Chalk,N,M,M+Ink,N+Ink,Up);
+                }
+                for(int I=-9;I<=9;++I){
+                    const V M=L+V(24,14.*I,.95),D(48,0,0),W(0,6,0);
+                    Face(Chalk,M,M+D,M+D+W,M+W,Up);
+                }
+                const V C=L+V(48,0,269);
+                for(double D:{-125.,125.})Rod(Alloy,C+V(0,D,28),C+V(0,D,55),2.5,6);
+                Box(Graphite,C.X-6,C.X+6,C.Y-154,C.Y+154,C.Z-31,C.Z+31);
+                Box(SbbBlue,C.X-7,C.X+7,C.Y-151,C.Y+151,C.Z-28,C.Z+28);
+                const V Tip=C+V(8,-113,-15);
+                Rod(Chalk,Tip,Tip+Up*31,2.8,6);
+                for(double D:{-14.,14.})Rod(Chalk,Tip,Tip+V(0,D,14),2.8,6);
+                const V East49=Along,South49=Out;
+                Along=-South49;Out=East49;
+                Letter(TEXT("Gleis  49  50"),V(-C.Y-18,C.X+9,C.Z),29,FColor::White);
+                Along=South49;Out=-East49;
+                Letter(TEXT("Welle / Ausgang"),V(C.Y,9-C.X,C.Z),24,FColor::White);
+                Along=East49;Out=South49;
+            }
             if(J==11 || J==15 || J==17 || J==21 || J==23){
                 const V U=L+Up*(4090.-L.Z);
                 Box(Grey,U.X-37,U.X+37,U.Y-104,U.Y+104,4090.,L.Z-30.);
@@ -13701,6 +13846,113 @@ struct FNorthLine
         return FMath::Lerp(Points[I-1],Points[I],(D-Dist[I-1])/(Dist[I]-Dist[I-1]));
     }
 };
+// A collision base must have a replicated identity before we enable it online.
+// All modes retain the stairs, and closed stations are guarded in network play.
+inline bool BearLift(AGameStateBase* Clock,UMaterialInterface* StoneMat,UMaterialInterface* Master)
+{
+    UWorld* W=Clock->GetWorld();
+    if(!W || W->GetNetMode()!=NM_Standalone || !FApp::CanEverRender())return false;
+    auto* Cab=W->SpawnActor<AActor>(); if(!Cab)return false;
+    auto BoxPart=[Cab](V Half,V Offset){
+        auto* Part=NewObject<UBoxComponent>(Cab);
+        Cab->AddInstanceComponent(Part);
+        Part->SetMobility(EComponentMobility::Movable);
+        Part->InitBoxExtent(Half);
+        Part->SetCollisionProfileName(TEXT("BlockAllDynamic"));
+        Part->SetCollisionResponseToChannel(ECC_Camera,ECR_Ignore);
+        Part->SetGenerateOverlapEvents(false);
+        Part->SetCanEverAffectNavigation(false);
+        if(Cab->GetRootComponent())Part->SetupAttachment(Cab->GetRootComponent());
+        else Cab->SetRootComponent(Part);
+        Part->SetRelativeLocation(Offset);
+        Part->RegisterComponent();
+        return Part;
+    };
+    UBoxComponent* Deck=BoxPart(V(110,103,8),V::ZeroVector);
+    Deck->CanCharacterStepUpOn=ECB_Yes;
+    FBuilder Shell; Shell.Host=Cab;
+    Shell.Box(PowderSteel,-110,110,-104,104,-8,8);
+    Shell.Box(Grey,-108,108,-101,101,8.,8.24);
+    Shell.Box(Graphite,-110,110,-106,106,222,230);
+    Shell.Box(LitShade,-95,95,-85,85,219,222);
+    for(double Side:{-1.,1.}){
+        const double Y=Side*101.;
+        BoxPart(V(108,3,106),V(0,Y,114))->CanCharacterStepUpOn=ECB_No;
+        for(double X:{-104.,0.,104.})
+            Shell.Box(Graphite,X-4,X+4,Y-4,Y+4,8,222);
+        for(double Z:{18.,208.})
+            Shell.Box(PowderSteel,-107,107,Y-4,Y+4,Z-8,Z+8);
+        Shell.Face(ShopPane,V(-104,Y,22),V(104,Y,22),V(104,Y,214),V(-104,Y,214),V(0,Side,0));
+        Shell.Rod(Alloy,V(-104,Y*.88,104),V(104,Y*.88,104),2.8);
+        for(int J=-5;J<=5;++J)
+            Shell.Rod(Chalk,V(J*17.,Y-1,136),V(J*17.,Y+1,136),2.8,10);
+        Shell.Rod(Zinc,V(-82,Y*.67,-52),V(82,Y*.67,-52),8.,6);
+        for(double X:{-78.,72.})
+            Shell.Rod(BridgeSteel,V(X,Y*.67,-3),V(X,Y*.67,-53),5.,5);
+    }
+    Shell.Commit(StoneMat,Master,27500.f);
+    const V Low=FBuilder::BearLow-V(0,0,8),High=FBuilder::BearHigh-V(0,0,8);
+    // A pair of retracting barriers per end. The platform barrier and cabin
+    // barrier open only on the side that meets a landing.
+    TArray<TWeakObjectPtr<AActor>> Gates;
+    for(int I=0;I<4;++I){
+        auto* Gate=W->SpawnActor<AActor>();
+        if(!Gate){
+            for(const auto& G:Gates)if(G.IsValid())G->Destroy();
+            Cab->Destroy();return false;
+        }
+        auto* Base=NewObject<USceneComponent>(Gate);
+        Gate->AddInstanceComponent(Base);Gate->SetRootComponent(Base);
+        Base->SetMobility(EComponentMobility::Movable);Base->RegisterComponent();
+        FBuilder Bar;Bar.Host=Gate;
+        Bar.Block(0,0,53,3.,98.,53.);
+        Bar.Box(Graphite,-3.,3.,-98.,98.,1.,19.);
+        Bar.Box(Zinc,-3.,3.,-98.,98.,99.,106.);
+        for(double Y:{-93.,0.,93.})Bar.Box(PowderSteel,-2.,2.,Y-3,Y+3,18,100);
+        Bar.Box(Chalk,-2.,2.,-98.,98.,77.,85.);
+        for(int J=-4;J<=4;++J)Bar.Box(Vermilion,-2.2,2.2,J*21.-5,J*21.+5,77.,85.);
+        Bar.Face(ShopPane,V(0,-98,14),V(0,98,14),V(0,98,103),V(0,-98,103),V::ForwardVector);
+        Bar.Commit(StoneMat,Master,27500.f);
+        if(auto* Stop=Gate->FindComponentByClass<UBoxComponent>()){
+            Stop->SetCollisionResponseToChannel(ECC_Camera,ECR_Ignore);
+            Stop->CanCharacterStepUpOn=ECB_No;
+        }
+        const bool Upper=(I%2)!=0;
+        const double D=Upper?1.:-1.;
+        if(I<2){
+            Gate->AttachToComponent(Deck,FAttachmentTransformRules::KeepRelativeTransform);
+            Base->SetRelativeLocation(V(D*105.,0,8));
+        }else Gate->SetActorLocation((Upper?High:Low)+V(D*116.,0,8));
+        Gates.Add(Gate);
+    }
+    auto* Line=NewObject<UTimelineComponent>(Cab);Cab->AddInstanceComponent(Line);
+    Line->PrimaryComponentTick.TickGroup=Line->PrimaryComponentTick.EndTickGroup=TG_PrePhysics;
+    auto* Curve=NewObject<UCurveFloat>(Line);
+    for(float T:{0.f,98.f})Curve->FloatCurve.SetKeyInterpMode(Curve->FloatCurve.AddKey(T,T),RCIM_Linear);
+    auto Travel=[Cab,Low,High,Gates](float Seconds){
+        // 7 s at each stop. Equal acceleration and braking at 1.2 m/s peak.
+        constexpr double Trip=42.,Hold=7.;
+        const double Phase=Seconds<49.f?Seconds:98.-Seconds;
+        const double T=FMath::Clamp(Phase-Hold*.5,0.,Trip);
+        const double Ramp=Trip-(High-Low).Size()/120.;
+        const double End=Trip-T;
+        const double Run=T<Ramp?.5*T*T/Ramp:End<Ramp?Trip-Ramp-.5*End*End/Ramp:T-.5*Ramp;
+        Cab->SetActorLocation(FMath::Lerp(Low,High,Run/(Trip-Ramp)));
+        for(int I=0;I<4;++I)if(auto* Gate=Gates[I].Get()){
+            const double Docked=Hold*.5-(I%2?49.-Phase:Phase);
+            const double Height=1.-.998*FMath::SmoothStep(0.,.8,Docked);
+            if(FMath::Abs(Gate->GetActorScale3D().Z-Height)>1.e-5){
+                Gate->SetActorScale3D(V(1,1,Height));
+                Gate->SetActorEnableCollision(Height>.15);
+            }
+        }
+    };
+    Travel(0.f);
+    Line->AddInterpFloat(Curve,FOnTimelineFloatStatic::CreateWeakLambda(Cab,Travel));
+    Line->SetTimelineLength(98.f);Line->SetLooping(true);Line->RegisterComponent();Line->PlayFromStart();
+    return true;
+}
+
 inline void CityTram(AGameStateBase* Clock,UMaterialInterface* StoneMat,UMaterialInterface* Master,bool South=false)
 {
     UWorld* W=Clock->GetWorld();
@@ -13865,7 +14117,7 @@ inline void Build(AGameStateBase* Clock, UMaterialInterface* Paving)
         FBuilder West; West.Share(B); West.Kocherpark(); West.Commit(StoneMat,Master,33000.f);
         FBuilder Schoenau; Schoenau.Share(B); Schoenau.Schoenausteg(); Schoenau.SchoenauBrunnen(); Schoenau.Commit(StoneMat,Master,44000.f);
         FBuilder Grove; Grove.Share(B); Grove.Eichholz(); Grove.Commit(StoneMat,Master,21000.f);
-        FBuilder Park; Park.Share(B); Park.Baerenpark(); Park.AltesDepot(); Park.Commit(StoneMat,Master,42500.f);
+        FBuilder Park; Park.Share(B); Park.Baerenpark(); Park.BearSteps(BearLift(Clock,StoneMat,Master)); Park.AltesDepot(); Park.Commit(StoneMat,Master,42500.f);
         {FBuilder Q;Q.Share(B);Q.SchweizerhofLounge();Q.Commit(StoneMat,Master,33500.f);}
         {FBuilder Q;Q.Share(B);Q.Landolt24();Q.Commit(StoneMat,Master,18500.f);}
         {FBuilder Q;Q.Share(B);Q.SulgenauFront();Q.Commit(StoneMat,Master,21000.f);}

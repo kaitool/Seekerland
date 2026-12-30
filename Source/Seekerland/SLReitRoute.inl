@@ -173,6 +173,7 @@ struct FReitWalk
             {TEXT("Landoltstrasse24"),{-90118,113289,2114},{-91439,113616,2384},89.f,114},
             {TEXT("Sulgenau"),{-122616,65963,2241},{-120640,66385,2809},94.f,107},
             {TEXT("Baerengraben"),{60295,-17884,2328},{59581,-16474,1792},97.f,47},
+            {TEXT("Baerenlift"),{52600,-5200,460},{55000,-6660,475},90.f,33},
             {TEXT("Aare"),{54502,-12231,180},{49600,-11033,-312},87.f,33}};
         ++FrameCount;
         const double Elapsed=Now-Since;
@@ -186,7 +187,7 @@ struct FReitWalk
                 return true;
             }
             if(FParse::Param(FCommandLine::Get(),TEXT("SLReitTest")))
-                P->ClientNotice(TEXT("9 Fotos und Wegtest laufen   ·   WASD für freies Spiel"));
+                P->ClientNotice(TEXT("10 Fotos und Wegtest laufen   ·   WASD für freies Spiel"));
             Change(EStep::Settle,Now);
             break;
         case EStep::Settle:

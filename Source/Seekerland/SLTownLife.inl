@@ -55,7 +55,7 @@ struct FTownClock
 
 struct FTownAction
 {
-    enum class EMove : uint8 { Swing, Stagger, Down };
+    enum class EMove : uint8 { Swing, Stagger, Down, Watch, Monitor };
     struct FLayer {
         TWeakObjectPtr<USkeletalMeshComponent> Mesh;
         TWeakObjectPtr<AActor> Subject;
@@ -106,7 +106,25 @@ struct FTownAction
             if(!D.IsNearlyZero()) Turn(I,FQuat::FindBetweenNormals(D,Goal.GetSafeNormal()),Weight);
         };
         auto Ramp=[T](double Begin,double End){return FMath::SmoothStep(Begin,End,T);};
-        if(Move==EMove::Swing){
+        if(Move==EMove::Watch || Move==EMove::Monitor){
+            const double W=Ramp(0.,.62)*(1.-Ramp(3.62,4.42));
+            const int32 Elbow=Joint(TEXT("lowerarm_r"));
+            if(Move==EMove::Watch){
+                const FVector D=Away.GetSafeNormal();
+                const double Point=Ramp(.45,1.29)*(1.-Ramp(3.1,3.9));
+                Turn(Joint(TEXT("spine_01")),FQuat(Side,.12),W);
+                Turn(Joint(TEXT("neck_01")),FQuat(Side,.10),W);
+                Aim(Joint(TEXT("upperarm_r")),Elbow,D-Up*.21,Point);
+                Aim(Elbow,Joint(TEXT("hand_r")),D+Up*.13,Point);
+            }else{
+                const int32 Head=Joint(TEXT("head"));
+                Aim(Joint(TEXT("upperarm_r")),Elbow,Front*.6+Side*.55-Up*.28,W);
+                if(Head>=0 && Head<N && Elbow>=0 && Elbow<N)
+                    Aim(Elbow,Joint(TEXT("hand_r")),P[Head].GetLocation()+Side*11.+Up*7.-P[Elbow].GetLocation(),W);
+                Aim(Joint(TEXT("upperarm_l")),Joint(TEXT("lowerarm_l")),Front*.6-Side*.4-Up*.5,W);
+                Aim(Joint(TEXT("lowerarm_l")),Joint(TEXT("hand_l")),Front+Up*(.35+.42*FMath::Sin(6.*T)),W);
+            }
+        }else if(Move==EMove::Swing){
             const double Guard=Ramp(0.,.10)*(1.-Ramp(.30,.56));
             const double Reach=Ramp(.05,.19)*(1.-Ramp(.20,.43));
             Turn(Joint(TEXT("spine_01")),FQuat(Up,-.41),Reach);
@@ -244,7 +262,7 @@ struct FTownAction
 struct FTownLife
 {
     static constexpr int32 Capacity=12;
-    enum class ECue : uint8 { Quiet, Greeting, Reply, Rehearsal };
+    enum class ECue : uint8 { Quiet, Greeting, Reply, Rehearsal, Service, CheckIn, Watch, Monitor };
     struct FRoute
     {
         FName Job;
@@ -260,9 +278,17 @@ struct FTownLife
         FTownClock Clock;
         int32 Route=INDEX_NONE, Attempts=0;
         double Created=0., ProbeAt=0., RetryAt=0., Height=90., Last=-1., TraceAt=-1., Floor=0.;
+        double Welcome=-100., GlanceUntil=-1., GlanceYaw=0.;
         bool Grounded=false;
+        FDelegateHandle Ambient;
+        void StopAmbient(){
+            if(!Ambient.IsValid()) return;
+            if(auto* M=Body.Get()) M->UnregisterOnBoneTransformsFinalizedDelegate(Ambient);
+            Ambient.Reset();
+        }
         void Park()
         {
+            StopAmbient();
             if(AActor* A=Person.Get(); A && !A->IsHidden()){
                 A->SetActorHiddenInGame(true);
                 TInlineComponentArray<USkeletalMeshComponent*> Parts(A);
@@ -307,7 +333,7 @@ struct FTownLife
         };
         // A rehearsal and a sound check. The wide centre line stays clear to the stage.
         Job(TEXT("SL.Rehearsal"),Hall(-260,-2100,96.6),Hall(350,-2100,96.6),H+83,H+108,7,15,ECue::Rehearsal);
-        Job(TEXT("SL.SoundCheck"),Hall(-550,720),Hall(-550,-1190),H-78,H-41,12,8);
+        Job(TEXT("SL.SoundCheck"),Hall(-550,720),Hall(-550,-1190),H-78,H-41,12,8,ECue::Monitor);
         Job(TEXT("SL.HallVisitor"),Hall(580,500),Hall(580,-1370),H+58,H-121,5,22);
         const double Court=Rng.FRandRange(-38.f,38.f);
         Job(TEXT("SL.TableService"),Hall(-2100+Court,-1380),Hall(-2100+Court,-2913),H,H,3,4);
@@ -328,7 +354,31 @@ struct FTownLife
         Pair(TEXT("SL.MeetGuide"),TEXT("SL.MeetGuest"),Station(2500,6020,4175),Station(2600,6130,4175));
 
         const FVector Desk(-81907.39,-24579.43,4103.60);
-        Job(TEXT("SL.Concierge"),Desk,Desk,166.12,166.12,0,0,ECue::Greeting);
+        Job(TEXT("SL.Concierge"),Desk,Desk,166.12,166.12,0,0,ECue::Service);
+        // Reception, restaurant and watch shop share the measured arcade frame.
+        auto Place=[](FVector O,FVector T,double X,double D,double Z){
+            T.Normalize();
+            return O+T*X+FVector(-T.Y,T.X,0)*D+FVector(0,0,Z);
+        };
+        auto Hotel=[&](double X,double D,double Z=4104.){
+            return Place({-83839,-26628,0},{1176,4761,0},X,D,Z);
+        };
+        Job(TEXT("SL.CheckIn"),Hotel(2710,-587),Hotel(2660,-1048),82,-123,6,14,ECue::CheckIn);
+        Job(TEXT("SL.Watches"),Hotel(603,-805),Hotel(888,-935),-104,76,8,6,ECue::Service);
+        Job(TEXT("SL.Brasserie"),Hotel(3845,-828,4148),Hotel(3845,-1210,4148),-104,-104,5,9,ECue::Service);
+        auto Home=[&](double X,double D,double Z=1913.){
+            return Place({-91077,114416,0},{-692,-1519,0},X,D,Z);
+        };
+        const double Neighbour=Rng.FRandRange(-65.f,65.f);
+        Job(TEXT("SL.DoorVisitor"),Home(1085,613),Home(1085,101,1948),-24,155,4,7);
+        Pair(TEXT("SL.Neighbour"),TEXT("SL.NeighbourGuest"),Home(290+Neighbour,642),Home(458+Neighbour,671));
+        Job(TEXT("SL.Errands"),Home(1252,705),Home(1600,703),149,-21,5,11);
+        auto Shop=[&](double X,double D,double Z){
+            return Place({-120759,65414,0},{239,1957,0},X,D,Z);
+        };
+        const double Break=Rng.FRandRange(-46.f,46.f);
+        Pair(TEXT("SL.CoffeeBreak"),TEXT("SL.CafeRegular"),Shop(384+Break,211,2048),Shop(545+Break,244,2050));
+        Job(TEXT("SL.Florist"),Shop(1243,203,2062),Shop(1765,213,2060),-7,-7,8,7,ECue::Service);
 
         // Local ticket sales, posted timetable and waiting edge at two different stops.
         for(bool Southbound:{false,true}){
@@ -344,7 +394,7 @@ struct FTownLife
         }
 
         // Restrict each visitor to a single level, including the two separate stair landings.
-        Job(TEXT("SL.RimWatch"),{59097,-17955,2029},{59710,-17990,2028},75,97,10,21);
+        Job(TEXT("SL.RimWatch"),{59097,-17955,2029},{59710,-17990,2028},47.23,62.52,10,21,ECue::Watch);
         Job(TEXT("SL.ArchWatch"),{54944,-19443,910},{55572,-19423,910},88,97,14,11);
         Job(TEXT("SL.RiverWatch"),{54031,-16707,-8},{54320,-16705,-8},70,109,6,15);
         Job(TEXT("SL.BearTrail"),{54424,-12730,-8},{54495,-11355,-8},18,125,8,6);
@@ -381,7 +431,7 @@ struct FTownLife
                 if(S.Route==INDEX_NONE && !Free) Free=&S;
             }
             if(!Occupied && Free){
-                Free->Route=Id; Free->Grounded=false; Free->TraceAt=-1.; Active=true;
+                Free->Route=Id; Free->Welcome=-100.; Free->GlanceUntil=-1.; Free->Grounded=false; Free->TraceAt=-1.; Active=true;
             }
         }
     }
@@ -435,7 +485,7 @@ struct FTownLife
             return nullptr;
         }
         if(auto* Sync=A->FindComponentByClass<ULODSyncComponent>()) Sync->MinLOD=FMath::Max(2,Sync->MinLOD);
-        S.Body=Mesh; S.Attempts=0;
+        S.StopAmbient(); S.Body=Mesh; S.Attempts=0;
         S.Height=FMath::Clamp(A->GetActorLocation().Z-Mesh->GetComponentLocation().Z,0.,120.);
         Mesh->VisibilityBasedAnimTickOption=EVisibilityBasedAnimTickOption::AlwaysTickPoseAndRefreshBones;
         Mesh->bEnableUpdateRateOptimizations=false;
@@ -461,15 +511,17 @@ struct FTownLife
             if(S.Route==INDEX_NONE) continue;
             auto* Body=Prepare(Field,Id,Now);
             AActor* A=S.Person.Get();
-            if(!Body || !A || S.Clock.Held(A,Now)) continue;
+            if(!Body || !A || S.Clock.Held(A,Now)){ S.StopAmbient(); continue; }
             const FRoute& R=Routes[S.Route];
             const double Clock=Now-S.Clock.Paused+R.Offset;
             FVector Feet=R.A;
-            double Yaw=R.YawA,Rate=0.,Cue=-1.;
+            double Yaw=R.YawA,Rate=0.,Cue=-1.,Rest=0.;
             if(R.Cue==ECue::Greeting || R.Cue==ECue::Reply){
                 const double Beat=FMath::Fmod(Clock,27.);
                 Cue=Beat-(R.Cue==ECue::Reply?13.:0.);
                 Yaw+=4.*FMath::Sin(Clock*.66+Id);
+            }else if(R.A.Equals(R.B,1.)){
+                Rest=30.;
             }else{
                 // Analytical acceleration and braking. The clip rate follows the derivative
                 // of travel, including after a long absence from the area.
@@ -481,13 +533,27 @@ struct FTownLife
                 const double Hold=Back?R.WaitB:R.WaitA;
                 const FVector From=Back?R.B:R.A,To=Back?R.A:R.B;
                 Feet=From; Yaw=Back?R.YawB:R.YawA;
+                Rest=Hold-T;
+                if(R.Cue==ECue::Watch || R.Cue==ECue::Monitor){
+                    if(T<1. || T>=5.45) S.StopAmbient();
+                    else if(S.Grounded && !S.Ambient.IsValid()){
+                        const auto Kind=R.Cue==ECue::Watch?FTownAction::EMove::Watch:FTownAction::EMove::Monitor;
+                        const auto Call=FOnBoneTransformsFinalizedMultiCast::FDelegate::CreateWeakLambda(Body,[Body,Kind,Start=Now-T+1.](){
+                            auto* Owner=Body->GetOwner();
+                            if(!Owner || Owner->IsHidden() || !Body->GetWorld() || Owner->ActorHasTag(FTownClock::Tag())) return;
+                            const double Time=Body->GetWorld()->GetTimeSeconds()-Start;
+                            if(Time<4.45) FTownAction::Pose(Body,Kind,FVector(60539,-16396,1706)-Owner->GetActorLocation(),Time);
+                        });
+                        S.Ambient=Body->RegisterOnBoneTransformsFinalizedDelegate(Call);
+                    }
+                }
                 if(T>=Hold-.48) Yaw=(To-From).Rotation().Yaw;
                 if(T>=Hold){
                     const double U=T-Hold,Left=Leg-U;
                     Rate=FMath::Clamp(FMath::Min(U,Left)/Ramp,0.,1.);
                     const double D=U<Ramp?.5*U*U/Ramp:Left<Ramp?Leg-Ramp-.5*Left*Left/Ramp:U-.5*Ramp;
                     Feet=FMath::Lerp(From,To,FMath::Clamp(D/(Leg-Ramp),0.,1.));
-                }else if(Back && R.Cue==ECue::Rehearsal) Cue=T-2.;
+                }else if(Back && (R.Cue==ECue::Rehearsal || R.Cue==ECue::CheckIn)) Cue=T-2.;
             }
             if(W->GetNetMode()==NM_Standalone){
                 auto& Fleet=Ride::Session(W);
@@ -514,8 +580,27 @@ struct FTownLife
                 S.Grounded=W->LineTraceSingleByChannel(Hit,Feet+Lift,Feet-Lift,ECC_Visibility,Params) &&
                            Hit.ImpactNormal.Z>.78 && FMath::Abs(Hit.ImpactPoint.Z-Feet.Z)<40.;
                 if(S.Grounded) S.Floor=Hit.ImpactPoint.Z+FMath::Clamp(Feet.Z-Hit.ImpactPoint.Z,0.,1.8);
+                // Reuse the scheduled floor check. Face the visitor only at rest with clear sight.
+                if(S.Grounded && R.Cue==ECue::Service && Rest>1. &&
+                   W->GetNetMode()==NM_Standalone && Field->Phase==ESLRound::Explore){
+                    auto* Local=W->GetFirstPlayerController();
+                    if(APawn* Guest=Local?Local->GetPawn():nullptr){
+                        const FVector Look=Guest->GetActorLocation()-Feet;
+                        const double Angle=FRotator::NormalizeAxis(Look.Rotation().Yaw-Yaw);
+                        if(FMath::Abs(Look.Z-90.)<65. && Look.SizeSquared2D()<FMath::Square(382.) &&
+                           FMath::Abs(Angle)<73. && !W->LineTraceTestByChannel(Feet+FVector(0,0,157),
+                               Guest->GetActorLocation()+FVector(0,0,60),ECC_Visibility,Params)){
+                            S.GlanceYaw=Yaw+Angle; S.GlanceUntil=Now+.55;
+                            if(Rest>7.6 && Now-S.Welcome>22.) S.Welcome=Now;
+                        }
+                    }
+                }
             }
             if(!S.Grounded){ S.Park(); continue; }
+            if(R.Cue==ECue::Service && Rest>.5){
+                if(Now<S.GlanceUntil) Yaw=S.GlanceYaw;
+                if(Now-S.Welcome<7.) Cue=Now-S.Welcome;
+            }
             if(A->IsHidden()){
                 TInlineComponentArray<USkeletalMeshComponent*> Parts(A);
                 for(auto* M:Parts) if(M->GetSkeletalMeshAsset()) M->SetComponentTickEnabled(true);

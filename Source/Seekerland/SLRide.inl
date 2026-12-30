@@ -30,7 +30,7 @@ struct FVehicle
     TWeakObjectPtr<UBoxComponent> Block;
     TArray<TWeakObjectPtr<USceneComponent>> Wheels;
     FVector Half=FVector::ZeroVector;
-    double Travel=0.;
+    double Travel=0., RetryAt=0.;
     bool Bike=false, Ready=false;
 };
 struct FTraffic
@@ -47,7 +47,7 @@ struct FSession
     FTransform MeshHome=FTransform::Identity;
     FVector Boom=FVector::ZeroVector, Shoulder=FVector::ZeroVector;
     double Length=0., Speed=0., Steer=0., NextHit=0.;
-    int Active=INDEX_NONE, Nearby=INDEX_NONE;
+    int Active=INDEX_NONE, Nearby=INDEX_NONE, Guide=INDEX_NONE, Metres=0;
     bool Lag=false;
 };
 
@@ -172,16 +172,21 @@ bool Clear(UWorld* W,const FVehicle& Car,const FVector& Before,const FVector& To
 int Nearest(FSession& S,UWorld* W,ASLRunner* P)
 {
     int Pick=INDEX_NONE;
-    double Best=174.;
+    double Best=174., GuideRange=930.;
+    S.Guide=INDEX_NONE;
+    const double Now=W->GetTimeSeconds();
     const FVector Here=P->GetActorLocation();
     for(int I=0;I<S.Vehicles.Num();++I){
         if(I==S.Active)continue;
         auto& Car=S.Vehicles[I];
         AActor* A=Car.Object.Get();
         if(!A || !Car.Block.IsValid() || FVector::DistSquared2D(A->GetActorLocation(),Here)>FMath::Square(4700.))continue;
+        if(Car.Ready && (S.Active!=INDEX_NONE || FVector::DistSquared2D(A->GetActorLocation(),Here)>FMath::Square(1370.)))continue;
+        if(!Car.Ready && Now<Car.RetryAt)continue;
         FCollisionQueryParams Q(NAME_None,false,P);
         Q.AddIgnoredActor(A);
         if(!Car.Ready){
+            Car.RetryAt=Now+.45;
             FVector Point=A->GetActorLocation();
             FRotator Face=A->GetActorRotation();
             if(!SurfacePose(W,Car,Point,Face,Q,42.) || !Clear(W,Car,Point,Point,Face,Q))continue;
@@ -190,14 +195,22 @@ int Nearest(FSession& S,UWorld* W,ASLRunner* P)
             for(auto Wheel:Car.Wheels)if(Wheel.IsValid())Wheel->GetOwner()->SetActorHiddenInGame(false);
             Car.Block->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
             Car.Ready=true;
+            UE_LOG(LogTemp,Display,TEXT("SL_RIDE ready=%d"),Car.BayIndex);
+            if(S.Active!=INDEX_NONE)continue;
         }
         const FVector Local=A->GetActorTransform().InverseTransformPosition(Here);
-        if(FMath::Abs(Local.Z-90.)>65. || FMath::Abs(Local.X)>Car.Half.X*.64)continue;
+        if(FMath::Abs(Local.Z-90.)>65.)continue;
         const double Gap=FMath::Abs(Local.Y)-Car.Half.Y;
-        if(Gap<0. || Gap>=Best)continue;
+        const double Along=FMath::Max(0.,FMath::Abs(Local.X)-Car.Half.X*.82);
+        const double Dist=FMath::Sqrt(Along*Along+Gap*Gap);
+        const bool Side=Along<=1. && Gap>=0. && Gap<Best;
+        if(!Side && Dist>=GuideRange)continue;
         FHitResult Hit;
         if(W->LineTraceSingleByChannel(Hit,Here,A->GetActorLocation()+FVector(0,0,90),ECC_Pawn,Q))continue;
-        Best=Gap;Pick=I;
+        if(Dist<GuideRange){
+            GuideRange=Dist; S.Guide=I; S.Metres=FMath::CeilToInt(Dist*.01);
+        }
+        if(Side){Best=Gap;Pick=I;}
     }
     return Pick;
 }
@@ -218,6 +231,7 @@ void Leave(FSession& S,ASLRunner* P,APlayerController* PC,const FVector& At)
     P->Tags.Remove(FName(TEXT("SLMounted")));
     P->Arm->TargetOffset=S.Boom;P->Arm->SocketOffset=S.Shoulder;
     P->Arm->TargetArmLength=S.Length;P->Arm->bEnableCameraLag=S.Lag;
+    UE_LOG(LogTemp,Display,TEXT("SL_RIDE leave=%d"),Car.BayIndex);
     S.Pilot.Reset();
     S.Active=INDEX_NONE;
     S.Speed=S.Steer=0.;
@@ -254,7 +268,8 @@ void Enter(FSession& S,ASLRunner* P,APlayerController* PC)
     auto* Node=Pose?Pose->GetSingleNodeInstance():nullptr;
     auto* Clip=LoadObject<UAnimSequence>(nullptr,TEXT("/Game/Characters/UEFN_Mannequin/Animations/Interactions/Bench/M_interaction_bench_idle_loop.M_interaction_bench_idle_loop"));
     if(!Node || !Clip){P->ClientNotice(TEXT("Fahranimation fehlt"));return;}
-    S.Active=S.Nearby; S.Pilot=P; S.Nearby=INDEX_NONE;
+    S.Active=S.Nearby; S.Pilot=P; S.Nearby=S.Guide=INDEX_NONE;
+    UE_LOG(LogTemp,Display,TEXT("SL_RIDE enter=%d"),Car.BayIndex);
     P->ClientNotice(FString::Printf(TEXT("%s  ·  ausgeliehen von %s"),
         Car.Bike?TEXT("Velo"):TEXT("Auto"),Bays[Car.BayIndex].Label));
     S.MeshHome=Pose->GetRelativeTransform();
@@ -331,6 +346,7 @@ bool Update(ASLRunner* P,APlayerController* PC,UWorld* W)
         const bool CanBoard=!P->bPhone && !P->bMap && !P->bSeated && !P->bInRiver && !P->bIsCrouched &&
             P->GetCharacterMovement()->IsMovingOnGround() && W->GetTimeSeconds()>=S.NextHit;
         S.Nearby=CanBoard?Candidate:INDEX_NONE;
+        if(!CanBoard)S.Guide=INDEX_NONE;
         if(!Use || S.Nearby==INDEX_NONE)return false;
         Enter(S,P,PC);
         if(S.Active==INDEX_NONE)return false;
@@ -371,7 +387,11 @@ FString Prompt(UWorld* W,bool& Driving)
     Driving=S.Active!=INDEX_NONE;
     if(Driving)return FString::Printf(TEXT("%s   %.0f km/h    ·    WASD  Fahren    Leertaste  Bremsen    Enter  Aussteigen"),
         S.Vehicles[S.Active].Bike?TEXT("Velo"):TEXT("Auto"),FMath::Abs(S.Speed)*.036);
-    if(S.Nearby==INDEX_NONE)return {};
+    if(S.Nearby==INDEX_NONE){
+        if(!S.Vehicles.IsValidIndex(S.Guide))return {};
+        return FString::Printf(TEXT("%s · %d m · Seitlich nähern"),
+            S.Vehicles[S.Guide].Bike?TEXT("Velo"):TEXT("Auto"),FMath::Max(S.Metres,1));
+    }
     const auto& Car=S.Vehicles[S.Nearby];
     return FString::Printf(TEXT("Enter   ·   %s   ·   %s"),Car.Bike?TEXT("Velo"):TEXT("Auto"),Bays[Car.BayIndex].Label);
 }
