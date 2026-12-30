@@ -1,6 +1,7 @@
 #pragma once
 #include "CoreMinimal.h"
 #include "Tasks/Task.h"
+#include "UObject/StrongObjectPtr.h"
 #include "Engine/World.h"
 #include "GameFramework/Actor.h"
 #include "Materials/MaterialInterface.h"
@@ -260,6 +261,9 @@ struct FGrid
     TArray<uint8> Bytes;
     TWeakObjectPtr<UWorld> WeakWorld;
     TWeakObjectPtr<UMaterialInterface> Materials[3];
+    // Road sections may all be streamed out at the same time. The transient
+    // shared wetness instance has no world outer and lives with this grid.
+    TStrongObjectPtr<UMaterialInterface> CarriageFinish,MarkingFinish;
     // The loaded sections own their materials. Let the weak cache expire with them.
     TWeakObjectPtr<UMaterialInterface> FacadeFinish[13];
     double NextDistantWorkAt=0.;
@@ -618,7 +622,11 @@ struct FGrid
         if(C.bCore || FMath::Abs(O.Y-151200)<10.) UE_LOG(LogTemp,Display,TEXT("SL_WOOD x=%.0f y=%.0f trees=%d low=%d new=%d"),O.X,O.Y,Beds[0].Num()+Beds[3].Num(),Beds[1].Num()+Beds[2].Num()+Beds[4].Num()+Beds[5].Num(),Beds[3].Num()+Beds[4].Num()+Beds[5].Num());
     }
     // Derive joinery from the measured wall in each cell. No additional collision shapes.
-    struct FInk { TArray<FVector> Points; TArray<int32> Triangles; };
+    struct FInk {
+        TArray<FVector> Points;
+        TArray<int32> Triangles;
+        TArray<FVector2D> Crossfall,StrokeEnds;
+    };
     using FInkSlots=FInk[13];
     using FPanelSlots=FProcMeshSection[13];
     struct FDecor{
@@ -797,7 +805,12 @@ struct FGrid
             const FVector T=(B-A).GetSafeNormal2D(),N(-T.Y,T.X,0.),Mid=(A+B)*.5,Site=Mid+Origin;
 #define SL_QUARTIER_TRIM
 #include "SLQuartiere.inl"
+#include "SLGurtenbahn.inl"
 #undef SL_QUARTIER_TRIM
+            if(Foot==2717. && ((FMath::Abs(Site.X+9704.5)<2. && FMath::Abs(Site.Y-33951.5)<2.) ||
+               (FMath::Abs(Site.X+10186.5)<2. && FMath::Abs(Site.Y-33577.)<2.)))continue;
+            if(FMath::Abs(Foot-3645.)<2. && Site.X> -76558. && Site.X< -73594. &&
+               FMath::Abs(Site.Y+33833.-.30668*(Site.X+73594.))<5.)continue;
             if(Site.X>-148462. && Site.X< -146924. && Site.Y>-30554. && Site.Y< -28032.){
                 const double E=Site.X+148460.,D=Site.Y+30250.;
                 if(FMath::Abs(2215.*E-468.*D)<11320. || FMath::Abs(255.*E+1218.*D)<27400.)continue;
@@ -1937,7 +1950,20 @@ struct FGrid
                 static_assert(UE_ARRAY_COUNT(Levels)==UE_ARRAY_COUNT(Marks));
                 // Side streets pass underneath the continuous tram surface at a junction.
                 const double Bias=Mode==3 && Ink==3?-.19:Mode==607?-.36:Mode==43?.41:Mode==40?-.29:Mode==41?.22:Mode==39?-.46:Mode==606?-.38:Mode==605?.39:(Mode>=91 && Mode<=97)?-.07-.027*(Mode-91):Mode==37?.58:Mode==36?-.17:Mode==35?.38:(Mode==32 || Mode==604)?-.31:(Mode==28 && Start.Y<9000.)?.32:Mode==31?.45:Mode==15 || Mode==17 || Mode==25 || Mode==28 || Mode==33?.64:Mode==18?.27:Mode==20 || Mode==22?-.26:Mode==13?.34:0.;
-                for(const auto& Q:Polygon) Batch.Points.Add(BasePoint+Dir*Q.X+Across*Q.Y+FVector(0,0,Q.Z+Levels[Ink]+Bias));
+                for(const auto& Q:Polygon){
+                    Batch.Points.Add(BasePoint+Dir*Q.X+Across*Q.Y+FVector(0,0,Q.Z+Levels[Ink]+Bias));
+                    if(Ink==3 || Ink==0 || Ink==5){
+                        // Same left and right lines as Cut(). Store a signed offset,
+                        // never abs(offset) at vertices: a triangle can span both lanes.
+                        const double Left=MinY-Slope*Q.X,Right=MaxY-(Slope+Tilt)*Q.X;
+                        Batch.Crossfall.Emplace((Q.Y-.5*(Left+Right))*.01,FMath::Max(.001,(Right-Left)*.005));
+                        if(Ink!=3){
+                            const double M0=Joined?FMath::Lerp(-Entry,Exit,FMath::Clamp(MinX/Len,0.,1.)):0.;
+                            const double M1=Joined?FMath::Lerp(-Entry,Exit,FMath::Clamp(MaxX/Len,0.,1.)):0.;
+                            Batch.StrokeEnds.Emplace(.01*(Q.X+Q.Y*M0-MinX),.01*(MaxX-Q.X-Q.Y*M1));
+                        }
+                    }
+                }
                 for(int32 K=2;K<Polygon.Num();++K) Batch.Triangles.Append({Base,Base+K-1,Base+K});
             };
             if(Road){
@@ -2642,7 +2668,9 @@ struct FGrid
             TArray<FVector> N;N.Init(FVector::UpVector,Layer.Points.Num());
             const int Section=Id==7?28:Id==12?34:Id==8?29:Id==10?32:Id==11?33:Id==9?30:Id==6?21:Id<3?8+Id:14+Id;
             TArray<FVector2D> Mapping; Mapping.Reserve(Layer.Points.Num());
-            if(Id==3 || (Id>=6 && Id<10) || Id==11 || Id==12){
+            const bool Stripe=(Id==0 || Id==5) && Usable(MarkingFinish.Get()) &&
+                              Layer.StrokeEnds.Num()==Layer.Points.Num() && Layer.Crossfall.Num()==Layer.Points.Num();
+            if(Stripe || Id==3 || (Id>=6 && Id<10) || Id==11 || Id==12){
                 TArray<FProcMeshTangent> Frames;Frames.SetNum(N.Num());
                 for(int32 J=0;J<Layer.Triangles.Num();J+=3){
                     const int32* Tri=Layer.Triangles.GetData()+J;
@@ -2652,6 +2680,26 @@ struct FGrid
                     if(Normal.IsNearlyZero())Normal=FVector::UpVector;
                     const FVector Dir=FVector::CrossProduct(FVector::RightVector,Normal).GetSafeNormal();
                     for(int K=0;K<3;++K){N[Tri[K]]=Normal;Frames[Tri[K]]=FProcMeshTangent(Dir,false);}
+                }
+                if(Stripe){
+                    for(const auto& Q:Layer.Points)Mapping.Emplace((Q.X+X)*.01,(Q.Y+Y)*.01);
+                    TArray<FColor> Dye;
+                    Dye.Init(Id==0?FColor::White:FColor::Black,Layer.Points.Num());
+                    Mesh->CreateMeshSection(Section,Layer.Points,Layer.Triangles,N,Mapping,Layer.Crossfall,Layer.StrokeEnds,{},Dye,Frames,false);
+                    Mesh->SetMaterial(Section,MarkingFinish.Get());
+                    continue;
+                }
+                if(Id==3 && Layer.Crossfall.Num()==Layer.Points.Num() && Usable(CarriageFinish.Get())){
+                    for(const auto& Q:Layer.Points)Mapping.Emplace((Q.X+X)*.01,(Q.Y+Y)*.01);
+                    TArray<FColor> Drain;Drain.Reserve(N.Num());
+                    for(const FVector& Up:N){
+                        const double Grade=FMath::Sqrt(FMath::Max(0.,1.-Up.Z*Up.Z));
+                        const int Depth=FMath::RoundToInt32(255.*(1.-FMath::SmoothStep(.018,.096,Grade)));
+                        Drain.Emplace(uint8(Depth),255,255,255);
+                    }
+                    Mesh->CreateMeshSection(Section,Layer.Points,Layer.Triangles,N,Mapping,Layer.Crossfall,{},{},Drain,Frames,false);
+                    Mesh->SetMaterial(Section,CarriageFinish.Get());
+                    continue;
                 }
                 // Use the weather-bound ground instance on the surveyed paths as well.
                 // Reuse world metres across tile boundaries. Legacy projects without
@@ -3198,6 +3246,7 @@ struct FGrid
             };
 #define SL_QUARTIER_PORTAL
 #include "SLQuartiere.inl"
+#include "SLGurtenbahn.inl"
 #undef SL_QUARTIER_PORTAL
             // Weissenbuehl. The coarse ground samples cross both rail heads.
             // Replace just the four-sided footprint with the station's profiled base.
@@ -3394,6 +3443,27 @@ struct FGrid
                     if(!(Enclosure(P[T[0]]) && Enclosure(P[T[1]]) && Enclosure(P[T[2]])))Keep.Append(T,3);
                 }
                 if(Indices.Num()-Keep.Num()==24)Indices=MoveTemp(Keep);
+            }
+            if(S==2 && X==-189000 && Y==88200){
+                // Sueder. The two window walls terminate at different heights.
+                // Never discard the skew corner or the short return on either end.
+                auto DiningPlane=[](FVector Q){
+                    Q+=FVector(-189000.,88200.,0.);
+                    if((Q.X==-179628. && Q.Y==88938. && (Q.Z==4271. || Q.Z==5767.)) ||
+                       (Q.X==-179055. && Q.Y==89688. && (Q.Z==4271. || Q.Z==5769.)))return 1;
+                    if((Q.X==-179565. && Q.Y==88839. && (Q.Z==4271. || Q.Z==5883.)) ||
+                       (Q.X==-179212. && Q.Y==88287. && (Q.Z==4271. || Q.Z==5880.)))return 2;
+                    return 0;
+                };
+                TArray<int32> Keep;Keep.Reserve(Indices.Num());
+                int Replaced[3]={};
+                for(int J=0;J<Indices.Num();J+=3){
+                    const int32* F=Indices.GetData()+J;
+                    const int Side=DiningPlane(P[F[0]]);
+                    if(Side && DiningPlane(P[F[1]])==Side && DiningPlane(P[F[2]])==Side)++Replaced[Side];
+                    else Keep.Append(F,3);
+                }
+                if(Replaced[1]==2 && Replaced[2]==2 && Indices.Num()-Keep.Num()==12)Indices=MoveTemp(Keep);
             }
             if(S==2 && X==-75600 && Y==37800){
                 // Marzilistrasse. Two connected but non-collinear planes.
@@ -3859,12 +3929,15 @@ inline bool Focus(UWorld* W,const FVector& P)
 }
 
 inline bool BuildBern(UWorld* World, UMaterialInterface* Terrain = nullptr,
-                      UMaterialInterface* Roof = nullptr, UMaterialInterface* Wall = nullptr)
+                      UMaterialInterface* Roof = nullptr, UMaterialInterface* Wall = nullptr,
+                      UMaterialInterface* StreetFinish = nullptr, UMaterialInterface* StripeFinish = nullptr)
 {
     if(!World) return false;
     auto Grid=MakeShared<SLRegion::FGrid>();
     Grid->WeakWorld=World;
     Grid->Materials[0]=Terrain; Grid->Materials[1]=Roof; Grid->Materials[2]=Wall;
+    Grid->CarriageFinish.Reset(StreetFinish);
+    Grid->MarkingFinish.Reset(StripeFinish);
     const FString Folder=FPaths::ProjectContentDir()/TEXT("Geo/Bern");
     const bool Regional=FPaths::FileExists(Folder/TEXT("region.bin"));
     if(Regional) Grid->ReadCanopy(Folder);

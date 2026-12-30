@@ -2557,6 +2557,161 @@ class Survey(unittest.TestCase):
                 self.assertGreater(nz,.90)
                 self.assertLess(abs(h-z),12)
 
+    def test_gurten_openings(self):
+        header=(SRC/'BernPreview.h').read_text()
+        self.assertEqual(header.count('#include "SLGurtenbahn.inl"'),2)
+        entry=(SRC/'SLGurtenbahn.inl').read_text()
+        self.assertIn('PortalFaces[0]==2 && PortalFaces[1]==2',entry)
+        self.assertIn('W.Z-7343.:7602.-W.Z',entry)
+        dx,dy=-.8768647077,-.4807372301
+        def uv(x,y,z):
+            x+=42157
+            y-=208136
+            return dx*x+dy*y,dx*y-dy*x,z
+        def height(u,d):
+            return self.floor(-42157+dx*u-dy*d,208136+dy*u+dx*d)[0]
+        def signed_area(p):
+            return sum(x*p[i-1][1]-z*p[i-1][0] for i,(x,z) in enumerate(p))*.5
+        def clip(poly,ax,sign,edge):
+            cut=[]
+            for j,q in enumerate(poly):
+                p=poly[j-1]
+                a=sign*(p[ax]-edge)
+                b=sign*(q[ax]-edge)
+                if a*b<0:
+                    cut.append(tuple(x+(y-x)*a/(a-b) for x,y in zip(p,q)))
+                if b>=0:cut.append(q)
+            return cut
+        tris=[[uv(*p) for p in f] for f in survey_section((-50400,201600),2)]
+        for left,right,depth,c in [(-2,263,0,130),(1494,1765,-307,1630)]:
+            faces=[f for f in tris if all(left<u<right and abs(d-depth)<3 for u,d,z in f)]
+            self.assertEqual(len(faces),2)
+            area=0.
+            for f in faces:
+                poly=[(u,z) for u,d,z in f]
+                for axis,s,edge in ((0,1,c-85),(0,-1,c+85),(1,1,7343),(1,-1,7602)):
+                    poly=clip(poly,axis,s,edge)
+                area+=abs(signed_area(poly))
+            self.assertAlmostEqual(area,170*259,places=3)
+        for x in range(-46,47,4):
+            self.assertTrue(0<7232-height(130+x,379)<23)
+            self.assertTrue(0<7167.2-height(1630+x,1034)<18)
+            for d in range(-287,1034,8):
+                self.assertGreater(7352-.14*(d+287),height(1630+x,d))
+            for u in range(130,1630,12):
+                self.assertLess(height(u,-413+x),7352)
+        self.assertGreater(7599-7352,208)
+
+    def test_ryfflihof_gradient(self):
+        model=(SRC/'SLRyfflihof.inl').read_text()
+        piers=[int(k) for k in re.findall(r'-?\d+',model.split('Pier[]={')[1].split('}')[0])]
+        bases=[int(k) for k in re.findall(r'-?\d+',model.split('Toe[]={')[1].split('}')[0])]
+        self.assertEqual(len(piers),8)
+        self.assertGreater(min(b-a for a,b in zip(piers,piers[1:])),350)
+        length=math.hypot(2964,909)
+        def ground(x,d):
+            return self.floor(-73594+(-2964*x+909*d)/length,-33833+(-909*x-2964*d)/length)[0]
+        for x,h in zip(piers,bases):
+            for a in (x-29,x,x+29):
+                for b in (135,155,175):
+                    self.assertLess(abs(ground(a,b)-h),29)
+        for x in range(piers[0],piers[-1],6):
+            for d in (38,79,122):
+                self.assertGreater(4350-ground(x,d),218)
+        self.assertGreater(135-(12+15),96)
+        self.assertIn('Zone.Ryfflihof()', (SRC/'SLBernStreet.h').read_text())
+
+    def test_sueder_dual_entrance(self):
+        mesh=list(survey_section((-189000,88200),2))
+        def wall(a,b):
+            return [(x,y,z) for x,y,h in (a,b) for z in (h,4271)]
+        first=wall((-179628,88938,5767),(-179055,89688,5769))
+        second=wall((-179565,88839,5883),(-179212,88287,5880))
+        hit=lambda tri:any(all(p in plane for p in tri) for plane in (first,second))
+        self.assertEqual([sum(all(p in plane for p in tri) for tri in mesh) for plane in (first,second)],[2,2])
+        self.assertIn("Replaced[1]==2 && Replaced[2]==2",(SRC/'BernPreview.h').read_text())
+        model=(SRC/'SLSueder.inl').read_text()
+        self.assertIn("Portals(false);Portals(true)",model)
+        self.assertIn("Steps=Main?3:4,Pitch=Main?16:19",model)
+        # Sample the clear path between the two doors against the surviving walls,
+        # including hairline returns around each of the skew ends.
+        walls=[]
+        for tri in mesh:
+            if hit(tri) or max(q[2] for q in tri)<4550 or min(q[2] for q in tri)>4830:continue
+            if min(math.dist(p[:2],(-179223,88955)) for p in tri)>3200:continue
+            for i in range(3):
+                x,y,_=tri[i]
+                u,v,_=tri[i-1]
+                if x!=u or y!=v:walls.append((x,y,u-x,v-y))
+        self.assertGreater(len(walls),0)
+        path=[(-179550,89526),(-179315,89347),(-179049,89144),(-179124,88713),
+              (-179380,88550),(-179641,88383)]
+        for start,end in zip(path,path[1:]):
+            for i in range(55):
+                x,y=[a+(b-a)*i/54 for a,b in zip(start,end)]
+                self.assertLess(self.floor(x,y)[0],4634.)
+                for a,b,u,v in walls:
+                    t=max(0,min(1,((x-a)*u+(y-b)*v)/(u*u+v*v)))
+                    self.assertGreater(math.hypot(x-a-t*u,y-b-t*v),48)
+        for a,b,c,r,z in [((-179628,88938),(-179055,89688),515,166,4602),
+                          ((-179132,88162),(-179628,88938),460,200,4577)]:
+            u,v=[(end-start)/math.dist(a,b) for start,end in zip(a,b)]
+            for off in range(-48,49):
+                d=math.sqrt(r*r-off*off)+1
+                step=z-self.floor(a[0]+(c+off)*u-d*v,a[1]+(c+off)*v+d*u)[0]
+                self.assertTrue(0<step<24,step)
+
+    def test_asphalt_crossfall_and_weather(self):
+        import ast
+        body=(ROOT/'Content/Python/sl_art.py').read_text()
+        extract=next(n for n in ast.parse(body).body if isinstance(n,ast.FunctionDef) and n.name=='shader')
+        env={}
+        exec(compile(ast.Module(body=[extract],type_ignores=[]),'road','exec'),env)
+        paint=env['shader'](False,'stripe')
+        self.assertIn('PaintMask = 1.-smoothstep(.49,.57,slPeel)*slNear*slWide;',paint)
+        for tag in ('SwissYellow','EndGaps.x','StrokeSides.y-abs(StrokeSides.x)','slDamp'):
+            self.assertIn(tag,paint)
+        self.assertIn('P.MP_OPACITY_MASK',body)
+        self.assertIn('Mapping,Layer.Crossfall,Layer.StrokeEnds,{},Dye,Frames,false',(SRC/'BernPreview.h').read_text())
+        code=env['shader'](False,'carriage')
+        self.assertEqual(code.count('{'),code.count('}'))
+        for tag in ('RoadProfile.x','RoadProfile.y','RoadChips.rgb','RoadBump.xy','slTyre','slChannel',
+                    'saturate(GradeMask)','slPool','StoneRough=','StoneAO=','StoneNormal='):
+            self.assertIn(tag,code)
+        header=(SRC/'BernPreview.h').read_text()
+        self.assertIn('Layer.Crossfall.Num()==Layer.Points.Num()',header)
+        self.assertIn('Mapping,Layer.Crossfall,{},{},Drain,Frames,false',header)
+        self.assertIn('Batch.Crossfall.Emplace((Q.Y-.5*(Left+Right))*.01',header)
+        self.assertIn('Coordinates',body)
+        self.assertIn('B.Street.Get()',(SRC/'SLWeather.h').read_text())
+        cfg=(ROOT/'Config/DefaultEditor.ini').read_text()
+        for key in ('Diffuse','Normal'):
+            self.assertIn('/Textures/TX_Asphalt_Dry_'+key,cfg)
+        self.assertIn('M_BernFahrbahn_V3',cfg)
+        # UV1 is affine across a triangle, including the entry to a taper.
+        for left,right,slope,tilt in [(-350,350,0,0),(-250,250,-.015,.03),(570,851,0,0)]:
+            def uv(x,y):
+                lo=left-x*slope
+                hi=right-x*(slope+tilt)
+                return (y-(lo+hi)*.5)*.01,(hi-lo)*.005
+            for x in (0,800,1722):
+                lo,hi=left-x*slope,right-x*(slope+tilt)
+                a,b=uv(x,lo),uv(x,hi)
+                self.assertAlmostEqual(a[0],-a[1])
+                self.assertAlmostEqual(b[0],b[1])
+                self.assertAlmostEqual(0,uv(x,(lo+hi)*.5)[0])
+        # A dry surface and a steep bank must never acquire a standing pool.
+        def smooth(a,b,x):
+            u=max(0,min(1,(x-a)/(b-a)))
+            return u*u*(3-2*u)
+        def pond(rain,grade,basin):
+            return (smooth(.9-.72*rain,.984-.72*rain,basin) *
+                    (1-smooth(.018,.096,grade))*smooth(.17,.76,rain))
+        self.assertEqual(pond(0,0,.7),0)
+        self.assertEqual(pond(.93,.12,.52),0)
+        self.assertGreater(pond(.93,.01,.38),.95)
+        self.assertEqual(pond(.93,.01,.08),0)
+
     def test_marzili_opening_and_steps(self):
         def front(q):
             x,y,z=q
@@ -2767,7 +2922,7 @@ class Survey(unittest.TestCase):
                      'Gerechtigkeitsgasse','Kleine Schanze','Marzilibad','Mühlenplatz','Bärengraben',
                      'Inselplatz','Mattentreppe','Kornhausplatz','Eigerplatz Süd','Schwarzenburgstr.',
                      'Französische Kirche','Uni Länggasse','Muristalden','Ka-We-De',
-                     'PROGR','Nydeggkirche','Monbijoustrasse 22','Lichtspiel','Brunnhof','BoulderBad','Schulhaus Kirchenfeld','Villa Stucki','Gaskessel','Petruskirche','Restaurant Dählhölzli','Gelateria Marzili','Wildhainweg 3'):
+                     'PROGR','Nydeggkirche','Monbijoustrasse 22','Lichtspiel','Brunnhof','BoulderBad','Schulhaus Kirchenfeld','Villa Stucki','Gaskessel','Petruskirche','Restaurant Dählhölzli','Gelateria Marzili','Wildhainweg 3','Ryfflihof','Restaurant Süder','Gurtenbahn','Restaurant Kirchenfeld'):
             match=re.search(r'\{\{(-?\d+),(-?\d+),([-\d.]+)\},[-.\d]+,TEXT\("'+name+r'"\),([-.\d]+)\}',code)
             self.assertIsNotNone(match,name)
             x,y,z,pitch=map(float,match.groups())
@@ -3158,15 +3313,15 @@ class BernDetails(unittest.TestCase):
         stops=code.split('static const FStop Stops[]={',1)[1].split('};',1)[0]
         labels=code.split('static const TCHAR* const Codes[]={',1)[1].split('};',1)[0]
         keys=code.split('static const FKey Keys[]={',1)[1].split('};',1)[0]
-        self.assertEqual(stops.count('TEXT('),132)
-        self.assertEqual(labels.count('TEXT('),132)
-        self.assertEqual(keys.count('EKeys::'),132)
+        self.assertEqual(stops.count('TEXT('),136)
+        self.assertEqual(labels.count('TEXT('),136)
+        self.assertEqual(keys.count('EKeys::'),136)
         titles=re.findall(r'TEXT\("([^"]+)"\)',stops)
         tour=list(map(int,code.split('int Tour[]={',1)[1].split('}',1)[0].split(',')))
         self.assertEqual([titles[i] for i in tour],['Bahnhofplatz','Confiserie','Welle Bern',
             'Hirschengraben','Sulgenau','Wander','Dampf · Garten','Münsterchor','Reitschule','Schweizerhof','Landoltstrasse 24',
             'Französische Kirche','Uni Länggasse','Muristalden','Ka-We-De',
-            'PROGR','Nydeggkirche','Monbijoustrasse 22','Lichtspiel','Brunnhof','BoulderBad','Schulhaus Kirchenfeld','Villa Stucki','Gaskessel','Petruskirche','Restaurant Dählhölzli','Gelateria Marzili','Wildhainweg 3'])
+            'PROGR','Nydeggkirche','Monbijoustrasse 22','Lichtspiel','Brunnhof','BoulderBad','Schulhaus Kirchenfeld','Villa Stucki','Gaskessel','Petruskirche','Restaurant Dählhölzli','Gelateria Marzili','Wildhainweg 3','Ryfflihof','Restaurant Süder','Gurtenbahn','Restaurant Kirchenfeld'])
         self.assertIn('GetNetMode() == NM_Standalone',code.split('SLPlaces::Update(Field,GetWorld());')[0])
         self.assertIn('!Player->bMap && Field->Phase==ESLRound::Explore && PC->WasInputKeyJustPressed(EKeys::U)',code)
         self.assertIn('Next=(Next+1)%N;',code)
@@ -4366,12 +4521,13 @@ class ReitDevelopmentWalk(unittest.TestCase):
         positions=re.findall(r'TEXT\("(\w+)"\),\{([-\d.,]+)\},\{[-\d.,]+\},\d+.f,(\d+)',views)
         seen=set()
         for label,eye,stop in positions:
-            if label not in {'KaWeDe','UniWest','Muristalden','FranzoesischeKirche','Cafe','Blumen','Backstube'}:continue
+            if label not in {'KaWeDe','UniWest','Muristalden','FranzoesischeKirche','Cafe','Blumen','Backstube',
+                             'Thunstrasse5','Ryfflihof','SuederGiebel','GurtenbahnRampe'}:continue
             pos=[float(n) for n in starts[int(stop)].split(',')]
             camera=[float(n) for n in eye.split(',')]
             self.assertGreater(math.dist(pos[:2],camera[:2]),95,label)
             seen.add(label)
-        self.assertEqual(len(seen),7)
+        self.assertEqual(len(seen),11)
 
 
     def test_real_walk_and_three_views(self):
@@ -4404,7 +4560,11 @@ class ReitDevelopmentWalk(unittest.TestCase):
                          'ProgrHof','Nydeggkirche','Monbijou22','Lichtspiel','Brunnhof','BoulderBad','Hallenfenster','SchulhausKirchenfeld','VillaStucki','VillaGarten','Gaskessel','GasKasse','GasSkate',
                          'Petruskirche','Brunnadern',
                          'Tierparkhaus',
-                         'GelateriaAussen','GelateriaTheke','Wildhain'])
+                         'GelateriaAussen','GelateriaTheke','Wildhain',
+                         'Ryfflihof',
+                         'SuederGiebel','SuederGaststube',
+                         'GurtenbahnRampe','GurtenbahnVorhalle',
+                         'Thunstrasse5'])
         for label,idx in re.findall(r'TEXT\("(\w+)"\).*?\.f,(\d+)\}',views):
             shown={'Hotelhalle':'Schweizerhof','Landoltstrasse24':'Landoltstrasse 24',
                 'Aare':'Bärenpark','Baerenlift':'Bärenpark','Baerengraben':'Bärengraben',
@@ -4414,7 +4574,10 @@ class ReitDevelopmentWalk(unittest.TestCase):
                 'ProgrHof':'PROGR','Monbijou22':'Monbijoustrasse 22','Hallenfenster':'BoulderBad','SchulhausKirchenfeld':'Schulhaus Kirchenfeld','VillaStucki':'Villa Stucki','VillaGarten':'Villa Stucki','GasKasse':'Gaskessel','GasSkate':'Gaskessel',
                 'Brunnadern':'Petruskirche',
                 'Tierparkhaus':'Restaurant Dählhölzli',
-                'GelateriaAussen':'Gelateria Marzili','GelateriaTheke':'Gelateria Marzili','Wildhain':'Wildhainweg 3'}.get(label,label)
+                'GelateriaAussen':'Gelateria Marzili','GelateriaTheke':'Gelateria Marzili','Wildhain':'Wildhainweg 3',
+                'SuederGiebel':'Restaurant Süder','SuederGaststube':'Restaurant Süder',
+                'GurtenbahnRampe':'Gurtenbahn','GurtenbahnVorhalle':'Gurtenbahn',
+                'Thunstrasse5':'Restaurant Kirchenfeld'}.get(label,label)
             self.assertEqual(entries[int(idx)][2],shown)
         self.assertIn('FPlatformTime::Seconds()',walk)
         self.assertIn('SL_WALK_TIME',code)

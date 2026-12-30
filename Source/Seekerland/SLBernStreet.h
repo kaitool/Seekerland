@@ -63,6 +63,10 @@ struct FBuilder
 #include "SLLanggasse.inl"
 #include "SLOstblick.inl"
 #include "SLKaWeDe.inl"
+#include "SLRestaurantKirchenfeld.inl"
+#include "SLGurtenbahn.inl"
+#include "SLSueder.inl"
+#include "SLRyfflihof.inl"
 #include "SLWildhain.inl"
 #include "SLGelateria.inl"
 #include "SLTierparkhaus.inl"
@@ -8181,11 +8185,15 @@ struct FBuilder
                     Place(Decor[12],V(X,239,7),Yaw,1.);
                     Place(Decor[5],V(X,22,134),Yaw,1.45);
                     Place(Decor[13],V(X,92,7),Yaw,.92);
-                    Place(Press,V(X,298,92),Yaw-12.,.82);
+                    if(Decor[11])Place(Press,V(X,298,7.+Decor[11]->GetBoundingBox().GetSize().Z),Yaw-12.,.82);
                     Block(X,288,56,94,96,48);
                 }else if(K==3){
                     Place(Decor[0],V(X,61,7),Yaw,1.);
                     Place(TableMesh,V(X,151,7),Yaw,1.);
+                    if(Visual && !TableMesh){
+                        Box(Oak,X-61,X+61,113,189,83,86.4);
+                        Rod(Forged,V(X,151,7),V(X,151,83),5.);
+                    }
                     Place(MugMesh,V(X-38,136,86.5),Yaw,.94);
                     Place(Decor[7],V(X+21,136,86.4),Yaw,1.);
                     Place(Decor[8],V(X-5,171,86.5),Yaw,1.);
@@ -8319,6 +8327,10 @@ struct FBuilder
         for(int K=0;K<4;++K){
             const double X=260.+330.*K,Turn=Along.Rotation().Yaw;
             Place(TableMesh,V(X,419,0),Turn,1.);
+            if(Visual && !TableMesh){
+                Box(Oak,X-61,X+61,381,457,76,79.4);
+                Rod(Forged,V(X,419,0),V(X,419,76),5.);
+            }
             Place(ChairMesh,V(X-12,345,0),Turn+4.,1.); Place(ChairMesh,V(X+12,493,0),Turn+176.,1.);
             Place(MugMesh,V(X+22,434,79.5),Turn+30*K,.94);
             if(K%2)Place(Press,V(X-22,409,79.6),Turn-7.,.71);
@@ -14242,6 +14254,10 @@ inline void Build(AGameStateBase* Clock, UMaterialInterface* Paving)
         { FBuilder Eglise; Eglise.Share(B); Eglise.FranzoesischeKirche(); Eglise.Commit(StoneMat,Master,37500.f); }
         { FBuilder Ost; Ost.Share(B); Ost.Ostblick(); Ost.Commit(StoneMat,Master,18000.f); }
         { FBuilder Bad; Bad.Share(B); Bad.KaWeDe(); Bad.Commit(StoneMat,Master,22500.f); }
+        { FBuilder Zone; Zone.Share(B); Zone.RestaurantKirchenfeld(); Zone.Commit(StoneMat,Master,21500.f); }
+        { FBuilder Zone; Zone.Share(B); Zone.Gurtenbahn(); Zone.Commit(StoneMat,Master,29000.f); }
+        { FBuilder Zone; Zone.Share(B); Zone.Sueder(); Zone.Commit(StoneMat,Master,22000.f); }
+        { FBuilder Zone; Zone.Share(B); Zone.Ryfflihof(); Zone.Commit(StoneMat,Master,22900.f); }
         { FBuilder Zone; Zone.Share(B); Zone.Wildhain(); Zone.Commit(StoneMat,Master,24000.f); }
         { FBuilder::FPalette IcePaint; FBuilder Ice; Ice.Share(B); Ice.Gelateria(IcePaint); Ice.Commit(StoneMat,Master,18600.f); }
         { FBuilder Zone; Zone.Share(B); Zone.Tierparkhaus(); Zone.Commit(StoneMat,Master,21300.f); }

@@ -15,6 +15,12 @@ from sl_art import material
 terrain = material("M_BernUfer", family="commons")
 if terrain.get_name() != "M_BernUfer_V3":
     raise RuntimeError("Unexpected Bern material")
+paint = material("M_BernMarkierung", family="stripe")
+if paint.get_name() != "M_BernMarkierung_V3":
+    raise RuntimeError("Unexpected traffic marking")
+road = material("M_BernFahrbahn", family="carriage")
+if road.get_name() != "M_BernFahrbahn_V3":
+    raise RuntimeError("Unexpected road finish")
 bell = material("M_BernGaskessel", family="gasbell")
 if bell.get_name() != "M_BernGaskessel_V3":
     raise RuntimeError("Unexpected Gaskessel finish")

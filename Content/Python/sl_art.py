@@ -69,6 +69,57 @@ float {key};
     slRelief -= (slAxis*slGrad.x + slCross*slGrad.y)*({bump}*slBand);
 }}
 """
+    if family == 'stripe':
+        return field + """
+// Real holes reveal the substrate. Keep narrow tactile ribs and distant
+// dashes legible by turning cutouts into diffuse wear at distance.
+float slSide = StrokeSides.y-abs(StrokeSides.x);
+float slEnd = min(EndGaps.x,EndGaps.y);
+float slTrim = 1.-smoothstep(.0015,.021,max(0.,min(slSide,slEnd))+.009*slChip);
+float slWide = smoothstep(.016,.085,StrokeSides.y);
+float slSalt = .64*slGrit+.39*slSand+.28*slChip;
+float slWash = saturate(.39+.66*slMacro+.44*slPatch);
+float slPeel = slSalt+.33*slTrim*slWide+.23*slWash;
+float slNear = 1.-smoothstep(.013,.061,slPx);
+PaintMask = 1.-smoothstep(.49,.57,slPeel)*slNear*slWide;
+float3 slPigment = lerp(float3(.659,.632,.548),float3(.837,.493,.044),saturate(SwissYellow));
+float slDull = saturate(.095+.21*slWash+.14*slTrim+.47*slSalt);
+float slDamp = slRain*saturate(.53+.36*slMacro+.27*slPatch);
+StoneNormal=normalize(float3(.66*slRelief*(1.-.52*slDamp),1.));
+StoneRough=clamp(.633+.132*slGrit+.184*slDull-.477*slDamp,.19,.94);
+StoneAO=saturate(.984-.084*slTrim+.051*slChip);
+return lerp(slPigment,float3(.079,.073,.056),.81*slDull)*(1.-.157*slDamp);
+"""
+    if family == 'carriage':
+        return field + """
+// UV0 stays continuous across cells. UV1 follows the clipped carriageway,
+// even on tapering approaches. R encodes water retention on this grade.
+float slHalf = max(.001,RoadProfile.y);
+float slAxisD = abs(RoadProfile.x);
+float slEdgeD = max(0.,slHalf-slAxisD);
+float slTravelD = lerp(0.,.5*slHalf,smoothstep(1.85,2.55,slHalf));
+float slTyreD = abs(abs(slAxisD-slTravelD)-.756+.048*slMacro+.023*slPatch);
+float slTyre = (1.-smoothstep(.046,.237+slPx,slTyreD)) * smoothstep(.18,.41,slEdgeD);
+slTyre *= (1.-smoothstep(.07,.39,slPx)) * saturate(.68+.53*slMacro+.32*slPatch);
+float slKerb = 1.-smoothstep(.032,.26+slPx,slEdgeD+.063*slPatch+.049*slChip);
+float slChannel = 1.-smoothstep(.05,.41,abs(slEdgeD-.255+.084*slMacro));
+float slPit = .56*slMacro+.275*slPatch+.058*slChip+.021*slGrit;
+float slFilm = slRain * saturate(.57 + slPit + .24*slChannel - .22*slTyre);
+float slBasin = smoothstep(.9-.72*slRain,.984-.72*slRain,slPit+.13*slChannel-.096*slTyre);
+float slPool = slBasin * saturate(GradeMask) * smoothstep(.17,.76,slRain);
+float slSpeck = smoothstep(.16,.45,slGrit+.31*slSand-.27*slChip);
+float slFines = slKerb * saturate(.62+.56*slPatch+.83*slGrit);
+float3 slRoad = float3(.077,.081,.087)*(.94+.17*slMacro+.13*slPatch+.22*slChip+.1*slSand);
+float3 slChipMap = clamp(RoadChips.rgb,float3(.018,.019,.021),float3(.207,.221,.24));
+slRoad = lerp(slRoad,slChipMap,.38) * (1.+.32*slSpeck-.145*slTyre);
+slRoad = lerp(slRoad,float3(.142,.121,.089),slFines*.56);
+slRoad *= 1.-.315*slFilm-.123*slPool;
+float2 slRidges = .76*RoadBump.xy+.64*slRelief;
+StoneNormal=normalize(float3(slRidges*(1.-.34*slFilm-.62*slPool),1.));
+StoneRough=clamp(lerp(.815+.092*slChip-.13*slTyre+.053*slFines-.39*slFilm,.124+.034*slPatch,slPool),.092,.97);
+StoneAO=saturate(.967-.123*slKerb+.062*slGrit-.057*slFines);
+return slRoad;
+"""
     if family == 'gasbell':
         return field + """
 // Two measured centres in metres, with the east dome on the second UV island.
@@ -468,9 +519,35 @@ def material(name, paving=False, family="stone"):
         inputs.append(('Canopy', prop(node(u.MaterialExpressionTextureCoordinate, -960, 380), coordinate_index=1)))
     if family == 'shop':
         inputs.append(('Gaze', node(u.MaterialExpressionCameraVectorWS, -960, 380)))
+    if family == 'stripe':
+        prop(mat, blend_mode=u.BlendMode.BLEND_MASKED, opacity_mask_clip_value=.5)
+        inputs.append(('StrokeSides', prop(node(u.MaterialExpressionTextureCoordinate, -961, 350), coordinate_index=1)))
+        inputs.append(('EndGaps', prop(node(u.MaterialExpressionTextureCoordinate, -961, 539), coordinate_index=2)))
+        inputs.append(('SwissYellow', node(u.MaterialExpressionVertexColor, -951, 710)))
+    if family == 'carriage':
+        inputs.append(('RoadProfile', prop(node(u.MaterialExpressionTextureCoordinate, -960, 355), coordinate_index=1)))
+        inputs.append(('GradeMask', node(u.MaterialExpressionVertexColor, -960, 485)))
+        repeat = prop(node(u.MaterialExpressionConstant, -1630, 702), r=.225)
+        metres = node(u.MaterialExpressionMultiply, -1310, 690)
+        if not (M.connect_material_expressions(uv, "", metres, "A") and
+                M.connect_material_expressions(repeat, "", metres, "B")):
+            raise RuntimeError("Road texture scaling unavailable")
+        for key, suffix, row in (("RoadChips", "Diffuse", 680), ("RoadBump", "Normal", 959)):
+            asset = A.load_asset("/Game/VehicleVarietyPack/Textures/TX_Asphalt_Dry_" + suffix)
+            if not isinstance(asset, u.Texture2D):
+                raise RuntimeError("Missing asphalt texture " + suffix)
+            mode = u.MaterialSamplerType
+            source = mode.SAMPLERTYPE_NORMAL if suffix == "Normal" else (
+                mode.SAMPLERTYPE_COLOR if asset.get_editor_property("srgb") else mode.SAMPLERTYPE_LINEAR_COLOR)
+            sample = prop(node(u.MaterialExpressionTextureSample, -1000, row), texture=asset, sampler_type=source)
+            if not M.connect_material_expressions(metres, "", sample, "Coordinates"):
+                raise RuntimeError("Missing road coordinates")
+            inputs.append((key, sample))
     outputs = [("StoneNormal", T.CMOT_FLOAT3, P.MP_NORMAL),
                ("StoneRough", T.CMOT_FLOAT1, P.MP_ROUGHNESS),
                ("StoneAO", T.CMOT_FLOAT1, P.MP_AMBIENT_OCCLUSION)]
+    if family == "stripe":
+        outputs.append(("PaintMask", T.CMOT_FLOAT1, P.MP_OPACITY_MASK))
     if family == "gasbell":
         outputs.append(("BellMetal", T.CMOT_FLOAT1, P.MP_METALLIC))
     if family == "lamp":
@@ -481,7 +558,7 @@ def material(name, paving=False, family="stone"):
                  additional_outputs=[prop(u.CustomOutput(), output_name=k, output_type=t)
                                      for k, t, _ in outputs])
     for key, src in inputs:
-        output = "XYZ" if key == "RiverPosition" else ""
+        output = "XYZ" if key == "RiverPosition" else "R" if key in ("GradeMask", "SwissYellow") else ""
         if not M.connect_material_expressions(src, output, graph, key):
             raise RuntimeError("Cannot connect " + key)
     for key, _, target in [("", None, P.MP_BASE_COLOR)] + outputs:
@@ -529,6 +606,8 @@ def surfaces():
     material('M_BernFlow', family='river')
     material('M_BernAare', family='aare')
     material('M_BernGaskessel', family='gasbell')
+    material('M_BernFahrbahn', family='carriage')
+    material('M_BernMarkierung', family='stripe')
     material('M_BernVorplatz', family='forecourt')
     material('M_BernHallenboden', family='hallfloor')
     material('M_BernShop', family='shop')
