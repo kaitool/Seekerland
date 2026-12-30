@@ -54,7 +54,7 @@ def route(door):
     du, dd = numbers(r'Pad=Base\+Along\*([.\d]+)\+Out\*([.\d]+)', (bern.SRC/'SLTramRide.inl').read_text())
     pad = local(b[0]+(du*ax+dd*ay)/length, b[1]+(du*ay-dd*ax)/length)[:2]
     aisle = 440 if door < split else 1466
-    return [(aisle, -350), (door, -350), (door, 330), (1298, 330), (1298, 750), (pad[0], 750), pad]
+    return [(aisle, -350), (door, -350), (door, 330), (1298, 330), (1298, 750), (pad[0]-200, 750), pad]
 
 
 def rectangle_gap(u, d, block):

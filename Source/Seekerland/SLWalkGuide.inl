@@ -1,51 +1,36 @@
 // Local, opt-in directions. The guide only observes the player after atlas travel.
-enum class EWalkPath : uint8 { Direct, Matte, Welle };
-struct FWalkGuide
+enum class EWalkPath : uint8 { Direct, Matte, Welle, Sulgenau, Reitschule };
+
+// From Bahnhofplatz to the gate. Z describes the walking surface, not the
+// centre of the character capsule. The opt-in movement test shares these XYs.
+inline const FVector ReitPath[]={
+    {-88490,-19611,4133},{-87238,-19919,4126},{-85833,-20615,4112},{-85352,-20781,4110},
+    {-84952,-21117,4103},{-84771,-21416,4104},{-84659,-21927,4094},{-84697,-22275,4090},
+    {-85600,-27000,4047},{-85800,-30100,3995},{-85430,-36000,3877},{-84930,-42000,3759},
+    {-84750,-45000,3709},{-84500,-48300,3636},{-83300,-50400,3577},{-82750,-53500,3484},
+    {-82100,-56300,3397},{-80300,-59500,3390},{-79600,-63700,3390},{-80000,-66150,3390},
+    {-81000,-67400,3390},{-81997,-67590,3390},
+};
+
+// Café aisle to the bus. Cross the door at its centre, then pass between
+// the tree and menu board and walk along the open side of the shelter.
+inline const FVector SulgenauTurns[]={
+    {-120314.21,66168.90,2052},{-120989.19,66251.33,2054},
+    {-120929.22,66742.43,2062},{-121346.12,66793.35,2061},
+    {-121236.17,67693.60,2057},
+};
+// Each atlas entry owns one immutable route, shared by the list, map and arrow.
+struct FWalkRoute
 {
-    TWeakObjectPtr<ASLRunner> Walker;
     TArray<FVector> Points;
     TArray<double> Distance;
-    const TCHAR* Goal=TEXT("");
-    int32 Metres=0;
-    double Bearing=0.;
+    double ArrivalRadius;
 
-    void Stop(){Walker.Reset();}
-
-    void Update(ASLRunner* P){
-        if(Walker.Get()!=P)return;
-        const FVector Foot=P->GetActorLocation()-FVector(0,0,P->GetCapsuleComponent()->GetScaledCapsuleHalfHeight());
-        double Best=400.*400.,Progress=0.;
-        int32 Segment=INDEX_NONE;
-        for(int32 I=1;I<Points.Num();++I){
-            const FVector Near=FMath::ClosestPointOnSegment(Foot,Points[I-1],Points[I]);
-            const double Gap=FVector::DistSquared(Foot,Near);
-            if(Gap>=Best)continue;
-            Best=Gap;
-            Progress=Distance[I-1]+FVector::Dist(Points[I-1],Near);
-            Segment=I;
-        }
-        if(Segment==INDEX_NONE){Stop();return;}
-        if(FVector::Dist2D(Foot,Points.Last())<90. && FMath::Abs(Foot.Z-Points.Last().Z)<45. &&
-           P->GetCharacterMovement()->IsMovingOnGround()){
-            Stop();
-            P->ClientNotice(FString::Printf(TEXT("Ziel erreicht   ·   %s"),Goal));
-            return;
-        }
-        // Look less than a metre ahead so the arrow turns inside each landing.
-        const double Ahead=FMath::Min(Progress+85.,Distance.Last());
-        while(Segment+1<Points.Num() && Distance[Segment]<Ahead)++Segment;
-        const double T=(Ahead-Distance[Segment-1])/(Distance[Segment]-Distance[Segment-1]);
-        const FVector Aim=FMath::Lerp(Points[Segment-1],Points[Segment],T);
-        Bearing=(Aim-Foot).Rotation().Yaw;
-        Metres=FMath::CeilToInt32((FVector::Dist(Aim,Foot)+Distance.Last()-Ahead)*.01);
-    }
-
-    void Start(ASLRunner* P,const FStop& From,const FStop& To,EWalkPath Route){
-        Walker=P;
-        Goal=To.Name;
-        Points.Reset();
-        Distance.Reset();
-        const bool Up=From.Ground.Z<To.Ground.Z;
+    FWalkRoute(const FStop& From,const FStop& To,EWalkPath Route){
+        const bool Up=Route==EWalkPath::Sulgenau ? From.Ground.Y>To.Ground.Y : From.Ground.Z<To.Ground.Z;
+        // Keep the entire bus arrival circle at least two metres off the
+        // centreline. A player standing in the braking zone stops the bus.
+        ArrivalRadius=Route==EWalkPath::Sulgenau && !Up ? 64. : 90.;
         const FVector Top=Up?To.Ground:From.Ground,Bottom=Up?From.Ground:To.Ground;
         Points.Add(Top);
         if(Route==EWalkPath::Matte){
@@ -59,12 +44,71 @@ struct FWalkGuide
             const FVector Axis=(Bottom-Top).GetSafeNormal2D();
             Points.Add(Top+Axis*340.);
             Points.Add(Bottom-Axis*552.);
+        }else if(Route==EWalkPath::Sulgenau){
+            for(const auto& Turn:SulgenauTurns)Points.Add(Turn);
+        }else if(Route==EWalkPath::Reitschule){
+            // The gate is the last travel target, added as Bottom below.
+            for(int I=0;I<int(UE_ARRAY_COUNT(ReitPath))-1;++I)Points.Add(ReitPath[I]);
         }
         Points.Add(Bottom);
         if(Up)Algo::Reverse(Points);
         Distance.Add(0.);
         for(int32 I=1;I<Points.Num();++I)
             Distance.Add(Distance[I-1]+FVector::Dist(Points[I-1],Points[I]));
+    }
+};
+struct FWalkGuide
+{
+    TWeakObjectPtr<ASLRunner> Walker;
+    const FWalkRoute* Route=nullptr;
+    const TCHAR* Goal=TEXT("");
+    int32 Metres=0;
+    double Bearing=0.;
+
+    void Stop(){Walker.Reset();Route=nullptr;}
+
+    void Update(ASLRunner* P){
+        if(Walker.Get()!=P || !Route)return;
+        const auto& Points=Route->Points;
+        const auto& Distance=Route->Distance;
+        const FVector Foot=P->GetActorLocation()-FVector(0,0,P->GetCapsuleComponent()->GetScaledCapsuleHalfHeight());
+        double Best=400.*400.,Progress=0.;
+        int32 Segment=INDEX_NONE;
+        for(int32 I=1;I<Points.Num();++I){
+            const FVector Near=FMath::ClosestPointOnSegment(Foot,Points[I-1],Points[I]);
+            const double Gap=FVector::DistSquared(Foot,Near);
+            if(Gap>=Best)continue;
+            Best=Gap;
+            Progress=Distance[I-1]+FVector::Dist(Points[I-1],Near);
+            Segment=I;
+        }
+        if(Segment==INDEX_NONE){
+            UE_LOG(LogTemp,Display,TEXT("SL_GUIDE off_route destination=%s"),Goal);
+            Stop();
+            P->ClientNotice(TEXT("Weg verlassen   ·   M öffnet die Karte"));
+            return;
+        }
+        if(FVector::Dist2D(Foot,Points.Last())<Route->ArrivalRadius && FMath::Abs(Foot.Z-Points.Last().Z)<45. &&
+           P->GetCharacterMovement()->IsMovingOnGround()){
+            UE_LOG(LogTemp,Display,TEXT("SL_GUIDE arrived destination=%s"),Goal);
+            Stop();
+            P->ClientNotice(FString::Printf(TEXT("Ziel erreicht   ·   %s"),Goal));
+            return;
+        }
+        // Look less than a metre ahead so the arrow turns inside each landing.
+        const double Ahead=FMath::Min(Progress+85.,Distance.Last());
+        while(Segment+1<Points.Num() && Distance[Segment]<Ahead)++Segment;
+        const double T=(Ahead-Distance[Segment-1])/(Distance[Segment]-Distance[Segment-1]);
+        const FVector Aim=FMath::Lerp(Points[Segment-1],Points[Segment],T);
+        Bearing=(Aim-Foot).Rotation().Yaw;
+        Metres=FMath::CeilToInt32((FVector::Dist(Aim,Foot)+Distance.Last()-Ahead)*.01);
+    }
+
+    void Start(ASLRunner* P,const FWalkRoute& Path,const TCHAR* Destination){
+        Walker=P;
+        Route=&Path;
+        Goal=Destination;
+        UE_LOG(LogTemp,Display,TEXT("SL_GUIDE start destination=%s metres=%.1f"),Goal,Path.Distance.Last()*.01);
         Update(P);
     }
 };

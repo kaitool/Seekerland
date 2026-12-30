@@ -165,7 +165,7 @@ def prepare_ground():
 
 
 def test():
-    for pattern in ("gtfs_test.py","editor_test.py"):
+    for pattern in ("gtfs_test.py","editor_test.py","runtime_test.py","region_stream_test.py"):
         command(sys.executable,"-B","-m","unittest","discover","-s","Tests","-p",pattern,"-v")
     folder = ROOT/"Saved/Tests"
     folder.mkdir(exist_ok=True,parents=True)
@@ -201,12 +201,45 @@ def play(duel):
     raise RuntimeError("No verified listen event within 5 minutes. Host left open. Check " + str(log))
 
 
+def verify_survey_log(text):
+    """UE can exit cleanly even when the requested automation test failed."""
+    result = re.findall(r"Test Completed\. Result=\{([^}]+)\} Name=\{([^}]+)\} Path=\{([^}]+)\}", text)
+    if result != [("Success", "Survey", "Seekerland.Bern.Survey")]:
+        raise RuntimeError(f"Expected one successful Bern survey, got {result!r}")
+    start = "Test Started. Name={Survey} Path={Seekerland.Bern.Survey}"
+    if text.count("Test Started. Name=") != 1 or start not in text or text.count("Test Completed. Result=") != 1:
+        raise RuntimeError("Expected one complete survey run")
+    end = text.index("Test Completed. Result=")
+    counts = re.findall(r"Automation Test Queue Empty (\d+) tests performed\.", text)
+    if counts != ["1"] or end > text.index("Automation Test Queue Empty 1 tests performed."):
+        raise RuntimeError("Missing or inconsistent test count at end of survey")
+    fields = "declared indexed required ready loaded owners registered surfaces blocking".split()
+    pattern = r"\bSL_SURVEY " + " ".join(key + r"=(\d+)" for key in fields) + r"\b"
+    matches = list(re.finditer(pattern, text))
+    if len(matches) != 1 or not text.index(start) < matches[0].start() < end:
+        raise RuntimeError("Missing, repeated or misplaced survey counters")
+    values = tuple(map(int, matches[0].groups()))
+    declared, indexed, required, ready, loaded, owners, registered, surfaces, blocking = values
+    if not (0 < required == ready <= loaded <= indexed == declared and
+            loaded == owners == registered == surfaces == blocking):
+        raise RuntimeError("Inconsistent survey counters " + str(dict(zip(fields, values))))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action",choices=["doctor","stage","test","compile","prepare-ground","setup","solo","duel","smoke","package"])
+    parser.add_argument("action",choices=["doctor","stage","test","compile","prepare-ground","setup","solo","duel","smoke","package","check-survey-log"])
+    parser.add_argument("--log",type=Path,help="Existing automation log for check-survey-log")
     parser.add_argument("--legacy",type=Path,help="Existing read-only Bern project root instead of downloading survey data")
     parser.add_argument("--full",action="store_true",help="Stage all 128 padded cells")
     args = parser.parse_args()
+    if args.action == "check-survey-log":
+        if not args.log:
+            parser.error("check-survey-log requires --log")
+        verify_survey_log(args.log.read_text(errors="replace"))
+        print("Seekerland.Bern.Survey passed")
+        return
+    if args.log:
+        parser.error("--log is only valid for check-survey-log")
     if args.legacy:
         args.legacy = args.legacy.expanduser().resolve(strict=True)
     if args.action == "stage":
@@ -234,9 +267,10 @@ def main():
         command(EDITOR,PROJECT,MAP_URL,"-game","-unattended","-nop4","-nosplash",
                 "-ExecCmds=Automation RunTests Seekerland.Bern.Survey",
                 "-TestExit=Automation Test Queue Empty","-abslog="+str(log))
-        text = log.read_text(errors="replace")
-        if not any("Result={Success}" in line and "Seekerland.Bern.Survey" in line for line in text.splitlines()):
-            raise RuntimeError("No successful automation result. Review " + str(log))
+        try:
+            verify_survey_log(log.read_text(errors="replace"))
+        except RuntimeError as exc:
+            raise RuntimeError(f"{exc}. Review {log}") from exc
         return
     if args.action in ("duel","solo"):
         return play(args.action=="duel")

@@ -85,6 +85,17 @@ void Wildhain()
     for(double X:{-13.,1354.}){
         const V A(X,X<0?88.:109.,X<0?5175.:5171.),B(637,108,5598);
         Face(PaleStone,A,B,B-V(0,0,23),A-V(0,0,23),V::RightVector);
+        // The surveyed roof is one-sided. Return the lining from behind
+        // the barge board to just inside the gable, below the roof skin.
+        const V Drop(0,0,17),Return(A.X,-2,A.Z);
+        Face(PaleStone,A-Drop,B-Drop,V(B.X,-2,B.Z)-Drop,Return-Drop,-V::UpVector);
+        if(X>0.){
+            // Continue behind the gable, without drawing two overlapping
+            // soffits at the corner. Follow the measured west drip edge.
+            const V End(1357.6,-2341.5,5170);
+            const V Inset(-120,0,120.*(B.Z-A.Z)/(A.X-B.X));
+            Face(PaleStone,Return-Drop,End-Drop,End+Inset-Drop,Return+Inset-Drop,-V::UpVector);
+        }
         Rod(Zinc,A+V(0,2,1),B+V(0,2,1),3.2,5);
         for(double T:{.19,.77}){
             const V Q=A+(B-A)*T;

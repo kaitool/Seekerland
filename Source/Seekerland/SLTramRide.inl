@@ -250,7 +250,10 @@ bool Update(ASLRunner* P,APlayerController* PC,UWorld* W)
             }
         }
         if(!Choice){
-            if(Use)P->ClientNotice(TEXT("ÖV   ·   Auf der Karte eine Haltestelle wählen"));
+            if(Use){
+                P->ClientNotice(TEXT("Zum Halt   ·   M > ÖV   ·   6 Wander   7 Sulgenau"));
+                UE_LOG(LogTemp,Display,TEXT("SL_BOARD outside stop_area=0"));
+            }
             return false;
         }
         const int Ticket=Choice->Number()*10+StopId;
@@ -262,7 +265,11 @@ bool Update(ASLRunner* P,APlayerController* PC,UWorld* W)
             const TCHAR* Hint=Edge<0.?TEXT("Zum gegenüberliegenden Perron"):
                               Edge<HullEdge?TEXT("Gleis freihalten"):TEXT("Zur markierten Tür");
             J.Tip=FString::Printf(TEXT("%d   %s  ·  %s  ·  %d m"),Choice->Number(),Choice->Name(StopId),Hint,Metres);
-            if(Use)P->ClientNotice(J.Tip);
+            if(Use){
+                P->ClientNotice(J.Tip);
+                UE_LOG(LogTemp,Display,TEXT("SL_BOARD approach line=%d stop=%d metres=%d side_cm=%.0f"),
+                    Choice->Number(),StopId,Metres,Edge);
+            }
             return false;
         }
         if(Queued!=Use){

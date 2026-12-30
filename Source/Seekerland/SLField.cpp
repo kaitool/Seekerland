@@ -937,6 +937,8 @@ void ASLFieldState::PostInitializeComponents()
                               Surface(TEXT("M_BernClayRoof")), Masonry, RoadFinish, Marking, Sidewalk, Setts, Panes);
     if (bSurveyLoaded)
     {
+        // Standalone has no lobby. Draw the correct HUD even before GameMode's first tick.
+        if(GetNetMode()==NM_Standalone)Phase=ESLRound::Explore;
         // Keep bright skies within the cached lighting range without changing camera exposure.
         if(FApp::CanEverRender() && !GIsEditor)
             if(auto* Cache=IConsoleManager::Get().FindConsoleVariable(TEXT("r.EyeAdaptation.CachedLightingPreExposure")))
@@ -1310,6 +1312,8 @@ namespace SLPlaces
         TWeakObjectPtr<APlayerController> Owner;
         TArray<int> Order;
         int Sort=0,Offset=0,Hovered=INDEX_NONE,TabHit=INDEX_NONE,ArrowHit=0;
+        int KeyRow=INDEX_NONE;
+        FVector2D LastMouse=FVector2D(-1.,-1.);
         bool CloseHit=false,BusHit=false,WasVisible=false;
         int SharedLine=3,LineHit=INDEX_NONE;
         double RetryUntil=0.,NextProbe=0.;
@@ -1336,9 +1340,30 @@ namespace SLPlaces
             {{{14340.86,-17197.92,3191.83},-18.26,TEXT("Gerechtigkeitsgasse West"),-4.},TEXT("Unter den Lauben nach Osten"),EWalkPath::Direct},
             {{{15350.90,-17531.26,3159.59},161.74,TEXT("Gerechtigkeitsgasse Ost"),-4.},TEXT("Nach Westen zum Schaukasten"),EWalkPath::Direct},
             {{{-115537,-18939,4748},164.46,TEXT("Welle · Gleis 3/4"),-18.},TEXT("Zum Perron  ·  38 Stufen abwärts"),EWalkPath::Welle},
-            {{{-117714,-18333,4090},-15.54,TEXT("Gleis 3/4"),9.},TEXT("Zur Welle  ·  38 Stufen aufwärts"),EWalkPath::Welle}
+            {{{-117714,-18333,4090},-15.54,TEXT("Gleis 3/4"),9.},TEXT("Zur Welle  ·  38 Stufen aufwärts"),EWalkPath::Welle},
+            {{{-120358.24,65808.33,2052},83.04,TEXT("Café Sulgenau"),-5.},TEXT("Durch die Tür zum Bus 19"),EWalkPath::Sulgenau},
+            {{{-121153.26,67884.96,2056},-113.43,TEXT("Sulgenau · Bus 19"),-5.},TEXT("Am Wartehaus vorbei ins Café"),EWalkPath::Sulgenau},
+            {{{-88013,-17978,4158.2},-106.28,TEXT("Bahnhofplatz"),-8.},TEXT("Über das Bollwerk zur Reitschule"),EWalkPath::Reitschule},
+            {{{-81997,-67590,3390},10.79,TEXT("Reitschule"),-8.},TEXT("Vom Tor zurück zum Bahnhofplatz"),EWalkPath::Reitschule}
         };
-        static_assert(UE_ARRAY_COUNT(Walks)==Rows && Rows%2==0);
+        static_assert(UE_ARRAY_COUNT(Walks)%2==0 && Rows%2==0);
+        const FWalk& Walk(int Row)const{return Walks[Offset+Row];}
+        const FWalkRoute& RouteFor(int Row)const{
+            // Built only on first use. The guide can keep a reference while
+            // the atlas is closed, independently of the visible page.
+            static const TArray<FWalkRoute> Routes=[](){
+                TArray<FWalkRoute> Result;
+                Result.Reserve(UE_ARRAY_COUNT(Walks));
+                for(int I=0;I<int(UE_ARRAY_COUNT(Walks));++I)
+                    Result.Emplace(Walks[I].Start,Walks[I^1].Start,Walks[I].Path);
+                return Result;
+            }();
+            return Routes[Offset+Row];
+        }
+        int ActiveRow()const{
+            if(Pending!=INDEX_NONE)return Order.IndexOfByKey(Pending)-Offset;
+            return KeyRow==INDEX_NONE ? Hovered : KeyRow;
+        }
         static constexpr const TCHAR* TramStops[]={TEXT("Tramperron"),TEXT("Hirschengraben"),
             TEXT("Kocherpark"),TEXT("Hasler"),TEXT("Eigerplatz"),TEXT("Wander"),TEXT("Sulgenau"),TEXT("Tramremise Weissenbühl")};
         // The neighbourhood viewpoints are across the road from the bus stops.
@@ -1356,7 +1381,7 @@ namespace SLPlaces
             return Run && Run->Car.IsValid()?Run.Get():nullptr;
         }
         FStop Destination(UWorld* W,int Row,double Side=292.,double Shift=0.)const{
-            if(Walking())return Walks[Row].Start;
+            if(Walking())return Walk(Row).Start;
             const FStop& Default=Stops[Order[Offset+Row]];
             auto* Service=Line(W,Row);
             if(!Service)return Default;
@@ -1373,7 +1398,7 @@ namespace SLPlaces
         bool Go(UWorld* W,APlayerController* PC,ASLRunner* P,int Target){
             const int Row=Order.IndexOfByKey(Target)-Offset;
             if(Row<0 || Row>=Visible())return false;
-            if(Walking())return Visit(W,PC,P,Target,&Walks[Row].Start);
+            if(Walking())return Visit(W,PC,P,Target,&Walk(Row).Start);
             if(Transit() && Row>=0 && Row<7){
                 const auto* Service=Line(W,Row);
                 if(!Service)return false;
@@ -1398,9 +1423,9 @@ namespace SLPlaces
             return Visit(W,PC,P,Target);
         }
         void Filter(int Kind,FVector Where){
-            Pending=INDEX_NONE;Sort=Kind;Offset=0;Order.Reset(Total);
+            Pending=KeyRow=INDEX_NONE;Sort=Kind;Offset=0;Order.Reset(Total);
             if(Walking()){
-                for(int I=0;I<Rows;++I)Order.Add(Total+I);
+                for(int I=0;I<int(UE_ARRAY_COUNT(Walks));++I)Order.Add(Total+I);
                 return;
             }
             if(Transit()){
@@ -1418,6 +1443,7 @@ namespace SLPlaces
         }
         void Move(int Step){
             const int N=Pages();
+            Pending=KeyRow=INDEX_NONE;
             if(N>0)Offset=Rows*((Offset/Rows+N+Step)%N);
         }
         void Layout(APlayerController* PC){
@@ -1441,6 +1467,8 @@ namespace SLPlaces
             int32 Width=0,Height=0;float MX=0.f,MY=0.f;
             PC->GetViewportSize(Width,Height);
             if(Width<=0 || Height<=0 || !PC->GetMousePosition(MX,MY))return;
+            const FVector2D Mouse(MX,MY);
+            if((LastMouse-Mouse).SizeSquared()>1.){LastMouse=Mouse;KeyRow=INDEX_NONE;}
             const float Scale=FMath::Min(Width/1000.f,Height/650.f);
             const double X=(MX-.5*Width)/Scale+500.,Y=(MY-.5*Height)/Scale+325.;
             for(int J=0;J<N;++J){
@@ -1468,7 +1496,7 @@ namespace SLPlaces
                 PC->bShowMouseCursor=WasVisible;
                 if(!WasVisible)PC->SetInputMode(FInputModeGameOnly());
             }
-            Owner.Reset();Pending=INDEX_NONE;Hovered=INDEX_NONE;
+            Owner.Reset();Pending=KeyRow=Hovered=INDEX_NONE;
 
         }
         bool Handle(ASLRunner* P,APlayerController* PC,UWorld* W){
@@ -1497,32 +1525,71 @@ namespace SLPlaces
 
                 Filter(TabHit,P->GetActorLocation());Layout(PC);return true;
             }
+            // Keep keyboard/controller travel in the local atlas. LAN uses its
+            // own map and server-side fare checks. A stale pointer must not
+            // override a keyboard choice while a landing is being retried.
+            const auto Press=[PC](const FKey& Key){return PC->WasInputKeyJustPressed(Key);};
+            const int TabStep=int(Press(EKeys::Right)||Press(EKeys::Gamepad_DPad_Right))-
+                              int(Press(EKeys::Left)||Press(EKeys::Gamepad_DPad_Left));
+            if(TabStep){
+                constexpr int Count=UE_ARRAY_COUNT(Tabs);
+                Filter((Sort+Count+TabStep)%Count,P->GetActorLocation());
+                Layout(PC);KeyRow=Visible()?0:INDEX_NONE;return true;
+            }
             if(Click && Transit() && LineHit!=INDEX_NONE){
                 Pending=INDEX_NONE; SharedLine=LineHit;
                 Layout(PC);return true;
+            }
+            if(Transit() && Press(EKeys::Zero)){
+                Pending=INDEX_NONE;SharedLine=SharedLine==3?9:3;Layout(PC);return true;
+            }
+            const int PageStep=int(Press(EKeys::PageDown))-int(Press(EKeys::PageUp));
+            if(Pages()>1 && PageStep){
+                Move(PageStep);Layout(PC);KeyRow=0;return true;
+            }
+            const int RowStep=int(Press(EKeys::Down)||Press(EKeys::Gamepad_DPad_Down))-
+                              int(Press(EKeys::Up)||Press(EKeys::Gamepad_DPad_Up));
+            if(RowStep && Visible()){
+                const int At=ActiveRow();
+                int Next=At==INDEX_NONE ? (RowStep>0 ? 0 : Visible()-1) : At+RowStep;
+                Pending=INDEX_NONE;
+                if(Next<0 || Next>=Visible()){
+                    Move(RowStep);Layout(PC);Next=RowStep>0?0:Visible()-1;
+                }
+                KeyRow=Next;
+                return true;
             }
             const int Turn=Pages()<=1?0:Click?ArrowHit:int(PC->WasInputKeyJustPressed(EKeys::MouseScrollDown))-
                 int(PC->WasInputKeyJustPressed(EKeys::MouseScrollUp));
             if(Turn){Pending=INDEX_NONE;Move(Turn);Layout(PC);return true;}
             const double Now=W->GetRealTimeSeconds();
+            static const FKey Digits[]={EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,
+                                       EKeys::Five,EKeys::Six,EKeys::Seven,EKeys::Eight};
+            static_assert(UE_ARRAY_COUNT(Digits)==Rows);
+            int Pick=INDEX_NONE;
+            if(Press(EKeys::Enter) || Press(EKeys::Gamepad_FaceButton_Bottom))Pick=ActiveRow();
+            for(int J=0;J<Visible();++J)if(Press(Digits[J])){Pick=J;break;}
             if(Click && Hovered!=INDEX_NONE){
+                KeyRow=INDEX_NONE;
                 const int Place=Order[Offset+Hovered];
                 if(BusHit){
                     Filter(Timetable,P->GetActorLocation());
                     Layout(PC);
                 }
                 Pending=Place;RetryUntil=Now+3.;NextProbe=Now;
+            }else if(Pick>=0 && Pick<Visible()){
+                KeyRow=Pick;Pending=Order[Offset+Pick];RetryUntil=Now+3.;NextProbe=Now;
             }
             if(Pending==INDEX_NONE)return false;
             if(Now>=NextProbe){
                 const int Target=Pending;
                 if(Go(W,PC,P,Target)){
-                    const int Row=Order.IndexOfByKey(Target);
+                    const int Row=Order.IndexOfByKey(Target)-Offset;
                     const auto* Service=Line(W,Row);
                     FString Arrival;
                     if(Walking()){
-                        Guide.Start(P,Walks[Row].Start,Walks[Row^1].Start,Walks[Row].Path);
-                        Arrival=Walks[Row].Direction;
+                        Guide.Start(P,RouteFor(Row),Walk(Row^1).Start.Name);
+                        Arrival=Walk(Row).Direction;
                     }else if(Service){
                         const int StopId=Row<5?Row:Row-5;
                         const bool Open=Service->AtDoor() && Service->Here==StopId;
@@ -1533,6 +1600,7 @@ namespace SLPlaces
                 }
                 NextProbe=Now+.24;
                 if(Now>=RetryUntil){
+                    UE_LOG(LogTemp,Warning,TEXT("SL_ATLAS blocked tab=%d page=%d destination=%d"),Sort,1+Offset/Rows,Target);
                     Pending=INDEX_NONE;
                     P->ClientNotice(TEXT("Ziel blockiert · anderen Ort wählen"));
                 }
@@ -1554,6 +1622,9 @@ namespace SLPlaces
             Tram::Leave(Tram::Trip,PC,Tram::Trip.Return);
         }
         if(!Player || Player->bJoinAddress){
+#if !UE_BUILD_SHIPPING
+            Trial.Cancel();
+#endif
             Tram::CancelWaiting(World);
             Atlas.Guide.Stop();
             if(Atlas.Owner.IsValid() && Atlas.Owner->GetWorld()==World)Atlas.Release();
@@ -1561,15 +1632,15 @@ namespace SLPlaces
         }
 #if !UE_BUILD_SHIPPING
         static const bool ReitRun=FParse::Param(FCommandLine::Get(),TEXT("SLReitTest")) ||
+            FParse::Param(FCommandLine::Get(),TEXT("SLReitWalkOnly")) ||
             FParse::Param(FCommandLine::Get(),TEXT("SLReitschule"));
         if(ReitRun && World->WorldType==EWorldType::Game && World->GetNetMode()==NM_Standalone &&
            Field->Phase==ESLRound::Explore && World->GetMapName().EndsWith(TEXT("Bern"))){
-            static FReitWalk Trial;
             if(Trial.Tick(Player,PC,World)){
                 SLLanes::Ride::Nearest(SLLanes::Ride::Session(World),World,Player);
                 return;
             }
-        }
+        }else Trial.Cancel();
 #endif
         if(World->GetNetMode()==NM_Standalone && Field->Phase==ESLRound::Explore){
             if(SLLanes::RecoverAtHospital(Player,PC,World)){
@@ -1611,6 +1682,9 @@ void ASLGameMode::Tick(float Dt)
     if (!Field || !Field->bSurveyLoaded || GetNetMode()!=NM_Standalone)
     {
         auto& Atlas=SLPlaces::Atlas;
+#if !UE_BUILD_SHIPPING
+        if(SLPlaces::Trial.Owner.IsValid() && SLPlaces::Trial.Owner->GetWorld()==GetWorld())SLPlaces::Trial.Cancel();
+#endif
         if(Atlas.Owner.IsValid() && Atlas.Owner->GetWorld()==GetWorld())Atlas.Release();
         if(!Field || !Field->bSurveyLoaded)return;
     }
@@ -1922,6 +1996,7 @@ void ASLHud::DrawHUD()
     if(Explore && P->bMap && P->bPhone && GetWorld()->GetNetMode()==NM_Standalone){
         const auto& Map=SLPlaces::Atlas;
         if(Map.Owner.Get()!=PlayerOwner || Map.Order.IsEmpty())return;
+        const int Selection=Map.ActiveRow();
         const float OX=(W-1000.f)*.5f,OY=(Canvas->SizeY/S-650.f)*.5f;
         const FLinearColor Base(.008f,.017f,.021f,1.f),Sea(.016f,.036f,.041f,1.f);
         const FLinearColor Accent(.20f,.91f,.66f,1.f),Pale(.53f,.68f,.69f),Focus(.044f,.115f,.115f);
@@ -1944,7 +2019,9 @@ void ASLHud::DrawHUD()
         Panel(23,19,954,610,Base);
         Panel(46,44,22,22,Red);Panel(56,48,3,14,White);Panel(50,54,15,3,White);
         Print(TEXT("BERN"),82,39,White,1.77f);
-        Print(FString::Printf(TEXT("%d Orte   /   Freies Erkunden"),Map.Total),180,47,Pale,1.02f);
+        Print(Map.Walking()?FString::Printf(TEXT("%d Wege   /   Hin und zurück"),Map.Order.Num()/2):
+              FString::Printf(TEXT("%d Orte   /   Freies Erkunden"),Map.Total),180,47,Pale,1.02f);
+        Print(TEXT("Pfeiltasten   Auswahl    ·    Eingabe   Los"),544,48,Pale,.85f);
         Panel(826,30,128,42,Map.CloseHit?Focus:Sea);
         Print(TEXT("Schliessen   M"),844,44,Map.CloseHit?Accent:White,.96f);
         Panel(46,79,468,502,Sea);
@@ -1981,7 +2058,20 @@ void ASLHud::DrawHUD()
                 const auto Now=Project(Service->Car->GetActorLocation());
                 Disc(Now,6.5f,Base);Disc(Now,4.f,Route);
             }
-        }else if(!Map.Walking()){
+        }else if(Map.Walking()){
+            // Draw the actual path under the numbered pins, even where its
+            // end points had to be spread apart to stay selectable.
+            for(int J=0;J<Map.Visible();J+=2){
+                const auto& Path=Map.RouteFor(J).Points;
+                const bool Chosen=Selection==J || Selection==J+1;
+                const FLinearColor Tint=Chosen?Accent:Pale;
+                FVector2D Prev=Map.Anchors[J];
+                auto Link=[&](FVector2D Next){
+                    Stroke(Prev,Next,Base,4.f);Stroke(Prev,Next,Tint,Chosen?2.5f:1.3f);Prev=Next;
+                };
+                for(int K=1;K<Path.Num();++K)Link(Project(Path[K]));
+            }
+        }else{
             Trace(FNorth::Neubrueck);Trace(FNorth::Schuetzenmatt);Trace(FNorth::BollwerkNord);
         }
         Panel(46,88,59,20,Base);Print(TEXT("NORD"),54,91,Pale,.85f);
@@ -2006,8 +2096,8 @@ void ASLHud::DrawHUD()
             const auto Stop=Map.Destination(GetWorld(),J);
             const auto* Service=Map.Line(GetWorld(),J);
             const auto Pin=Map.Pins[J];
-            const bool Active=Map.Hovered==J || Map.Pending==I;
-            const bool Paired=Map.Walking() && (Map.Hovered==(J^1) || Map.Pending==Map.Order[J^1]);
+            const bool Active=Selection==J;
+            const bool Paired=Map.Walking() && Selection==(J^1);
             const float Y=140.f+51.f*J;
             Panel(544,Y,410,47,Active?Focus:Sea);
             if(Active || Paired)Panel(544,Y,3,47,Active?Accent:Pale);
@@ -2034,13 +2124,16 @@ void ASLHud::DrawHUD()
                     FString::Printf(TEXT("Noch %d m bis zum Halt"),Service->MetresTo(StopId));
                 Print(Detail,590,Y+27,Arrived?Accent:Pale,.85f);
             }else if(Map.Walking()){
-                Print(Map.Walks[J].Direction,590,Y+27,Active?Accent:Pale,.85f);
+                const int Length=FMath::RoundToInt32(Map.RouteFor(J).Distance.Last()*.01);
+                const FString Detail=FString::Printf(TEXT("%d m   ·   %s"),Length,Map.Walk(J).Direction);
+                GetTextSize(Detail,TW,TH,nullptr,1.f);
+                Print(Detail,590,Y+27,Active?Accent:Pale,FMath::Min(.85f,280.f/FMath::Max(TW,1.f)));
             }else Print(FString::Printf(TEXT("%d m"),Metres),590,Y+27,Pale,.85f);
             Print(Map.Pending==I?TEXT("Lädt ..."):Active?TEXT("Los  >"):TEXT(">"),Active?883:928,Y+15,Active?Accent:Pale);
         }
         if(Map.Transit()){
             Print(TEXT("Bahnhof / Hirschengraben"),546,559,White,.94f);
-            Print(TEXT("Perron wählen, dann Halt anklicken"),546,578,Pale,.78f);
+            Print(TEXT("Taste 0   ·   Tramlinie wechseln"),546,578,Pale,.78f);
             for(int Number:{3,9}){
                 const int X=Number==3?786:874;
                 const bool Selected=Number==Map.SharedLine;
@@ -2048,17 +2141,15 @@ void ASLHud::DrawHUD()
                 Panel(X,558,80,36,Selected?Tint:Map.LineHit==Number?Focus:Sea);
                 Print(Number==3?TEXT("Tram 3"):TEXT("Tram 9"),X+13,568,Selected?Base:White,.98f);
             }
-        }else if(Map.Walking()){
-            Print(TEXT("Vier Wege in beide Richtungen"),546,559,White,.96f);
-            Print(TEXT("Start wählen und dem Pfeil folgen   ·   M beendet die Route"),546,579,Pale,.87f);
         }else{
             Panel(544,559,122,40,Map.ArrowHit<0?Focus:Sea);Panel(832,559,122,40,Map.ArrowHit>0?Focus:Sea);
             Print(TEXT("<   Zurück"),566,571,White);Print(TEXT("Weiter   >"),857,571,White);
             Print(FString::Printf(TEXT("%d   /   %d"),1+Map.Offset/Map.Rows,Map.Pages()),722,571,Pale);
         }
         if(P->NoticeUntil>GetWorld()->GetRealTimeSeconds())Print(P->Notice,46,595,Accent,.91f);
-        else if(Map.Walking())Print(TEXT("Der grüne Ring zeigt das andere Ende des Wegs."),46,595,Pale,.92f);
-        else Print(Map.Transit()?TEXT("T   Einstieg / Ausstieg     E   Sitzen     C   Fenster"):TEXT("Ort oder Nummer anklicken   ·   Mausrad blättert"),46,595,Pale,.92f);
+        else if(Map.Walking())Print(FString::Printf(TEXT("1 bis %d   Start    ·    Grüner Ring   Ziel    ·    Bild auf / ab   Blättern"),Map.Visible()),46,595,Pale,.85f);
+        else if(Map.Transit())Print(TEXT("1 bis 8   Halt     T   Einstieg / Ausstieg     E   Sitzen     C   Fenster"),46,595,Pale,.85f);
+        else Print(FString::Printf(TEXT("1 bis %d   Ort wählen    ·    Mausrad oder Bild auf / ab   Blättern"),Map.Visible()),46,595,Pale,.85f);
         Print(TEXT("© swisstopo"),872,606,Pale,.72f);
         return;
     }
@@ -2130,19 +2221,22 @@ void ASLHud::DrawHUD()
             if(!Tip.IsEmpty()){
                 DrawRect(Ink,18*S,76*S,(Driving?512:315)*S,34*S);
                 Label(Tip,30,85,.96f,White);
-            }else if(const auto& Walk=SLPlaces::Atlas.Guide; Tram.Tip.IsEmpty() && Walk.Walker.Get()==P){
+            }
+            if(const auto& Walk=SLPlaces::Atlas.Guide; !Driving && Walk.Walker.Get()==P){
+                // The stop, seat and temporary arrival hints use three separate rows.
+                const float WalkY=(!Tram.Tip.IsEmpty() || !Tip.IsEmpty())?206.f:76.f;
                 const double Angle=FMath::DegreesToRadians(Walk.Bearing-P->GetControlRotation().Yaw);
                 const FVector2D Forward(FMath::Sin(Angle),-FMath::Cos(Angle)),Side(-Forward.Y,Forward.X);
-                const FVector2D Centre(37,93),Point=Centre+Forward*10.;
+                const FVector2D Centre(37,WalkY+17),Point=Centre+Forward*10.;
                 const FLinearColor Mint(.20f,.91f,.66f);
-                DrawRect(Ink,18*S,76*S,315*S,34*S);
+                DrawRect(Ink,18*S,WalkY*S,315*S,34*S);
                 for(double Sign:{-1.,1.}){
                     const FVector2D Wing=Centre+Side*(Sign*8.);
                     DrawLine(Wing.X*S,Wing.Y*S,Point.X*S,Point.Y*S,Mint,2.5f*S);
                 }
                 const FVector2D Tail=Centre-Forward*10.;
                 DrawLine(Tail.X*S,Tail.Y*S,Point.X*S,Point.Y*S,Mint,2.5f*S);
-                Label(FString::Printf(TEXT("%s   ·   %d m"),Walk.Goal,Walk.Metres),57,85,.92f,White);
+                Label(FString::Printf(TEXT("%s   ·   %d m"),Walk.Goal,Walk.Metres),57,WalkY+9,.92f,White);
             }
             if(Driving){
                 if(P->NoticeUntil>GetWorld()->GetRealTimeSeconds())Label(P->Notice,30,119,.94f,White);

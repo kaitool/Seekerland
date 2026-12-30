@@ -53,6 +53,10 @@
                FMath::Abs(.910017369*(Site.X+91077.)-.414570125*(Site.Y-114416.))<2.)continue;
             if(Site.Y>65414. && Site.Y<67371. &&
                FMath::Abs(Site.X+120647.-.1218*(Site.Y-66325.))<2.)continue;
+            // Five split bottom edges under the two houses behind the shelter.
+            // Leave the oblique returns and the next block to the generic trim.
+            if(Site.Y>67715. && Site.Y<69695. && N.X<-.98 &&
+               FMath::Abs(Site.X+120477.-(Site.Y-67715.)*241./1980.)<1.)continue;
 #elif defined(SL_QUARTIER_PORTAL)
             // Cut only the two coplanar street fronts at Sulgenau. The return walls,
             // shared partition, cellar, upper storeys and terrain remain as surveyed.
@@ -614,6 +618,155 @@
             QuartierProp(Herbarium[K%3],V(82+138*K,461-13*(K%3),VergeBase[K]),K%3==0?21.:K%3==1?38.:32.,K*137.,60.);
     }
 
+    // The two projecting stair bays and the 19.95 m wall behind the shelter
+    // are measured. Casements, shades and the two finishes are interpretations.
+    // Keep the same material batches as the shops, with no additional colliders.
+    void SulgenStopHouses(){
+        auto StairBay=[&](V A,V B){
+            Frame(A,B);
+            const double C=Span*.5;
+            Box(WarmAshlar,1,Span-1,0,6,-48,1628);
+            Box(GraniteBase,2,Span-2,6,12,-48,68);
+            Box(Bronze,C-61,C+61,6,12,68,288);
+            for(double S:{-1.,1.}){
+                const double X=C+S*28.;
+                Box(DeepGlass,X-24,X+24,12,14,85,278);
+                Box(Brass,X-24,X+24,14,16,226,230);
+            }
+            for(int I=0;I<4;++I){
+                const double Z=365.+318.*I;
+                QuartierWindow(C,7,Z,95,197,2,6+I);
+                Box(WarmAshlar,0,Span,6,16,Z-40,Z-31);
+            }
+            Box(Zinc,0,Span,3,28,1623,1632);
+        };
+        StairBay(V(-120884,65161,2040),V(-120862,65345,2040));
+        StairBay(V(-120604,67464,2040),V(-120582,67645,2040));
+
+        Frame(V(-120477,67715,2040),V(-120236,69695,2040));
+        const double Joint=(V(-120365,68637,2040)-Origin)|Along;
+        for(int House=0;House<2;++House){
+            const double L=House?Joint:0.,R=House?Span:Joint;
+            PlasterSkin(House?PaintedPlaster:AgedLime,L,R,3,42,1698,44);
+            Box(GraniteBase,L+1,R-1,0,9,-85,47);
+            Box(WarmAshlar,L+1,R-1,3,17,47,58);
+            Box(WarmAshlar,L+1,R-1,3,22,330,352);
+            Box(Zinc,L+1,R-1,6,27,350,355);
+            Box(PaleStone,L+1,R-1,2,32,1669,1697);
+            Box(Zinc,L+1,R-1,29,36,1688,1703);
+            for(int Bay=0;Bay<4;++Bay){
+                const double X=L+(Bay+.5)*(R-L)*.25;
+                QuartierWindow(X,5,91,157,184,3,House*5+Bay,true);
+                for(int Row=0;Row<4;++Row){
+                    const int Seed=House*16+Bay*4+Row;
+                    const bool Rail=(Bay==1 || Bay==2) && (Row==1 || Row==2);
+                    const double Z=456.+Row*318.-(Rail?32.:0.);
+                    QuartierWindow(X,5,Z,128,Rail?223.:191.,2,Seed);
+                    // Folding shutters on one house, partly drawn fabric on the other.
+                    if(!House){
+                        for(double S:{-1.,1.}){
+                            const double U=X+S*87.;
+                            Box(Pine,U-17,U+17,4,11,Z,Z+(Rail?223.:191.));
+                            for(double H:{Z+27,Z+161})Box(Bronze,U-16,U+16,11,13,H,H+4);
+                        }
+                    }else if(Seed%3==0){
+                        const double H=Z+(Rail?223.:191.);
+                        Box(Canvas,X-66,X+66,15,18,H-43-12*Bay,H+3);
+                        Box(Oxblood,X-66,X+66,18,19,H-43-12*Bay,H-37-12*Bay);
+                    }
+                    if(Rail){
+                        for(int K=-5;K<=5;++K){
+                            const double U=X+K*12.;
+                            Face(Forged,V(U-1,25,Z),V(U+1,25,Z),V(U+1,25,Z+86),V(U-1,25,Z+86),V::RightVector);
+                        }
+                        Box(Forged,X-68,X+68,22,28,Z+85,Z+90);
+                        for(double S:{-1.,1.})Box(Forged,X+S*66-2,X+S*66+2,3,26,Z+85,Z+90);
+                    }
+                }
+            }
+        }
+        Rod(Zinc,V(Joint,14,-58),V(Joint,14,1672),5.,8);
+        for(int J=0;J<6;++J)Rod(Bronze,V(Joint,14,109+J*298),V(Joint,14,115+J*298),6.5,6);
+    }
+
+    // One counter top, with the serving area between the coffee machine
+    // and the two-shelf pastry case. Keep the existing aisle and door clear.
+    void SulgenCafeDetails(double Top){
+        // Painted dado and two framed prints on the end wall facing the door.
+        Box(Pine,18,20,-631,-13,12,116);
+        Box(Oak,18,23,-631,-13,116,121);
+        for(double Y:{-409.,-217.}){
+            Box(Oak,18,22,Y-74,Y+74,145,251);
+            Box(Canvas,22,22.5,Y-70,Y+70,149,247);
+            const bool Snow=Y< -300.;
+            // Overlapping ridges above the river, in the shop's two colours.
+            auto Band=[&](int Id,double D,double L,double R,double A,double B,double Base){
+                Face(Id,V(D,Y+L,Base),V(D,Y+R,Base),V(D,Y+R,B),V(D,Y+L,A),V::ForwardVector);
+            };
+            Band(Snow?Glass:Honey,23,-64,64,241,241,155);
+            Band(Snow?Canvas:Oxblood,23.5,-64,-15,180,228,156);
+            Band(Snow?Canvas:Oxblood,23.5,-15,64,228,181,156);
+            Band(Pine,24,-64,24,167,207,156);
+            Band(Pine,24,24,64,207,170,156);
+            Band(Snow?Honey:Brass,24.5,-64,64,161,161,155);
+        }
+
+        // Rails, panel divisions and toe plate sit flush with the oak front.
+        Box(Brass,73,591,-474,-472,Top-16,Top-12);
+        Box(Bronze,73,591,-474,-471,Top-108,Top-96);
+        for(int I=0;I<=6;++I){
+            const double X=76.+I*85.;
+            Box(WalnutSeat,X-3,X+3,-474,-471,Top-96,Top-16);
+        }
+        for(double H:{184.,276.})Box(Brass,94,568,-623,-621,H,H+4);
+        Box(Alloy,123,252,-517,-481,Top,Top+4);
+        for(double X:{150.,218.}){
+            Rod(Bronze,V(X,-504,Top+37),V(X,-504,Top+27),10.,14);
+            Rod(Recess,V(X,-504,Top+29),V(X+26,-485,Top+29),2.1,6);
+            Box(Brass,X-14,X+14,-510,-509,Top+42,Top+48);
+            for(double D:{-8.,0.,8.})Box(Canvas,X+D-2,X+D+2,-509,-508,Top+43,Top+47);
+        }
+        // A cup under one group head. The other is free.
+        Rod(Canvas,V(150,-502,Top+4),V(150,-502,Top+13),6.,14);
+        Rod(Bronze,V(150,-502,Top+13),V(150,-502,Top+13.4),5.,14);
+        Box(Pine,291,332,-532,-494,Top,Top+7);
+        Box(Recess,294,329,-529,-507,Top+7,Top+8);
+        Box(Canvas,299,324,-529,-526,Top+8,Top+17);
+        Rod(Brass,V(366,-515,Top),V(366,-515,Top+10),12.,16);
+        Rod(Bronze,V(366,-515,Top+10),V(366,-515,Top+10.4),10.,16);
+        for(int J=0;J<3;++J){
+            const V P(361+J*5,-514-J%2*4,Top+10.4);
+            Rod(J==1?Brass:Alloy,P,P+V(0,0,.5),2.,14);
+        }
+
+        constexpr double L=406.,R=574.,Back=-582.,Front=-486.;
+        Box(WalnutSeat,L,R,Back,Front,Top,Top+6);
+        Box(Brass,L,R,Back,Front,Top+56,Top+60);
+        for(double U:{L,R}){
+            for(double D:{Back,Front})Box(Bronze,U-2,U+2,D-2,D+2,Top+6,Top+56);
+            Face(ClearPane,V(U,Back,Top+6),V(U,Front,Top+6),V(U,Front,Top+56),V(U,Back,Top+56),
+                 U==L?-V::ForwardVector:V::ForwardVector);
+        }
+        Face(ClearPane,V(L,Front,Top+6),V(R,Front,Top+6),V(R,Front,Top+56),V(L,Front,Top+56),V::RightVector);
+        for(int Row=0;Row<2;++Row){
+            const double H=Top+8+Row*25.;
+            Box(Alloy,L+2,R-2,Back+2,Front-2,H-2,H);
+            for(int J=0;J<5;++J){
+                if(J==(Row?3:1))continue;
+                const double X=L+20.+J*32.,D=Front-26.-3.*((J+Row)%3);
+                if(Row){
+                    Rod(Honey,V(X,D,H),V(X,D,H+9),10.,14);
+                    Rod(Oxblood,V(X,D,H+9),V(X,D,H+10),7.,14);
+                }else{
+                    Box(Oak,X-10,X+10,D-13,D+13,H,H+10);
+                    Box(Canvas,X-10,X+10,D-13,D+13,H+10,H+13);
+                }
+            }
+            Box(Brass,R-33,R-4,Front-10,Front-8,H,H+11);
+            Box(Canvas,R-31,R-6,Front-8,Front-7,H+2,H+9);
+        }
+    }
+
     // Two playable interpretations behind the west-facing survey walls. Shop names
     // and interiors are fictional. The threshold follows the grade of each doorway.
     void SulgenRoom(double L,double R,bool Flowers){
@@ -717,10 +870,11 @@
             Box(Oak,72,592,-630,-474,Z,Z+102);
             Box(HonedLimestone,68,596,-632,-468,Z+102,Z+108);
             Box(Recess,94,568,-630,-623,184,280);
-            Letter(TEXT("Espresso     •     Café crème     •     Gipfeli"),V(331,-620,232),18,FColor(244,230,201));
+            Letter(TEXT("Espresso     /     Café crème     /     Gipfeli"),V(331,-620,232),18,FColor(244,230,201));
             Box(Alloy,116,259,-588,-516,Z+108,Z+166);
             Box(Oxblood,115,260,-516,-510,Z+144,Z+161);
             for(int I=0;I<5;++I)Rod(Canvas,V(132+27*I,-555,Z+166),V(132+27*I,-555,Z+181),8.,14);
+            SulgenCafeDetails(Z+108);
             for(double X:{198.,502.}){
                 for(double S:{-1.,1.}){
                     const double U=X+S*84.;
@@ -783,7 +937,7 @@
                 }
             }
             Box(Bay?Pine:Bronze,L+35,R-35,6,23,310,368);
-            Letter(Bay?TEXT("BLUMEN   &   PFLANZEN"):TEXT("CAFÉ    •    SULGENAU"),V((L+R)*.5,24,339),35,FColor(238,224,198));
+            Letter(Bay?TEXT("BLUMEN   &   PFLANZEN"):TEXT("CAFÉ   SULGENAU"),V((L+R)*.5,24,339),35,FColor(238,224,198));
         }
         // Splayed shop-house bay, three glazed faces above both open portals.
         const V Edge[]={V(683,9,0),V(787,106,0),V(1064,106,0),V(1173,9,0)};
@@ -843,6 +997,7 @@
             Patina(TEXT("SillDrip_02"),V(X+57,27,39),62,46,11,.28);
         }
         Cycle(232,68,GreenCedar,-4.17,2.40);
+        SulgenStopHouses();
     }
 
     // Bärengraben. Reuse the original rim, climbing tree and stepped stone coordinates.

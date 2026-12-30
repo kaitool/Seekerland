@@ -1,177 +1,193 @@
 # Seekerland · Verstecken in Bern
 
-**Mac-Entwicklungsversion für zwei Personen im selben lokalen Netz**  
-Stand 29. Dezember 2026 · Unreal Engine 5.9 · Region Bern–Wabern
+**Freie Erkundung und LAN-Duell auf dem Mac** · Unreal Engine 5.9 · Bern–Wabern
+
+**Quellstand vom 30. Dezember 2026.** Für die jüngsten Änderungen stehen ein neuer Build und der Spieltest noch aus. Die Mac-App soll standardmässig im Fenster starten. Mit `-fullscreen` wählst du Vollbild.
+
+## Bern erkunden
+
+Du startest in der freien Erkundung. Mit **WASD** gehst du, mit der Maus schaust du dich um. Öffne mit **M** die Karte. Für einen ersten Spaziergang drückst du **←** und dann **1**. Du stehst oben an der Mattentreppe. Folge dem Pfeil hinunter zur Badgasse.
+
+### Die Karte bedienen
+
+Die Karte umfasst 3 × 3 km und 181 Orte. **M** öffnet immer den Reiter **Neueste**. Mit **←** und **→** wechselst du im Kreis zwischen **Neueste**, **Nähe**, **A – Z**, **ÖV** und **Wege**.
+
+- **↑** und **↓** markieren die vorherige oder nächste Zeile, auch über die Seitengrenze hinweg. **Eingabe** bringt dich zum markierten Ziel.
+- **1–8** wählen sofort die entsprechende Zeile auf der sichtbaren Seite. Du kannst auch eine Zeile oder einen Kartenpunkt anklicken.
+- Mit **Page Up** und **Page Down**, dem Mausrad oder den Schaltflächen **Zurück** und **Weiter** blätterst du seitenweise.
+- Bei der Ankunft schliesst sich die Karte. **M** schliesst sie auch ohne Ortswechsel. Alle Ortswechsel in der freien Erkundung sind kostenlos.
+
+Für ein bestimmtes Ziel wie **M → A – Z → Bahnhofhalle** öffnest du mit **M** die Karte, drückst zweimal **→** und wählst den Namen aus der alphabetischen Liste.
+
+### Zu Fuss mit Wegführung
+
+**M → Wege** zeigt pro Strecke zwei Startpunkte und die ungefähre Weglänge. Die erste Ziffer in der Tabelle steht für den Hinweg, die zweite für den Rückweg. Der grüne Ring markiert das Ziel. Du gehst selbst und siehst unterwegs die Richtung und die verbleibenden Meter. **M** beendet die Wegführung und öffnet die Karte. Ab vier Metern Abstand zum Weg endet die Führung mit dem Hinweis «Weg verlassen».
+
+| Seite | Zeilen | Strecke | Länge im Modell |
+| --- | --- | --- | ---: |
+| 1 | 1 / 2 | Mattentreppe oben ↔ Mattentreppe unten · 183 Stufen | 83 m |
+| 1 | 3 / 4 | Kramgasse West ↔ Kramgasse Ost | 10 m |
+| 1 | 5 / 6 | Gerechtigkeitsgasse West ↔ Gerechtigkeitsgasse Ost | 11 m |
+| 1 | 7 / 8 | Welle · Gleis 3/4 ↔ Gleis 3/4 · 38 Stufen | 24 m |
+| 2 | 1 / 2 | Café Sulgenau ↔ Sulgenau · Bus 19 | 31 m |
+| 2 | 3 / 4 | Bahnhofplatz ↔ Reitschule über das Bollwerk | 545 m |
+
+### Tram und Bus
+
+Unter **M → ÖV** siehst du, wie weit das Fahrzeug noch entfernt ist oder wann es abfährt. Wähle einen Halt, um direkt an die Haltekante zu gelangen.
+
+- **1** führt zum Bahnhof und **2** zum Hirschengraben. Vor der Auswahl wechselst du mit **0** zwischen Tram **3** und **9**. Die weiteren Halte der Linie 3 sind **3** Kocherpark, **4** Hasler und **5** Eigerplatz.
+- Für den Bus **19** wählst du **6** für **Wander** oder **7** für **Sulgenau**. In den Ortslisten bringt dich der Name ins Quartier und ein Klick auf **Bus 19** zur Haltestelle.
+- **8** führt zur **Tramremise Weissenbühl**. Dort kannst du die Ausstellung besuchen.
+
+Stell dich bei geschlossener Karte an die markierte Tür. Mit **T** steigst du ein, sobald die Tür offen ist. Ist das Fahrzeug noch unterwegs, merkt **T** den Einstieg vor. Warte an der Markierung oder drücke nochmals **T**, um die Vormerkung aufzuheben.
+
+Im Fahrzeug wechselst du mit **E** zwischen Sitzen und Stehen und mit **C** zur Fensteransicht. Während der Fahrt setzt oder löschst du mit **T** den Haltewunsch. Mit Haltewunsch steigst du am nächsten Halt automatisch aus, sobald der Weg frei ist. Bei offener Tür kannst du auch direkt mit **T** aussteigen. Danach steht dir die Karte wieder zur Verfügung.
+
+### Bewegung und Kamera
+
+- Mit **Shift + W** oder **X** sprintest du. Mit **Z** gehst du langsam. Die **Leertaste** löst den Sprung aus, in der Luft einen zweiten Sprung.
+- **G** duckt die Figur. Im Sprint rutschst du mit **G**. Bergab gleitest du weiter. Mit **A** und **D** lenkst du leicht nach, mit **S** bremst du. Die **Leertaste** beendet das Rutschen mit einem Sprung.
+- Mit **E** setzt du dich an eine freie Sitzstelle und stehst wieder auf. Im Stehen winkst du mit **Rückschritt** jemanden heran, mit **Punkt** stimmst du zu und mit **Komma** lehnst du ab. Bewegung beendet die Geste.
+- **C** wechselt die Kameradistanz, **R** richtet den Blick nach vorn, **H** blendet die Anzeigen ein oder aus und **L** wechselt zwischen Tag und Abend. **P** macht nach drei Sekunden ein Bildschirmfoto. In der Entwicklungsversion nimmt **F9** sofort ein Bild mit Oberfläche auf.
+
+### Die neue Karte prüfen
+
+Für den Weg durchs Café wählst du **M → Wege → Seite 2 → 1**. Geh durch die Tür, zwischen Baum und Menütafel hindurch und am Wartehaus vorbei zum Bus. Wähle für den Rückweg **M → Wege → Seite 2 → 2**. Schau über der Haltestelle zu den Fensterreihen, Storen und Geländern hinauf. Im Café steht eine Tasse unter dem Siebträger. Auf dem Tresen siehst du die Schale mit Münzen und die Gebäckvitrine. Zwei Bergbilder hängen über der grünen Wandverkleidung. Prüfe den Durchgang auch dann, wenn dir jemand entgegenkommt.
+
+Bei **M → A – Z → Wildhainweg 3** schau vom Trottoir unter den Giebel und die westliche Traufe. Die neuen Dachuntersichten folgen dem vermessenen Dach. Die Fassadendetails in Sulgenau und die Einrichtung im Café sind gestalterische Ergänzungen.
+
+| Rundgang | Einstieg über M → A – Z | Worauf du achten kannst |
+| --- | --- | --- |
+| Bahnhof Bern | Neuengasse · Christoffelpassage | Folgt die Kamera am Treppenantritt unter die Decke? Ragt an den Podesten Gelände in die Stufen? |
+| Altstadt und Matte | Mattentreppe · Tychsteg | Prüfe Auf- und Abstieg. Achte auf Stufen, an denen die Figur hängen bleibt, und auf sichtbare Spalten zum Boden. |
+| Weissenbühl | Weissenbühl · Perron 2 | Prüfe die Mauer am Hang und den Abstand der Kamera zur ersten Dachstütze. |
+| Marzili | Marziliufer · Dampfzentrale · Maschinenhalle | Folge dem Wasser unter die Brücke. Vergleiche die Reflexe auf den Fenstern und die Flecken am Sockel bei beiden Lichtstimmungen mit **L**. |
+
+## LAN-Duell zu zweit
 
 Du bist gleichzeitig auf der Suche und auf der Flucht. Willst du für eine Fahrt deinen Standort verraten? Ein Selfie bringt dir das erste Billett. Vielleicht erkennt dein Gegenüber im Hintergrund das Münster.
 
-## Die neue Karte prüfen
+### Eine Partie starten
 
-Die Karte umfasst einen 3 × 3 km grossen Ausschnitt von Bern bis Wabern. **M** öffnet die Karte. In der freien Erkundung kannst du mit **←** und **→** zwischen fünf Seiten wechseln. Nach jedem Ortswechsel schliesst sich die Karte. Die Kürzel in der folgenden Tabelle gelten bei offener Karte.
-
-| Rundgang | Einstieg | Woran du Fehler erkennst |
-| --- | --- | --- |
-| Bahnhof Bern | **Shift + Alt + V** für die Neuengasse, **Alt + 0** für die Christoffelpassage | Die Kamera soll am Treppenantritt unter die Decke folgen. An den Podesten darf kein Stück Terrain in die Stufen ragen. |
-| Altstadt und Matte | **Alt + 2** für die Mattentreppe, **Alt + Y** für den Tychsteg | Prüfe Auf- und Abstieg. Achte auf Stufen, an denen die Figur hängen bleibt, und auf sichtbare Spalten zum Boden. |
-| Weissenbühl | **Z + 1** für den Vorplatz, **Z + 2** für das Gegenperron | Prüfe die Mauer am Hang und den Abstand der Kamera zur ersten Dachstütze. |
-| Marzili | **Z + 7** für den Uferweg, **Z + 5** für den Giebel, **Z + 0** für die Maschinenhalle | Folge dem Wasser unter die Brücke. Vergleiche die Reflexe auf den Fenstern und die Flecken am Sockel bei beiden Lichtstimmungen mit **L**. |
-
-Bei einem lokalen Update bleiben die Ordner **Content**, **Plugins** und **Saved** erhalten. Die Änderungen betreffen vier Dateien in **Source/Seekerland**, dazu **Config/DefaultEditor.ini**, **Tests/riverside_test.py** und **README.md**. Der öffentliche Quellstand enthält keine regionalen Binärdaten oder lizenzierten Modelle. Die 42 zusätzlichen Einträge in der Paketliste gegenüber `b88aa95` umfassen unter anderem Gräser, Felsstücke, Lampen, Leitungen, Glas und Oberflächen mit Gebrauchsspuren.
-
-## Eine Partie starten
-
-1. Öffnet auf beiden Macs denselben Build. Die bisherige App unter **Saved/StagedBuilds/Mac/Seekerland.app** enthält die jüngsten Kartenänderungen noch nicht. Sie bleibt als spielbare Reserve erhalten, bis ein frischer Build aus diesem Quellstand getestet ist. Ihr startet in der freien Erkundung, bis ihr eine LAN-Partie eröffnet oder beitretet.
-2. Eine Person drückt **K** und wartet, bis das Spiel auf den zweiten Teilnehmer wartet. Die lokale IPv4-Adresse des Hosts steht in macOS unter Systemeinstellungen → Netzwerk → aktive Verbindung → Details → TCP/IP.
+1. Öffnet auf beiden Macs denselben Build im selben lokalen Netz. Schliesst Karte und Telefon.
+2. Eine Person drückt **K** und wartet auf die zweite Person. Die lokale IPv4-Adresse des Hosts steht in macOS unter Systemeinstellungen → Netzwerk → aktive Verbindung → Details → TCP/IP.
 3. Die andere Person drückt **J**, tippt die lokale IPv4 mit Punkten ein und bestätigt mit **Eingabe**. J bricht die Eingabe ab. Verwendet die Zahlenreihe. Das Spiel nutzt den Unreal-Standardport 7777. Es gibt keine öffentliche Spielersuche. Nutzt ein vertrauenswürdiges lokales Netz.
 4. Sobald beide Figuren bereit sind, beginnt die Runde mit 20 Sekunden Schutzzeit. Danach kannst du die andere Person im Sichtfeld aus höchstens 5,5 Metern mit **F** fangen. Wände blockieren den Zugriff. Ein Fang beendet das Duell. **O** verlässt die Partie.
 
 Du hast fünf Herzen. Die Zone beginnt nach einer Minute zu schrumpfen. Alle 20 Sekunden ausserhalb der Zone kostet es dich ein Herz. Wer übrig bleibt, gewinnt. Ist nach drei Stunden niemand ausgeschieden, endet das Duell unentschieden. Wiederverbinden ist in dieser Version noch nicht möglich.
 
-## Mit Informationen bezahlen
+### Mit Informationen bezahlen
 
 - **Tab** öffnet das Telefon. Mit ↑ und ↓ wählst du einen von zehn Hinweisen und mit Eingabe gibst du ihn gegen Spiel-Franken weiter. ← und → blättern durch empfangene Nachrichten. Der Host berechnet den Betrag und die Sperrzeit.
 - **Selfie** bringt CHF 10, mit zehn Minuten Pause. Der Host fotografiert die Spielfigur und ihre Umgebung. Scheitert die Aufnahme, gibt es keine Gutschrift.
 - **Kanton** bringt CHF 30, mit 20 Minuten Pause. Aktuell liegt die ganze Karte im Kanton Bern. Dieser Hinweis verrät daher sehr wenig.
 - **Live-Ort** bringt CHF 55. Für zehn Minuten sieht die Gegenseite deine aktuelle Position auf der Karte. Die Sperrzeit ab Aktivierung beträgt 15 Minuten.
-- **M** öffnet die Karte. 1 bis 9 lösen im Duell für CHF 10 eine sofortige Fahrt aus. Zwischen Fahrten liegen 75 Sekunden. Ein Ziel muss mindestens 50 Meter entfernt und innerhalb der Zone sein. Das Billett versetzt dich direkt zum Ziel. Tram und Strassenverkehr dienen der Stadtszene.
+- Während der Jagd öffnest du mit **M** die Karte und klickst mit der linken Maustaste auf eines der neun Fahrziele. Der Host prüft die Fahrt und zieht bei Erfolg CHF 10 ab. Falls du sitzt, steh vor der Fahrt auf. Das Ziel muss mindestens 50 Meter entfernt und mehr als fünf Meter innerhalb der Zone liegen. Zwischen Fahrten liegen 75 Sekunden. Das Billett versetzt dich direkt ans Ziel. Das Einsteigen mit **T** ist der freien Erkundung vorbehalten.
 - **U** kostet CHF 25 und gibt eine grobe Himmelsrichtung und die Distanz in 25-Meter-Schritten. Die andere Person wird gewarnt. Wartezeit 60 Sekunden. Fahrten und Peilungen sind während der Schutzzeit gesperrt.
-
-## Bern erkunden
-
-**WASD** bewegen · **Shift + W** oder **X** sprinten · **Leertaste** springen, in der Luft nochmals drücken für den Doppelsprung · **E** hinsetzen und aufstehen · **G** ducken oder im Sprint rutschen · **C** Kamera · **M** Karte · **H** Anzeigen · **L** Abendlicht · **F9** Bildschirmfoto. Die Ortswahl ist ausserhalb der Partie kostenlos.
-
-Drücke im Sprint kurz G, um zu rutschen. Bergab gleitest du weiter. Mit A und D lenkst du leicht nach, mit S bremst du ab. Die Leertaste beendet das Rutschen mit einem Sprung. Bei geringerem Tempo duckst du dich mit G. Mit Z gehst du langsam und siehst am Hang die kürzeren Schritte.
-
-| Taste | Ort |
-| --- | --- |
-| 1 | Münstergasse |
-| 2 | Münsterplattform und Kaffeestand |
-| 3 | Altstadt West |
-| 4 | Bundesplatz |
-| 5 | Bahnhofplatz |
-| 6 | Nydegg |
-| 7 | Aare beim Kirchenfeld |
-| 8 | Aare bei Wabern |
-| 9 | Wabern |
-| 0 | Aareweg West, nur in der freien Erkundung |
-| N | Mosesbrunnen, nur in der freien Erkundung |
-| I | Münsterplatz mit Blick auf die drei Portale, nur in der freien Erkundung |
-| T | Westfassade mit Südgiebel, nur in der freien Erkundung |
-| Y | Vom Brunnen zum Münster, nur in der freien Erkundung |
-| F1 / F2 | Bubenbergdenkmal / Widmannbrunnen in der freien Erkundung |
-| Rückschritt / Punkt / Komma | Im Stehen heranwinken, zustimmen oder ablehnen. Bewegung beendet die Geste. |
-| F3 | Schanzenbrücke mit Blick auf die Welle, nur in der freien Erkundung |
-| F4 | Passerelle der Welle, nur in der freien Erkundung |
-| F5 | Bahnhofplatz mit Blick zum Baldachin, nur in der freien Erkundung |
-| F6 | Am Aareweg oberhalb der Treppe, nur in der freien Erkundung |
-| F7 | Mitten in der Aare, nur in der freien Erkundung |
-| F8 | Tramhaltestelle am Bahnhof, freie Erkundung |
-| B | Bahnhofhalle mit Läden und Abfahrtstafeln, freie Erkundung |
-| V | Perron 1/2 auf der Seite der Welle, freie Erkundung |
 
 ## Quartiere erkunden
 
-Öffne mit **M** die Karte und halte **Shift** für die zweite Seite. Während einer Partie stehen dort nur die vereinbarten neun Fahrtziele zur Verfügung.
+Die folgenden Rundgänge gehören zur freien Erkundung. Alle Ortsnamen findest du unter **M → A – Z**.
 
-| Mit gedrückter Umschalttaste | Freie Erkundung |
+| Gegend | Ziele |
 | --- | --- |
-| 1 · 2 · 3 | Zytglogge · Kramgasse · Bärenplatz |
-| 4 · 5 · 6 | Untertorbrücke · Grosse Schanze · Helvetiaplatz |
-| 7 · 8 · 9 · 0 | Marzili · Mattenenge · Nydeggasse · Bärenpark |
-| N · I · T · Y | Eigerplatz · Rosengarten · Dählhölzli · Eichholz |
-| B · V | Monbijoubrücke · Dalmazibrücke |
+| Münster | Münstergasse · Münsterplattform · Mosesbrunnen · Münsterplatz · Westfassade · Brunnenblick |
+| Altstadt | Altstadt West · Bundesplatz · Zytglogge · Kramgasse · Bärenplatz |
+| Bahnhof | Bahnhofplatz · Baldachin · Tramperron · Bahnhofhalle · Perron 1 / 2 · Welle Bern · Schanzenbrücke |
+| Hirschengraben | Bubenbergdenkmal · Widmannbrunnen |
+| Nydegg und Matte | Nydegg · Untertorbrücke · Mattenenge · Nydeggasse · Bärenpark · Rosengarten |
+| Aare | Aareweg West, Aaretreppe, Aareschwimmen, Aare · Münsterblick, Aare · Wabern |
+| Brücken und Bäder | Monbijoubrücke · Dalmazibrücke · Marzili · Dählhölzli · Eichholz |
+| Weitere Quartiere | Grosse Schanze · Helvetiaplatz · Eigerplatz · Wabern |
 
-Der Mac-Build [676241e](https://github.com/kaitool/Seekerland/tree/676241e72d719b45271471a61fda88db6651e028) enthält 40 Ziele. Auf der Kramgasse läuft man unter den Lauben. Am Bundesplatz stehen die 26 Wasserdüsen im Plattenraster. In der Matte führen Treppen zur Aare. Beim Wechsel in den Abend mit **L** lassen sich die Wandleuchten und die Fensterwirkung vergleichen.
+Der frühere Stand [676241e](https://github.com/kaitool/Seekerland/tree/676241e72d719b45271471a61fda88db6651e028) umfasste 40 Ziele. Auf der Kramgasse läuft man unter den Lauben. Am Bundesplatz stehen die 26 Wasserdüsen im Plattenraster. In der Matte führen Treppen zur Aare. Beim Wechsel in den Abend mit **L** lassen sich die Wandleuchten und die Fensterwirkung vergleichen.
 
-### Weitere Arbeiten im Quellcode
+### Rathausplatz, Casinoplatz und Hasler
 
-Die zusätzlichen Ziele erfordern einen neuen Build. **Shift + F1** zeigt die Freitreppe des Rathauses mit dem Vennerbrunnen. **Shift + F2** führt zum Casinoplatz mit den drei Durchgängen und dem zurückgesetzten Obergeschoss. **Shift + F3** führt zur Haltestelle Hasler. Die Linie 3 pendelt im Modell zwischen Kocherpark und Eigerplatz auf einem Gleis mit Zwischenhalt. Die zweite Schiene dient der Darstellung. Der Verlauf und die Zeiten sind angenähert.
+**M → A – Z → Rathausplatz** zeigt die Freitreppe des Rathauses mit dem Vennerbrunnen. Am **Casinoplatz** siehst du die drei Durchgänge und das zurückgesetzte Obergeschoss. Bei **Hasler** hält die Linie 3 zwischen Kocherpark und Eigerplatz. Verlauf und Zeiten sind angenähert.
 
 Für die Ausarbeitung dienten die [Südfassade des Rathauses](https://www.sta.be.ch/de/start/themen/rathaus.html), die [Aussenansicht des Casinos](https://www.casinobern.ch/assets/lbwp-cdn/casinobern/files/1573555698/190920_casino_doku_354-haus-aussen.jpg) und die Strassenansichten von [Rathausplatz](https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=46.9483611,7.4522987&heading=20.2&pitch=11&fov=96) und [Hasler](https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=46.9439906,7.4322263&heading=144&pitch=1&fov=90) als Sichtreferenzen. Die Gebäudedaten bestimmen die Lage. Details wie Uhr, Brunnen und Geländer sind nach Sicht modelliert.
 
-**Weitere Ziele in der freien Erkundung**
+### Weitere Ziele in der freien Erkundung
 
-Öffne die Karte mit **M**. Halte **Shift** für die zweite oder **Alt** (am Mac **⌥**) für die dritte Seite. **Shift + Alt** zeigt die vierte Seite, **Z** die fünfte. Alternativ blätterst du mit den Pfeiltasten links und rechts und wählst das Ziel mit der eingeblendeten Taste. Bei geöffneter Karte stehen in der freien Erkundung 106 Ziele zur Wahl. **R** richtet die Kamera wieder in Blickrichtung der Figur aus. Im Mehrspielermodus gelten weiterhin die neun ursprünglichen Fahrziele.
+| Ziel unter A – Z | Worauf du achten kannst |
+| --- | --- |
+| Gerechtigkeitsgasse | Durchgang unter den Lauben und Blick auf die Waage am Brunnen |
+| Kleine Schanze | Musikpavillon, Sitzbank auf der Bühne und Gartencafé |
+| Marzilibad | Bahnmarkierungen im 50-Meter-Becken, Sprungturm und Garderobenzeile |
+| Mühlenplatz | Beide Brunnentröge und Abdeckung des Mattebachs |
+| Bärengraben | Rundgang auf der gekrümmten Mauer am alten Graben |
+| Inselplatz | Haltestelle der Linie 12, Veloführung und gedeckter Gehweg vor sitem-insel |
+| Mattentreppe | Von der Münsterplattform über vier Podeste hinunter zur Badgasse |
+| Kornhausplatz | Bogenreihe, Mittelteil, Kindlifresserbrunnen und Schienen zum Casinoplatz |
+| Eigerplatz Süd | Die Ladenzeile und der Rücksprung unter den zwölf Bürogeschossen |
+| Schwarzenburgstr. | Steigung und Quergefälle bis zur Weissensteinstrasse |
+| Laupenstrasse | Rundung des SUVA-Hauses, Mittelportal der Nummer 7 und Blick zum Hirschengraben |
+| Passage 49/50 | Von der Welle über die gedeckte Brücke zu den beiden Abgängen |
+| Schwellenmätteli | Von der Restaurantterrasse zum Wehr und zur Kiesinsel schauen |
+| Waisenhausplatz | Fassadenachsen des früheren Waisenhauses, Sommermöblierung und Holländerturm |
+| Christoffelpassage | Zwei Treppenläufe von der Halle Richtung Baldachin |
+| Einsteinhaus | Nummer 49 mit grossem Bogen, Geländer und Kellerzugang |
+| Simsonbrunnen | Löwenfigur und Blick entlang der Lauben |
+| Kreuzgassbrunnen | Geripptes Ovalbecken und Girlanden |
+| Tychsteg | Vom Holzsteg über den Kanal ins Mattequartier |
+| Erlacherhof | Vom Tor an der Junkerngasse in den Ehrenhof |
+| Bärenplatz Ost | Unter dem Haus zur Rückseite am Käfiggässchen |
+| Thunplatz | Wasserschloss mit halbrundem Becken und Kaskade |
+| Depot Eigerplatz | Torreihe, Schienenfächer und Vorhof-Garage |
+| Obergericht | Über die breite Treppe zu den vier Säulen |
+| Le Pavillon | Gartenseite mit Vordach und Lukarnen |
+| Schauplatzgasse | Eingangsfront des Bristol mit zwei Säulen und drei Balkonen |
+| Altes Tramdepot | Vom Vorplatz über die Freitreppe zum Eingang und rechts zur Aareterrasse |
+| Hotel City | Schräge Ecke, Lochsteinfelder, Dachfenster und Zebrastreifen |
+| Marzilibahn | Von der Hangseite zur Ausweiche mit beiden Wagen |
 
-| Taste bei offener Karte | Ort | Worauf du beim Rundgang achten kannst |
-| --- | --- | --- |
-| Shift + F4 | Gerechtigkeitsgasse | Durchgang unter den Lauben und Blick auf die Waage am Brunnen |
-| Shift + F5 | Kleine Schanze | Musikpavillon, Sitzbank auf der Bühne und Gartencafé |
-| Shift + F6 | Marzilibad | Bahnmarkierungen im 50-Meter-Becken, Sprungturm und Garderobenzeile |
-| Shift + F7 | Mühlenplatz | Beide Brunnentröge und Abdeckung des Mattebachs |
-| Shift + F8 | Bärengraben | Rundgang auf der gekrümmten Mauer am alten Graben |
-| Alt + 1 | Inselplatz | Haltestelle der Linie 12, Veloführung und gedeckter Gehweg vor sitem-insel |
-| Alt + 2 | Mattentreppe | Von der Münsterplattform über vier Podeste hinunter zur Badgasse |
-| Alt + 3 | Kornhausplatz | Bogenreihe, Mittelteil, Kindlifresserbrunnen und Schienen zum Casinoplatz |
-| Alt + 4 | Eigerplatz Süd | Die Ladenzeile und der Rücksprung unter den zwölf Bürogeschossen |
-| Alt + 5 | Schwarzenburgstrasse | Steigung und Quergefälle bis zur Weissensteinstrasse |
-| Alt + 6 | Laupenstrasse | Rundung des SUVA-Hauses, Mittelportal der Nummer 7 und Blick zum Hirschengraben |
-| Alt + 7 | Passage 49/50 | Von der Welle über die gedeckte Brücke zu den beiden Abgängen |
-| Alt + 8 | Schwellenmätteli | Von der Restaurantterrasse zum Wehr und zur Kiesinsel schauen |
-| Alt + 9 | Waisenhausplatz | Fassadenachsen des früheren Waisenhauses, Sommermöblierung und Holländerturm |
-| Alt + 0 | Christoffelpassage | Zwei Treppenläufe von der Halle Richtung Baldachin |
-| Alt + N | Einsteinhaus | Nummer 49 mit grossem Bogen, Geländer und Kellerzugang |
-| Alt + I | Simsonbrunnen | Löwenfigur und Blick entlang der Lauben |
-| Alt + T | Kreuzgassbrunnen | Geripptes Ovalbecken und Girlanden |
-| Alt + Y | Tychsteg | Vom Holzsteg über den Kanal ins Mattequartier |
-| Alt + B | Erlacherhof | Vom Tor an der Junkerngasse in den Ehrenhof |
-| Alt + V | Bärenplatz Ost | Unter dem Haus zur Rückseite am Käfiggässchen |
-| Alt + F1 | Thunplatz | Wasserschloss mit halbrundem Becken und Kaskade |
-| Alt + F2 | Depot Eigerplatz | Torreihe, Schienenfächer und Vorhof-Garage |
-| Alt + F3 | Obergericht | Über die breite Treppe zu den vier Säulen |
-| Alt + F4 | Le Pavillon | Gartenseite mit Vordach und Lukarnen |
-| Alt + F5 | Schauplatzgasse | Eingangsfront des Bristol mit zwei Säulen und drei Balkonen |
-| Alt + F6 | Altes Tramdepot | Vom Vorplatz über die Freitreppe zum Eingang und rechts zur Aareterrasse |
-| Alt + F7 | Hotel City | Schräge Ecke, Lochsteinfelder, Dachfenster und Zebrastreifen |
-| Alt + F8 | Marzilibahn | Von der Hangseite zur Ausweiche mit beiden Wagen |
+### Stadtspaziergänge
 
-**Stadtspaziergänge auf Seite 4**
+Die Ankunft berücksichtigt die Höhe und die Neigung des Bodens sowie die Grösse der Spielfigur. Der Blickwinkel ist für jedes Ziel separat gesetzt.
 
-Halte in der offenen Karte **Shift + Alt** und drücke die angegebene Taste. Im Spiel steht dafür **S+A**. Die Ankunft berücksichtigt jetzt die Höhe und die Neigung des Bodens sowie die tatsächliche Grösse der Spielfigur. Der Blickwinkel ist für jedes Ziel separat gesetzt.
+| Ziel unter A – Z | Worauf du achten kannst |
+| --- | --- |
+| Stadttheater | Drei Portalnischen, Balkone, sechs Kugelleuchten und die Stufen zum Kornhausplatz |
+| Kornhausbrücke | Übergang von 3,40 auf 2,80 m Achsabstand, Fachwerk, Querdrähte, Hängelampen und Obelisken |
+| Kommunikation | Museum für Kommunikation · Vom Hof am Lautsprecherturm vorbei zum blauen Vordach mit Auslage |
+| Naturmuseum | Naturhistorisches Museum · Zebrastreifen und geteilte Freitreppe unter dem vorspringenden Vortragssaal |
+| Wöschhüsi | Auskragendes Dach mit sichtbarer Untersicht, Rautenschmuck und kleiner Kanal |
+| Felsenburg | Vom Klösterlistutz zur Turmseite mit sechs ovalen Blenden |
+| Nationalbank | Gittertor, zwei Laternen, vier Säulen, Rundgiebel und Dachauge |
+| Kantonalbank | Fünf hohe Rundbogenfenster, zurückgesetzte Flügel und drei Fahnenmasten |
+| WKS | Storen und Glasbänder an der Schwarztorstrasse |
+| Hochschule 6 | Blick vom Vorplatz auf die gegliederte Front |
+| Blumenmarkt | Bepflanzte Tische am Bärenplatz |
+| Talstation | Uhr und Plakate an der Marzilibahn |
+| Bollwerk | Vom roten Velostreifen zum gestreiften Sonnenschutz an der Ecke |
+| Bauschacht | Zum Sichtfenster auf der Grossen Schanze |
+| Altenberg | Blick von der Untertorbrücke zu den Lukarnen auf der anderen Flussseite |
+| Neuengasse | Zwischen den beiden Rolltreppen hinunter zur Bahnhofshalle |
+| Unterführung | Vom unteren Gang über die 24 Stufen zum Bollwerk |
+| Schönausteg | Von der östlichen Rampe über den Holzbelag ans andere Aareufer |
+| Aarbergergasse | Rundbogenfenster der Hauptpost und die zwei Balkone gegenüber |
+| Schönauufer | Vom Pumpwerk zurück zum Schönausteg |
+| Passerelle | Rechts am Lift vorbei, oben über das Bollwerk zur Bahnhofsterrasse |
+| Pumpwerk | Zwei Wasserstrahlen an der gebogenen Bruchsteinmauer |
+| UniS | Velos, rote Stele, auskragendes Vordach und offene Fensterflügel |
+| Alpines Museum | Vom Café am Helvetiaplatz rechts um die Ecke zur Schulwarte |
 
-| Taste | Ziel | Worauf du achten kannst |
-| --- | --- | --- |
-| 1 | Stadttheater | Drei Portalnischen, Balkone, sechs Kugelleuchten und die Stufen zum Kornhausplatz |
-| 2 | Kornhausbrücke | Übergang von 3,40 auf 2,80 m Achsabstand, Fachwerk, Querdrähte, Hängelampen und Obelisken |
-| 3 | Museum für Kommunikation | Vom Hof am Lautsprecherturm vorbei zum blauen Vordach mit Auslage |
-| 4 | Naturhistorisches Museum | Zebrastreifen und geteilte Freitreppe unter dem vorspringenden Vortragssaal |
-| 5 | Wöschhüsi | Auskragendes Dach mit sichtbarer Untersicht, Rautenschmuck und kleiner Kanal |
-| 6 | Felsenburg | Vom Klösterlistutz zur Turmseite mit sechs ovalen Blenden |
-| 7 | Nationalbank | Gittertor, zwei Laternen, vier Säulen, Rundgiebel und Dachauge |
-| 8 | Kantonalbank | Fünf hohe Rundbogenfenster, zurückgesetzte Flügel und drei Fahnenmasten |
-| 9 | WKS | Storen und Glasbänder an der Schwarztorstrasse |
-| 0 | Hochschule 6 | Blick vom Vorplatz auf die gegliederte Front |
-| N | Blumenmarkt | Bepflanzte Tische am Bärenplatz |
-| I | Talstation | Uhr und Plakate an der Marzilibahn |
-| T | Bollwerk | Vom roten Velostreifen zum gestreiften Sonnenschutz an der Ecke |
-| Y | Bauschacht | Zum Sichtfenster auf der Grossen Schanze |
-| B | Altenberg | Blick von der Untertorbrücke zu den Lukarnen auf der anderen Flussseite |
-| V | Neuengasse | Zwischen den beiden Rolltreppen hinunter zur Bahnhofshalle |
-| F1 | Unterführung | Vom unteren Gang über die 24 Stufen zum Bollwerk |
-| F2 | Schönausteg | Von der östlichen Rampe über den Holzbelag ans andere Aareufer |
-| F3 | Aarbergergasse | Rundbogenfenster der Hauptpost und die zwei Balkone gegenüber |
-| F4 | Schönauufer | Vom Pumpwerk zurück zum Schönausteg |
-| F5 | Passerelle | Rechts am Lift vorbei, oben über das Bollwerk zur Bahnhofsterrasse |
-| F6 | Pumpwerk | Zwei Wasserstrahlen an der gebogenen Bruchsteinmauer |
-| F7 | UniS | Velos, rote Stele, auskragendes Vordach und offene Fensterflügel |
-| F8 | Alpines Museum | Vom Café am Helvetiaplatz rechts um die Ecke zur Schulwarte |
+### Vom Bahnhof Weissenbühl ans Wasser
 
-**Vom Bahnhof Weissenbühl ans Wasser**
-
-Drücke **M** und dann **←**, um direkt zur letzten Seite zu springen. Die Ziffern gelten auf dieser Seite auch ohne gehaltenes Z.
-
-| Taste | Ort | Rundgang |
-| --- | --- | --- |
-| 1 | Weissenbühl | Vom Vorplatz zum hölzernen Giebel mit Uhr und drei Stufen |
-| 2 | Perron 2 | Unter dem Dach entlang der Stützen über die Gleise zum Hausperron schauen |
-| 3 | Bahnhofinsel | Von der Einfahrt zur niedrigen Steinmauer und zur Haltestelle der Linie 28 |
-| 4 | Südbahnhofstrasse | Über den gelben Fussgängerstreifen und Richtung Wendeschlaufe |
-| 5 | Dampfzentrale | Südgiebel mit sechs Rundbögen, Storen und ausgefahrener Markise |
-| 6 | Haupteingang | Zum Schriftzug über dem Westportal und zur Foyerseite |
-| 7 | Marziliufer | Auf dem Uferweg an der Halle vorbei unter die Monbijoubrücke |
-| 8 | Kiesufer | Am Eichholz vom Wasser auf den flachen Randstreifen steigen |
-| 9 | Schulwarte | Über die Stufen zu den Fenstern und den Fahnen |
-| 0 | Maschinenhalle | Vom Fluss zu den hohen, unterteilten Hallenfenstern schauen |
+| Ziel unter A – Z | Rundgang |
+| --- | --- |
+| Weissenbühl | Vom Vorplatz zum hölzernen Giebel mit Uhr und drei Stufen |
+| Perron 2 | Unter dem Dach entlang der Stützen über die Gleise zum Hausperron schauen |
+| Bahnhofinsel | Von der Einfahrt zur niedrigen Steinmauer und zur Haltestelle der Linie 28 |
+| Südbahnhofstr. | Über den gelben Fussgängerstreifen und Richtung Wendeschlaufe |
+| Dampfzentrale | Südgiebel mit sechs Rundbögen, Storen und ausgefahrener Markise |
+| Haupteingang | Zum Schriftzug über dem Westportal und zur Foyerseite |
+| Marziliufer | Auf dem Uferweg an der Halle vorbei unter die Monbijoubrücke |
+| Kiesufer | Am Eichholz vom Wasser auf den flachen Randstreifen steigen |
+| Schulwarte | Über die Stufen zu den Fenstern und den Fahnen |
+| Maschinenhalle | Vom Fluss zu den hohen, unterteilten Hallenfenstern schauen |
 
 **Grenzen des Modells**
 
@@ -251,7 +267,7 @@ Mit `python3 -B Tests/riverside_test.py` werden bei vorhandener lokaler `region.
 
 ## Vom Bubenbergdenkmal zum Widmannbrunnen
 
-Starte in der freien Erkundung mit **F1**. Geh am Sockel vorbei und folge dem Mittelweg zwischen den beiden Baumreihen. Vier Passanten gehen hier in beide Richtungen. **E** setzt dich auf eine der acht seitlichen Bänke und lässt dich wieder aufstehen. Mit **F2** siehst du den Pavillon am anderen Ende der Allee. Die Tasten ändern die neun Reiseziele im Duell nicht.
+Starte bei **M → A – Z → Bubenbergdenkmal**. Geh am Sockel vorbei und folge dem Mittelweg zwischen den beiden Baumreihen. Vier Passanten gehen hier in beide Richtungen. Mit **E** setzt du dich auf eine der acht seitlichen Bänke und stehst wieder auf. Über **M → A – Z → Widmannbrunnen** erreichst du den Pavillon am anderen Ende der Allee.
 
 Die beiden Denkmäler sind von Hand modelliert. Die 25 Baumstandorte sind eine Schätzung aus den Oberflächenhöhen. Die Spitzahorne stehen hier für die Kastanien. Die Tramkurve ist zwischen Haltepunkten interpoliert. Das Café, die Standorte der parkierten Autos und die Laternen sind gestalterische Ergänzungen. Die abgestellten Fahrzeuge am Platz bleiben stehen. Auf der Schanzenbrücke fahren zwei Autos und zwei Velos.
 
@@ -259,13 +275,13 @@ Für den Bau werden die lokal lizenzierten Inhalte aus City Sample Buildings, Fr
 
 ## Vom Bahnhofplatz zur Welle
 
-Mit **5** blickst du zum Bahnhofseingang, mit **F5** zum Glasdach und mit **F8** zum Tramhalt. Das siebenteilige Tram pendelt auf rund 282 Metern zwischen Bahnhofplatz und Hirschengraben. Warte am Halt, wenn das Tram gerade unterwegs ist. In der freien Erkundung bremst es bei Hindernissen auf dem Gleis. Im Netz folgen Tram und Strassenverkehr der Serverzeit und blockieren den Weg nicht. Mitfahren ist noch nicht möglich.
+Mit **M → A – Z → Bahnhofplatz** blickst du zum Bahnhofseingang. Wähle in derselben Liste **Baldachin** für die Sicht aufs Glasdach oder **Tramperron** für den Blick zum Tramhalt. Zum Mitfahren wählst du **M → ÖV**, stellst mit **0** die gewünschte Linie ein und drückst **1** für den Bahnhof. Am Einstieg drückst du **T**. Im LAN-Duell folgen Tram und Strassenverkehr der Serverzeit.
 
-Vom Platz gelangst du durch die Glastüren ins Erdgeschoss. Auf beiden Seiten des mittleren Podests führen je eine feste Treppe und zwei nachgebildete Rolltreppen in die tiefere Halle. Die Rolltreppen stehen still. Dreh dich unten um, um die Kaffeebar unter dem Podest zu sehen. **B** bringt dich direkt in die Halle. Folge der blauen Tafel und gehe rechts am ovalen Informationsschalter vorbei die hintere Treppe hinauf. Die Seitengalerien sind auf dieser Höhe verbunden. Im Ostflügel führt eine weitere Treppe ins Obergeschoss.
+Vom Platz gelangst du durch die Glastüren ins Erdgeschoss. Auf beiden Seiten des mittleren Podests führen je eine feste Treppe und zwei nachgebildete Rolltreppen in die tiefere Halle. Die Rolltreppen stehen still. Dreh dich unten um, um die Kaffeebar unter dem Podest zu sehen. Direkt in die Halle gelangst du über **M → A – Z → Bahnhofhalle**. Folge der blauen Tafel und gehe rechts am ovalen Informationsschalter vorbei die hintere Treppe hinauf. Die Seitengalerien sind auf dieser Höhe verbunden. Im Ostflügel führt eine weitere Treppe ins Obergeschoss.
 
-**Zur Hauptunterführung** gehst du von **B** aus vor dem blauen Treffpunkt nach rechts. Bleib unten und geh zwischen den Läden und den Rolltreppen hindurch. Hinter den Treppen biegst du links zur blauen Gleistafel ab. Von dort führt die Unterführung unter sechs Perronbänder. Links zweigen die Aufgänge zu den Gleispaaren 1/2, 3/4, 5/6, 7/8, 9/10 und 12/13 ab. Im Spiel ist der Gang 147 Meter lang. Die Treppen folgen schräg den Höhen im Geländemodell. Lage und Gestaltung sind rekonstruiert. Am letzten Aufgang endet der Gang.
+**Zur Hauptunterführung** gehst du in der **Bahnhofhalle** vor dem blauen Treffpunkt nach rechts. Bleib unten und geh zwischen den Läden und den Rolltreppen hindurch. Hinter den Treppen biegst du links zur blauen Gleistafel ab. Von dort führt die Unterführung unter sechs Perronbänder. Links zweigen die Aufgänge zu den Gleispaaren 1/2, 3/4, 5/6, 7/8, 9/10 und 12/13 ab. Im Spiel ist der Gang 147 Meter lang. Die Treppen folgen schräg den Höhen im Geländemodell. Lage und Gestaltung sind rekonstruiert. Am letzten Aufgang endet der Gang.
 
-Hinter den Läden führt die südliche Verbindung zum Perron 1/2. **V** bringt dich direkt dorthin. Treppen verbinden die Perrons mit der Welle. **F4** führt auf die Passerelle und **F3** aufs Trottoir der Schanzenbrücke. Die Lenker und Velofahrer bewegen sich mit ihren Fahrzeugen. Die neun Reiseziele im Duell bleiben unverändert.
+Hinter den Läden führt die südliche Verbindung zum **Perron 1 / 2**. Treppen verbinden die Perrons mit der Welle. Über **M → A – Z → Welle Bern** gelangst du auf die Passerelle. Wähle **Schanzenbrücke** für den Blick vom Trottoir. Die Lenker und Velofahrer bewegen sich mit ihren Fahrzeugen.
 
 Grundlage sind der [SBB-Bahnhofplan](https://cdnsource.sbb.ch/content/dam/infrastruktur/trafimage/bahnhofplaene/plan-bern-a4.pdf.sbbdownload.pdf), der [Bahnhofsbeschrieb](https://www.sbb.ch/de/reiseinformationen/bahnhoefe/bahnhof-finden/bahnhof-bern/bahnhofsbeschrieb.html) und die [Fassadenfotos von Atelier 5](https://atelier5.ch/arbeiten/2005-bahnhof-bern). Die Verglasung, die Verteilung der Treppen und der Treffpunkt orientieren sich am Vorbild. Geschosshöhen, Ladengrössen, die südliche Verbindung und die Anzeigen sind angenähert. An den sechs östlichen Treppenaustritten liegen gekrümmte Perronabschnitte mit Gleisen, Schwellen, Fahrdrähten, Lichtbändern, Stützen und Gleisnummern. Die Geländeausschnitte und die Mittellinien der Treppen haben gemeinsame Anschlusspunkte. Die Gleislage ist aus den Perronkanten angenähert. Bei Gleis 9 weicht das äussere Ende für den Gleisabstand von den Stützpunkten ab. Fünf Perrons verbinden die Ostseite mit der Welle. Sechs Fussgänger bewegen sich in der Unterführung, zwei auf der Welle. Zur Neuengasse, zur Christoffelpassage und zu Gleis 49/50 gibt es vereinfachte Zugänge. Die RBS-Ebene, betriebsfähige Lifte und der Zugverkehr fehlen.
 
@@ -281,13 +297,13 @@ Die Dachprofile folgen dem lokalen swisstopo-Modell. Für die Konstruktion dient
 
 ## In die Aare
 
-Drücke **F6** und gehe mit **W** zwischen den Handläufen hinunter. Die Kamera blickt bereits zum anderen Ufer. Nach ungefähr sieben Metern beginnt die Figur zu schwimmen. Lass die Richtungstaste los, um Wasser zu treten. Mit **W** schwimmst du weiter, mit **Umschalt + W** erhöhst du das Schwimmtempo von 2,19 auf bis zu 3,88 m/s. Nach rund 38 Metern im Wasser geht die Figur am gegenüberliegenden Ufer wieder zu Fuss. **F7** bringt dich direkt ins Wasser. Wenn dein Mac die Funktionstasten für die Mediensteuerung nutzt, halte zusätzlich **fn** gedrückt.
+Wähle **M → A – Z → Aaretreppe** und gehe mit **W** zwischen den Handläufen hinunter. Die Kamera blickt bereits zum anderen Ufer. Nach ungefähr sieben Metern beginnt die Figur zu schwimmen. Lass die Richtungstaste los, um Wasser zu treten. Mit **W** schwimmst du weiter, mit **Umschalt + W** erhöhst du das Schwimmtempo von 2,19 auf bis zu 3,88 m/s. Nach rund 38 Metern im Wasser geht die Figur am gegenüberliegenden Ufer wieder zu Fuss. Über **M → A – Z → Aareschwimmen** gelangst du direkt ins Wasser.
 
 Die Treppe ist ein entworfener Zugang an der vermessenen Böschung. Die beiden Flussarme teilen ihre Mittellinien mit der Bewegungserkennung. Die Spielfigur schwimmt an der Oberfläche. Die Kollision bleibt auf dem Höhenmodell. Armzug, Beinschlag und Körperneigung entstehen im Skelett des Spielers vor der Übertragung auf den MetaHuman. Strömung, Tauchen, Spritzwasser und die Tiefe des Flussbetts werden noch nicht simuliert. Die beiden neuen Zugänge sind keine Fahrziele im Duell.
 
 ## Rund um den Mosesbrunnen
 
-Drücke **N** und gehe am Brunnen vorbei zur Fassade mit den beiden runden Fenstern. Am Tisch siehst du die roten Stühle aus nächster Nähe. Mit **I** blickst du über den Platz zu den Portalen. **T** zeigt die Tiefe der Gewölbe, **Y** den Blick aus der Sitzgruppe. Hinter dem Brunnen stehen die Lauben mit Holztüren, Lampen und Velos. Mit **H** blendest du die Anzeigen aus, mit **L** wechselst du das Licht. Im Duell bleiben die neun bisherigen Fahrziele und ihre Kosten gleich.
+Starte bei **M → A – Z → Mosesbrunnen** und gehe am Brunnen vorbei zur Fassade mit den beiden runden Fenstern. Am Tisch siehst du die roten Stühle aus nächster Nähe. In derselben Liste findest du drei weitere Blickwinkel. **Münsterplatz** zeigt die Portale von gegenüber, **Westfassade** die Tiefe der Gewölbe und **Brunnenblick** die Sicht aus der Sitzgruppe. Hinter dem Brunnen stehen die Lauben mit Holztüren, Lampen und Velos. Mit **H** blendest du die Anzeigen aus, mit **L** wechselst du das Licht.
 
 Das Zentrum des Brunnens folgt dem [Schweizer Kulturgüterschutzinventar, Objekt 636](https://api3.geo.admin.ch/rest/services/kgs/MapServer/ch.babs.kulturgueter/636/extendedHtmlPopup) bei E 2 600 909 und N 1 199 591. Die Gebäudekanten und Höhen kommen aus der lokalen Vermessung. Fotos und die Beschreibungen der Stadt Bern zum [Mosesbrunnen](https://www.bern.ch/mediencenter/medienmitteilungen/aktuell_ptk/sanierungsarbeiten-am-mosesbrunnen-abgeschlossen) und zu den [roten Bistrostühlen](https://www.bern.ch/mediencenter/medienmitteilungen/aktuell_ptk/rote-stuehle-und-tische-in-der-innenstadt-stossen-auf-anklang) dienen als Vorbild. Figur, Fassadenschmuck, Wasser und Sitzgruppen sind nachmodelliert. Die beweglichen Stühle stehen beispielhaft und sind vorerst Kulisse.
 
@@ -302,20 +318,20 @@ Ein normaler Editorstart mit beiden Dateien importiert die Modelle nach `/Game/S
 
 ## Eine Runde am Wasser
 
-Starte mit **0**, lauf Richtung Kirchenfeldbrücke und wähle bei der ersten Verzweigung die Seite am Haus. Nach knapp 46 Metern treffen sich die Wege wieder. Auf dem Hauptweg kannst du dem Fluss rund 304 Meter folgen. **M** zeigt seinen Verlauf auf der regionalen Karte in Gold.
+Starte bei **M → A – Z → Aareweg West**, lauf Richtung Kirchenfeldbrücke und wähle bei der ersten Verzweigung die Seite am Haus. Nach knapp 46 Metern treffen sich die Wege wieder. Auf dem Hauptweg kannst du dem Fluss rund 304 Meter folgen.
 
-Mit **7** erreichst du direkt den Blick aufs Münster. Tritt an eine der sieben Bänke heran und drücke **E**. Mit **L** wechselst du das Licht. Der westliche Einstieg ist nur zum Erkunden da. Im Duell bleiben die neun bisherigen Fahrtziele und ihre Kosten bestehen.
+Wähle **M → A – Z → Aare · Münsterblick** für den Blick zum Münster. Tritt an eine der sieben Bänke heran und drücke **E**. Mit **L** wechselst du das Licht. Der westliche Einstieg ist nur in der freien Erkundung verfügbar.
 
 ## Was du im Stadtmodell ausprobieren kannst
 
-- **2** startet an einer Bank auf der Münsterplattform. Tritt nah an die Bank, bleib stehen und drücke **E**. Beim Aufstehen bleibt die Figur vor der Sitzfläche. Zum Aufstehen drückst du nochmals **E** oder die **Leertaste**.
-- **4** zeigt die Bundeshausfront mit drei nach dem Höhenprofil rekonstruierten Kuppeln. **5** richtet die Kamera auf den Bahnhof. Mit **B** gelangst du in die Halle. Abfahrtszeiten sind fiktiv. Die Automaten verkaufen keine Billette.
+- Über **M → A – Z → Münsterplattform** gelangst du zur Bank beim Kaffeestand. Tritt nah an die Bank, bleib stehen und drücke **E**. Beim Aufstehen bleibt die Figur vor der Sitzfläche. Zum Aufstehen drückst du nochmals **E** oder die **Leertaste**.
+- **M → A – Z → Bundesplatz** zeigt die Bundeshausfront mit drei nach dem Höhenprofil rekonstruierten Kuppeln. Wähle **Bahnhofplatz** für die Aussenansicht des Bahnhofs oder **Bahnhofhalle** für den Blick auf die Abfahrtstafeln. Die Abfahrtszeiten sind fiktiv. Die Automaten verkaufen keine Billette.
 - Der Sprint erreicht 8,28 m/s. Die Spielfigur hat eigene Clips für den Absprung aus dem Stand und im Sprint, für den freien Fall und für leichte und schwere Landungen. Für den zweiten Sprung wird der Absprung erneut angesetzt.
 - Bis zu 41 lokale Passanten verteilen sich auf die Münstergasse, die Münsterplattform, die westliche Altstadt, den Bundesplatz, die Bahnhofhalle, die Perrons, den Bahnhofplatz, den Hirschengraben, die Nydeggbrücke und das Aareufer. Sechs gehen und warten in der Bahnhofhalle, vier im Erdgeschoss und je eine Person auf den beiden Galerien. Sechs weitere gehen am Fluss auf einem gemeinsamen Weg hin und zurück. Zwei Paare wechseln zwischen Gesten und Pausen. Ein weiterer Besucher sitzt auf der Münsterplattform. Passanten werden ausserhalb der Umgebung ausgeblendet. Sie haben keine Dialoge oder eigene Reiserouten durchs ganze Stadtgebiet. Bei jedem Start ändern sich die Ausgangspositionen auf den vorgegebenen Wegen. Die Passanten sind lokale Figuren und können je nach Client an unterschiedlichen Stellen sein.
 
 ## Vom Münster zur Aare
 
-Mit **2** kommst du auf die Münsterplattform. Gehe von der Startposition rund zehn Meter nach links, um mit **E** neben dem Gast Platz zu nehmen. Mit **6** erreichst du die Nydeggbrücke. Über **7** siehst du das Münster vom Aareufer. Der Turm folgt den vermessenen Höhen und Querschnitten. Die Fenster, Galerien und Steinrippen sind gestalterische Ergänzungen. Für die Sicht an den Bänken wurden zwei Baumkronen schmaler modelliert und ein Haselstrauch rund zwei Meter zurückversetzt.
+Starte bei **M → A – Z → Münsterplattform**. Gehe rund zehn Meter nach links, um mit **E** neben dem Gast Platz zu nehmen. Wähle **Nydegg** für die Brücke und **Aare · Münsterblick** für den Blick vom Ufer aufs Münster. Der Turm folgt den vermessenen Höhen und Querschnitten. Die Fenster, Galerien und Steinrippen sind gestalterische Ergänzungen. Für die Sicht an den Bänken wurden zwei Baumkronen schmaler modelliert und ein Haselstrauch rund zwei Meter zurückversetzt.
 
 ## Ausbauplan für Bern
 
@@ -328,20 +344,42 @@ Für jede neue Strecke den Weg bei Tag und am Abend ablaufen, die Kamera an Maue
 
 ### Sichtprüfung der Bahnhofhalle
 
-1. Mit **5** den Bahnhofplatz aufrufen. Die Glasfront bei Tag und mit **L** in der Dämmerung vergleichen. Dabei auf die Uhr, das Café und durchgehende Fensterprofile achten.
-2. Mit **B** die Halle betreten. Seitlich an der Tafel vorbeigehen und die vorderen und hinteren Treppen aufwärts und abwärts testen. Bei allen Ausgängen auf die Kopffreiheit der Kamera und die Lücken im Geländer achten. Die Treppe zur obersten Galerie liegt vom Eingang aus gesehen rechts.
+1. **M → A – Z → Bahnhofplatz** wählen. Die Glasfront bei Tag und mit **L** in der Dämmerung vergleichen. Dabei auf die Uhr, das Café und durchgehende Fensterprofile achten.
+2. Die Halle durch die Glastüren oder über **M → A – Z → Bahnhofhalle** betreten. Seitlich an der Tafel vorbeigehen und die vorderen und hinteren Treppen aufwärts und abwärts testen. Bei allen Ausgängen auf die Kopffreiheit der Kamera und die Lücken im Geländer achten. Die Treppe zur obersten Galerie liegt vom Eingang aus gesehen rechts.
 3. Die Schaufenster aus der Nähe prüfen. Im Reisezentrum stehen Gaststühle und Konsolentische, in den Restaurants Sitzbänke, Geschirr und Servierwagen. Im Laufzeitprotokoll bestätigt die Zeile `SL_ARCADE loaded=15 expected=15` das Laden der Zusatzmodelle. Die Anzeige ist kein Nachweis für deren korrekte Platzierung.
-4. Mit **F9** die gleiche Ansicht vor und nach einer Änderung sichern. **F1** und **F4** dienen als Vergleich am Hirschengraben und auf der Welle. Bei neuem Licht auch die Schatten unter dem Glasdach und in den Lauben prüfen.
+4. Mit **F9** die gleiche Ansicht vor und nach einer Änderung sichern. Für Vergleichsbilder unter **M → A – Z** die Ziele **Bubenbergdenkmal** und **Welle Bern** wählen. Bei neuem Licht auch die Schatten unter dem Glasdach und in den Lauben prüfen.
 
 ### Automatischer Streckentest
 
 Mit `python3 -B Tests/riverside_test.py` prüfst du den Ausschnitt im Hallendach, den Abstand der Tafel zu den Geländern, die Galerieöffnung, die Modellliste, den Anschluss der Treppen an die Perrons, den Fahrzeugumlauf, die Tramkurve, Weganschlüsse, die Abstände zu Bänken und Masten sowie den Abstand zwischen Tram und Dachstützen. Liegt `Content/Geo/Bern/region.bin` lokal vor, prüft das Skript zusätzlich die Geländedreiecke, Aufstehpositionen und die freie Höhe der Passerelle bis zum Abzweiger zur Brücke. Der Test läuft ohne Unreal. Kollisionen, Animation und Sichtlinien prüfst du im Spiel.
 
+Für die Strecken und die neuen Details gibt es weitere Prüfungen ohne Unreal. Einige davon benötigen die lokale Vermessung in `Content/Geo/Bern/region.bin`.
+
+| Befehl | Prüfung |
+| --- | --- |
+| `python3 -B Tests/walks_test.py` | Startpunkte, Wegführung, Durchgänge und Kartenbedienung |
+| `python3 -B Tests/sulgenau_test.py` | Weg vom Café zur Haltestelle, Türbreite und Gänge |
+| `python3 -B Tests/street_detail_test.py` | Fassaden in Sulgenau, Cafétheke und Dachuntersichten am Wildhainweg |
+| `python3 -B Tests/phototour_test.py` | Kamerapositionen und Bildausschnitte der Fototour |
+| `python3 -B Tests/region_stream_test.py` | Index, Startbereich und Nachladen der Geländezellen |
+| `python3 -B Tests/runtime_test.py` | Startoptionen, ÖV-Hinweise und Auswertung des Geländetests |
+
+Ein vorhandenes Unreal-Protokoll lässt sich mit `python3 -B Tools/studio.py check-survey-log --log Survey.log` prüfen. Ersetze `Survey.log` durch den Pfad zum Protokoll. Der Befehl startet kein Spiel. Er erwartet genau einen erfolgreichen Lauf von `Seekerland.Bern.Survey` und die Zähler aus `SL_SURVEY`. Von den 576 Zellen der Stadtkarte müssen am Start 46 bereit sein. Weitere Zellen können schon geladen sein. Bei langen Bildzeiten zeigt `SL_CELL_COST`, wie lange Geometrie, Kollision und Registrierung einer Zelle gedauert haben.
+
+### Wegtest zur Reitschule in der Entwicklungsversion
+
+Die folgenden Startoptionen gelten für die Bern-Karte im Einzelspiel. Für diesen Quellstand steht die Prüfung in der App noch aus.
+
+- `-SLReitWalkOnly` startet den automatischen Fussweg vom Bahnhofplatz über das Bollwerk zur Reitschule.
+- `-SLReitTest` nimmt zuerst die Fototour auf und startet anschliessend denselben Wegtest. **WASD** beendet den Test und gibt dir die Steuerung zurück. Mit **Z + Rückschritt** lässt sich ein beendeter Test erneut starten.
+
+Im Log meldet `SL_REIT_ROUTE result=PASS` einen erfolgreichen Wegtest. `SL_WALK_TIME` enthält die gemessenen Bildzeiten. Bei der Fototour nennt `SL_REIT_DIR` den Speicherort. `SL_REIT_FILES` vergleicht die Zahl der geschriebenen Bilder mit der erwarteten Anzahl. Bildausschnitt, Sichtlinien und Beleuchtung müssen im Bild geprüft werden.
+
 ## Daten und Grenzen
 
-Gelände, Gebäude und Oberflächen © swisstopo. Die Region erstreckt sich über 3 × 3 km in LV95 von E 2 599 000 bis 2 602 000 und N 1 197 000 bis 1 200 000. Die Quellen sind swissALTI3D 2025, swissBUILDINGS3D 3.0 von 2021 und swissSURFACE3D Raster 2023. Die 24 979 möglichen Kronen beruhen auf Oberflächenhöhen und einem Dachfilter. Stammpositionen, Baumarten und Formen sind angenähert. Der Bahnhof, die Schanzenbrücke, die fünf Aarebrücken, das Bundeshaus, die Münsterfenster, die Details der Westportale, die Ladenfronten sowie der Aareweg mit seinen Sitzplätzen sind gestalterische Rekonstruktionen. Es fehlen unter anderem vollständige Strassenbeläge, begehbare Geschäfte, ein zusammenhängendes Verkehrsnetz, synchronisierte Passanten und weitere Quartiere. Die Ausbaurichtung ist der Kanton Bern, zuerst Stadt und Agglomeration.
+Gelände, Gebäude und Oberflächen © swisstopo. Die Region erstreckt sich über 3 × 3 km in LV95 von E 2 599 000 bis 2 602 000 und N 1 197 000 bis 1 200 000. Die Quellen sind swissALTI3D 2025, swissBUILDINGS3D 3.0 von 2021 und swissSURFACE3D Raster 2023. Die 24 979 möglichen Kronen beruhen auf Oberflächenhöhen und einem Dachfilter. Stammpositionen, Baumarten und Formen sind angenähert. Der Bahnhof, die Schanzenbrücke, die fünf Aarebrücken, das Bundeshaus, die Münsterfenster, die Details der Westportale, die Ladenfronten sowie der Aareweg mit seinen Sitzplätzen sind gestalterische Rekonstruktionen. Es fehlen unter anderem vollständige Strassenbeläge, Innenräume vieler Geschäfte, ein zusammenhängendes Verkehrsnetz, synchronisierte Passanten und weitere Quartiere. Die Ausbaurichtung ist der Kanton Bern, zuerst Stadt und Agglomeration.
 
-Das lokale Quellarchiv enthält Kartendaten, die Generatoren für die Materialien und den Projektcode. Im öffentlichen Repository werden die grossen regionalen Datendateien und die binären Inhalte nicht mitgeliefert. Die separat lizenzierten Epic- und Fab-Originaldateien bleiben im installierten Projekt. Für einen neuen Rechner braucht es zusätzlich das Game Animation Sample mit Kellan, das MetaHuman Crowd Sample sowie die Pakete Norway Maple und Common Hazel in den Pfaden aus Config/DefaultEditor.ini. Die Mac-App ist ein separates lokales Build. Ausserhalb dieser Umgebung ist ein neuer Build erforderlich.
+Das lokale Quellarchiv enthält Kartendaten, die Generatoren für die Materialien und den Projektcode. Im öffentlichen Repository werden die grossen regionalen Datendateien und die binären Inhalte nicht mitgeliefert. Die separat lizenzierten Epic- und Fab-Originaldateien bleiben im installierten Projekt. Für einen neuen Rechner braucht es zusätzlich das Game Animation Sample mit Kellan, das MetaHuman Crowd Sample sowie die Pakete Norway Maple und Common Hazel in den Pfaden aus Config/DefaultEditor.ini. Die Mac-App ist ein separater lokaler Build. Ausserhalb dieser Umgebung ist ein neuer Build erforderlich.
 
 ## Der erste Spielzug
 

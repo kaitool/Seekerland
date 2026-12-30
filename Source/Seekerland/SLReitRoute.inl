@@ -5,12 +5,14 @@ struct FReitWalk
     enum class EStep { Arrive, Settle, Camera, Expose, Save, Station, Walk, Finish, Done };
     EStep Step=EStep::Arrive;
     TWeakObjectPtr<ASLRunner> Owner;
+    TWeakObjectPtr<APlayerController> Viewer;
     TWeakObjectPtr<ACameraActor> Tripod;
+    TArray<TWeakObjectPtr<AActor>> Masked;
     FString Directory,Shot;
     double Since=0.,Start=0.,Best=1.e9,Progress=0.,Travel=0.,LastTime=0.,Air=0.;
     FVector Previous=FVector::ZeroVector;
     int FrameCount=0,ViewIndex=0,Waypoint=0,Images=0,Frames=0;
-    bool WasHidden=false,Passed=false;
+    bool WasHidden=false,UsingTripod=false,Passed=false;
     int LastPlace=INDEX_NONE;
     TArray<float> DeltaMS;
     double SampleTime=0.;
@@ -28,14 +30,42 @@ struct FReitWalk
         return INDEX_NONE;
     }
     void Change(EStep To,double Now){Step=To;Since=Now;FrameCount=0;}
-    void Restore(ASLRunner* P,APlayerController* PC)
+    // The detached camera bypasses ASLRunner::CalcCamera. Mask the driver and
+    // its child actors (including the MetaHuman meshes and grooms) only for
+    // this viewport. Leave actor visibility, collision and selfie capture alone.
+    void MaskPlayer(ASLRunner* P,APlayerController* PC)
     {
-        if(Tripod.IsValid()){
-            PC->SetViewTarget(P);
-            Tripod->Destroy();
-            Tripod.Reset();
+        TArray<AActor*> Actors;
+        P->GetAllChildActors(Actors,true);
+        Actors.Add(P);
+        for(AActor* Actor:Actors){
+            if(!IsValid(Actor) || PC->HiddenActors.Contains(Actor))continue;
+            PC->HiddenActors.Add(Actor);
+            Masked.Emplace(Actor);
         }
-        P->bHideFieldHud=WasHidden;
+    }
+    void Restore()
+    {
+        if(!UsingTripod)return;
+        ASLRunner* P=Owner.Get();
+        if(auto* PC=Viewer.Get()){
+            for(const auto& Actor:Masked)
+                if(Actor.IsValid())PC->HiddenActors.RemoveSingle(Actor.Get());
+            if(Tripod.IsValid() && PC->GetViewTarget()==Tripod.Get()){
+                if(P && PC->GetPawn()==P)PC->SetViewTarget(P);
+                else if(APawn* NewPawn=PC->GetPawn())PC->SetViewTarget(NewPawn);
+            }
+        }
+        Masked.Reset();
+        if(Tripod.IsValid())Tripod->Destroy();
+        Tripod.Reset();
+        if(P)P->bHideFieldHud=WasHidden;
+        UsingTripod=false;
+    }
+    void Cancel()
+    {
+        Restore();
+        Step=EStep::Done;
     }
     static FVector FromHall(FVector Q){
         const FVector Right=FVector(731,-682,0).GetSafeNormal();
@@ -61,6 +91,7 @@ struct FReitWalk
         }
         Lens->SetConstraintAspectRatio(false);
         Lens->SetFieldOfView(ShotView.Fov);
+        MaskPlayer(Owner.Get(),PC);
         PC->SetViewTarget(Tripod.Get());
         if(PC->PlayerCameraManager)PC->PlayerCameraManager->SetGameCameraCutThisFrame();
         return true;
@@ -87,14 +118,7 @@ struct FReitWalk
     // normal floor solver and collision. Never heal a broken leg by teleporting.
     void Drive(UWorld* W,ASLRunner* P,APlayerController* PC,double Now)
     {
-        static const FVector2D Route[]={
-            {-88490,-19611},{-87238,-19919},{-85833,-20615},{-85352,-20781},
-            {-84952,-21117},{-84771,-21416},{-84659,-21927},{-84697,-22275},
-            {-85600,-27000},{-85800,-30100},{-85430,-36000},{-84930,-42000},
-            {-84750,-45000},{-84500,-48300},{-83300,-50400},{-82750,-53500},
-            {-82100,-56300},{-80300,-59500},{-79600,-63700},{-80000,-66150},
-            {-81000,-67400},{-81997,-67590},
-        };
+        const auto& Route=ReitPath;
         const FVector Pos=P->GetActorLocation();
         const double Dt=FMath::Max(0.,Now-LastTime),Delta=FVector::Dist2D(Pos,Previous);
         const double TickTime=FPlatformTime::Seconds();
@@ -113,12 +137,12 @@ struct FReitWalk
         if(Air>1.2 || Now-Start>195.){Result(P,Air>1.2?TEXT("airborne"):TEXT("timeout"),false,Now);return;}
         Travel+=Delta;
         const FVector2D Here(Pos.X,Pos.Y);
-        const FVector2D D=Route[Waypoint]-Here;
+        const FVector2D D=FVector2D(Route[Waypoint])-Here;
         const double Distance=D.Size();
         if(Distance<88.){
             UE_LOG(LogTemp,Display,TEXT("SL_REIT_POINT i=%d x=%.1f y=%.1f z=%.1f m=%.1f"),Waypoint,Pos.X,Pos.Y,Pos.Z,Travel*.01);
             ++Waypoint;Best=1.e9;Progress=Now;
-            if(Waypoint==int(UE_ARRAY_COUNT(Route))){
+            if(Waypoint==int(UE_ARRAY_COUNT(ReitPath))){
                 const bool Valid=Travel>49000. && P->GetCharacterMovement()->IsMovingOnGround() &&
                     FVector::Dist2D(Pos,Stops[Destination()].Ground)<115.;
                 Result(P,TEXT("gate"),Valid,Now);
@@ -150,25 +174,27 @@ struct FReitWalk
     bool Tick(ASLRunner* P,APlayerController* PC,UWorld* W)
     {
         const double Now=W->GetTimeSeconds();
-        if(Owner.Get()!=P){
+        static const bool WalkOnly=FParse::Param(FCommandLine::Get(),TEXT("SLReitWalkOnly"));
+        if(Owner.Get()!=P || Viewer.Get()!=PC){
+            Restore();
             *this=FReitWalk();
-            Owner=P;WasHidden=P->bHideFieldHud;Since=Now;
+            Owner=P;Viewer=PC;Since=Now;
         }
         if(Step==EStep::Done){
             // Optional development tour. No restarts during normal play or a ride.
-            if(!FParse::Param(FCommandLine::Get(),TEXT("SLReitTest")) ||
+            if((!WalkOnly && !FParse::Param(FCommandLine::Get(),TEXT("SLReitTest"))) ||
                !PC->IsInputKeyDown(EKeys::Z) || !PC->WasInputKeyJustPressed(EKeys::BackSpace) ||
                P->bPhone || P->bMap || P->bSeated || P->bInRiver || P->ActorHasTag(FName(TEXT("SLMounted"))))
                 return false;
             *this=FReitWalk();
-            Owner=P; WasHidden=P->bHideFieldHud; Since=Now;
-            P->ClientNotice(TEXT("Fotolauf startet erneut   ·   WASD zum Übernehmen"));
+            Owner=P; Viewer=PC; Since=Now;
+            P->ClientNotice(TEXT("Testlauf startet erneut   ·   WASD zum Übernehmen"));
             return true;
         }
         if(PC->WasInputKeyJustPressed(EKeys::BackSpace) || PC->IsInputKeyDown(EKeys::W) ||
            PC->IsInputKeyDown(EKeys::A) || PC->IsInputKeyDown(EKeys::S) || PC->IsInputKeyDown(EKeys::D) || P->bPhone){
-            Restore(P,PC);Change(EStep::Done,Now);
-            P->ClientNotice(TEXT("Freies Spiel   ·   Z + Rückschritt startet den Fotolauf erneut"));
+            Cancel();
+            P->ClientNotice(TEXT("Freies Spiel   ·   Z + Rückschritt startet den Testlauf erneut"));
             UE_LOG(LogTemp,Display,TEXT("SL_REIT_CANCEL manual input"));
             return false;
         }
@@ -187,9 +213,9 @@ struct FReitWalk
             {TEXT("Aare"),{54502,-12231,180},{49600,-11033,-312},87.f,33},
             {TEXT("Dampfzentrale"),{-54890,68860,626},{-56680,66720,746},86.f,100},
             {TEXT("Welle"),{-128757,-19824,4696},{-129720,-19479,4736},93.f,17},
-            {TEXT("KanteD"),{-88903,-12753,4390},{-88301,-12315,4419},88.f,19},
+            {TEXT("KanteD"),{-87740,-12546,4396},{-88446,-12436,4512},63.f,19},
             {TEXT("FranzoesischeKirche"),{-45104,-25722,4210},{-43490,-27288,4810},88.f,115},
-            {TEXT("UniWest"),{-105020,-39515,6241},{-105020,-41175,7035},102.f,116},
+            {TEXT("UniWest"),{-105000,-40300,6244},{-105265,-41047,6716},106.f,116},
             {TEXT("Muristalden"),{60974,-2497,3389},{60206,-1880,3345},88.f,117},
             {TEXT("KaWeDe"),{-34716,122804,1688},{-34593,124219,1870},94.f,118},
             {TEXT("Cafe"),{-120390,66144,2204},{-120345,65688,2184},93.f,107},
@@ -202,7 +228,7 @@ struct FReitWalk
             {TEXT("Brunnhof"),{-187421,24543,2960},{-186296,25004,2970},86.f,123},
             {TEXT("BoulderBad"),{-118470,1854,3857},{-117854,757,4205},92.f,124},
             {TEXT("Hallenfenster"),{-120787,1148,3829},{-120536,47,4222},96.f,124},
-            {TEXT("SchulhausKirchenfeld"),{-41504,78403,2116},{-36916,78143,2900},81.f,125},
+            {TEXT("SchulhausKirchenfeld"),{-38550,78098,2122},{-36970,78143,2750},96.f,125},
             {TEXT("VillaStucki"),{-146892,79700,3473},{-144806,81123,3770},87.f,126},
             {TEXT("VillaGarten"),{-142515,82347,3154},{-144025,81238,3701},91.f,126},
             {TEXT("Gaskessel"),{-71550,96320,652},{-71533,92040,641},91.f,127},
@@ -223,13 +249,14 @@ struct FReitWalk
             {TEXT("Altenbergsteg"),{-24733,-40269,130},{-25766,-37613,26},80.f,136},
             {TEXT("EichholzEmpfang"),{29682,152758,1025},{28889,151880,990},73.f,137},
             {TEXT("EichholzBistro"),{28072,149310,803},{28026,151065,814},85.f,137},
-            {TEXT("WabernGiebel"),{-37877,203617,6814},{-38519,204320,7070},76.f,138},
+            // Across the road deck above the railway cutting, looking at the northern gable.
+            {TEXT("WabernGiebel"),{-38128,202497,6790},{-38084,203850,7020},74.f,138},
             {TEXT("WabernTreppe"),{-38372,201735,6749},{-39334,201340,6480},82.f,138},
             {TEXT("WabernPerron"),{-41255,200898,6192},{-39344,201392,6453},82.f,138},
             {TEXT("KocherparkLaube"),{-144746,4146,2963},{-144627,5658,2984},73.f,139},
-            {TEXT("HeitereFahne"),{-36098,194163,5965},{-37740,194700,6157},81.f,140},
+            {TEXT("HeitereFahne"),{-36280,194013,6125},{-36936,195078,6246},86.f,140},
             {TEXT("WildhainNord"),{-155814,-42640,6145},{-154901,-44437,6726},75.f,141},
-            {TEXT("GrandPalais"),{-11345,34975,3074},{-11440,32912,3220},79.f,142},
+            {TEXT("GrandPalais"),{-11345,34975,3236},{-11440,32912,3330},76.f,142},
             {TEXT("GrandPalaisInnen"),{-11367,32897,3278},{-10928,32970,3241},94.f,142},
             {TEXT("Kocherbrunnen"),{-146139,1241,3041},{-145970,2264,2841},76.f,143},
             {TEXT("KocherGabel"),{-143341,1741,3021},{-143058,2666,2866},75.f,143},
@@ -246,7 +273,7 @@ struct FReitWalk
             {TEXT("CasaNovo"),{43838,-33917,505.73},{44391,-34666,729},75.f,148},
             {TEXT("Eigerpark"),{-158760,49880,2628},{-158675,50550,2510},78.f,149},
             {TEXT("PostEigerplatz"),{-159250,51720,2605},{-158440,48394,3017},79.f,149},
-            {TEXT("Turnhalle"),{-63978.89,-42250.7,4099},{-63999.73,-43353.88,4212},82.f,119},
+            {TEXT("Turnhalle"),{-63634,-42474,4090},{-63418,-43197,4212},86.f,119},
             {TEXT("Wintergarten"),{-63748.12,-43132.6,4209},{-64143.27,-43622.68,4164},76.f,119},
             {TEXT("Dreifaltigkeit"),{-91588,13453,3955},{-93147,14802,4654},82.f,150},
             {TEXT("Rosette"),{-91986,13884,3853},{-93147,14802,4422},68.f,150},
@@ -272,7 +299,7 @@ struct FReitWalk
             {TEXT("Turbinenraum"),{35988,2519,318},{36430,1914,365},87.f,159},
             {TEXT("Zahnklinik"),{-192085,-10545,4515.98},{-191547,-9372,4816},82.f,160},
             {TEXT("Westtreppe"),{-191487,-5349,4072.63},{-190682,-4940,4204},82.f,160},
-            {TEXT("Matteschulen"),{30740,-4225,126},{28500,-1585,1150},73.f,161},
+            {TEXT("Matteschulen"),{28800,-3400,144},{28235,-1722,804},96.f,161},
             {TEXT("MatteKlein"),{23518,-224,184.24},{24322,489,467},89.f,161},
             {TEXT("Spitalgasse34"),{-75152,-15919,4321},{-75366,-16826,4375},80.f,162},
             {TEXT("LadenSpitalgasse"),{-75366,-16826,4348},{-75516,-17562,4318},82.f,162},
@@ -292,7 +319,7 @@ struct FReitWalk
             {TEXT("Lesetisch"),{-10763,-8385,3896},{-10798,-9232,3869},84.f,168},
             {TEXT("DampfNord"),{-56487,61228,437},{-56580,62621,802},79.f,169},
             {TEXT("MarziliUfer"),{-53608,59896,380},{-52851,60020,123},77.f,169},
-            {TEXT("Werkhalle"),{-55126,63089,441},{-55876,63738,754},83.f,169},
+            {TEXT("Werkhalle"),{-55400,62900,431},{-55846,63693,704},95.f,169},
             {TEXT("PeleMele"),{53394,-36319,627},{53572,-37123,762},82.f,170},
             {TEXT("LandhausBar"),{53572,-37123,700},{53619,-38083,716},90.f,170},
             {TEXT("Schanzentreppe"),{-116099,-29482,5548},{-117365,-29112,5784},76.f,171},
@@ -306,7 +333,7 @@ struct FReitWalk
             {TEXT("WerdtPortal"),{-76495,-15710,4329},{-76720,-16684,4391},80.f,175},
             {TEXT("Kornplatz"),{-31582,-25809,4053},{-33109,-24764,4165},90.f,176},
             {TEXT("Kornforum"),{-33822,-23579,4084},{-34685,-23085,4099},84.f,176},
-            {TEXT("Vinoteca"),{-33909,-24493,4084},{-34362,-25420,4107},83.f,176},
+            {TEXT("Vinoteca"),{-33406,-24780,4084},{-34424,-24973,4100},82.f,176},
             {TEXT("AarbergerLaube"),{-71359,-34189,4201},{-71208,-34657,4570},76.f,177},
             {TEXT("Aarbergerhof"),{-70120,-38017,4159},{-70518,-37963,4169},88.f,177},
             {TEXT("Matteladen"),{39574,-11614,113.3},{40308,-11063,461},78.f,178},
@@ -314,11 +341,35 @@ struct FReitWalk
             {TEXT("Kirchplatz"),{-16732,198234,5447},{-17520,199300,5850},84.f,179},
             {TEXT("Kirchlaube"),{-16177,199237,5476},{-16993,199462,5645},79.f,179},
             {TEXT("TramMuseum"),{-141929,124365,4360},{-143368,124782,4450},86.f,180},
-            {TEXT("TramRemise"),{-143391,125047,4358},{-144003,125412,4405},92.f,180}};
+            {TEXT("TramRemise"),{-143391,125047,4358},{-144003,125412,4405},92.f,180},
+            // Append new checks so earlier image numbers still identify the same views.
+            {TEXT("SulgenauFront"),{-122500,67800,2203},{-120370,68440,2770},89.f,107},
+            {TEXT("SulgenauAusgang"),{-120314,66169,2212},{-120989,66251,2170},82.f,107},
+            {TEXT("SulgenauEinstieg"),{-121346,66793,2225},{-121153,67885,2180},86.f,107},
+            {TEXT("WildhainGiebel"),{-148046,-31614,4627},{-147870,-30394,5010},89.f,131},
+            {TEXT("MatteOben"),{3329,-5842,3571},{4138,-5952,3240},84.f,49},
+            {TEXT("MattePodest"),{4575,-4018,2297},{5078,-4086,2240},91.f,49},
+            {TEXT("MatteUnten"),{6640,-1133,640},{5748,-1013,756},82.f,49},
+            {TEXT("KramWest"),{-15759,-16132,3891},{-14762,-16173,3850},86.f,25},
+            {TEXT("KramOst"),{-14762,-16173,3876},{-15759,-16132,3865},86.f,25},
+            {TEXT("KramVitrine"),{-15608,-15599,3871},{-15756,-16015,3875},90.f,25},
+            {TEXT("GerechtigkeitWest"),{14341,-17198,3352},{15351,-17531,3294},86.f,43},
+            {TEXT("GerechtigkeitOst"),{15351,-17531,3320},{14341,-17198,3326},86.f,43},
+            {TEXT("GerechtigkeitVitrine"),{14044,-17666,3325},{14304,-17309,3333},90.f,43},
+            {TEXT("WelleOben34"),{-115537,-18939,4908},{-116523,-18664,4510},93.f,17},
+            {TEXT("WelleTreppe34"),{-116506,-18669,4579},{-117714,-18333,4185},86.f,17},
+            {TEXT("WellePerron34"),{-117714,-18333,4250},{-115864,-18848,4790},80.f,17},
+            {TEXT("ReitStart"),{-88013,-17978,4314},{-88490,-19611,4235},86.f,4},
+            {TEXT("ReitBollwerk"),{-84500,-48300,3796},{-83300,-50400,3677},83.f,112}
+        };
         ++FrameCount;
         const double Elapsed=Now-Since;
         switch(Step){
         case EStep::Arrive:
+            if(WalkOnly){
+                UE_LOG(LogTemp,Display,TEXT("SL_REIT_MODE walk-only"));
+                Change(EStep::Station,Now);break;
+            }
             if(!Visit(W,PC,P,Destination())){
                 if(Elapsed>12.){
                     UE_LOG(LogTemp,Warning,TEXT("SL_REIT_ABORT spawn failed"));
@@ -341,11 +392,12 @@ struct FReitWalk
                 Change(EStep::Station,Now);break;
             }
             UE_LOG(LogTemp,Display,TEXT("SL_REIT_DIR %s"),*FPaths::ConvertRelativePathToFull(Directory));
+            WasHidden=P->bHideFieldHud;UsingTripod=true;
             P->bHideFieldHud=true;Change(EStep::Camera,Now);
             break;
         case EStep::Camera:
             if(ViewIndex==int(UE_ARRAY_COUNT(Views))){
-                Restore(P,PC);Change(EStep::Station,Now);break;
+                Restore();Change(EStep::Station,Now);break;
             }
             if(LastPlace!=Views[ViewIndex].Place){
                 if(!Visit(W,PC,P,Views[ViewIndex].Place)){
@@ -357,13 +409,20 @@ struct FReitWalk
                 P->bHideFieldHud=true;
             }
             if(!SetCamera(W,PC,Views[ViewIndex])){
-                Restore(P,PC);Change(EStep::Station,Now);break;
+                UE_LOG(LogTemp,Warning,TEXT("SL_REIT_PHOTO camera-failed %s"),Views[ViewIndex].Label);
+                Restore();Change(EStep::Station,Now);break;
             }
             Shot=FPaths::Combine(Directory,FString(Views[ViewIndex].Label)+TEXT(".png"));
             Change(EStep::Expose,Now);break;
         case EStep::Expose:
+            if(!Tripod.IsValid() || PC->GetViewTarget()!=Tripod.Get()){
+                UE_LOG(LogTemp,Warning,TEXT("SL_REIT_CANCEL camera lost"));
+                Cancel();return false;
+            }
             if(Elapsed>24. && FrameCount>=40){UE_LOG(LogTemp,Warning,TEXT("SL_REIT_PHOTO timeout"));++ViewIndex;Change(EStep::Camera,Now);break;}
             if(Elapsed<3. || FrameCount<40 || FScreenshotRequest::IsScreenshotRequested())break;
+            // Include any child actors that finished loading during the settle period.
+            MaskPlayer(P,PC);
             FScreenshotRequest::RequestScreenshot(Shot,false,false,false,FIntRect(),true);
             Change(EStep::Save,Now);break;
         case EStep::Save:
@@ -391,7 +450,12 @@ struct FReitWalk
             if(!Passed && !Visit(W,PC,P,Destination()) && Elapsed<8.)break;
             PC->SetControlRotation(FRotator(6.,-133.,0));
             P->SetActorRotation(FRotator(0.,-133.,0));
-            P->ClientNotice(FString::Printf(TEXT("Reitschule  ·  %d/%d Fotos  ·  Weg %s"),Images,int(UE_ARRAY_COUNT(Views)),Passed?TEXT("geprüft"):TEXT("blockiert")));
+            if(WalkOnly)P->ClientNotice(Passed?TEXT("Reitschule  ·  Weg geprüft"):TEXT("Reitschule  ·  Weg blockiert"));
+            else{
+                UE_LOG(LogTemp,Display,TEXT("SL_REIT_FILES result=%s written=%d expected=%d"),
+                    Images==int(UE_ARRAY_COUNT(Views))?TEXT("PASS"):TEXT("FAIL"),Images,int(UE_ARRAY_COUNT(Views)));
+                P->ClientNotice(FString::Printf(TEXT("Reitschule  ·  %d/%d Fotos  ·  Weg %s"),Images,int(UE_ARRAY_COUNT(Views)),Passed?TEXT("geprüft"):TEXT("blockiert")));
+            }
             UE_LOG(LogTemp,Display,TEXT("SL_REIT_END location=%s"),*P->GetActorLocation().ToString());
             Change(EStep::Done,Now);break;
         case EStep::Done:break;
@@ -399,3 +463,4 @@ struct FReitWalk
         return true;
     }
 };
+inline FReitWalk Trial;

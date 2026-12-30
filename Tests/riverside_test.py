@@ -164,15 +164,26 @@ class MaterialAndMotion(unittest.TestCase):
     def test_hot_path_uses_resident_data(self):
         steps=(SRC/'SLStepMotion.inl').read_text().split('::DetectStep(',1)[1]
         grid=(SRC/'BernPreview.h').read_text()
-        for section in (steps,grid.split('static void ShapeLines(',1)[1].split('void ApplyLines(',1)[0],
-                        grid.split('static void ShapePanels(',1)[1].split('void Facades(',1)[0]):
-            for token in ('TryLoad(', 'LoadObject<', 'NewObject<', 'WaitUntilComplete(', 'LoadSynchronous('):
+        # SetRoadColour now creates the fallback material on the game thread.
+        # Check the worker entry points as well as both geometry functions.
+        lines=grid.split('static void ShapeLines(',1)[1].split('static void SetRoadColour(',1)[0]
+        panels=grid.split('static void ShapePanels(',1)[1].split('void Facades(',1)[0]
+        jobs=re.findall(r'UE::Tasks::Launch\(TEXT\("Bern\.(Road|Facades)"\),(.*?),UE::Tasks::ETaskPriority::BackgroundNormal\);',grid,re.S)
+        self.assertCountEqual([name for name,_ in jobs],['Road','Facades'])
+        self.assertIn('ShapeLines(Out->Marks',dict(jobs)['Road'])
+        self.assertIn('ShapePanels(Out->Panels',dict(jobs)['Facades'])
+        for section in (steps,lines,panels,*(body for _,body in jobs)):
+            for token in ('TryLoad(', 'LoadObject<', 'NewObject<', 'WaitUntilComplete(', 'LoadSynchronous(',
+                          'SetRoadColour(', 'ApplyLines(', 'ApplyPanels(', 'UMaterialInstanceDynamic::Create('):
                 self.assertNotIn(token,section)
         self.assertIn('ENCPoolMethod::AutoRelease',steps)
         self.assertIn('!MovingOnFloor',steps)
         self.assertIn('IsReadyToRun()',steps)
         self.assertIn('Only>=0 && Only!=I',grid)
-        self.assertIn('if(!Load(C,!Boot && !Decor))',grid)
+        self.assertIn('if(!Load(C,!Boot))',grid)
+        self.assertRegex(grid,r'if\(Slice\)\s*\{\s*QueueRoad\(Mesh,P,Indices,X,Y\);')
+        self.assertIn('while(!Decor && !RoadQueue.IsEmpty())',grid)
+        self.assertIn('if(!Decor || !DecorTask.IsCompleted())return;',grid)
 
     def test_station_double_skin_and_drainage(self):
         station=(SRC/'SLBernStreet.h').read_text().split('void Station()',1)[1].split('// Keep the surveyed 203',1)[0]
@@ -5735,8 +5746,7 @@ class Reitschule(unittest.TestCase):
         for x,y in cells[:3]:
             u,v=self.local(x,y)
             self.assertGreater(math.hypot(u+3748,v-5853),1060)
-        route=(SRC/'SLReitRoute.inl').read_text().split('void Drive(')[1].split('bool Tick(')[0]
-        path=[tuple(map(float,v)) for v in re.findall(r'\{(-\d+),(-\d+)\}',route)]
+        path=[p[:2] for p in points('SLWalkGuide.inl','ReitPath')]
         self.assertGreater(len(path),15)
         for spot in cells:
             self.assertGreater(min(math.dist(spot,p) for p in samples(path,10)),320)
@@ -5930,11 +5940,13 @@ class ReitDevelopmentWalk(unittest.TestCase):
         self.assertEqual(len(seen),11)
 
 
-    def test_real_walk_and_three_views(self):
+    def test_real_walk_and_photo_catalogue(self):
         code=(SRC/'SLReitRoute.inl').read_text()
         walk=code.split('void Drive(',1)[1].split('bool Tick(',1)[0]
-        points2d=[tuple(map(float,p)) for p in re.findall(r'\{(-\d+),(-\d+)\}',walk)]
-        self.assertGreater(len(points2d),15)
+        self.assertIn('const auto& Route=ReitPath;',walk)
+        self.assertIn('FVector2D(Route[Waypoint])-Here',walk)
+        points2d=[p[:2] for p in points('SLWalkGuide.inl','ReitPath')]
+        self.assertEqual(len(points2d),22)
         self.assertTrue(any(abs(x+85800)<300 and abs(y+27000)<300 for x,y in points2d))
         self.assertTrue(any(y==-50400 for _,y in points2d))
         field=(SRC/'SLField.cpp').read_text()
@@ -5998,7 +6010,11 @@ class ReitDevelopmentWalk(unittest.TestCase):
                          'Sulgenbach','Pausenplatz',
                          'Waldbrunnen','Eigerstrasse','Titanic',
                          'Werdt','WerdtPortal','Kornplatz','Kornforum','Vinoteca','AarbergerLaube',
-                         'Aarbergerhof','Matteladen','Gerberngasse','Kirchplatz','Kirchlaube','TramMuseum','TramRemise'])
+                         'Aarbergerhof','Matteladen','Gerberngasse','Kirchplatz','Kirchlaube','TramMuseum','TramRemise',
+                         'SulgenauFront','SulgenauAusgang','SulgenauEinstieg','WildhainGiebel',
+                         'MatteOben','MattePodest','MatteUnten','KramWest','KramOst','KramVitrine',
+                         'GerechtigkeitWest','GerechtigkeitOst','GerechtigkeitVitrine',
+                         'WelleOben34','WelleTreppe34','WellePerron34','ReitStart','ReitBollwerk'])
         for label,idx in re.findall(r'TEXT\("(\w+)"\).*?\.f,(\d+)\}',views):
             shown={'Hotelhalle':'Schweizerhof','Landoltstrasse24':'Landoltstrasse 24',
                 'Aare':'Bärenpark','Baerenlift':'Bärenpark','Baerengraben':'Bärengraben',
@@ -6047,7 +6063,13 @@ class ReitDevelopmentWalk(unittest.TestCase):
                 'AarbergerLaube':'Café Aarbergerhof','Aarbergerhof':'Café Aarbergerhof',
                 'Matteladen':'Matte-Lade','Gerberngasse':'Matte-Lade',
                 'Kirchplatz':'Kirchplatz Wabern','Kirchlaube':'Kirchplatz Wabern',
-                'TramMuseum':'Tramremise Weissenbühl','TramRemise':'Tramremise Weissenbühl'}.get(label,label)
+                'TramMuseum':'Tramremise Weissenbühl','TramRemise':'Tramremise Weissenbühl',
+                'SulgenauFront':'Sulgenau','SulgenauAusgang':'Sulgenau','SulgenauEinstieg':'Sulgenau',
+                'WildhainGiebel':'Wildhainweg 3','ReitStart':'Bahnhofplatz','ReitBollwerk':'Reitschule',
+                **dict.fromkeys(('MatteOben','MattePodest','MatteUnten'),'Mattentreppe'),
+                **dict.fromkeys(('KramWest','KramOst','KramVitrine'),'Kramgasse'),
+                **dict.fromkeys(('GerechtigkeitWest','GerechtigkeitOst','GerechtigkeitVitrine'),'Gerechtigkeitsgasse'),
+                **dict.fromkeys(('WelleOben34','WelleTreppe34','WellePerron34'),'Welle Bern')}.get(label,label)
             self.assertEqual(entries[int(idx)][2],shown)
         self.assertIn('FPlatformTime::Seconds()',walk)
         self.assertIn('SL_WALK_TIME',code)

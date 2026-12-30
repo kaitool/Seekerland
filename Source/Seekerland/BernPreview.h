@@ -410,6 +410,15 @@ struct FGrid
     // The loaded sections own their materials. Let the weak cache expire with them.
     TWeakObjectPtr<UMaterialInterface> FacadeFinish[13];
     double NextDistantWorkAt=0.;
+    // Timers for streaming and for committing visual layers can fire in either order.
+    // After an expensive tile, postpone optional work, never the collision apron.
+    uint64 LastWorkFrame=MAX_uint64;
+    double NextOptionalAt=0.;
+    void EndTileWork(double Before,double After){
+        LastWorkFrame=GFrameCounter;
+        const double Cost=After-Before;
+        if(Cost>=.008)NextOptionalAt=FMath::Max(NextOptionalAt,After+FMath::Clamp(2.*Cost,.035,.120));
+    }
     TSharedPtr<FStreamableHandle> StreetWarmup;
     TArray<FCell> Cells;
     TArray<uint8> Cover;
@@ -798,6 +807,22 @@ struct FGrid
     TSharedPtr<FDecor,ESPMode::ThreadSafe> Decor;
     UE::Tasks::FTask DecorTask;
     TWeakObjectPtr<UProceduralMeshComponent> DecorBase,DecorLayer;
+    // A travel apron can span four tiles. Keep the original ground triangles
+    // (before plaza extraction) for the visual pass. A live owner queues once.
+    struct FRoadWork {
+        TWeakObjectPtr<UProceduralMeshComponent> Base;
+        TArray<FVector> Points;
+        TArray<int32> Indices;
+        int32 X=0,Y=0;
+    };
+    TArray<FRoadWork> RoadQueue;
+    void QueueRoad(UProceduralMeshComponent* Base,const TArray<FVector>& Points,
+                   const TArray<int32>& Indices,int32 X,int32 Y){
+        RoadQueue.RemoveAll([](const FRoadWork& Pending){return !Pending.Base.IsValid();});
+        auto& Pending=RoadQueue.AddDefaulted_GetRef();
+        Pending.Base=Base; Pending.Points=Points; Pending.Indices=Indices;
+        Pending.X=X; Pending.Y=Y;
+    }
     static void ShapePanels(FPanelSlots& Panels,const FVector& Origin,const FProcMeshSection* Ground,
                             const FProcMeshSection* Wall,const FProcMeshSection* Roof)
     {
@@ -1571,11 +1596,16 @@ struct FGrid
         R.Seek(4);
         int32 Count=0; R << Count;
         if(Count!=16 && Count!=128 && Count!=576) return false;
+        TSet<FIntPoint> Locations;
+        Locations.Reserve(Count);
+        Cells.Reserve(Count);
         for(int32 I=0;I<Count;++I)
         {
             auto& C=Cells.AddDefaulted_GetRef();
             C.Offset=R.Tell();
             int32 X=0,Y=0; R<<X<<Y;
+            if(R.IsError() || Locations.Contains(FIntPoint(X,Y)))return false;
+            Locations.Add(FIntPoint(X,Y));
             C.Centre=FVector(X+6300.,Y+6300.,0.);
             C.bCore=FMath::Abs(C.Centre.X)<25200. && FMath::Abs(C.Centre.Y)<25200.;
             // Retain the supporting survey shells of the clock tower, parliament and fountain.
@@ -3447,16 +3477,22 @@ struct FGrid
         const int Depth=FMath::RoundToInt32(255.*(1.-FMath::SmoothStep(.018,.096,Grade)));
         return FColor(uint8(Depth),255,255,255);
     }
+    // Shared weather materials handle most road sections. Do not create a
+    // throwaway dynamic material (and its render updates) for each of them.
+    static void SetRoadColour(UProceduralMeshComponent* Mesh,int32 Section,int32 Id){
+        auto* TemplateMat=LoadObject<UMaterialInterface>(nullptr,TEXT("/Engine/TemplateResources/M_Template_Master.M_Template_Master"));
+        if(!TemplateMat)return;
+        auto* Colour=UMaterialInstanceDynamic::Create(TemplateMat,Mesh);
+        if(!Colour)return;
+        const FLinearColor Tone=Id==10?FLinearColor(.345f,.047f,.039f):Id==12?FLinearColor(.111f,.117f,.129f):Id==3?FLinearColor(.099f,.094f,.089f):Id==4?FLinearColor(.229f,.092f,.027f):Id==5?FLinearColor(.64f,.603f,.506f):Id==0?FLinearColor(.77,.463,.081):Id==1?FLinearColor(.027,.03,.035):FLinearColor(.39,.41,.43);
+        Colour->SetVectorParameterValue(TEXT("DiffuseColor"),Tone); Colour->SetVectorParameterValue(TEXT("Color"),Tone);
+        Colour->SetScalarParameterValue(TEXT("Roughness"),Id==2?.26f:.7f); Colour->SetScalarParameterValue(TEXT("Metallic"),Id==2?.78f:0.f);
+        Mesh->SetMaterial(Section,Colour);
+    }
     void ApplyLines(UProceduralMeshComponent* Mesh,FInkSlots& Marks,int32 X,int32 Y,int Only=-1){
         for(int32 Id=0;Id<int(UE_ARRAY_COUNT(Marks));++Id){
             if(Only>=0 && Id!=Only)continue;
             auto& Layer=Marks[Id]; if(Layer.Points.IsEmpty())continue;
-            auto* TemplateMat=LoadObject<UMaterialInterface>(nullptr,TEXT("/Engine/TemplateResources/M_Template_Master.M_Template_Master"));
-            if(!TemplateMat) continue;
-            auto* Colour=UMaterialInstanceDynamic::Create(TemplateMat,Mesh);
-            const FLinearColor Tone=Id==10?FLinearColor(.345f,.047f,.039f):Id==12?FLinearColor(.111f,.117f,.129f):Id==3?FLinearColor(.099f,.094f,.089f):Id==4?FLinearColor(.229f,.092f,.027f):Id==5?FLinearColor(.64f,.603f,.506f):Id==0?FLinearColor(.77,.463,.081):Id==1?FLinearColor(.027,.03,.035):FLinearColor(.39,.41,.43);
-            Colour->SetVectorParameterValue(TEXT("DiffuseColor"),Tone); Colour->SetVectorParameterValue(TEXT("Color"),Tone);
-            Colour->SetScalarParameterValue(TEXT("Roughness"),Id==2?.26f:.7f); Colour->SetScalarParameterValue(TEXT("Metallic"),Id==2?.78f:0.f);
             TArray<FVector> N;N.Init(FVector::UpVector,Layer.Points.Num());
             const int Section=Id==7?28:Id==12?34:Id==8?29:Id==10?32:Id==11?33:Id==9?30:Id==6?21:Id<3?8+Id:14+Id;
             TArray<FVector2D> Mapping; Mapping.Reserve(Layer.Points.Num());
@@ -3521,18 +3557,20 @@ struct FGrid
                 if(!Usable(Paving) && Id==11)Paving=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Seekerland/Materials/M_BernLime_V3.M_BernLime_V3"),nullptr,LOAD_NoWarn);
                 if(!Usable(Paving) && Id==8)Paving=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Seekerland/Materials/M_BernGrey_V3.M_BernGrey_V3"),nullptr,LOAD_NoWarn);
                 if(Usable(Paving))Mesh->SetMaterial(Section,Paving);
-                else Mesh->SetMaterial(Section,Colour);
+                else SetRoadColour(Mesh,Section,Id);
                 continue;
             }
             for(const auto& Q:Layer.Points)Mapping.Emplace((Q.X+X)/325.,(Q.Y+Y)/325.);
             Mesh->CreateMeshSection(Section,Layer.Points,Layer.Triangles,N,Mapping,{},{},{},{},{},false);
-            Mesh->SetMaterial(Section,Colour);
+            SetRoadColour(Mesh,Section,Id);
         }
     }
     // Timer runs once per frame at most. Commit material sections on the game thread.
     void PumpDecor(){
+        if(LastWorkFrame==GFrameCounter)return;
         const double Start=FPlatformTime::Seconds();
         if(!DelayedGroves.IsEmpty()){
+            LastWorkFrame=GFrameCounter;
             for(int N=0;N<2 && !DelayedGroves.IsEmpty();++N){
                 auto* Item=DelayedGroves.Pop(EAllowShrinking::No).Get();
                 if(Item && IsValid(Item->GetOwner()) && !Item->IsRegistered())Item->RegisterComponent();
@@ -3544,7 +3582,25 @@ struct FGrid
 #endif
             return;
         }
+        // Decode markings off-thread even if the previous cell still had work
+        // outstanding when we teleported. Do not retain the world in the task.
+        while(!Decor && !RoadQueue.IsEmpty()){
+            FRoadWork Pending=MoveTemp(RoadQueue[0]);
+            RoadQueue.RemoveAt(0,1,EAllowShrinking::No);
+            auto* Base=Pending.Base.Get();
+            if(!Base || !Base->IsRegistered() || !IsValid(Base->GetOwner()))continue;
+            LastWorkFrame=GFrameCounter;
+            Decor=MakeShared<FDecor,ESPMode::ThreadSafe>();
+            DecorBase=Base;
+            Decor->Street=true; Decor->X=Pending.X; Decor->Y=Pending.Y;
+            DecorTask=UE::Tasks::Launch(TEXT("Bern.Road"),
+                [Out=Decor,Vtx=MoveTemp(Pending.Points),Ix=MoveTemp(Pending.Indices)](){
+                    ShapeLines(Out->Marks,Vtx,Ix,Out->X,Out->Y);
+                },UE::Tasks::ETaskPriority::BackgroundNormal);
+            return;
+        }
         if(!Decor || !DecorTask.IsCompleted())return;
+        LastWorkFrame=GFrameCounter;
         auto* Root=DecorBase.Get();
         if(!Root || !Root->IsRegistered() || !IsValid(Root->GetOwner())){
             if(auto* Stale=DecorLayer.Get())Stale->DestroyComponent();
@@ -3577,11 +3633,14 @@ struct FGrid
 #endif
         if(Decor->Cursor==13){DecorLayer.Reset();Decor.Reset();}
     }
-    bool Load(FCell& C,bool Slice=false)
+    bool Load(FCell& C,bool Slice=true)
     {
         if(C.Owner.IsValid()) return true;
         UWorld* World=WeakWorld.Get();
         if(!World) return false;
+#if !UE_BUILD_SHIPPING
+        const double LoadStart=FPlatformTime::Seconds();
+#endif
         FMemoryReader R(Bytes); R.Seek(C.Offset);
         auto Abort=[&C](){ if(C.Owner.IsValid()) C.Owner->Destroy(); C.Owner.Reset(); return false; };
         int32 X = 0, Y = 0;
@@ -4282,12 +4341,7 @@ struct FGrid
             if(S==0 && X>=-50400 && X<=-25200 && Y>=0 && Y<=12600 && FApp::CanEverRender()) Riverside(Mesh,P,Indices,X,Y);
             if(S==0 && bPaint){
                 if(Slice){
-                    Decor=MakeShared<FDecor,ESPMode::ThreadSafe>();
-                    DecorBase=Mesh;
-                    Decor->Street=true; Decor->X=X; Decor->Y=Y;
-                    DecorTask=UE::Tasks::Launch(TEXT("Bern.Road"),[Out=Decor,Vtx=P,Ix=Indices](){
-                        ShapeLines(Out->Marks,Vtx,Ix,Out->X,Out->Y);
-                    },UE::Tasks::ETaskPriority::BackgroundNormal);
+                    QueueRoad(Mesh,P,Indices,X,Y);
                 }else{
                     FInkSlots Marks;
                     ShapeLines(Marks,P,Indices,X,Y);
@@ -4763,12 +4817,24 @@ struct FGrid
         }
         // Finish one synchronous collision surface before terrain sampling,
         // player movement or a station teleport can query this cell.
+#if !UE_BUILD_SHIPPING
+        const double CollisionStart=FPlatformTime::Seconds();
+#endif
         Mesh->FinishBernCollision({0,1,2,6,7,24,25,31});
+#if !UE_BUILD_SHIPPING
+        const double RegisterStart=FPlatformTime::Seconds();
+#endif
         Mesh->SetCanEverAffectNavigation(false);
         Mesh->RegisterComponent();
         if(FApp::CanEverRender() && World->GetNetMode()!=NM_DedicatedServer && (bPaint || HasPatina(X,Y)))
             RoadWear(Mesh,X,Y);
         if(C.bCore || C.bLandmark) DetailCell(C);
+#if !UE_BUILD_SHIPPING
+        const double Done=FPlatformTime::Seconds();
+        if(Done-LoadStart>.012)UE_LOG(LogTemp,Display,TEXT("SL_CELL_COST x=%.0f y=%.0f geometry_ms=%.2f collision_ms=%.2f register_detail_ms=%.2f total_ms=%.2f"),
+            C.Centre.X,C.Centre.Y,1000.*(CollisionStart-LoadStart),1000.*(RegisterStart-CollisionStart),
+            1000.*(Done-RegisterStart),1000.*(Done-LoadStart));
+#endif
         return true;
     }
     void DetailCell(FCell& C,bool Slice=false)
@@ -4781,6 +4847,13 @@ struct FGrid
         if(auto* Mesh=Cast<UProceduralMeshComponent>(Actor->GetRootComponent()))
             Facades(Mesh,Mesh->GetComponentLocation(),Slice);
     }
+    static inline const FVector StartPoint{2500,-10000,0};
+    static bool Required(const FCell& C,const FVector& P,bool Boot){
+        if(C.bCore || C.bLandmark)return true;
+        if(Boot)return FVector::DistSquared2D(P,C.Centre)<=FMath::Square(47000.);
+        // 63 m half extent plus a 28 m apron, including diagonal seams.
+        return !(FMath::Abs(P.X-C.Centre.X)>9100. || FMath::Abs(P.Y-C.Centre.Y)>9100.);
+    }
     bool Focus(const FVector& P, bool Boot=false)
     {
         const double FocusStart=FPlatformTime::Seconds();
@@ -4788,21 +4861,16 @@ struct FGrid
         for(auto& C:Cells)
         {
             // The core persists. On travel, build collision only for the near ring first.
-            if(!C.bCore && !C.bLandmark){
-                if(Boot){
-                    if(FVector::DistSquared2D(P,C.Centre)>FMath::Square(47000.))continue;
-                }else{
-                    // 63 m half extent plus a 28 m apron, including diagonal seams.
-                    if(FMath::Abs(P.X-C.Centre.X)>9100. || FMath::Abs(P.Y-C.Centre.Y)>9100.)continue;
-                }
-            }
+            if(!Required(C,P,Boot))continue;
             // Load terrain immediately on travel, let Stream schedule the facade.
-            if(!Load(C,!Boot && !Decor)) return false;
+            if(!Load(C,!Boot)) return false;
             if(Boot && FVector::DistSquared2D(P,C.Centre)<FMath::Square(42000.))DetailCell(C);
             if(Boot && !C.Planted && FVector::DistSquared2D(P,C.Centre)<FMath::Square(15800.)) PlantCell(C);
             ++Loaded;
         }
-        UE_LOG(LogTemp,Display,TEXT("SL_REGION cells=%d near=%d x=%.0f y=%.0f focus_ms=%.2f"),Cells.Num(),Loaded,P.X,P.Y,1000.*(FPlatformTime::Seconds()-FocusStart));
+        const double FocusEnd=FPlatformTime::Seconds();
+        if(!Boot)EndTileWork(FocusStart,FocusEnd);
+        UE_LOG(LogTemp,Display,TEXT("SL_REGION cells=%d near=%d x=%.0f y=%.0f focus_ms=%.2f"),Cells.Num(),Loaded,P.X,P.Y,1000.*(FocusEnd-FocusStart));
         return true;
     }
     void Stream()
@@ -4826,7 +4894,7 @@ struct FGrid
             if(C.Owner.IsValid() && !C.Detailed && D<TrimDist){TrimCell=&C;TrimDist=D;}
             if(C.bCore || C.bLandmark) continue;
             if(!C.Owner.IsValid()){ if(D<Best){Next=&C; Best=D;} }
-            else if(D>FMath::Square(75000.) && !Dropped)
+            else if(D>FMath::Square(75000.) && !Dropped && LastWorkFrame!=GFrameCounter)
             { C.Owner->Destroy(); C.Owner.Reset(); C.Planted=C.Detailed=false; Dropped=true; }
         }
         // Give preceding frames time to release stale physics bodies after teleport.
@@ -4839,21 +4907,26 @@ struct FGrid
         // A slow cell must not make the next timer callback immediately run
         // another remote build. Keep near collision and detail responsive.
         const double Before=FPlatformTime::Seconds();
-        if(Decor || !DelayedGroves.IsEmpty()){
+        if(Decor || !DelayedGroves.IsEmpty() || !RoadQueue.IsEmpty()){
             if(Next && Best<FMath::Square(15000.))Load(*Next);
+            else return;
+            EndTileWork(Before,FPlatformTime::Seconds());
 #if !UE_BUILD_SHIPPING
             const double ImmediateMs=1000.*(FPlatformTime::Seconds()-Before);
             if(ImmediateMs>4.)UE_LOG(LogTemp,Display,TEXT("SL_URGENT ms=%.2f"),ImmediateMs);
 #endif
             return;
         }
+        if((!Next || Best>=FMath::Square(15000.)) &&
+            (LastWorkFrame==GFrameCounter || Before<NextOptionalAt || (Dropped && SweepMs>=1.8)))return;
         if(AllowTrim && Near>=FMath::Square(22600.) && TrimDist>=FMath::Square(22600.) &&
-            (Before<NextDistantWorkAt || (Dropped && SweepMs>=1.8)))return;
+            Before<NextDistantWorkAt)return;
         const bool Buildings=AllowTrim && TrimCell && (!Grove || TrimDist<=Near);
         const bool Trees=AllowTrim && !Buildings && Grove;
         FCell& Work=Buildings?*TrimCell:Trees?*Grove:*Next;
         if(Buildings)DetailCell(Work,true); else if(Trees)PlantCell(Work,true); else Load(Work,true);
         const double After=FPlatformTime::Seconds();
+        EndTileWork(Before,After);
         NextDistantWorkAt=After+FMath::Clamp((After-Before)*2.,.045,.18);
 #if !UE_BUILD_SHIPPING
         const double Ms=(After-Before)*1000.;
@@ -4866,13 +4939,23 @@ struct FGrid
 inline TMap<TWeakObjectPtr<UWorld>,TWeakPtr<FGrid>> EditorGrids;
 #endif
 inline TWeakPtr<FGrid> Active;
-inline bool Focus(UWorld* W,const FVector& P)
+#if WITH_DEV_AUTOMATION_TESTS
+// A preview has no streaming timer to retain its grid. Keep only its index
+// and weak owner references, never its terrain bytes or material instances.
+inline TMap<TWeakObjectPtr<UWorld>,TArray<FCell>> PreviewCells;
+#endif
+inline TSharedPtr<FGrid> GridFor(UWorld* W)
 {
     auto G=Active.Pin();
 #if WITH_EDITOR
     if(auto* Entry=EditorGrids.Find(TWeakObjectPtr<UWorld>(W))) G=Entry->Pin();
 #endif
-    return G && G->WeakWorld.Get()==W && G->Focus(P);
+    return G && G->WeakWorld.Get()==W ? G : nullptr;
+}
+inline bool Focus(UWorld* W,const FVector& P)
+{
+    auto G=GridFor(W);
+    return G && G->Focus(P);
 }
 }
 
@@ -4940,11 +5023,16 @@ inline bool BuildBern(UWorld* World, UMaterialInterface* Terrain = nullptr,
     const FString Path=Folder/(Regional?TEXT("region.bin"):TEXT("preview.bin"));
     auto& Bytes=Grid->Bytes;
     if(!FFileHelper::LoadFileToArray(Bytes,*Path) || Bytes.Num()<8 || FMemory::Memcmp(Bytes.GetData(),"SL01",4) || !Grid->Index()) return false;
-    if(!Grid->Focus(FVector(2500,-10000,0),true))
+    if(!Grid->Focus(SLRegion::FGrid::StartPoint,true))
     {
         for(auto& C:Grid->Cells) if(C.Owner.IsValid()) C.Owner->Destroy();
         return false;
     }
+#if WITH_DEV_AUTOMATION_TESTS
+    for(auto It=SLRegion::PreviewCells.CreateIterator();It;++It)
+        if(!It.Key().IsValid() || It.Key().Get()==World)It.RemoveCurrent();
+    if(!Regional)SLRegion::PreviewCells.Add(TWeakObjectPtr<UWorld>(World),MoveTemp(Grid->Cells));
+#endif
     if(Regional)
     {
         SLRegion::Active=Grid;

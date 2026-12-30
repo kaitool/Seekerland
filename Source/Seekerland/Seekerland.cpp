@@ -1,5 +1,24 @@
 #include "Modules/ModuleManager.h"
 
+#if PLATFORM_MAC && !WITH_EDITOR && !UE_SERVER
+#include "Misc/CommandLine.h"
+#include "Misc/DelayedAutoRegister.h"
+#include "Misc/Parse.h"
+
+// The packaged Mac game is monolithic. Its pre-load window is created before
+// StartupModule, and a background full-screen transition can wait indefinitely.
+// Override only this launch, before UGameUserSettings preloads the saved mode.
+static FDelayedAutoRegisterHelper SeekerlandMacWindow(
+    EDelayedRegisterRunPhase::IniSystemReady, []()
+    {
+        const TCHAR* Args = FCommandLine::Get();
+        for (const TCHAR* Option : {TEXT("Windowed"), TEXT("FullScreen"), TEXT("RenderOffscreen"),
+                                    TEXT("Server"), TEXT("NullRHI")})
+            if (FParse::Param(Args, Option)) return;
+        FCommandLine::Append(TEXT(" -windowed"));
+    });
+#endif
+
 #if WITH_EDITOR && PLATFORM_MAC
 #include "IUATHelperModule.h"
 #include "Settings/EditorLoadingSavingSettings.h"
@@ -8,12 +27,38 @@
 #include "Misc/CoreDelegates.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
+#include "UObject/ObjectSaveContext.h"
+#include "UObject/Package.h"
+#include "UObject/UnrealType.h"
 
 // Like PlayBern, only an empty local request directory enables this editor action.
 // Stage a Development build without copying the app into a second archive.
 class FSeekerlandEditorModule final : public FDefaultGameModuleImpl
 {
     FDelegateHandle StartupHandle;
+    FDelegateHandle CookHandle;
+
+    // UE 5.9 creates this public preview subobject only WITH_EDITORONLY_DATA.
+    // The packaged collection otherwise exports a child with no runtime template.
+    // Limit the exclusion to the cook process and verify the actual editor-only
+    // member, leaving the collection and all standalone crowd instances intact.
+    static void FilterCrowdPreview(UObject* Object, FObjectPreSaveContext Context)
+    {
+        static const FName PreviewName(TEXT("DefaultInstance"));
+        static const FName CrowdPackage(TEXT("/MetaHumanCrowdContent/CrowdCollection"));
+        if (!Context.IsCooking() || !Object || Object->GetFName() != PreviewName ||
+            Object->GetOutermost()->GetFName() != CrowdPackage ||
+            Object->HasAnyFlags(RF_Transient | RF_ClassDefaultObject)) return;
+        UObject* Collection = Object->GetOuter();
+        if (!Collection || Collection->GetClass()->GetPathName() !=
+            TEXT("/Script/MetaHumanCharacterPalette.MetaHumanCollection")) return;
+        const FObjectPropertyBase* Member = FindFProperty<FObjectPropertyBase>(Collection->GetClass(), PreviewName);
+        if (!Member || !Member->HasAnyPropertyFlags(CPF_EditorOnly) ||
+            Member->GetObjectPropertyValue_InContainer(Collection) != Object) return;
+        Object->SetFlags(RF_Transient);
+        UE_LOG(LogTemp, Display, TEXT("SL_CROWD_COOK skipped editor preview %s"), *Object->GetPathName());
+    }
+
     static void PackageBern()
     {
         if (!GIsEditor || IsRunningCommandlet() || FApp::IsUnattended()) return;
@@ -60,6 +105,8 @@ class FSeekerlandEditorModule final : public FDefaultGameModuleImpl
 public:
     void StartupModule() override
     {
+        if (IsRunningCookCommandlet())
+            CookHandle = FCoreUObjectDelegates::OnObjectPreSave.AddStatic(&FilterCrowdPreview);
         // The runtime survey pairs region.png with region.bin. Treat neither as an
         // import request. Otherwise the MetaHuman .bin importer collides with the PNG.
         if(GIsEditor && !IsRunningCommandlet())
@@ -82,6 +129,7 @@ public:
     }
     void ShutdownModule() override
     {
+        if (CookHandle.IsValid()) FCoreUObjectDelegates::OnObjectPreSave.Remove(CookHandle);
         FCoreDelegates::OnFEngineLoopInitComplete.Remove(StartupHandle);
     }
 };
