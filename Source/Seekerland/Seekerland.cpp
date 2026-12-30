@@ -19,6 +19,39 @@ static FDelayedAutoRegisterHelper SeekerlandMacWindow(
     });
 #endif
 
+#if WITH_EDITOR
+#include "GameDelegates.h"
+#include "SLFab.h"
+
+class FSeekerlandCookModule : public FDefaultGameModuleImpl
+{
+    FDelegateHandle FabHandle;
+
+    static void CollectLocalAssets(TConstArrayView<const ITargetPlatform*>,
+        TArray<FName>& Packages, TArray<FName>& Excluded)
+    {
+        for(const TCHAR* Path : SLFab::OptionalPackages)
+        {
+            const FName Package(Path);
+            if(Excluded.Contains(Package) || !FPackageName::DoesPackageExist(Path)) continue;
+            Packages.AddUnique(Package);
+            UE_LOG(LogTemp, Display, TEXT("SL_FAB_COOK %s"), Path);
+        }
+    }
+public:
+    void StartupModule() override
+    {
+        if(IsRunningCookCommandlet())
+            FabHandle=FGameDelegates::Get().GetModifyCookDelegate().AddStatic(&CollectLocalAssets);
+    }
+    void ShutdownModule() override
+    {
+        if(FabHandle.IsValid())
+            FGameDelegates::Get().GetModifyCookDelegate().Remove(FabHandle);
+    }
+};
+#endif
+
 #if WITH_EDITOR && PLATFORM_MAC
 #include "IUATHelperModule.h"
 #include "Settings/EditorLoadingSavingSettings.h"
@@ -33,7 +66,7 @@ static FDelayedAutoRegisterHelper SeekerlandMacWindow(
 
 // Like PlayBern, only an empty local request directory enables this editor action.
 // Stage a Development build without copying the app into a second archive.
-class FSeekerlandEditorModule final : public FDefaultGameModuleImpl
+class FSeekerlandEditorModule final : public FSeekerlandCookModule
 {
     FDelegateHandle StartupHandle;
     FDelegateHandle CookHandle;
@@ -105,6 +138,7 @@ class FSeekerlandEditorModule final : public FDefaultGameModuleImpl
 public:
     void StartupModule() override
     {
+        FSeekerlandCookModule::StartupModule();
         if (IsRunningCookCommandlet())
             CookHandle = FCoreUObjectDelegates::OnObjectPreSave.AddStatic(&FilterCrowdPreview);
         // The runtime survey pairs region.png with region.bin. Treat neither as an
@@ -131,9 +165,12 @@ public:
     {
         if (CookHandle.IsValid()) FCoreUObjectDelegates::OnObjectPreSave.Remove(CookHandle);
         FCoreDelegates::OnFEngineLoopInitComplete.Remove(StartupHandle);
+        FSeekerlandCookModule::ShutdownModule();
     }
 };
 IMPLEMENT_PRIMARY_GAME_MODULE(FSeekerlandEditorModule, Seekerland, "Seekerland");
+#elif WITH_EDITOR
+IMPLEMENT_PRIMARY_GAME_MODULE(FSeekerlandCookModule, Seekerland, "Seekerland");
 #else
 IMPLEMENT_PRIMARY_GAME_MODULE(FDefaultGameModuleImpl, Seekerland, "Seekerland");
 #endif

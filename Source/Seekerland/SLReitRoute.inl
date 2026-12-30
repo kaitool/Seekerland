@@ -405,6 +405,11 @@ struct FReitWalk
                     TEXT("TunnelPortal"),TEXT("Perron56"),TEXT("Perron78"),TEXT("Perron910"),TEXT("Perron1213"),
                     TEXT("WelleOben34"),TEXT("WellePerron34")})
                     for(const auto& View:Views)if(FCString::Strcmp(Name,View.Label)==0){Selected.Add(View);break;}
+                if(FParse::Param(FCommandLine::Get(),TEXT("SLFabPhotos"))){
+                    Selected.Add(FFrame{TEXT("Spitalgasse36"),{-76501,-14431,4330},{-76523,-15952,4860},84.f,180});
+                    for(const TCHAR* Name:{TEXT("Kocherbrunnen"),TEXT("WandererEingang"),TEXT("WandererTheke"),TEXT("WandererInnen"),TEXT("WerdtPortal")})
+                        for(const auto& View:Views)if(FCString::Strcmp(Name,View.Label)==0){Selected.Add(View);break;}
+                }
             }
             return Selected;
         }();

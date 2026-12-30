@@ -5,6 +5,9 @@
 #include "Tasks/Task.h"
 #include "Modules/ModuleManager.h"
 #include "SLWeather.h"
+#include "SLFab.h"
+#include "NiagaraComponent.h"
+#include "NiagaraSystem.h"
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
 #if !UE_BUILD_SHIPPING

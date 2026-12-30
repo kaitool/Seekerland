@@ -25,6 +25,8 @@
             }
 #elif defined(SL_QUARTIER_TRIM)
             if(Site.X>-78600 && Site.X< -75900 && Site.Y>-27500 && Site.Y< -15700){
+                // West display of No. 36, from (-77101,-15820) to (-76703,-15914).
+                if(FVector::DistSquared2D(Site,FVector(-76902,-15867,0))<1.)continue;
                 if(Site.X>-76404. && Site.X< -75947. &&
                    FMath::Abs(Site.Y+15984.+.23684211*(Site.X+76403.))<7.)continue;
                 auto InPassage=[&](FVector A0,FVector B0,double Width){
@@ -426,6 +428,7 @@
             Letter(TEXT("VON-WERDT-PASSAGE"),V(X,30,4476),21.,CreamInk);
             for(double H:{4462.,4491.})Box(Brass,X-151,X+151,29,30,H,H+1.5);
             if(South){
+                WerdtFrontage36();
                 // The flower window ends before the neighbouring No. 34 reveal.
                 Box(DeepGlass,384,741,-4,5,4190,4382);
                 Box(GraniteBase,384,741,-3,46,4155,4202);
@@ -527,5 +530,62 @@
         Box(CopperShade,0,Span,8,19,4368,4374);
         Letter(TEXT("SPITALGASSE    36     >"),V(344,10,4403),20.,DarkInk);
         Patina(TEXT("WaterStain_02"),V(20,8,4311),39,108,1,.36);
+    }
+
+    // Spitalgasse 36. The measured wall spans -408.9 to 776.7 in the south
+    // portal frame. Its eaves rise from 5732 to 5741. Keep the original shell,
+    // arch, lettering and neighbour at No. 34 clear of this decorative facing.
+    void WerdtFrontage36(){
+        constexpr double L=-406.,R=774.;
+        // A shallow print display opposite the flower window. The west jamb
+        // starts at -63. All three frames sit behind the same pane.
+        Box(GraniteBase,-395,-78,-3,17,4146,4210);
+        Box(WalnutSeat,-395,-78,-3,8,4210,4397);
+        for(int I=0;I<3;++I){
+            const double X=-334.+I*97.;
+            Box(Brass,X-44,X+44,8,12,4231,4364);
+            Box(Linen,X-41,X+41,12,13,4234,4361);
+            WerdtPrint(X,13,4236,78,122,7+I);
+        }
+        Box(ClearPane,-390,-83,17,18,4210,4388);
+        for(double X:{-391.,-82.})Box(Forged,X-4,X+4,3,21,4208,4395);
+        Box(CopperShade,-397,-76,1,23,4387,4398);
+        Box(PolishedSill,-397,-76,3,23,4201,4210);
+
+        // Three 3 m bays in each course. The installed panels face local +Y.
+        // QuartierProp places the centre of the bottom bounds, so restore the
+        // measured Y offset of each mesh to align their common wall datum.
+        struct FCourse { const TCHAR* Path; double Low,Height,Offset; };
+        constexpr FCourse Courses[]={
+            {TEXT("/Game/ParisianStreet/Meshes/SM_WindowKit_Window_3m_C.SM_WindowKit_Window_3m_C"),4588.,316.73,8.13},
+            {TEXT("/Game/ParisianStreet/Meshes/SM_WindowKit_Window_3m_A.SM_WindowKit_Window_3m_A"),4957.,307.89,-3.66},
+            {TEXT("/Game/ParisianStreet/Meshes/SM_WindowKit_Window_3m_B.SM_WindowKit_Window_3m_B"),5326.,318.04,.87}
+        };
+        Box(AgedLime,L,R,-3,3,4498,5728);
+        double Band=4498.;
+        for(int I=0;I<3;++I){
+            const auto& Row=Courses[I];
+            const bool Fitted=SLFab::Exists(Row.Path);
+            Box(HonedLimestone,L,R,2,44,Band,Row.Low);
+            Box(PolishedSill,L,R,43,52,Row.Low-9.,Row.Low);
+            Rod(CopperShade,V(L,51,Row.Low-9.),V(R,51,Row.Low-9.),2.1,6);
+            for(int J=0;J<3;++J){
+                const double X=-188.+372.*J;
+                if(Fitted)QuartierProp(Row.Path,V(X,31.+Row.Offset,Row.Low),Row.Height,0.,300.);
+                else QuartierWindow(X,4.,Row.Low+26.,145.,228.-I*13.,2,3*I+J,true);
+            }
+            Band=Row.Low+Row.Height-.2;
+        }
+        // Pilasters cover the ends of the imported courses. No new blocking
+        // faces or light components. The old opening still owns the collision.
+        for(double X:{-371.,-2.,370.,739.}){
+            Box(WarmAshlar,X-35.,X+35.,2,46,4512,5660);
+            Box(CutStone,X-39.,X+39.,4,53,5642,5660);
+            Box(CutStone,X-39.,X+39.,4,53,4506,4530);
+        }
+        Box(HonedLimestone,L,R,1,46,Band,5701);
+        Box(CutStone,L,R,2,63,5701,5718);
+        Box(PolishedSill,L,R,-1,71,5718,5729);
+        Rod(CopperShade,V(L,69,5727),V(R,69,5727),4.,8);
     }
 #endif

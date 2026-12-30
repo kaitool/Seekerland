@@ -51,18 +51,8 @@ static void Trim(FVehicle& Car,int Index,ASLRunner* Rider=nullptr)
             }
             auto& B=Kit.Parts[Alloy];
             Part->CreateMeshSection(0,B.P,B.I,B.N,B.UV,{},{},{},{},B.T,false);
-            auto* Master=FindObject<UMaterialInterface>(nullptr,TEXT("/Engine/TemplateResources/M_Template_Master.M_Template_Master"));
-            if(Master){
-                auto* Coating=Part->CreateDynamicMaterialInstance(0,Master);
-                if(Coating){
-                    const FLinearColor Tones[]={{.68f,.055f,.02f},{.02f,.27f,.36f},{.74f,.51f,.12f},
-                        {.14f,.41f,.21f},{.56f,.64f,.72f}};
-                    Coating->SetVectorParameterValue(TEXT("DiffuseColor"),Tones[Setting]);
-                    Coating->SetVectorParameterValue(TEXT("Color"),Tones[Setting]);
-                    Coating->SetScalarParameterValue(TEXT("Metallic"),.54f);
-                    Coating->SetScalarParameterValue(TEXT("Roughness"),.24f);
-                }
-            }
+            AutomotivePaint(Part,Setting);
+            AutomotiveRims(Part,Body,Type);
         }
     }
     if(Rider)Rider->ClientNotice(FString::Printf(TEXT("%s %02d · %.0f km/h"),Car.ModelName,Car.Package,Car.TopSpeed*.036));

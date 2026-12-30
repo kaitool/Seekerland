@@ -406,6 +406,11 @@
             TEXT("/Game/RestaurantScene/Materials/MI_PlasterWall.MI_PlasterWall"),nullptr,LOAD_NoWarn|LOAD_Quiet);
         auto* Blush=CoatingReady(Base)?UMaterialInstanceDynamic::Create(Base,Host):nullptr;
         if(Blush)Blush->SetVectorParameterValue(TEXT("BaseColorMultiply"),FLinearColor(.96f,.52f,.36f));
+        const TCHAR* Olive=TEXT("/Game/PatioGardenCafe8/Meshes/SM_A_05_Terracotta_Planter_Olive_Tree.SM_A_05_Terracotta_Planter_Olive_Tree");
+        const TCHAR* Bistro=TEXT("/Game/PatioGardenCafe8/Meshes/SM_A_02_Round_Patio_Bistro_Table.SM_A_02_Round_Patio_Bistro_Table");
+        const TCHAR* Saucer=TEXT("/Game/TerrazzoCafeCounterStarter/Meshes/SM_TerrazzoCafeCounterStarter_CupSaucerPair.SM_TerrazzoCafeCounterStarter_CupSaucerPair");
+        const bool HasOlive=SLFab::Exists(Olive);
+        const bool HasSaucer=SLFab::Exists(Saucer);
         FBuilder Skin;Skin.Host=Host;
         for(int I=0;I<6;++I){
             Frame(Left[I],Right[I]);
@@ -453,6 +458,11 @@
                     for(int K=-7;K<=7;++K)Box(Alloy,X+K*R/8.-1.,X+K*R/8.+1.,D+4,D+6,Z+5,Z+79);
                     Rod(Alloy,V(X-R,D,Z+93),V(X+R,D,Z+93),2.6);
                     if(!I)Herbs(X-77,D+4,Z+77,55,644+J);
+                    // The first balcony is deep enough for a full round table.
+                    if(!I && !J){
+                        if(SLFab::Exists(Bistro))QuartierProp(Bistro,V(X+40,75,Z),76.,0.,92.);
+                        if(HasOlive)QuartierProp(Olive,V(X+149,75,Z),128.,0.,86.);
+                    }
                 }
             }
             if(!I || I==2)Patina(TEXT("WaterStain_03"),V(36,5,3604),49,287,2,.28);
@@ -522,6 +532,10 @@
             Box(Oak,Q.X-31,Q.X+31,Q.Y-23,Q.Y+23,Q.Z,Q.Z+H);
             for(int J=0;J<3;++J)
                 Box(WalnutSeat,Q.X-32,Q.X+32,Q.Y+23,Q.Y+25,Q.Z+J*H/3.,Q.Z+(J+1)*H/3.-2.);
+            if(K==1 && HasOlive){
+                QuartierProp(Olive,Q+V(0,0,H),65.,-5.,43.);
+                return;
+            }
             QuartierProp(K%2?TEXT("/Game/PN_FoliageCollection/Meshes/flowerMesh/flower_02_04.flower_02_04"):
                      TEXT("/Game/PN_FoliageCollection/Meshes/flowerMesh/flower_01_04.flower_01_04"),
                      Q+V(0,0,H-3),69.+K*2.,67.*K,68.);
@@ -534,7 +548,8 @@
         for(const V& P:{V(103,145,3068),V(196,211,3065)}){
             Rod(Pine,P+V(0,0,70),P+V(0,0,74),32.,20);
             for(double S:{-1.,1.})Rod(Graphite,P+V(-22*S,0,-5),P+V(22*S,0,71),1.5);
-            QuartierProp(TEXT("/Game/RestaurantScene/Meshes/SM_CoffeMug.SM_CoffeMug"),P+V(9,5,74),11.,17.,15.);
+            if(HasSaucer && P.X<150.)QuartierProp(Saucer,P+V(9,5,74),8.,17.,17.);
+            else QuartierProp(TEXT("/Game/RestaurantScene/Meshes/SM_CoffeMug.SM_CoffeMug"),P+V(9,5,74),11.,17.,15.);
         }
         for(const V& P:{V(45,130,3071),V(159,110,3066),V(97,211,3069),V(242,174,3063),V(214,267,3064)}){
             const bool First=P.X<166.;
@@ -582,7 +597,8 @@
         }
         WanderWorkshop();
         QuartierProp(TEXT("/Game/RestaurantScene/Meshes/SM_NewsPaper.SM_NewsPaper"),V(117,-245,3183),4.,-12.,44.);
-        QuartierProp(TEXT("/Game/RestaurantScene/Meshes/SM_CoffeMug.SM_CoffeMug"),V(581,-418,3205),11.,32.,14.);
+        if(HasSaucer)QuartierProp(Saucer,V(581,-418,3205),8.,32.,17.);
+        else QuartierProp(TEXT("/Game/RestaurantScene/Meshes/SM_CoffeMug.SM_CoffeMug"),V(581,-418,3205),11.,32.,14.);
         QuartierProp(TEXT("/Game/RestaurantScene/Meshes/SM_CeilingLamp.SM_CeilingLamp"),V(411,-218,3286),54.,0.,51.);
         Glow(V(411,-218,3290),810.f,421.f,3520.f,4100.f);
     }

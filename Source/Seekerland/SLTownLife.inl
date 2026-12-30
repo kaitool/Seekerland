@@ -573,7 +573,11 @@ struct FTownAction
         if(Impact<0. || Now<Impact)return;
         const double Late=Now-Impact;
         Impact=-1.;
-        if(Attacker.Get()!=Player || Late>.21)return;
+        if(Attacker.Get()!=Player)return;
+        if(Late>.21){
+            UE_LOG(LogTemp,Verbose,TEXT("SL_SWING_MISS combo=%d reason=late late_ms=%.1f"),ComboStep,Late*1000.);
+            return;
+        }
 
         const FVector From=Player->GetActorLocation(),Chest=From+FVector(0,0,33);
         const FVector Facing=Player->GetActorForwardVector().GetSafeNormal2D();
@@ -610,7 +614,10 @@ struct FTownAction
                 Direction=Range>1.?Offset.GetSafeNormal2D():Facing; break;
             }
         }
-        if(!Body)AlertWitnesses(W,Player,Crowd,Now,From,Facing,nullptr,nullptr);
+        if(!Body){
+            UE_LOG(LogTemp,Verbose,TEXT("SL_SWING_MISS combo=%d reason=no_target late_ms=%.1f"),ComboStep,Late*1000.);
+            AlertWitnesses(W,Player,Crowd,Now,From,Facing,nullptr,nullptr);
+        }
         if(!Body) return;
         auto* Person=Body->GetOwner();
         // Leave space for the recovery. At walls, rails and drops use a shorter stagger.

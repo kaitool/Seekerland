@@ -1,4 +1,5 @@
 #include "SLRunner.h"
+#include "SLFab.h"
 #include "BernPreview.h"
 #if PLATFORM_MAC && defined(__OBJC__)
 #include "Mac/MacSystemIncludes.h"
@@ -309,10 +310,10 @@ void USLStrokeMesh::FinalizeBoneTransform()
                 const double Lean=Cycle?RiderBank:0.;
                 const double Drive=Cycle?PedalLoad*(.064+.017*FMath::Cos(2.*Phase)):0.;
                 Turn(Id(TEXT("spine_01")),FQuat(FVector::RightVector,Lean*.22+.047*Twist)*
-                    FQuat(FVector::ForwardVector,Cycle?-.36-Drive:.07));
+                    FQuat(FVector::ForwardVector,Cycle?-.52-Drive:.07));
                 if(Cycle)Turn(Id(TEXT("spine_03")),FQuat(FVector::UpVector,.054*Twist));
                 Turn(Id(TEXT("neck_01")),FQuat(FVector::RightVector,Lean*.5-.04*Twist)*
-                    FQuat(FVector::ForwardVector,Cycle?.26+Drive*.8:-.06));
+                    FQuat(FVector::ForwardVector,Cycle?.42+Drive*.8:-.06));
                 auto Solve=[&](int32 A,int32 B,int32 C,const FVector& Goal,const FVector& Pole){
                     if(A<0||B<0||C<0||A>=N||B>=N||C>=N) return;
                     const FVector Base=Pose[A].GetLocation(),Delta=Goal-Base,Dir=Delta.GetSafeNormal();

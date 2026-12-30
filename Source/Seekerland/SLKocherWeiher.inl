@@ -1,9 +1,43 @@
+    // Only this builder's broad, uninterrupted pool gets the optional lake
+    // surface. The smaller basins share PoolFinish with streams and spouts.
+    bool bKocherPool=false;
+    static void StreamKocherWater(USLBernMesh* Mesh,int32 Slot)
+    {
+        const FSoftObjectPath Lake(TEXT("/Game/WaterPlane/Lake/Materials/M_LakeWater_01.M_LakeWater_01"));
+        if(!UAssetManager::IsInitialized() || !FPackageName::DoesPackageExist(Lake.GetLongPackageName()))return;
+        // Keep the existing surface until this legacy material has a complete
+        // shader on the active RHI. A late result must not retain this district.
+        UAssetManager::GetStreamableManager().RequestAsyncLoad(Lake,
+            FStreamableDelegate::CreateWeakLambda(Mesh,[Mesh,Slot,Lake](){
+                if(!Mesh->IsRegistered() || !Mesh->GetProcMeshSection(Slot))return;
+                auto* Surface=Cast<UMaterialInterface>(Lake.ResolveObject());
+                if(!CoatingReady(Surface) || Surface->GetBlendMode()!=BLEND_Opaque)return;
+                const auto* Shader=Surface->GetMaterialResource(GMaxRHIShaderPlatform);
+                if(!Shader || !Shader->IsGameThreadShaderMapComplete())return;
+                auto* Pool=UMaterialInstanceDynamic::Create(Surface,Mesh);
+                if(!Pool)return;
+                // World-space ripples in centimetres. The shaded pool is only
+                // 8.7 m across, with a gentle disturbance from the central jet.
+                Pool->SetVectorParameterValue(TEXT("WaterColor A"),FLinearColor(.016f,.065f,.067f));
+                Pool->SetVectorParameterValue(TEXT("WaterColor B"),FLinearColor(.047f,.097f,.085f));
+                Pool->SetScalarParameterValue(TEXT("Water Scale"),238.f);
+                Pool->SetScalarParameterValue(TEXT("Wave Speed"),.18f);
+                Pool->SetScalarParameterValue(TEXT("Wavelet Scale"),94.f);
+                Pool->SetScalarParameterValue(TEXT("Wavelet Speed"),.28f);
+                Pool->SetScalarParameterValue(TEXT("Wavelet Normal Strength"),.19f);
+                Pool->SetScalarParameterValue(TEXT("Main Roughness"),.115f);
+                Mesh->SetMaterial(Slot,Pool);
+                UE_LOG(LogTemp,Display,TEXT("SL_FAB_WATER pond=Kocherpark material=%s"),*Surface->GetName());
+            }));
+    }
+
     // Kocherpark, BRU 134. North is local -Y. Basin survey and its four
     // terrain samples share the grading applied in BernPreview.
     void KocherWeiher()
     {
         Frame(V(-146039,2241,0),V(-145039,2241,0));
         const bool Draw=FApp::CanEverRender() && Host->GetNetMode()!=NM_DedicatedServer;
+        bKocherPool=Draw;
         // Offset the coping in plan, retaining both pairs of stepped shoulders.
         struct FEdgePoint { int X,Y,U,D; };
         constexpr FEdgePoint Rim[]={

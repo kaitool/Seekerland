@@ -199,6 +199,24 @@ void BakeryDisplay(){
         Rod(Brass,V(X-175,384,104),V(X+175,384,104),2.,8);
         Box(Lamella,X-171,X+171,380,382,84,95);
     }
+    // The low window cases end at x = +/-179. Keep the centre open
+    // and all the pastries behind the glazing at y = 378.
+    const TCHAR* Dome=TEXT("/Game/TerrazzoCafeCounterStarter/Meshes/SM_TerrazzoCafeCounterStarter_CakeDomeStnd.SM_TerrazzoCafeCounterStarter_CakeDomeStnd");
+    const TCHAR* Tray=TEXT("/Game/TerrazzoCafeCounterStarter/Meshes/SM_TerrazzoCafeCounterStarter_CroissantTray.SM_TerrazzoCafeCounterStarter_CroissantTray");
+    const TCHAR* Kettle=TEXT("/Game/TerrazzoCafeCounterStarter/Meshes/SM_TerrazzoCafeCounterStarter_GooseneckKtl.SM_TerrazzoCafeCounterStarter_GooseneckKtl");
+    if(SLFab::Exists(Dome)){
+        QuartierProp(Dome,V(-245,351,110),31.,12.,33.);
+        QuartierProp(Dome,V(346,350,110),35.,-8.,37.);
+    }
+    if(SLFab::Exists(Tray)){
+        QuartierProp(Tray,V(-311,350,110),8.,-4.,49.);
+        QuartierProp(Tray,V(279,350,110),8.,5.,49.);
+    }else{
+        BakeryLoaf(-311,350,110,3,true);
+        BakeryLoaf(279,350,110,5,true);
+    }
+    if(SLFab::Exists(Kettle))QuartierProp(Kettle,V(464,119,96),20.,-23.,28.);
+
     // Two group heads, brass gauges, cup rack and drip tray. Keep entirely
     // inside the existing counter footprint so the customer can browse.
     Box(PowderSteel,302,430,84,137,96,106);

@@ -1,5 +1,7 @@
 // Standalone exploration. Replicated hunts keep their existing traffic clock.
 #include "GameFramework/SpringArmComponent.h"
+#include "MaterialShared.h"
+#include "Materials/MaterialParameters.h"
 
 namespace SLLanes
 {
@@ -31,7 +33,7 @@ struct FVehicle
     TArray<TWeakObjectPtr<USceneComponent>> Wheels;
     FVector Half=FVector::ZeroVector;
     double Travel=0., FrontTravel=0., CrankPhase=0., RetryAt=0.;
-    bool Bike=false, Ready=false, Borrowed=false;
+    bool Bike=false, Ready=false, Borrowed=false, SportsCar=false;
     const TCHAR* ModelName=TEXT("Velo");
     FVector Seat=FVector(-20,0,99);
     double Axles=104., Accel=175., Decel=435.;
@@ -312,6 +314,7 @@ void NotifyWalkerHit(ASLRunner* P,AActor* Walker,double Speed,const FVector& Dir
     auto& S=Session(P->GetWorld());
     if(S.PedestrianImpact)S.PedestrianImpact(Walker,P,Direction,Speed);
 }
+#include "SLAutomotive.inl"
 #include "SLRoadTrim.inl"
 #include "SLBrickwork.inl"
 #include "SLDriveDynamics.inl"
@@ -372,9 +375,11 @@ FVehicle& Park(AActor* A,int I,const TArray<USceneComponent*>& Wheels,const FKer
         const FBox Bounds=Model->GetStaticMesh()->GetBoundingBox();
         const FVector Centre=Bounds.GetCenter();
         Model->SetRelativeLocation(FVector(-Centre.X,-Centre.Y,-Bounds.Min.Z));
+        if(FApp::CanEverRender())AutomotiveGlass(Model);
         Car.Half=Bounds.GetExtent();
         const FString Name=Model->GetStaticMesh()->GetName();
         const bool Sport=Name==TEXT("SM_SportsCar"), Truck=Name==TEXT("SM_Pickup"), SUV=Name==TEXT("SM_SUV");
+        Car.SportsCar=Sport;
         Car.ModelName=Sport?TEXT("Sportwagen"):Truck?TEXT("Pickup"):SUV?TEXT("SUV"):TEXT("Kompaktwagen");
         Car.Seat=FVector(Truck?8.:-12.,-.36*Car.Half.Y,FMath::Clamp(Car.Half.Z*2.-92.,22.,55.));
         Car.Axles=Car.Half.X*(Sport?1.19:Truck?1.31:1.26);
@@ -1145,7 +1150,9 @@ void Step(FSession& S,FVehicle& Car,UWorld* W,ASLRunner* P,double Dt,double Thro
     const double BendLimit=Car.Bike && Turn!=0.?BikeBendSpeed(S.Steer):Limit;
     const double Target=Slowing?0.:FMath::Min(Throttle*MaxSpeed,BendLimit);
     const double Drag=Car.Bike?15.+.000048*Initial*Initial:29.+.000006*Initial*Initial;
-    const double Power=Car.Accel*(S.Effort?1.25:1.)*(1.-.18*Car.Damage);
+    double Power=Car.Accel*(S.Effort?1.25:1.)*(1.-.18*Car.Damage);
+    if(Car.SportsCar && Car.Package==25 && Initial>=0. && Target>Initial && !S.Manoeuvre)
+        Power*=DriftFx::ExoticPull(Initial*.036);
     const double Gravity=RoadGravity(A);
     const double Climb=FMath::Max(0.,Gravity*FMath::Sign(Throttle));
     // At high cadence there is less spare power for climbing. Preserve

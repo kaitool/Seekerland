@@ -1,7 +1,18 @@
 // Included once by SLRunner.cpp. Gameplay contacts are local cosmetic events.
+#include "SLDriftEffects.inl"
 void ASLRunner::PrepareSteps()
 {
     if(!UAssetManager::IsInitialized() || !FApp::CanEverRender() || GetNetMode()==NM_DedicatedServer)return;
+    if(GetNetMode()==NM_Standalone)SLLanes::Ride::DriftFx::Prepare();
+    // Load the optional loop independently of the footsteps. Keep it out of
+    // SurfaceFX, whose entries must release themselves after a single burst.
+    if(SLFab::Exists(SLFab::BonnetFire)){
+        const FSoftObjectPath Bonnet(SLFab::BonnetFire);
+        UAssetManager::GetStreamableManager().RequestAsyncLoad(Bonnet,
+            FStreamableDelegate::CreateWeakLambda(this,[this,Bonnet](){
+                BonnetFlame=Cast<UNiagaraSystem>(Bonnet.ResolveObject());
+            }));
+    }
     TArray<FSoftObjectPath> Available;
     for(const auto& Source:StepSources)
         if(FPackageName::DoesPackageExist(Source.GetLongPackageName()))Available.Add(Source);
@@ -131,7 +142,7 @@ void ASLRunner::PlayContact(int32 Shoe,float Amount,bool bLanding)
 void ASLRunner::WheelContact(const AActor* Mount,double Rear,double Track,double Speed,double Grip,double Turn,bool Brake)
 {
     if(!Mount || Speed<135. || !IsLocallyControlled() || !FApp::CanEverRender() ||
-       GetNetMode()==NM_DedicatedServer || SurfaceFX.Num()<4)return;
+       GetNetMode()==NM_DedicatedServer)return;
     UWorld* W=GetWorld();
     const double Now=W->GetTimeSeconds();
     if(Now<NextWheelSample)return;
@@ -149,10 +160,14 @@ void ASLRunner::WheelContact(const AActor* Mount,double Rear,double Track,double
         FMath::Abs(Point.Z-(4146.-.028*Local.X))<65.;
     const bool Splash=Wet>.32 && Wet+Patch*.6>.54;
     const bool Leaves=Gravel && FMath::Abs(Local.Y)>360. && Patch>.16;
-    if(!Splash && !Gravel && (Scrub<.63 || Patch<.06 || Wet>.35))return;
+    // Dry tyre scrub is independent of the optional footstep particles.
+    const double ScrubLoad=Cycle || Gravel || Wet>.30?0.:
+        FMath::SmoothStep(560.,1530.,Speed)*(Brake?.85:FMath::SmoothStep(.68,.98,Scrub));
+    const bool Skidding=ScrubLoad>.09 && SLLanes::Ride::DriftFx::HasTyre();
+    const bool Scatter=Splash || Gravel || (Scrub>=.63 && Patch>=.06 && Wet<=.35);
     const int32 Fx=Splash?3:Leaves?2:1;
-    auto* System=SurfaceFX[Fx].Get();
-    if(!System || !System->IsReadyToRun())return;
+    auto* System=Scatter && SurfaceFX.IsValidIndex(Fx)?SurfaceFX[Fx].Get():nullptr;
+    if(!Skidding && !System)return;
 
     // Don't spray inside a hall, under a canopy or through an elevated deck.
     FCollisionQueryParams Query(SCENE_QUERY_STAT(SLWheelFX),false,this);
@@ -162,6 +177,14 @@ void ASLRunner::WheelContact(const AActor* Mount,double Rear,double Track,double
     if(!W->LineTraceSingleByChannel(Hit,Point+Up*21.,Point-Up*24.,ECC_Pawn,Query) ||
        Hit.bStartPenetrating || Hit.ImpactNormal.Z<.87 ||
        W->LineTraceTestByChannel(Hit.ImpactPoint+Up*26.,Hit.ImpactPoint+Up*1680.,ECC_Visibility,Query))return;
+    if(Skidding){
+        SLLanes::Ride::DriftFx::Tyre(Mount,Axle,Pace,ScrubLoad);
+        if(SLLanes::Ride::DriftFx::SmokePuff(Mount,Hit,ScrubLoad)){
+            ++WheelBursts;
+            return;
+        }
+    }
+    if(!System || !System->IsReadyToRun())return;
     const double Width=(Cycle?.23:.35)+.16*Pace+.09*Scrub;
     const double Size=Width*(Splash?(.6+.4*Wet):Gravel?.81:.55);
     const FQuat Aim=FQuat::FindBetweenNormals(Up,Hit.ImpactNormal)*FRotator(0,Mount->GetActorRotation().Yaw+180.,0).Quaternion();

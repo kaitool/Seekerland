@@ -131,6 +131,10 @@
             Item->SetRelativeTransform(FTransform(Rot,Point-Owner->GetActorLocation()-Rot.RotateVector(Base*Scale),V(Scale)));
             Item->SetCullDistance(Height<32.?3650.f:Height<120.?7900.f:18100.f);
             Item->RegisterComponent();
+#if !UE_BUILD_SHIPPING
+            if(FParse::Param(FCommandLine::Get(),TEXT("SLFabPhotos")) && Item->IsRegistered())
+                UE_LOG(LogTemp,Verbose,TEXT("SL_FAB_PROP %s"),*M->GetName());
+#endif
         };
         if(Ref.ResolveObject())Spawn();
         else if(UAssetManager::IsInitialized() && FPackageName::DoesPackageExist(Ref.GetLongPackageName()))

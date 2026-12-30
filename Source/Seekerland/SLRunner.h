@@ -143,6 +143,7 @@ private:
     double LastStepTime = -5.;
     double LastScuffTime = -5.;
     UPROPERTY(Transient) TObjectPtr<UObject> FlameAtlas;
+    UPROPERTY(Transient) TObjectPtr<class UNiagaraSystem> BonnetFlame;
     double NextWheelSample = 0., BailUntil = -1., SwimBurstAt = -1.;
     int32 WheelBursts = 0;
     double GroundedAt = -20., FallRate = 0., HadImpact = 0., SeatOffset = 0.;

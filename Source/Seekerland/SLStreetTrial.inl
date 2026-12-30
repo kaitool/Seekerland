@@ -327,7 +327,11 @@ void StreetTrial(ASLRunner* P,APlayerController* PC,UWorld* World)
         }
         break;
     case ETrial::Strike:
-        if(Elapsed>.18)Photo(TEXT("03_Schlag"));
+        // The simulated press reaches the player on the next tick. A blocking
+        // readback during the 213 ms windup can skip the entire contact window
+        // and capture the shoulder camera mid-transition. Photograph the first
+        // reaction, or record a miss before the second click regardless.
+        if(T.Reacted || Elapsed>.46)Photo(TEXT("03_Schlag"));
         if(Elapsed>.65){
             Key(EKeys::LeftMouseButton,T.Mouse,true);Change(ETrial::Verify);
         }

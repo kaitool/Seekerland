@@ -21,6 +21,7 @@
 #include "GameFramework/GameStateBase.h"
 #include "TimerManager.h"
 #include "SeekerAtmosphere.h"
+#include "SLFab.h"
 #include "BernPreview.h"
 namespace SLLanes{
 bool KerbVehicle(AActor* Host,FVector Point,FRotator Face,int Coat,UStaticMesh* Model);
@@ -57,6 +58,7 @@ struct FBuilder
         TWeakObjectPtr<UMaterialInstanceDynamic> Bedroom,LivingRoom,SchuetzenmatteWet,PoolFinish;
     };
     FPalette* Palette=nullptr;
+    bool bStationFinishes=false;
     int32 LocalFloor=INDEX_NONE;
 #include "SLReitschule.inl"
 #include "SLQuartiere.inl"
@@ -13794,7 +13796,10 @@ struct FBuilder
         }
         FBuilder Local[2];bool Keep=false;
         int32 Moved[2]={};
-        for(auto& Part:Local)Part.Share(*this);
+        for(auto& Part:Local){
+            Part.Share(*this);
+            Part.bStationFinishes=bStationFinishes;
+        }
         for(int Id=0;Id<Count;++Id){
             auto& Src=Parts[Id];if(Src.P.IsEmpty())continue;
             if(Id==Stone || Id==Slate || (!Split[Id] && N[Id][0] && N[Id][1])){Keep=true;continue;}
@@ -13910,6 +13915,7 @@ struct FBuilder
             Triangles+=B.I.Num()/3;
             if(!FApp::CanEverRender())continue;
             if(Id==BasinWater && Palette){
+                if(bKocherPool)StreamKocherWater(Mesh,Slot);
                 if(!Palette->PoolFinish.IsValid()){
                     auto* Film=LoadObject<UMaterialInterface>(nullptr,
                         TEXT("/Game/Seekerland/Materials/M_BernBecken_V3.M_BernBecken_V3"),nullptr,LOAD_NoWarn|LOAD_Quiet);
@@ -13966,17 +13972,32 @@ struct FBuilder
                     TEXT("/Game/CitySampleBuildings/Material/MI/Block/MI_Bldg_Block_Limestone_Grey.MI_Bldg_Block_Limestone_Grey"),
                     TEXT("/Game/CitySampleBuildings/Material/MI/Paint/MI_Bldg_PaintedMetal_Green.MI_Bldg_PaintedMetal_Green")};
                 static_assert(UE_ARRAY_COUNT(Pal)==SageMetal-Lamella+1);
-                const FSoftObjectPath LibraryPath(Pal[Id-Lamella]);
+                // Retain Bern's stone walls, signage, platform markings and all
+                // wet surfaces. Only the station uses the higher detail finishes.
+                const TCHAR* Upgrade=nullptr;
+                if(bStationFinishes){
+                    if(Id==Lamella)Upgrade=TEXT("/Game/TwinmotionMaterials/Materials/Wood/MI_Paneling01.MI_Paneling01");
+                    if(Id==GraniteBase)Upgrade=TEXT("/Game/TwinmotionMaterials/Materials/Concrete/MI_FineConcrete01.MI_FineConcrete01");
+                    if(Id==PowderSteel)Upgrade=TEXT("/Game/TwinmotionMaterials/Materials/Metal/MI_BrushedAluminium01.MI_BrushedAluminium01");
+                }
+                const bool WithUpgrade=Upgrade && SLFab::Exists(Upgrade);
+                const FSoftObjectPath LibraryPath(WithUpgrade?Upgrade:Pal[Id-Lamella]);
                 auto* Finish=Cast<UMaterialInterface>(LibraryPath.ResolveObject());
-                if(CoatingReady(Finish)){Apply(Finish);continue;}
+                if(CoatingReady(Finish)){
+                    Apply(Finish);
+                    if(WithUpgrade)UE_LOG(LogTemp,Display,TEXT("SL_FAB_STATION surface=%s"),*Finish->GetName());
+                    continue;
+                }
                 // The fallback below remains visible during streaming. Never wait
                 // for a material, and never retain a district through a callback.
                 if(UAssetManager::IsInitialized() && FPackageName::DoesPackageExist(LibraryPath.GetLongPackageName())){
                     UAssetManager::GetStreamableManager().RequestAsyncLoad(LibraryPath,
-                        FStreamableDelegate::CreateWeakLambda(Mesh,[Mesh,Slot,LibraryPath](){
+                        FStreamableDelegate::CreateWeakLambda(Mesh,[Mesh,Slot,LibraryPath,WithUpgrade](){
                             auto* Ready=Cast<UMaterialInterface>(LibraryPath.ResolveObject());
-                            if(Mesh->IsRegistered() && Mesh->GetProcMeshSection(Slot) && CoatingReady(Ready))
+                            if(Mesh->IsRegistered() && Mesh->GetProcMeshSection(Slot) && CoatingReady(Ready)){
                                 Mesh->SetMaterial(Slot,Ready);
+                                if(WithUpgrade)UE_LOG(LogTemp,Display,TEXT("SL_FAB_STATION surface=%s"),*Ready->GetName());
+                            }
                         }));
                 }
             }
@@ -14480,7 +14501,8 @@ inline void Build(AGameStateBase* Clock, UMaterialInterface* Paving)
     Square.Mattentreppe();
     Square.Commit(StoneMat,Master,27600.f);
     FBuilder Towpath; Towpath.Share(B); Towpath.AareWalk(); Towpath.Schwelle(); Towpath.MatteGates(); Towpath.Tychsteg(); Towpath.CommitBands(StoneMat,Master,47800.f,-20000.);
-    FBuilder RailHall; RailHall.Share(B); RailHall.Station(); RailHall.Concourse(); RailHall.BahnhofFlanks(); RailHall.Neuengasse(); RailHall.NeuengassPassage(); RailHall.Christoffel(); RailHall.Commit(StoneMat,Master,36500.f);
+    FBuilder RailHall; RailHall.Share(B); RailHall.bStationFinishes=true;
+    RailHall.Station(); RailHall.Concourse(); RailHall.BahnhofFlanks(); RailHall.Neuengasse(); RailHall.NeuengassPassage(); RailHall.Christoffel(); RailHall.Commit(StoneMat,Master,36500.f);
     UMaterialInstanceDynamic* Enamel=nullptr;
     if(FApp::CanEverRender()){
         auto* Finish=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Seekerland/Materials/M_BernTramlack_V4.M_BernTramlack_V4"),nullptr,LOAD_NoWarn|LOAD_Quiet);
@@ -14490,7 +14512,8 @@ inline void Build(AGameStateBase* Clock, UMaterialInterface* Paving)
     CityTram(Clock,StoneMat,Master,false,Enamel);
     CityTram(Clock,StoneMat,Master,false,Enamel,true);
     CityBus(Clock,StoneMat,Master,Enamel);
-    FBuilder Tracks; Tracks.Share(B); Tracks.Platforms(); Tracks.ThroughPerrons(); Tracks.EastPerrons(); Tracks.WestPassage49(); Tracks.FinishRails(); Tracks.CommitBands(StoneMat,Master,36500.f,-120500.);
+    FBuilder Tracks; Tracks.Share(B); Tracks.bStationFinishes=true;
+    Tracks.Platforms(); Tracks.ThroughPerrons(); Tracks.EastPerrons(); Tracks.WestPassage49(); Tracks.FinishRails(); Tracks.CommitBands(StoneMat,Master,36500.f,-120500.);
     FBuilder Gates; Gates.Share(B); Gates.ClockGates(); Gates.ZytWest(); Gates.KaefigWest(); Gates.Baerenhof(); Gates.Commit(StoneMat,Master,29000.f);
     {
         FBuilder Apron; Apron.Share(B); Apron.Schuetzenmatte(); Apron.Commit(Paving?Paving:StoneMat,Master);

@@ -110,8 +110,103 @@ static void ScuffPanel(FVehicle& Car,AActor* A,const FVector& Local,double Force
     Car.Scuffs|=Bit;
 }
 
+// The loop has three sprite emitters (flame, smoke, sparks). Attach one
+// instance to the bonnet. The driver may leave or change cars while it burns.
+static bool TryBonnetFire(FVehicle& Car,AActor* A)
+{
+    // Never stream or wait for compilation on an impact. During startup or
+    // without the optional Fab pack, EngineFire still has its own atlas.
+    auto* System=FindObject<UNiagaraSystem>(nullptr,SLFab::BonnetFire);
+    if(!IsValid(System) || System->HasAnyFlags(RF_NeedLoad|RF_NeedPostLoad) ||
+       !System->IsReadyToRun() || !System->IsValid() || !System->IsAllowedByScalability())return false;
+    auto* W=A->GetWorld();
+    // This additive material has no eye-adaptation node. Match the street's
+    // exposure range once at ignition so the flame reads in sun and at dusk.
+    const auto* Clock=W->GetGameState();
+    const double Seconds=Clock?Clock->GetServerWorldTimeSeconds():W->GetTimeSeconds();
+    const auto Sky=SLWeather::AtPhase(float(FMath::Fmod(FMath::Max(0.,Seconds)+232.,420.)));
+    const float Heat=Clock && Clock->ActorHasTag(TEXT("SL_Dusk"))?68.f:.14f*Sky.SunLux;
+    const FVector Position(Car.Half.X*.61,0,Car.Half.Z*1.25);
+    auto* Fire=NewObject<UNiagaraComponent>(A);
+    A->AddInstanceComponent(Fire);
+    Fire->ComponentTags.Add(TEXT("SL.EngineFire"));
+    Fire->SetupAttachment(A->GetRootComponent());
+    Fire->SetAbsolute(false,true,true); // Follow the bonnet, keep smoke upright.
+    Fire->SetRelativeLocation(Position);
+    Fire->SetAutoActivate(false);
+    Fire->SetAutoDestroy(false);
+    Fire->SetCanEverAffectNavigation(false);
+    Fire->SetGenerateOverlapEvents(false);
+    Fire->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    Fire->SetCastShadow(false);
+    Fire->SetCullDistance(9400.f);
+    Fire->SetAsset(System);
+    Fire->SetVariableFloat(TEXT("User.Flame_Size"),float(FMath::Clamp(Car.Half.Y*1.52,110.,164.)));
+    Fire->SetVariableFloat(TEXT("User.Flame Intensity"),Heat);
+    Fire->SetVariableLinearColor(TEXT("User.Spark_Color"),FLinearColor(Heat,.23f*Heat,.026f*Heat));
+    Fire->SetVariableFloat(TEXT("User.Spark_Rate"),10.f);
+    Fire->RegisterComponent();
+    if(!Fire->IsRegistered()){Fire->DestroyComponent();return false;}
+    Fire->Activate(true);
+
+    auto* Light=NewObject<UPointLightComponent>(A);
+    A->AddInstanceComponent(Light);
+    Light->ComponentTags.Add(TEXT("SL.EngineFire"));
+    Light->SetupAttachment(A->GetRootComponent());
+    Light->SetRelativeLocation(Position+FVector(0,0,46));
+    Light->SetLightColor(FLinearColor(1.f,.17f,.013f));
+    Light->SetCastShadows(false);
+    Light->SetAttenuationRadius(430.f);
+    Light->SetIntensity(0.f);
+    Light->RegisterComponent();
+    Car.Ignited=true;
+
+    // Niagara animates the sprites. Only the light and the short extinguishing
+    // phase need a timer. One update at most per frame, even after a hitch.
+    const double Start=W->GetTimeSeconds();
+    auto Timer=MakeShared<FTimerHandle>();
+    W->GetTimerManager().SetTimer(*Timer,FTimerDelegate::CreateWeakLambda(A,
+        [Timer,Start,Heat,Scene=TWeakObjectPtr<UWorld>(W),Lamp=TWeakObjectPtr<UPointLightComponent>(Light),
+         Flame=TWeakObjectPtr<UNiagaraComponent>(Fire),Stopped=false]()mutable{
+            auto* World=Scene.Get();
+            if(!World)return;
+            auto* Glow=Lamp.Get();
+            auto* FX=Flame.Get();
+            const double T=World->GetTimeSeconds()-Start;
+            if(T>=14. || !FX || !Glow){
+                // ClearTimer may free this delegate. Copy the handle first and
+                // touch no captured state afterwards.
+                FTimerHandle Expired=*Timer;
+                World->GetTimerManager().ClearTimer(Expired);
+                if(FX)FX->DestroyComponent();
+                if(Glow)Glow->DestroyComponent();
+                UE_LOG(LogTemp,Display,TEXT("SL_FIRE_END seconds=%.2f niagara=1"),T);
+                return;
+            }
+            const double Fade=1.-FMath::SmoothStep(10.,12.5,T);
+            const double Flicker=4110.+570.*FMath::Sin(15.*T)+380.*FMath::Sin(28.*T);
+            Glow->SetIntensity(float(Flicker*Fade*FMath::SmoothStep(0.,.45,T)));
+            if(T>=10. && !Stopped){
+                FX->SetVariableFloat(TEXT("User.Flame Intensity"),Heat*float(Fade));
+                FX->SetVariableFloat(TEXT("User.Spark_Rate"),float(10.*Fade));
+                if(T>=12.5){
+                    Stopped=true;
+                    FX->Deactivate(); // Let existing smoke and embers dissipate.
+                }
+            }
+        }),.08f,FTimerManagerTimerParameters{true,true,.02f});
+    UE_LOG(LogTemp,Display,TEXT("SL_ENGINE_FIRE damage=%.2f niagara=1"),Car.Damage);
+    return true;
+}
+
 // Persistent per vehicle, across dismounts and later handovers. A parked
 // vehicle can receive a matching impact without a second driver notice.
+namespace DriftFx
+{
+    double ExoticPull(double Kmh);
+    void Impact(ASLRunner* Driver,const FVector& Point,double Speed);
+}
+
 void RoadImpact(FVehicle& Car,ASLRunner* P,double Speed,const FVector& ContactPoint)
 {
     auto* A=Car.Object.Get();
@@ -127,7 +222,9 @@ void RoadImpact(FVehicle& Car,ASLRunner* P,double Speed,const FVector& ContactPo
         if(Amount>0.)BendCycle(A,Local,Amount);
     }else{
         ScuffPanel(Car,A,Local,Force);
-        EngineFire(Car,A);
+        DriftFx::Impact(P,ContactPoint,Speed);
+        if(!Car.Ignited && Car.Damage>=.82 && FApp::CanEverRender() && A->GetNetMode()!=NM_DedicatedServer &&
+           !TryBonnetFire(Car,A))EngineFire(Car,A);
         if(P && Speed>500.)P->Burst(6,ContactPoint,FMath::Lerp(.36,.9,Force));
     }
     if(P)P->ClientNotice(FString::Printf(TEXT("%s · Aufprall · Schaden %.0f %%"),Car.ModelName,Car.Damage*100.));
