@@ -516,14 +516,15 @@ def road_surface(x,y,z,axis,heights):
 
 
 def matte():
-    code=(SRC/'SLBernStreet.h').read_text().split('void Mattentreppe()',1)[1].split('\n    void ',1)[0]
+    street=(SRC/'SLBernStreet.h').read_text().split('void Mattentreppe()',1)[1].split('\n    void ',1)[0]
+    code=(SRC/'BernPreview.h').read_text().split('struct FMatteStairs',1)[1].split('static double CameraCover',1)[0]
     levels=dict(re.findall(r'\b(A\d+)\s*=\s*([\d.]+)',code))
     def values(line):
         return tuple(float(levels.get(t.strip(),t)) for t in line.split(','))
     flights=[(values(a),values(b),int(n)) for a,b,n in
              re.findall(r'Flight\(V\(([^)]+)\),V\(([^)]+)\),(\d+),\d+\);',code)]
-    landings=[values(row) for row in re.findall(r'\bLand\(([^)]+)\);',code)]
-    x,y,_,u,v,_=values(','.join(re.search(r'Frame\(V\(([^)]+)\),V\(([^)]+)\)\)',code).groups()))
+    landings=[values(row) for row in re.findall(r'\bLand\(([^)]+)\);',street)]
+    x,y,_,u,v,_=values(','.join(re.search(r'Origin\{([^}]+)\},AxisPoint\{([^}]+)\}',code).groups()))
     length=math.hypot(u-x,v-y)
     c,s=(u-x)/length,(v-y)/length
     def world(a,b,z):
@@ -1303,7 +1304,7 @@ class Survey(unittest.TestCase):
             self.assertEqual(names.count(name),1)
         self.assertIn('Sort==Timetable',field)
         self.assertIn('Transit() && Row>=0 && Row<7',field)
-        self.assertIn('!Transit() && Y>=559.',field)
+        self.assertIn('Pages()>1 && Y>=559.',field)
         self.assertIn('Row>=5?2:(Row<2 && SharedLine==9?0:1)',field)
         self.assertIn('Pending=INDEX_NONE; SharedLine=LineHit;',field)
         for line in (3,9):
@@ -1318,14 +1319,23 @@ class Survey(unittest.TestCase):
         self.assertIn('DoorCrossing(SLLanes::Ride::Session(W),Hit.ImpactPoint',field)
         self.assertIn('if(Row==4)Side=FMath::Min(280.,Side)',field)
         self.assertIn('if(Row==4 && Side>292.)break',field)
-        # Match the 4 rendered tabs to the 4 actual click targets at the supported viewport shapes.
+        # Drawing and hit testing share the same tab geometry, including narrow viewports.
+        tabs=re.findall(r'TEXT\("([^"]+)"\)',field.split('TCHAR* Tabs[]={',1)[1].split('};',1)[0])
+        self.assertEqual(tabs,['Neueste','Nähe','A – Z','ÖV','Wege'])
+        start,pitch,span=map(int,re.search(r'TabX=(\d+),TabPitch=(\d+),TabWidth=(\d+)',field).groups())
+        for snippet in ('Left=TabX+K*TabPitch','Left=Map.TabX+J*Map.TabPitch',
+                        'X>=Left && X<Left+TabWidth','Panel(Left,86,Map.TabWidth,36'):
+            self.assertIn(snippet,field)
+        self.assertGreaterEqual(start,544)
+        self.assertLess(span,pitch)
+        self.assertLessEqual(start+pitch*(len(tabs)-1)+span,954)
         for width,height in ((1280,800),(1440,900),(1920,1080),(2560,1080),(1024,768)):
             scale=min(width/1000,height/650)
-            for tab in range(4):
-                x=(width-1000*scale)/2+(593+104*tab)*scale
-                screen=(x-(width-1000*scale)/2)/scale
-                self.assertEqual([k for k in range(4) if 544+104*k<=screen<642+104*k],[tab])
-                self.assertLessEqual(544+104*tab+98,954)
+            for tab in range(len(tabs)):
+                for at in (1,span/2,span-1):
+                    x=round((width-1000*scale)/2+(start+pitch*tab+at)*scale)
+                    screen=(x-width/2)/scale+500
+                    self.assertEqual([k for k in range(len(tabs)) if 0<=screen-start-pitch*k<span],[tab])
 
     def test_shuttle_distance_on_return(self):
         service=(SRC/'SLTramService.inl').read_text()
@@ -4471,14 +4481,16 @@ class BernDetails(unittest.TestCase):
             a,_,b=word.partition('/')
             return float(a)/float(b or 1)
         slots=[tuple(map(number,r.split(','))) for r in re.findall(r'\bSlot\(([-+0-9., /]+)\);',self.region)]
-        self.assertEqual(len(slots),3)
+        self.assertEqual(len(slots),4)
         a,b,_=flights[0]
         c,d,_=flights[1]
         first,second=landings[:2]
         self.assertEqual(slots[0],(first[0],first[1],-a[1],first[3],0))
         self.assertEqual(slots[1],(c[0],d[0],-c[1]-92,-c[1]+92,(c[1]-d[1])/(d[0]-c[0])))
         self.assertEqual(slots[2],(*second[:4],0))
-        self.assertAlmostEqual(sum((v-u)*(h-l) for u,v,l,h,_ in slots),586696)
+        self.assertAlmostEqual(sum((v-u)*(h-l) for u,v,l,h,_ in slots[:3]),586696)
+        u,v,l,h,_,_=landings[-1]
+        self.assertEqual(slots[3],(v-74,v,l,l+106,0))
         self.assertEqual(-b[1],first[2])
 
     def test_lido(self):

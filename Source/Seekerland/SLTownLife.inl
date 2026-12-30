@@ -386,7 +386,8 @@ struct FTownAction
            Player->GetVelocity().Size2D()>385. || Player->IsHidden()){
             RiposteOpen=-1.; Impact=ChainUntil=SwingEnd=ParryAt=-1.; return;
         }
-        const bool Pressed=PC->WasInputKeyJustPressed(EKeys::LeftMouseButton);
+        // Closing the atlas or arriving can clear bMap before this frame's town timer.
+        const bool Pressed=Player->AtlasClickFrame!=GFrameCounter && PC->WasInputKeyJustPressed(EKeys::LeftMouseButton);
         if(!Player->ContactRequested()){
             bool Near=Pressed;
             if(!Near && Now>=ScanAt){

@@ -101,6 +101,7 @@ public:
     double LastTravel = -75.;
     bool bPhone = false;
     bool bMap = false;
+    uint64 AtlasClickFrame = TNumericLimits<uint64>::Max();
     FVector2D LivePoint = FVector2D::ZeroVector;
     double LivePointUntil = 0;
     double LastPingDeadline = 0;

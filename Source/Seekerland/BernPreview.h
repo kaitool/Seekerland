@@ -26,6 +26,57 @@
 
 namespace SLRegion
 {
+    // One local frame for terrain cuts, stair construction and the follow camera.
+    struct FMatteStairs
+    {
+        static inline const FVector Origin{4140,-5740,0},AxisPoint{4274,-4749,0};
+        static inline const FVector Along=(AxisPoint-Origin).GetSafeNormal2D();
+        static constexpr double A1=3132.8,A2=2136.8,A3=1439.6,A4=642.8;
+        template<class F> static void Flights(F&& Flight){
+            using V=FVector;
+            Flight(V(-210,476,3415),V(-210,-26,A1),17,0);
+            Flight(V(-118,-118,A1),V(1670,-200,A2),60,1);
+            Flight(V(1860,-708,A2),V(3120,-758,A3),42,2);
+            Flight(V(3276,-758,A3),V(4808,-868,A4),48,3);
+            Flight(V(4900,-960,A4),V(4900,-1560,377.2),16,4);
+        }
+        template<class F> static void Centreline(F&& Add){
+            FVector End=FVector::ZeroVector;
+            Flights([&](FVector A,FVector B,int32,int32 Part){
+                // Turn inside the landings instead of cutting across the walls.
+                if(Part==1)Add(FVector(End.X,A.Y,A.Z));
+                if(Part==2){
+                    const double Mid=.5*(End.X+A.X);
+                    Add(FVector(Mid,End.Y,A.Z));
+                    Add(FVector(Mid,A.Y,A.Z));
+                }
+                if(Part==4)Add(FVector(A.X,End.Y,A.Z));
+                Add(A);
+                Add(B);
+                End=B;
+            });
+        }
+        static double CameraCover(const FVector& Feet){
+            if(Feet.X<3000. || Feet.X>7000. || Feet.Y< -6500. || Feet.Y> -500.)return 0.;
+            const FVector Q=Feet-Origin;
+            const FVector Local(Q|Along,Q.Y*Along.X-Q.X*Along.Y,Q.Z);
+            // Include the level links between runs. A trace straight up misses the
+            // descending roof behind a player climbing out of a bend.
+            double Best=290.*290.;
+            FVector Previous=FVector::ZeroVector;
+            bool First=true;
+            Centreline([&](FVector B){
+                if(!First){
+                    const FVector Near=FMath::ClosestPointOnSegment(Local,Previous,B);
+                    Best=FMath::Min(Best,FVector::DistSquared(Local,Near));
+                }
+                First=false;
+                Previous=B;
+            });
+            return 1.-FMath::SmoothStep(150.,290.,FMath::Sqrt(Best));
+        }
+    };
+
     // Local Fab material dependencies are optional. A streamed-out cell cannot receive late marks.
     inline const TCHAR* InstalledPatina(const TCHAR* Short){
         // Native site palette. Use only the material instances referenced by this map.
@@ -4149,12 +4200,13 @@ struct FGrid
                 }
             }
             if(S==0 && X==0 && Y==-12600){
-                // Cut only through the upper flights, below the existing sloping roofs.
-                const FVector SouthM=FVector(134,991,0).GetSafeNormal2D(),EastM(SouthM.Y,-SouthM.X,0);
+                // Clip terrain under the Mattentreppe. Preserve the sloping roofs.
+                const FVector SouthM=FMatteStairs::Along,EastM(SouthM.Y,-SouthM.X,0);
+                const FVector StairOrigin=FMatteStairs::Origin-FVector(X,Y,0);
                 auto Slot=[&](double Start,double End,double Low,double High,double Skew){
                     TArray<int32> Kept;Kept.Reserve(Indices.Num()+600);
                     auto Gap=[&](FVector Q,int32 Edge){
-                        Q-=FVector(4140,6860,0);
+                        Q-=StairOrigin;
                         const double U=Q|SouthM,D=(Q|EastM)-(U-Start)*Skew;
                         return Edge==0?U-Start:Edge==1?End-U:Edge==2?D-Low:High-D;
                     };
@@ -4168,6 +4220,8 @@ struct FGrid
                     Indices=MoveTemp(Kept);
                 };
                 Slot(-302,-118,-476,210,0); Slot(-118,1670,26,210,82./1788.); Slot(1670,1860,108,800,0);
+                // The hillside breaches the final landing by 56 cm at the wall.
+                Slot(4918,4992,776,882,0);
             }
             // Subtract the same skew quadrilaterals as the stair builder. Only the inside
             // of each well disappears. Keep exterior fragments and their original winding.

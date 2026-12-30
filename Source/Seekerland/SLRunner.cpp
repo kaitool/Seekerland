@@ -1186,7 +1186,10 @@ void ASLRunner::UpdateCameraRig(float Dt)
         Enclosure=Lateral*FMath::SmoothStep(4480.,5080.,U)*(1.-FMath::SmoothStep(9670.,10480.,U))
             *(1.-FMath::SmoothStep(HeightLimit-65.,HeightLimit,PawnBase.Z));
     }
-    Arm->TargetArmLength = float(FMath::Lerp(Rig.length,FMath::Min(212.,Rig.length),Enclosure));
+    const double Stairs=(bCloseView || bInRiver)?0.:SLRegion::FMatteStairs::CameraCover(PawnBase);
+    const double StationLength=FMath::Lerp(Rig.length,FMath::Min(212.,Rig.length),Enclosure);
+    Arm->TargetArmLength = float(FMath::Lerp(StationLength,FMath::Min(142.,StationLength),Stairs));
+    Enclosure=FMath::Max(Enclosure,Stairs);
     Arm->SocketOffset.Y = (bCloseView ? 0. : Rig.shoulder*(1.-.57*Enclosure))+Sway;
     // Do not drag the previous camera origin across a survey jump.
     Arm->bEnableCameraLag = Rig.damped && !GetCharacterMovement()->bJustTeleported;

@@ -56,6 +56,42 @@
         }
     }
 
+    // Street-facing cases. The back of each case overlaps its pier, leaving
+    // the vault side clear. Keep the prints visible when shop glass is absent.
+    void LaubenPosters(double Mid,int32 Seed)
+    {
+        if(!FApp::CanEverRender() || Host->GetNetMode()==NM_DedicatedServer)return;
+        const int32 FrameMetal=Seed%2?SageMetal:Graphite;
+        Box(GraniteBase,Mid-80.6,Mid+80.6,206,236,-41,36);
+        Box(FrameMetal,Mid-80.5,Mid+80.5,206,236,36,199.5);
+        Box(Forged,Mid-81,Mid+81,205,240,198,201);
+        Box(Brass,Mid-78,Mid+78,236,238,41,43);
+        Box(Lamella,Mid-74,Mid+74,236,237,48,193);
+        auto Print=[&](int32 Id,double L,double R,double Y,double B,double H){
+            Face(Id,V(L,Y,B),V(R,Y,B),V(R,Y,H),V(L,Y,H),V::RightVector);
+        };
+        // Pair of two-colour alpine prints with different ridge profiles.
+        for(int32 I=0;I<2;++I){
+            const double X=Mid+(I?36.:-36.);
+            const int32 Key=Seed+I,Ink=Key%2?Pine:Oxblood;
+            Print(Linen,X-32,X+32,237.2,69,171);
+            Print(Key%2?Honey:RailBlue,X-28,X+28,237.5,85,167);
+            const double Sun=X+Key%25-12.;
+            Rod(Canvas,V(Sun,237.6,152),V(Sun,237.9,152),8.,18);
+            double H=109.;
+            for(int32 J=0;J<7;++J){
+                const double U=X-28.+8.*J,Next=105.+(J%2?0.:21.)+(Key+J*7)%19;
+                Face(Ink,V(U,238,85),V(U+8,238,85),V(U+8,238,Next),V(U,238,H),V::RightVector);
+                H=Next;
+            }
+            Print(Ink,X-21,X+21,237.5,75,79);
+            for(double Z:{65.,175.})Box(Brass,X-33,X+33,237,239,Z-1,Z+1);
+        }
+        Print(ShopPane,Mid-74,Mid+74,239.5,48,193);
+        Box(FrameMetal,Mid-1.5,Mid+1.5,237,240,48,193);
+        for(double U:{Mid-75,Mid+75})Box(FrameMetal,U-2,U+2,236,240,46,195);
+    }
+
     struct FDressWindow { int32 Columns; double Step,Mid,SillHeight; };
     FDressWindow DressWindow(int32 Style,double E) const
     {

@@ -11507,6 +11507,14 @@ struct FBuilder
             const double E=T.Eave-T.Z,H=T.Roof-T.Z;
             House(T.Style,E,T.Bays,bEast || (Central && T.Bays>=3));
             KramVaults(T.Bays,T.Style);
+            // The five notice cases sit against interior piers. Keep both archways
+            // and the full path behind the plinth open. The stone backing also
+            // stops the server's sight trace when no decoration is rendered.
+            if(T.X==-16104. || T.X==-14139. || T.X==-11685. || T.X==245. || T.X==14706.){
+                const double Mid=Span*.5;
+                Box(Stone,Mid-80,Mid+80,207,235,-40,199);
+                LaubenPosters(Mid,FMath::Abs(int32(T.X)));
+            }
             KramStreetDress(T.X,T.Style,E);
             if(T.Style==16)EinsteinHaus(E);
             if(Group==3 && (T.X==5653. || T.X==14706. || T.X==9656.))Blinds(3,T.X==9656.,E,T.Style);
@@ -13225,7 +13233,8 @@ struct FBuilder
         }
     }
     void Mattentreppe(){
-        Frame(V(4140,-5740,0),V(4274,-4749,0));
+        using Stairs=SLRegion::FMatteStairs;
+        Frame(Stairs::Origin,Stairs::AxisPoint);
         const V Up=V::UpVector,South=V::ForwardVector,East=-V::RightVector;
         const bool Show=FApp::CanEverRender() && Host->GetNetMode()!=NM_DedicatedServer;
         auto SideWall=[&](V A,V B,V In,double H0,double H1,bool WindowsM=false){
@@ -13257,12 +13266,27 @@ struct FBuilder
                 Rod(Cap,A+Up*292.,B+Up*292.,14.,6);
             }
         };
+        // Run the two thresholds into the survey. The Badgasse falls away by
+        // 11 cm across the last riser. Keep the slate and its returns solid.
+        auto Threshold=[&](V A,double Run,double Drop){
+            const V B=A-East*Run-Up*Drop,W=South*92.,Skirt=Up*20.;
+            Face(Slate,A-W,A+W,B+W,B-W,Up);
+            for(double S:{-1.,1.}){
+                const V P=A+W*S,Q=B+W*S;
+                Face(Slate,P,Q,Q-Skirt,P-Skirt,South*S);
+            }
+        };
         // Smooth physical ramps under individually modelled treads prevent a 16 cm
         // vertical camera impulse on each step. Keep the collision on the server too.
         auto Flight=[&](V A,V B,int32 Steps,int32 Part){
             const bool CrossM=Part==0 || Part==4;
             const V Across=CrossM?South:East,W=Across*92.,M=(A+B)*.5+Up*3.;
-            Block(M.X,M.Y,M.Z,(B-A).Size()*.5+2.,94.,4.,B-A);
+            // At the skew landings the uphill edge retreats by up to 6.6 cm
+            // across half a tread, plus the horizontal offset of the pitched box.
+            const double Lap=CrossM?4.:11.;
+            Block(M.X,M.Y,M.Z,(B-A).Size()*.5+Lap,94.,4.,B-A);
+            if(Part==0)Threshold(A,42.,10.);
+            if(Part==4)Threshold(B+Up*5.,-52.,18.);
             if(Show)for(int32 K=0;K<Steps;++K){
                 const V L=FMath::Lerp(A,B,double(K)/Steps),R=FMath::Lerp(A,B,double(K+1)/Steps);
                 const V Nose=R+Up*(L.Z-R.Z);
@@ -13288,15 +13312,12 @@ struct FBuilder
                 }
             }
         };
-        constexpr double A1=3132.8,A2=2136.8,A3=1439.6,A4=642.8;
-        Flight(V(-210,476,3415),V(-210,-26,A1),17,0);
-        Flight(V(-118,-118,A1),V(1670,-200,A2),60,1);
-        Flight(V(1860,-708,A2),V(3120,-758,A3),42,2);
-        Flight(V(3276,-758,A3),V(4808,-868,A4),48,3);
-        Flight(V(4900,-960,A4),V(4900,-1560,377.2),16,4);
-        Box(Cap,-302,-118,473,477,3392,3415);
+        constexpr double A1=Stairs::A1,A2=Stairs::A2,A3=Stairs::A3,A4=Stairs::A4;
+        Stairs::Flights(Flight);
         auto Land=[&](double U,double D,double Low,double High,double H,double Ceiling){
             Box(Slate,U,D,-High,-Low,H-64,H);
+            // Masonry is visual only. Keep the camera and sight traces below this roof.
+            Block((U+D)*.5,-(High+Low)*.5,H+Ceiling+5.5,(D-U)*.5,(High-Low)*.5,5.5);
             if(!Show)return;
             Box(Masonry,U,D,-High,-Low,H+Ceiling,H+Ceiling+11);
             Rod(Forged,V(U+7,-Low,H+Ceiling-4),V(U+7,-High,H+Ceiling-4),5.);
@@ -13319,6 +13340,9 @@ struct FBuilder
         Land(4808,4992,776,960,A4,302);
         SideWall(V(4808,-776,A4),V(4992,-776,A4),East,302,302);
         SideWall(V(4992,-776,A4),V(4992,-960,A4),-South,302,302);
+        // The lower timber portal sits below the landing ceiling.
+        Block(4900,-960,A4+278.5,94,9,20.5);
+        for(double U:{4816.,4984.})Block(U,-958.5,A4+90.,9,9.5,205);
         if(!Show)return;
         for(double U:{4816.,4984.})Box(Cap,U-9,U+9,-968,-949,A4-115,A4+295);
         Box(Grey,4806,4994,-969,-951,A4+258,A4+299);

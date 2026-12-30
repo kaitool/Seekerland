@@ -87,6 +87,22 @@ class TownLife(unittest.TestCase):
         self.assertIn("Kind=Motion::Cover", outdoor)
         self.assertNotIn("Outdoors=true", TOWN.split('"SL.MatteGrocer"')[1].split("Job(")[0])
 
+    def test_atlas_click_cannot_start_or_queue_a_punch(self):
+        field = (SRC / "SLField.cpp").read_text(encoding="utf-8")
+        runner = (SRC / "SLRunner.h").read_text(encoding="utf-8")
+        handle = field.split("bool Handle(ASLRunner*", 1)[1].split("inline FAtlas Atlas", 1)[0]
+        self.assertIn("uint64 AtlasClickFrame = TNumericLimits<uint64>::Max()", runner)
+        mouse = "PC->WasInputKeyJustPressed(EKeys::LeftMouseButton)"
+        stamp = handle.index("if(Click)P->AtlasClickFrame=GFrameCounter;")
+        self.assertLess(handle.index("const bool Click="+mouse), stamp)
+        for action in ("Click && CloseHit", "Click && TabHit", "Click && Hovered", "if(Go("):
+            self.assertLess(stamp, handle.index(action))
+        # Only the exact frame is consumed. The next gameplay press is still eligible.
+        self.assertEqual(TOWN.count(mouse), 1)
+        self.assertIn("const bool Pressed=Player->AtlasClickFrame!=GFrameCounter && "+mouse, TOWN)
+        self.assertIn("if(Pressed && Now<Next", TOWN)
+        self.assertIn("if(Now>=Next && (Pressed ||", TOWN)
+
     def test_contact_window(self):
         beats = numbers(r"Beat=Hand\?([\d.]+):([\d.]+);")
         waits = numbers(r"Next=Now\+\(Hand\?([\d.]+):([\d.]+)\)")

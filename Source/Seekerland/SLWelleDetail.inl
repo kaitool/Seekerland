@@ -5,11 +5,59 @@
         Kiosk(V(221.10,-2874.82,0),V(-110.51,-2858.03,0),TEXT("Kaffee   |   Brezel"));
     }
 
+    // Tracks 3/4. Keep the Welle frame for the whole run, including the
+    // oblique handover to EastPerrons and the head of the tunnel stairs.
+    void WelleHallGuides()
+    {
+        const auto& Cut=SLRegion::PerronCuts[1];
+        const double Z=Cut.Elevation+3.5-Origin.Z;
+        const V East=V(5659,-1393,0).GetSafeNormal2D(),South(-East.Y,East.X,0);
+        auto Hall=[&](double U,double D){
+            const V Q=V(-92110,-21346,0)+East*U+South*D-Origin;
+            return V(Q|Along,Q|Out,Z);
+        };
+        // Pass the three central columns and the bench on the south side.
+        // Return to the stair axis before the first glass balustrade.
+        constexpr double Offset=140.;
+        const auto& Rows=SLRegion::ThroughRows;
+        auto Approach=[&](double U,double D){
+            return Hall(U,FMath::Lerp(-10440.,Cut.Upper,(U-1000.)/820.)+D);
+        };
+        const V Path[]={
+            V(20500,(Rows[8][5]+Rows[9][5])*.5,Z),
+            V(21000,Rows[9][5]+Offset/3.,Z),V(22000,Rows[10][5]+Offset,Z),
+            Hall(-500,-9280+Offset),Hall(0,-9620+Offset),Hall(1000,-10440+Offset),
+            Approach(1540,Offset),Approach(1740,0),Hall(1820,Cut.Upper)
+        };
+        // Short neutral dashes between the arrows work in both directions.
+        for(int J=1;J<int(UE_ARRAY_COUNT(Path));++J){
+            const V A=Path[J-1],B=Path[J],Run=(B-A).GetSafeNormal2D(),Side(-Run.Y,Run.X,0);
+            const bool ToHall=J==2 || J==7,ToWelle=J==4 || J==6;
+            const V Heading=ToWelle?-Run:Run;
+            const V Centre=(A+B)*.5;
+            auto Mark=[&](double U,double D,double H){return Centre+Heading*U+Side*D+V(0,0,H);};
+            const double Half=V::Dist2D(A,B)*.5;
+            for(double U=-Half+56.;U<Half-36.;U+=158.){
+                if((ToHall || ToWelle) && FMath::Abs(U)<99.)continue;
+                Face(Canvas,Mark(U-30,-3,.8),Mark(U+30,-3,.8),Mark(U+30,3,.8),Mark(U-30,3,.8),V::UpVector);
+            }
+            if(!ToHall && !ToWelle)continue;
+            Face(SbbBlue,Mark(-60,-68,.85),Mark(60,-68,.85),Mark(60,68,.85),Mark(-60,68,.85),V::UpVector);
+            for(double S:{-1.,1.})
+                Face(Canvas,Mark(48,0,1.2),Mark(27,23*S,1.2),Mark(14,23*S,1.2),Mark(35,0,1.2),V::UpVector);
+            if(auto* Label=Letter(ToHall?TEXT("Halle"):TEXT("Welle"),Mark(-22,0,1.55),36,FColor::White)){
+                Label->SetRelativeRotation(FRotationMatrix::MakeFromXZ(V::UpVector,Axis(Heading)).Rotator());
+                Label->SetCastShadow(false);Label->SetCullDistance(2850.f);
+            }
+        }
+    }
+
     void WelleDetail()
     {
         // Welle 547.48 m. These panels follow the surveyed accessible deck polygons.
         // The underlying deck owns all floor collision. Leave the stair openings clear.
         if(FApp::CanEverRender() && Host->GetNetMode()!=NM_DedicatedServer){
+            WelleHallGuides();
             auto Pave=[&](int Id,double L,double R,double A,double B,double Z){
                 Face(Id,V(L,A,Z),V(R,A,Z),V(R,B,Z),V(L,B,Z),V::UpVector);
             };
@@ -38,23 +86,52 @@
             }
             Drain(-639,Last,4355.);
 
-            // White attention fields beside the six open stairs, separated by the
-            // actual west rail returns. They end before the longitudinal guides.
-            // Midpoints of the six transverse fields in Welle(), not the slightly
-            // offset lift centres. Each short spur terminates at its own guide.
+            // Follow each transverse guide on the deck to the centre of its stair.
+            // The roof grid and the stairs differ by as much as 58 cm at tracks 3/4.
             constexpr double Junction[]={-4261.5,-2378.5,-822.,734.5,2238.,3801.};
             for(int I=0;I<6;++I){
                 const double Y=Island(I),Door=Y+132.;
                 for(double T:{-16.,16.})for(int J=-1;J<=1;++J){
-                    const double D=Junction[I]+T+J*6.;
-                    Pave(Canvas,-553,-349,D-1.55,D+1.55,1.13);
+                    const double D=T+J*6.;
+                    const V A(-553,Y+D,1.13),B(-349,Junction[I]+D,1.13),W(0,1.55,0);
+                    Face(Canvas,A-W,B-W,B+W,A+W,V::UpVector);
                 }
                 Pave(GraniteBase,-652,-553,Y-142,Y+142,.81);
                 Pave(Zinc,-654,-649,Y-145,Y+145,.95);
+                // The slate landing in Platforms() extends beyond the deck rail.
+                // Mark the actual first drop and the return to grade after 38 treads.
+                Pave(Chalk,-710,-705,Y-132,Y+132,.65);
+                constexpr double Platform=-658.;
+                Pave(GraniteBase,-2181,-2082,Y-137,Y+137,Platform+.81);
                 for(int N=0;N<14;++N){
                     const double X=-644.+N*6.4;
                     Pave(Canvas,X,X+3.1,Y-137,Y+137,1.13);
+                    const double U=-2173.+N*6.4;
+                    Pave(Canvas,U,U+3.1,Y-132,Y+132,Platform+1.13);
                 }
+                // The eastbound route turns back beside the flight. Use the wider
+                // side of each skewed island, keeping the paint inside the edge bands.
+                const double Side=RailY(I,-2078.)>Y?1.:-1.;
+                Pave(SbbBlue,-2358,-2238,Y-111*Side,Y+158*Side,Platform+.85);
+                if(auto* Label=Letter(TEXT("Halle"),V(-2298,Y-32*Side,Platform+1.55),44,FColor::White)){
+                    Label->SetRelativeRotation(FRotationMatrix::MakeFromXZ(V::UpVector,-Along).Rotator());
+                    Label->SetCastShadow(false);Label->SetCullDistance(2850.f);
+                }
+                auto Ink=[&](double X,double D){return V(X,Y+Side*D,Platform+1.18);};
+                auto Bend=[&](int K,double R){
+                    const double Angle=K*UE_DOUBLE_PI/8.;
+                    return Ink(-2304.-R*FMath::Sin(Angle),102.-R*FMath::Cos(Angle));
+                };
+                for(int K=0;K<8;++K)
+                    Face(Canvas,Bend(K,22),Bend(K,32),Bend(K+1,32),Bend(K+1,22),V::UpVector);
+                for(double D:{75.,129.})
+                    Face(Canvas,Ink(-2304,D-5),Ink(-2272,D-5),Ink(-2272,D+5),Ink(-2304,D+5),V::UpVector);
+                auto Arrow=[&](double X,double D,double SpanY){
+                    for(double S:{-1.,1.})
+                        Face(Canvas,Ink(X,D),Ink(X-19,D+S*SpanY),Ink(X-32,D+S*SpanY),Ink(X-13,D),V::UpVector);
+                };
+                Arrow(-2259,129,19);
+                for(double X:{-2080.,-1300.,-520.})Arrow(X,180,14);
                 // Two lift sills, inset guide channels and a flamed stone apron.
                 Pave(HonedLimestone,-22,194,Door+13,Door+111,.86);
                 Pave(Zinc,-6,178,Door+13,Door+32,1.06);
