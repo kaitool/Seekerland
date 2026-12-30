@@ -132,11 +132,12 @@ class TownLife(unittest.TestCase):
         for tag in ('SLMounted', 'SLKnockedOut', 'SL.TramPassenger'):
             self.assertIn(tag, TOWN)
             self.assertIn(tag, FIGHT)
-        self.assertIn('Range<1360.', FIGHT)
-        self.assertIn('if(Now-R.Saw>.85)', FIGHT)
+        self.assertIn('Range<2950.', FIGHT)
+        self.assertIn('if(Now-R.Saw>2.25)', FIGHT)
         self.assertIn('R.Contact=-1.', FIGHT)
         self.assertIn('Responses.Num()>=4', FIGHT)
-        self.assertIn('Capacity=12', TOWN)
+        self.assertIn('BaseCapacity=12', TOWN)
+        self.assertIn('Capacity=BaseCapacity+4', TOWN)
 
     def test_partner_clears_the_sightline_before_winding_up(self):
         move = FIGHT.split('FVector Goal=R.LastSeen;',1)[1]
@@ -145,7 +146,7 @@ class TownLife(unittest.TestCase):
         self.assertIn('Gap>0. || (Gap==0. && Second)', move)
         self.assertIn('LookDir=Spreading?Forward:Dir', move)
         self.assertLess(move.index('else if(CanSwap)Along=-Flank'),
-                        move.index('if(!GroundStep(Crowd,A,Player,Feet,Landing))continue;'))
+                        move.index('if(!GroundStep(Crowd,A,Player,Landing,Candidate))'))
         self.assertEqual(move.count('SetActorLocation'), 1)
         limit = float(re.search(r'Forward\|Other.GetSafeNormal2D\(\)\)>([\d.]+)', move)[1])
         lateral, gap, cap = map(float, re.search(
@@ -238,8 +239,121 @@ class TownLife(unittest.TestCase):
         self.assertNotIn('SpawnActor', FIGHT)
         # Even at low frame rates, no proposed NPC step skips the width of a foot.
         dt = float(re.search(r'Dt=FMath::Min\(([\d.]+),Now-R.StepAt', FIGHT)[1])
-        speeds = map(float, re.search(r'Speed=Return\?([\d.]+):Pursue\?([\d.]+):([\d.]+)', FIGHT).groups())
-        self.assertLess(max(speeds)*dt, 16.)
+        speeds = list(map(float, re.search(r'TargetSpeed=Return\?([\d.]+):Pursue\?([\d.]+):([\d.]+)', FIGHT).groups()))
+        speeds += list(map(float, re.search(r'Sprint=Now<R.SprintUntil\?([\d.]+):([\d.]+)', FIGHT).groups()))
+        spacing = float(re.search(r'CeilToInt\(Step/([\d.]+)\)', FIGHT)[1])
+        self.assertLess(spacing, 16.)
+        for speed in speeds:
+            for fps in (10, 15, 20, 25, 30, 60, 90, 120):
+                step = speed*min(1/fps, dt)
+                intervals = max(1, math.ceil(step/spacing))
+                self.assertLessEqual(step/intervals, spacing)
+                self.assertLessEqual(intervals, 3)
+        self.assertIn('if(!Safe)continue;', FIGHT)
+
+    def test_pursuit_stamina_and_release(self):
+        self.assertIn('if(Pursue && R.Visible && !Spreading)', FIGHT)
+        self.assertIn('if(R.Visible){R.Saw=Now; R.LastSeen=Player->GetActorLocation();}', FIGHT)
+        self.assertIn('Now>=R.Until', FIGHT)
+        self.assertIn('R.Running=Mesh->RegisterOnBoneTransformsFinalizedDelegate', FIGHT)
+        self.assertIn('UnregisterOnBoneTransformsFinalizedDelegate(R.Running)', FIGHT)
+        self.assertIn('StopRunning(R);', FIGHT.split('static void Resume(', 1)[1].split('static void Pace', 1)[0])
+        self.assertIn('Move==EMove::Sprint', TOWN)
+        burst, jog = map(float, re.search(r'Sprint=Now<R.SprintUntil\?([\d.]+):([\d.]+)', FIGHT).groups())
+        seconds = float(re.search(r'R->Until=R->Stop\+\(Group\?([\d.]+)', FIGHT)[1])
+        duration = float(re.search(r'R->SprintUntil=R->Stop\+([\d.]+)', FIGHT)[1])
+        limit = int(re.search(r'R.Trail.Num\(\)>=(\d+)', FIGHT)[1])
+        self.assertGreater(burst, jog)
+        self.assertGreater(jog, 2*279)
+        self.assertGreater(seconds, duration)
+        # A straight pursuit always fits the route memory. Sharp corners
+        # can still terminate it early instead of dropping the home path.
+        self.assertLess((burst*duration+jog*(seconds-duration))/28+2, limit)
+
+    def test_vehicle_contact_and_witness(self):
+        event = FIGHT.split('bool VehicleHit(', 1)[1].split('void Respond(', 1)[0]
+        self.assertIn('Session(W).PedestrianImpact=', TOWN)
+        self.assertIn('WeakCrew.Pin()', TOWN)
+        self.assertIn('Owner->Phase!=ESLRound::Explore', TOWN)
+        self.assertIn('EMove::Down || L.Move==EMove::Hurt', event)
+        self.assertIn('Fall?EMove::Down:EMove::Hurt', event)
+        self.assertIn('GroundStep(Crowd,Walker,nullptr,From,Target,35.)', event)
+        self.assertIn('W->LineTraceTestByChannel(Eyes,Target', event)
+        self.assertIn('Start(Witness,EMove::Flinch', event)
+        self.assertNotIn('Respond(', event)
+        slow = float(re.search(r'Speed<([\d.]+)', event)[1])
+        fall = float(re.search(r'bool Fall=Speed>=([\d.]+)', event)[1])
+        probes = int(re.search(r'Fall && J<=(\d+)', event)[1])
+        step = float(re.search(r'Feet\+Travel\*\(([\d.]+)\*J\)', event)[1])
+        self.assertGreater(fall, slow)
+        self.assertLessEqual(step, 35)
+        self.assertGreaterEqual(probes*step, 159)
+        self.assertIn('Move==EMove::Hurt?3.25', TOWN)
+        self.assertIn('Ramp(2.35,3.25)', TOWN)
+
+    def test_local_budget_and_distance_updates(self):
+        self.assertIn('S.Clock.Held(A,Now)', TOWN)
+        self.assertIn('OnlyTickPoseWhenRendered', TOWN)
+        self.assertIn('SetComponentTickInterval(Interval)', TOWN)
+        self.assertIn('if(S.Last>=0. && Now-S.Last<Interval)continue;', TOWN)
+        self.assertIn('Distant+G.Count>4', TOWN)
+        self.assertIn('if(Left<G.Count) continue;', TOWN)
+        self.assertIn('if(G.Range>3200.)Distant+=G.Count', TOWN)
+        self.assertIn('S.Park(); S.Route=S.Buddy=INDEX_NONE', TOWN)
+        self.assertIn('M->SetComponentTickEnabled(false)', TOWN)
+        self.assertIn('Band==0 && Body->DoesSocketExist', TOWN)
+
+    def test_station_walkers_clear_seats_platform_edges_and_walls(self):
+        if __package__:
+            from . import station_platform_test as t
+        else:
+            import station_platform_test as t
+        routes = []
+        for island in (1, 2, 3):
+            pattern = r'Platform\(' + ('1' if island==1 else 'I') + r',([\d,-]+)\)'
+            points = re.findall(pattern, TOWN)
+            self.assertEqual(len(points), 4 if island == 1 else 8)
+            for start, end in zip(points[::2], points[1::2]):
+                segment = []
+                for point in (start, end):
+                    bay, along, across = map(int, point.split(','))
+                    a, b = t.bay(island, bay), t.bay(island, bay+1)
+                    axis = b[0]-a[0], b[1]-a[1]
+                    segment.append(t.guide.from_axis(a[:2], axis, (along, across, a[2])))
+                    self.assertTrue(80 < along < math.dist(a, b)-80)
+                    width = (310, 320, 320)[bay-7]*(t.rail.ROWS[bay+1][0]-t.rail.ROWS[bay][0])/math.dist(a, b)
+                    self.assertLess(abs(across)+t.rail.RADIUS, width-70)
+                routes.append(segment)
+        obstacles = list(t.obstacles())
+        for pair in routes:
+            for p in t.rail.samples(pair, 15):
+                for origin, axis, rect in obstacles:
+                    x, y, _ = t.walk.local(p, origin, axis)
+                    self.assertGreater(t.guide.cafe.rectangle_gap(x, y, rect), t.rail.RADIUS+5)
+        if not t.bern.REGION.is_file():
+            return
+        legs = [[t.walk.local(p, *t.west) for p in pair] for pair in routes]
+        for section in range(3):
+            for tri in t.bern.survey_section((-100800, -37800), section):
+                poly = [t.walk.local(p, *t.west) for p in tri]
+                x, y, z = zip(*poly)
+                if min(z)>4280 or max(z)<4076 or min(x)>22400 or max(x)<17800:
+                    continue
+                pieces = [poly]
+                if section == 2:
+                    # The first doorway on 3/4 is removed before the two
+                    # partial facade cuts (PassengerDoor in BernPreview.h).
+                    if min(z)<4350 and all(abs(u-19198)<=4 and -1700<=v<=1090 for u,v,h in poly):
+                        self.assertIn('Abs(A-19198.)<=4. && B>=-1700. && B<=1090.', t.rail.PREVIEW)
+                        continue
+                    for mid, half in t.portal(poly):
+                        planes = (lambda p:p[2]-3997, lambda p:4532-p[2],
+                                  lambda p:p[1]-mid+half, lambda p:mid+half-p[1])
+                        pieces = [part for piece in pieces for part in t.shell.difference(piece, planes)]
+                for a, b in legs:
+                    for part in pieces:
+                        self.assertFalse(t.shell.crossing(part, a, b), (section, a, b, part))
+
 
     def test_matte_pavement(self):
         def local(job):
@@ -420,7 +534,7 @@ class TownLife(unittest.TestCase):
         shifts = re.search(r'BusShifts\[\]=\{([^}]+)\}', service)[1]
         door = float(re.search(r'Door=Frame.TransformPosition\(FVector\(([\d.]+),', boarding)[1])
         reach = max(abs(float(shift)) for shift in shifts.split(','))
-        speed = float(re.search(r'Delta\.GetClampedToMaxSize2D\(([\d.]+)\*Elapsed', ride)[1])
+        speed = float(re.search(r'const double Limit=.*?\?[\d.]+:([\d.]+);', ride)[1])
         horizon = float(re.search(r'Crosses\(Root-To,Item\.Velocity\*([\d.]+)', ride)[1])
         gap = (float(re.search(r'InitCapsuleSize\(([\d.]+),', RUN)[1]) +
                float(re.search(r'WalkerRadius=([\d.]+)', ride)[1]) +
@@ -503,7 +617,7 @@ class TownLife(unittest.TestCase):
         self.assertIn('Source->ContactPose(3,0.,Lead,Probe)', TOWN)
         self.assertIn('ComboStep==2', TOWN)
         self.assertIn('Id=FSLContactLibrary::MotionCount+(Variant+J)%3', RUN)
-        self.assertIn('MotionCount=4;', RUN)
+        self.assertIn('MotionCount=5;', RUN)
         for fps in (15, 24, 30, 60, 90, 144):
             for beat in (.33, .38):
                 age = (math.ceil(beat*fps)-math.ceil(.18*fps))/fps
@@ -538,7 +652,7 @@ class TownLife(unittest.TestCase):
         clips = RUN.split("void ASLRunner::RequestContactClips()", 1)[1].split("bool ASLRunner::ContactPose", 1)[0]
         paths = re.findall(r'FSoftObjectPath\(TEXT\("([^"]+)"', clips)
         expected = ["H2H_PunchCombo01", "H2H_PunchCombo02", "Paired_PushShove_Vic", "H2H_PunchCombo03",
-                    "foley_punch_01", "foley_punch_02", "foley_punch_03"]
+                    "am_Ready_Fight_01_Knockdown_A", "foley_punch_01", "foley_punch_02", "foley_punch_03"]
         self.assertEqual([p.rsplit(".", 1)[1] for p in paths], expected)
         for path in paths:
             package, asset = path.split(".")

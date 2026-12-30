@@ -75,8 +75,9 @@ class TransitCamera(unittest.TestCase):
         off, on = numbers(r'Enabled\?([\d.]+):([\d.]+)', active)
         self.assertGreater(off, on)
         # Include the longest car camera, bus nose, probe and one timer step.
-        self.assertGreater(on, 751 + 590 + PAD + RADIUS + 829*.12)
-        self.assertGreaterEqual(PAD, max(829*.12, 313-269+745*.10))
+        delta = float(re.search(r'CruiseDelta=([\d.]+)/.036', SERVICE)[1])/.036
+        self.assertGreater(on, 751 + 590 + PAD + RADIUS + (829+delta)*.12)
+        self.assertGreaterEqual(PAD, max((829+delta)*.12, 313-269+(745+delta)*.10))
         self.assertGreaterEqual(2*HEIGHT, 330)
         self.assertGreaterEqual(WIDTH, 124)
         self.assertIn('ObserveTraffic(Car,590.,124.,158.)', BUS)
@@ -109,7 +110,7 @@ class TransitCamera(unittest.TestCase):
 
     def test_tram_seat_and_window(self):
         x, y, z = numbers(r'SeatedEye=Run.Bus\?FVector\([^)]+\):FVector\(([-\d.]+),([-\d.]+),([-\d.]+)\)', TRIP)
-        yaw, pitch = numbers(r'J.Window=-1.;J.Yaw=([-\d.]+);J.Pitch=([-\d.]+)', TRIP)
+        yaw, pitch = numbers(r'else\{J.Window=-1.;J.Yaw=([-\d.]+);J.Pitch=([-\d.]+)', TRIP)
         self.assertIn('if(!Run.Bus)Anchor.X=-75.', TRIP)
         self.assertIn('for(double U:{-184.,-75.,184.})', CAB)
         self.assertIn('Face(ShopPane,V(U+5,112*S,115),V(U+122,112*S,115)', CAB)
@@ -125,6 +126,52 @@ class TransitCamera(unittest.TestCase):
                 self.assertTrue(-122 < glass_x < -5 and 115 < glass_z < 215)
                 rail_x = eye + (59*side-y)/math.tan(theta)
                 self.assertGreater(min(abs(rail_x-pole) for pole in (-216,-14,141,227)), 10)
+
+    def test_bus_seat_window_avoids_head_and_frame(self):
+        x,y,z = numbers(r'SeatedEye=Run.Bus\?FVector\(([-\d.]+),([-\d.]+),([-\d.]+)\)',TRIP)
+        yaw,pitch = numbers(r'if\(Run.Bus\)\{J.Window=-1.;J.Yaw=([-\d.]+);J.Pitch=([-\d.]+)',TRIP)
+        for sway in (-2.,0.,2.):
+            for angle,side in ((yaw,-1),(-86.,-1),(86.,1)):
+                ray = math.radians(angle)
+                t = (114*side-y)/math.sin(ray)
+                window = x+sway+t*math.cos(ray)
+                self.assertTrue((128<window<260) if angle==yaw else (68<window<119))
+                self.assertTrue(119 < z+t*math.tan(math.radians(pitch)) < 214)
+                head = abs((184-x-sway)*math.sin(ray)-(-81-y)*math.cos(ray))
+                self.assertGreater(head,35)
+
+    def test_car_local_motion_and_rapid_view_changes(self):
+        self.assertIn('P->AttachToActor(Car,FAttachmentTransformRules::KeepWorldTransform)',TRIP)
+        self.assertLess(TRIP.index('P->DetachFromActor('),TRIP.index('P->SetActorLocation(Target'))
+        self.assertIn('J.Sitting && !J.Rising?1.:0.',TRIP)
+        self.assertIn('J.View->GetRootComponent()->SetRelativeLocationAndRotation(',TRIP)
+        self.assertIn('ShiftYaw=FRotator::NormalizeAxis(LensYaw-Yaw)',TRIP)
+        rate, = numbers(r'ShiftTime\+Dt\*([\d.]+)',TRIP)
+        norm = lambda deg: (deg+180)%360-180
+        smooth = lambda a: a*a*(3-2*a)
+        for bus in (False,True):
+            for hz in (15,30,60,144):
+                yaw, side, seated = 86., 1., 0.
+                # Interrupt the first turn with another window change,
+                # sit down mid-turn, change windows seated, then stand up.
+                for target,window,sit,duration in ((-86,-1,0,.21),(86,1,0,.19),
+                        (-62 if bus else -58,-1,1,1.),(86,1,1,.7),(86,1,0,1.)):
+                    dyaw,dside = norm(yaw-target),side-window
+                    for tick in range(1,math.ceil(hz*duration)+1):
+                        rest = 1-smooth(min(1.,tick*rate/hz))
+                        old = yaw
+                        yaw,side = norm(target+dyaw*rest),window+dside*rest
+                        self.assertLessEqual(abs(norm(yaw-old)),1.5*180*rate/hz+.001)
+                        seated += max(-rate/hz,min(rate/hz,sit-seated))
+                        a = smooth(seated)
+                        x = (-32 if bus else -47)*(1-a)+(84 if bus else -108)*a
+                        y = 23*side*(1-a)+(18 if bus else 28)*a
+                        for sign in (-1,1):
+                            pole = (-58,47*sign) if bus else (-14,59*sign)
+                            self.assertGreater(math.dist((x,y),pole),30)
+                        self.assertGreater(math.hypot(x+151,y),45)
+                self.assertAlmostEqual(yaw,86.)
+                self.assertAlmostEqual(seated,0.)
 
 
 if __name__ == '__main__':

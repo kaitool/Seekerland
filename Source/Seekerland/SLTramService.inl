@@ -29,6 +29,19 @@ inline FNorthLine ParallelLine()
 }
 struct FTramRun
 {
+    // Track distances and rates are in centimetres and seconds.
+    inline static constexpr double CruiseDelta=6./.036;
+    static double ApproachSpeed(double Limit,double Free,double Decel,double Dt){
+        // Reserve this entire movement step before computing the remaining
+        // braking distance. Still clamp actual motion if an obstacle appears.
+        const double Step=Decel*Dt;
+        return FMath::Min(Limit+CruiseDelta,FMath::Sqrt(2.*Decel*Free+Step*Step)-Step);
+    }
+    static double TravelTime(double Length,double Previous){
+        // Network scenery follows a shared SmoothStep clock. Its peak rate
+        // is 1.5 times average. Preserve the dwell duration on both ends.
+        return 1.5*Length/(1.5*Length/Previous+CruiseDelta);
+    }
     // On line 19 the tram's outer candidates land in the bench and shelter.
     // Map arrivals and the physical step share these six clear apron positions.
     inline static constexpr double BusShifts[]={0.,-76.,76.};

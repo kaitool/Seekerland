@@ -35,6 +35,12 @@ struct FVehicle
     const TCHAR* ModelName=TEXT("Velo");
     FVector Seat=FVector(-20,0,99);
     double Axles=104., Accel=175., Decel=435.;
+    double TopSpeed=0.,SteerLock=0.,LateralGrip=0.,Damage=0.,ImpactAfter=0.;
+    uint8 Scuffs=0;
+    bool Occupied=false, Kerbside=false;
+    TWeakObjectPtr<USceneComponent> Driver;
+    FTimerHandle LaneTimer;
+    double DriverClearAt=0.;
 };
 struct FTraffic
 {
@@ -75,8 +81,16 @@ struct FObstacleNotice
         return true;
     }
 };
+struct FKerb
+{
+    FVector Point;
+    FRotator Face;
+    int Coat;
+    TStrongObjectPtr<UStaticMesh> Model;
+};
 struct FSession
 {
+    TArray<FKerb> Kerbs;
     TArray<FVehicle> Vehicles;
     TArray<FTraffic> Traffic;
     TArray<FWalker> Walkers;
@@ -94,6 +108,7 @@ struct FSession
     double ProbeAfter=0., ParkingView=0.;
     int BumperCm=INDEX_NONE;
     FObstacleNotice Obstacle;
+    TFunction<bool(AActor*,ASLRunner*,FVector,double)> PedestrianImpact;
 };
 
 FSession& Session(UWorld* W)
@@ -128,8 +143,9 @@ void SampleWalkers(FSession& S,const FVector& Eye,double Now)
         const FVector Here=A->GetActorLocation();
         const FVector Delta=Here-Item.Last;
         // Ignore warps when pooled actors get assigned to a new job.
-        if(Item.Stamp>=0. && Elapsed>=.075 && Elapsed<.25 && Delta.SizeSquared()<FMath::Square(320.*Elapsed+5.)){
-            Item.Velocity=Delta.GetClampedToMaxSize2D(185.*Elapsed)/Elapsed;
+        const double Limit=A->ActorHasTag(TEXT("SL.React"))?715.:185.;
+        if(Item.Stamp>=0. && Elapsed>=.075 && Elapsed<.25 && Delta.SizeSquared()<FMath::Square((Limit+135.)*Elapsed+5.)){
+            Item.Velocity=Delta.GetClampedToMaxSize2D(Limit*Elapsed)/Elapsed;
             Item.Velocity.Z=0.;
         }else Item.Velocity=FVector::ZeroVector;
         Item.Last=Here; Item.Stamp=Now;
@@ -149,7 +165,7 @@ bool PedestrianCrossing(const FSession& S,const FVector& From,const FVector& To,
     const double Gap=FMath::Square(Radius+WalkerRadius+5.);
     // Enclose both sweeps, including a walker approaching at full speed
     // during the longer check at the landing.
-    const double Margin=185.*.85+(Radius+WalkerRadius+5.);
+    const double Margin=715.*.85+(Radius+WalkerRadius+5.);
     const double X0=FMath::Min(From.X,To.X)-Margin,X1=FMath::Max(From.X,To.X)+Margin;
     const double Y0=FMath::Min(From.Y,To.Y)-Margin,Y1=FMath::Max(From.Y,To.Y)+Margin;
     const double FloorZ=FMath::Min(From.Z,To.Z),TopZ=FMath::Max(From.Z,To.Z)+2.*Half;
@@ -174,12 +190,12 @@ bool PedestrianCrossing(const FSession& S,const FVector& From,const FVector& To,
 // Clip relative movement in the vehicle's local frame at both ends of
 // each physics substep, so the nose and tail also sweep while turning.
 bool WalkerInLane(const FSession& S,const FVector& From,const FVector& To,
-                  const FVector& StartDir,const FVector& EndDir,const FVector& Half,double Seconds)
+                  const FVector& StartDir,const FVector& EndDir,const FVector& Half,double Seconds,AActor** HitWalker=nullptr)
 {
     const double X=Half.X+WalkerRadius,Y=Half.Y+WalkerRadius;
-    const double Range=Half.Size2D()+WalkerRadius+FVector::Dist2D(From,To)+185.*Seconds+20.;
+    const double Range=Half.Size2D()+WalkerRadius+FVector::Dist2D(From,To)+715.*Seconds+20.;
     for(const auto& Item:S.Walkers){
-        const auto* A=Item.Body.Get();
+        auto* A=Item.Body.Get();
         if(!A || A->IsHidden())continue;
         const FVector Root=A->GetActorLocation();
         if(FVector::DistSquared2D(Root,From)>Range*Range ||
@@ -194,6 +210,7 @@ bool WalkerInLane(const FSession& S,const FVector& From,const FVector& To,
             // back out without accepting a deeper overlap or crossing the body.
             const double Next=FMath::Max(FMath::Abs(R.X)-X,FMath::Abs(R.Y)-Y);
             if(Next+1.e-6>=Old && (L|(R-L))>=-1.e-6 && R.SizeSquared()>L.SizeSquared())continue;
+            if(HitWalker)*HitWalker=A;
             return true;
         }
         double First=0.,Last=1.;
@@ -204,10 +221,17 @@ bool WalkerInLane(const FSession& S,const FVector& From,const FVector& To,
             Last=FMath::Min(Last,FMath::Max(T0,T1));
             return First<=Last;
         };
-        if(Clip(L.X,R.X-L.X,X) && Clip(L.Y,R.Y-L.Y,Y))return true;
+        if(Clip(L.X,R.X-L.X,X) && Clip(L.Y,R.Y-L.Y,Y)){if(HitWalker)*HitWalker=A;return true;}
     }
     return false;
 }
+
+void NotifyWalkerHit(ASLRunner* P,AActor* Walker,double Speed,const FVector& Direction)
+{
+    auto& S=Session(P->GetWorld());
+    if(S.PedestrianImpact)S.PedestrianImpact(Walker,P,Direction,Speed);
+}
+#include "SLDriveDynamics.inl"
 
 // Alternate only between compatible, already cooked road models. Keep each
 // imported mesh at native scale, including its wheels and door proportions.
@@ -245,14 +269,17 @@ void Carrier(AActor* A,bool Courier){
     Kit.Commit(Mat,Mat,8200.f);
 }
 
-void Park(AActor* A,int I,const TArray<USceneComponent*>& Wheels)
+FVehicle& Park(AActor* A,int I,const TArray<USceneComponent*>& Wheels,const FKerb* Site=nullptr)
 {
-    const FBay& Bay=Bays[I];
+    const FBay* Bay=I==INDEX_NONE?nullptr:&Bays[I];
     auto& Car=Session(A->GetWorld()).Vehicles.AddDefaulted_GetRef();
     Car.Object=A;
     Car.BayIndex=I;
-    A->Tags.AddUnique(FName(Bay.Keeper));
-    Car.Bike=!Bay.Asset;
+    if(Bay)A->Tags.AddUnique(FName(Bay->Keeper));
+    Car.Bike=!Wheels.IsEmpty();
+    Car.Kerbside=Site!=nullptr;
+    Car.Occupied=!Site && !Bay;
+    Car.Ready=!Bay;
     Car.Half=FVector(95,29,55);
     for(auto* Wheel:Wheels)Car.Wheels.Add(Wheel);
     if(!Car.Bike){
@@ -266,13 +293,13 @@ void Park(AActor* A,int I,const TArray<USceneComponent*>& Wheels)
         Car.ModelName=Sport?TEXT("Sportwagen"):Truck?TEXT("Pickup"):SUV?TEXT("SUV"):TEXT("Kompaktwagen");
         Car.Seat=FVector(Truck?8.:-12.,-.36*Car.Half.Y,FMath::Clamp(Car.Half.Z*2.-92.,22.,55.));
         Car.Axles=Car.Half.X*(Sport?1.19:Truck?1.31:1.26);
-        Car.Accel=Sport?397.:Truck?242.:285.;
-        Car.Decel=Sport?846.:Truck?678.:745.;
     }else{
         Car.ModelName=I==0?TEXT("Kuriervelo"):TEXT("Cityvelo");
-        Carrier(A,I==0);
+        if(Bay)Carrier(A,I==0);
     }
-    A->SetActorLocationAndRotation(Bay.Origin,FRotator(0,Bay.Yaw,0));
+    TuneRide(Car,Car.Bike?FString():A->FindComponentByClass<UStaticMeshComponent>()->GetStaticMesh()->GetName());
+    if(Bay)A->SetActorLocationAndRotation(Bay->Origin,FRotator(0,Bay->Yaw,0));
+    if(Site)A->SetActorLocationAndRotation(Site->Point,Site->Face);
     auto* Hull=NewObject<UBoxComponent>(A);
     A->AddInstanceComponent(Hull);
     Hull->SetupAttachment(A->GetRootComponent());
@@ -284,8 +311,13 @@ void Park(AActor* A,int I,const TArray<USceneComponent*>& Wheels)
     Hull->SetCollisionEnabled(ECollisionEnabled::NoCollision);
     Hull->RegisterComponent();
     Car.Block=Hull;
-    A->SetActorHiddenInGame(true);
-    for(auto* Wheel:Wheels)Wheel->GetOwner()->SetActorHiddenInGame(true);
+    // Bicycles in close-packed stands are wheeled out before enabling a full footprint.
+    if(Site && !Car.Bike)Hull->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+    if(Bay){
+        A->SetActorHiddenInGame(true);
+        for(auto* Wheel:Wheels)Wheel->GetOwner()->SetActorHiddenInGame(true);
+    }
+    return Car;
 }
 
 // Ground probes reject water, walls, kerbs above the step limit and missing cells.
@@ -373,9 +405,10 @@ void Contact(FSession& S,ASLRunner* P,double Dt,double Now)
         if(Passenger || !Sample || !T.Tracked || Now<S.NextHit || P->bSeated || P->bInRiver ||
            Delta.SizeSquared2D()<FMath::Square(65.*Dt))continue;
         if(S.Active!=INDEX_NONE){
-            const auto& RideCar=S.Vehicles[S.Active];
+            auto& RideCar=S.Vehicles[S.Active];
             auto* Mount=RideCar.Object.Get();
             if(!Mount || !Touch(T,Mount->GetActorLocation(),Mount->GetActorForwardVector().GetSafeNormal2D(),RideCar.Half,Motion-Delta))continue;
+            RoadImpact(RideCar,P,(Delta-Motion).Size2D()/FMath::Max(.001,Dt),Pos);
             S.Speed=0.; S.BrakeUntil=Now+.35; S.NextHit=Now+1.;
             P->ClientNotice(TEXT("Kontakt mit Verkehr · gebremst"));
             continue;
@@ -434,17 +467,31 @@ bool SurfacePose(UWorld* W,const FVehicle& Car,FVector& At,FRotator& Face,const 
     return true;
 }
 
-bool Clear(UWorld* W,const FVehicle& Car,const FVector& Before,const FVector& To,const FRotator& Face,const FCollisionQueryParams& Q)
+bool Clear(UWorld* W,const FVehicle& Car,const FVector& Before,const FVector& To,const FRotator& Face,
+           const FCollisionQueryParams& Q,FHitResult* ContactHit=nullptr)
 {
     FVector Half=Car.Half;
     if(Car.Bike)Half.Z=91.;
     Half.Z=FMath::Max(8.,Half.Z-11.);
-    const FCollisionShape Box=FCollisionShape::MakeBox(Half);
     const FQuat Rotation=Face.Quaternion();
-    const FVector Lift=Rotation.RotateVector(FVector(0,0,Half.Z+22.));
-    if(W->OverlapBlockingTestByChannel(To+Lift,Rotation,ECC_Pawn,Box,Q))return false;
+    const FVector Lift(0,0,Half.Z+22.);
+    const FVector End=To+Rotation.RotateVector(Lift);
+    if(Before.Equals(To,.0001))
+        return !W->OverlapBlockingTestByChannel(End,Rotation,ECC_Pawn,FCollisionShape::MakeBox(Half),Q);
+    // An Unreal box sweep translates at fixed orientation. Enclose the arc
+    // of the outer nose and tail around the midpoint attitude, including
+    // the shift of the raised centre when the bike leans.
+    const FQuat Start=Car.Object->GetActorQuat();
+    const FQuat Mid=FQuat::Slerp(Start,Rotation,.5);
+    const double Angle=Start.AngularDistance(Rotation);
+    const double Margin=2.*Half.Size()*FMath::Sin(Angle*.25)+Lift.Z*(1.-FMath::Cos(Angle*.5));
+    const auto Box=FCollisionShape::MakeBox(Half+FVector(Margin));
     FHitResult Hit;
-    return Before.Equals(To,.01) || !W->SweepSingleByChannel(Hit,Before+Lift,To+Lift,Rotation,ECC_Pawn,Box,Q);
+    if(W->SweepSingleByChannel(Hit,Before+Start.RotateVector(Lift),End,Mid,ECC_Pawn,Box,Q)){
+        if(ContactHit)*ContactHit=Hit;
+        return false;
+    }
+    return !W->OverlapBlockingTestByChannel(End,Rotation,ECC_Pawn,FCollisionShape::MakeBox(Half),Q);
 }
 
 int Nearest(FSession& S,UWorld* W,ASLRunner* P)
@@ -461,7 +508,7 @@ int Nearest(FSession& S,UWorld* W,ASLRunner* P)
         auto& Car=S.Vehicles[I];
         AActor* A=Car.Object.Get();
         if(!A || !Car.Block.IsValid() || FVector::DistSquared2D(A->GetActorLocation(),Here)>FMath::Square(4700.))continue;
-        if(Car.Ready && (S.Active!=INDEX_NONE || FVector::DistSquared2D(A->GetActorLocation(),Here)>FMath::Square(1900.)))continue;
+        if(Car.Ready && (A->IsHidden() || S.Active!=INDEX_NONE || FVector::DistSquared2D(A->GetActorLocation(),Here)>FMath::Square(1900.)))continue;
         if(!Car.Ready && Now<Car.RetryAt)continue;
         FCollisionQueryParams Q(NAME_None,false);
         Q.AddIgnoredActor(A);
@@ -495,15 +542,20 @@ int Nearest(FSession& S,UWorld* W,ASLRunner* P)
         const double Gap=FMath::Abs(Local.Y)-Car.Half.Y;
         const double Along=FMath::Max(0.,FMath::Abs(Local.X)-Car.Half.X*.82);
         const double Dist=FMath::Sqrt(Along*Along+Gap*Gap);
-        const bool Side=Along<=1. && Gap>=0. && Gap<Best;
+        const bool Rack=Car.Kerbside && Car.Bike;
+        const bool Side=Rack?Dist<Best:Along<=1. && Gap>=0. && Gap<Best;
         if(!Side && Dist>=GuideRange)continue;
         FHitResult Hit;
-        if(W->LineTraceSingleByChannel(Hit,Here,A->GetActorLocation()+FVector(0,0,90),ECC_Pawn,Q))continue;
+        // The fixed rack itself reaches above the saddle. Check the reach
+        // above its rail. Walls and closed rooms still occlude a bicycle.
+        const FVector Hand=Here+FVector(0,0,Rack?55.:0.);
+        const FVector Grip=A->GetActorLocation()+FVector(0,0,Rack?142.:90.);
+        if(W->LineTraceSingleByChannel(Hit,Hand,Grip,ECC_Pawn,Q))continue;
         if(Dist<GuideRange){
             GuideRange=Dist; S.Guide=I; S.Metres=FMath::CeilToInt(Dist*.01);
             S.GuideBearing=FRotator::NormalizeAxis((A->GetActorLocation()-Here).Rotation().Yaw-P->GetControlRotation().Yaw);
         }
-        if(Side){Best=Gap;Pick=I;}
+        if(Side){Best=Dist;Pick=I;}
     }
     return Pick;
 }
@@ -530,8 +582,10 @@ void Leave(FSession& S,ASLRunner* P,APlayerController* PC,const FVector& At)
     P->Arm->TargetOffset=S.Boom;P->Arm->SocketOffset=S.Shoulder;
     P->Arm->TargetArmLength=S.Length;P->Arm->bEnableCameraLag=S.Lag;
     UE_LOG(LogTemp,Display,TEXT("SL_RIDE leave=%d"),Car.BayIndex);
-    const auto& Home=Bays[Car.BayIndex];
-    if(auto* Vehicle=Car.Object.Get()){
+    if(Car.BayIndex==INDEX_NONE){
+        P->ClientNotice(FString::Printf(TEXT("%s abgestellt"),Car.ModelName));
+    }else if(auto* Vehicle=Car.Object.Get()){
+        const auto& Home=Bays[Car.BayIndex];
         const FVector Gap=Vehicle->GetActorLocation()-Home.Origin;
         Car.Borrowed=FMath::Abs(Gap.Z)>75. || Gap.SizeSquared2D()>FMath::Square(Car.Bike?150.:250.);
         if(!Car.Borrowed) P->ClientNotice(FString::Printf(TEXT("%s an %s zurückgegeben"),Car.ModelName,Home.Label));
@@ -565,6 +619,7 @@ void Exit(FSession& S,UWorld* W,ASLRunner* P,APlayerController* PC)
 {
     if(FMath::Abs(S.Speed)>24.){P->ClientNotice(TEXT("Zum Aussteigen zuerst bremsen"));return;}
     const auto& Car=S.Vehicles[S.Active];
+    if(W->GetTimeSeconds()<Car.DriverClearAt){P->ClientNotice(TEXT("Tür wird frei"));return;}
     auto* A=Car.Object.Get();
     const auto* Capsule=P->GetCapsuleComponent();
     const double Radius=Capsule->GetScaledCapsuleRadius(),Half=Capsule->GetScaledCapsuleHalfHeight();
@@ -587,6 +642,81 @@ void Exit(FSession& S,UWorld* W,ASLRunner* P,APlayerController* PC)
     P->ClientNotice(TEXT("Ausstieg blockiert · etwas weiterfahren"));
 }
 
+// Pull a bike into the aisle without ever placing its rider across a wall.
+bool WheelOut(const FSession& S,FVehicle& Car,ASLRunner* P,AActor* Vehicle,const FCollisionQueryParams& Q)
+{
+    auto* W=P->GetWorld();
+    const FVector Rack=Vehicle->GetActorLocation(),Here=P->GetActorLocation();
+    const FVector Foot=Here-FVector::UpVector*P->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+    const double Yaw=P->GetControlRotation().Yaw;
+    for(double Offset:{0.,85.,-66.})for(double Turn:{0.,90.,-90.,180.}){
+        FRotator Face(0,Yaw+Turn,0);
+        FVector Point=Foot+Face.Vector()*Offset;
+        if(FVector::DistSquared2D(Rack,Point)>FMath::Square(324.))continue;
+        if(!SurfacePose(W,Car,Point,Face,Q,35.) || !Clear(W,Car,Point,Point,Face,Q))continue;
+        FHitResult Hit;
+        if(W->SweepSingleByChannel(Hit,Here,Point+FVector(0,0,96),FQuat::Identity,ECC_Pawn,
+            FCollisionShape::MakeCapsule(32.,72.),Q))continue;
+        const FVector Dir=Face.Vector().GetSafeNormal2D();
+        if(WalkerInLane(S,Point,Point,Dir,Dir,Car.Half,.35))continue;
+        if(S.Traffic.ContainsByPredicate([&](const FTraffic& T){return Touch(T,Point,Dir,Car.Half,T.Velocity*.45);}))continue;
+        Vehicle->SetActorLocationAndRotation(Point,Face);
+        return true;
+    }
+    return false;
+}
+
+// Reserve a clear landing first. A rejected attempt leaves driver, guard and lane clock intact.
+bool DisplaceDriver(FSession& S,FVehicle& Car,ASLRunner* P,AActor* A,const FCollisionQueryParams& Q)
+{
+    UWorld* W=P->GetWorld();
+    auto* Driver=Cast<USLStrokeMesh>(Car.Driver.Get());
+    auto* Idle=LoadObject<UAnimSequence>(nullptr,TEXT("/Game/Characters/UEFN_Mannequin/Animations/Idle/M_Relaxed_Stand_Idle_Loop.M_Relaxed_Stand_Idle_Loop"));
+    if(!Idle || !Driver)return false;
+    const FVector Centre=A->GetActorLocation();
+    const double Side=((P->GetActorLocation()-Centre)|A->GetActorRightVector())<0.?-1.:1.;
+    const double Door=(Car.Half.Y+92.)*Side;
+    FVector Ground;
+    bool Found=false;
+    for(double D:{Door,-Door})for(double X:{Car.Seat.X,-Car.Half.X*.65,Car.Half.X*.65}){
+        if(Found)break;
+        const FVector Test=A->GetActorTransform().TransformPosition(FVector(X,D,0));
+        if(!Floor(W,Test,Q,Ground,52.))continue;
+        FHitResult Hit;
+        const FVector Lift(0,0,95.);
+        if(W->SweepSingleByChannel(Hit,Centre+Lift,Ground+Lift,FQuat::Identity,ECC_Pawn,
+            FCollisionShape::MakeCapsule(34.,85.),Q))continue;
+        if(!DoorCrossing(S,Centre,Ground,36.,89.,A))Found=true;
+    }
+    if(!Found)return false;
+    W->GetTimerManager().ClearTimer(Car.LaneTimer);
+    for(auto& T:S.Traffic)if(T.Unit.Get()==A){
+        if(T.Guard.IsValid())T.Guard->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+        T.Tracked=false;T.Unit.Reset();T.Velocity=FVector::ZeroVector;
+    }
+    Car.Occupied=false;
+    Car.DriverClearAt=W->GetTimeSeconds()+.56;
+    if(auto* Guest=A->FindComponentByClass<UChildActorComponent>())TrackPedestrian(Guest->GetChildActor());
+    A->Tags.AddUnique(TEXT("SL.Taken"));
+    Driver->DetachFromComponent(FDetachmentTransformRules::KeepWorldTransform);
+    Driver->TravelPose=0;Driver->Blend=0.;Driver->Phase=0.;
+    Driver->PlayAnimation(Idle,true);
+    const FRotator Face(0,(Centre-Ground).Rotation().Yaw-90.,0);
+    const FVector Start=Ground-A->GetActorRightVector()*(FMath::Sign((Ground-Centre)|A->GetActorRightVector())*52.)+FVector(0,0,12);
+    Driver->SetWorldLocationAndRotation(Start,Face);
+    // Bounded lateral stumble. The retargeted child stays attached to the driver, never to the new rider.
+    auto Timer=MakeShared<FTimerHandle>();
+    W->GetTimerManager().SetTimer(*Timer,FTimerDelegate::CreateWeakLambda(Driver,[Driver,W,Timer,Start,Ground,Face,Epoch=W->GetTimeSeconds()](){
+        const double T=FMath::Clamp(double(W->GetTimeSeconds()-Epoch)/.52,0.,1.);
+        const double Weight=FMath::Sin(T*UE_DOUBLE_PI);
+        Driver->SetWorldLocationAndRotation(FMath::Lerp(Start,Ground,1.-FMath::Square(1.-T))+FVector(0,0,16.*Weight),
+            Face+FRotator(0,0,-23.*Weight));
+        if(T>=1.)W->GetTimerManager().ClearTimer(*Timer);
+    }),1.f/60.f,FTimerManagerTimerParameters{true,true,.01f});
+    UE_LOG(LogTemp,Display,TEXT("SL_TAKEOVER model=%s driver=clear"),Car.ModelName);
+    return true;
+}
+
 void Enter(FSession& S,ASLRunner* P,APlayerController* PC)
 {
     auto& Car=S.Vehicles[S.Nearby];
@@ -598,23 +728,37 @@ void Enter(FSession& S,ASLRunner* P,APlayerController* PC)
     if(!Vehicle || !Car.Block.IsValid())return;
     auto* Capsule=P->GetCapsuleComponent();
     const double Half=Capsule->GetScaledCapsuleHalfHeight();
-    const FVector Start=P->GetActorLocation(), End=Vehicle->GetActorLocation();
+    const FVector Start=P->GetActorLocation();
+    const FVector End=Vehicle->GetActorLocation();
     FCollisionQueryParams Query(NAME_None,false,P);
     Query.AddIgnoredActor(Vehicle);
-    FHitResult Hit;
-    if(P->GetWorld()->SweepSingleByChannel(Hit,Start+FVector(0,0,8),End+FVector(0,0,Half+15.),
-        FQuat::Identity,ECC_Pawn,Capsule->GetCollisionShape(),Query)){
-        P->ClientNotice(TEXT("Zugang versperrt · näher zur Tür"));return;
+    if(Car.Kerbside && Car.Bike){
+        if(!WheelOut(S,Car,P,Vehicle,Query)){
+            P->ClientNotice(TEXT("Velo braucht Platz · vom freien Ende her versuchen"));return;
+        }
+    }else{
+        FHitResult Hit;
+        if(P->GetWorld()->SweepSingleByChannel(Hit,Start+FVector(0,0,8),End+FVector(0,0,Half+15.),
+            FQuat::Identity,ECC_Pawn,Capsule->GetCollisionShape(),Query)){
+            P->ClientNotice(TEXT("Zugang versperrt · näher zur Tür"));return;
+        }
+        if(DoorCrossing(S,Start-FVector(0,0,Half),End,Capsule->GetScaledCapsuleRadius(),Half,Vehicle)){
+            P->ClientNotice(TEXT("Querverkehr · kurz warten"));return;
+        }
+        for(const auto& T:S.Traffic)if(T.Unit.Get()!=Vehicle && Touch(T,Vehicle->GetActorLocation(),Vehicle->GetActorForwardVector().GetSafeNormal2D(),Car.Half,T.Velocity*.35)){
+            P->ClientNotice(TEXT("Verkehr kreuzt · kurz warten"));return;
+        }
     }
-    if(DoorCrossing(S,Start-FVector(0,0,Half),End,Capsule->GetScaledCapsuleRadius(),Half)){
-        P->ClientNotice(TEXT("Querverkehr · kurz warten"));return;
+    const bool Takeover=Car.Occupied;
+    if(Takeover && !DisplaceDriver(S,Car,P,Vehicle,Query)){
+        P->ClientNotice(TEXT("Kein Platz zum Aussteigen · andere Seite versuchen"));return;
     }
-    for(const auto& T:S.Traffic)if(Touch(T,Vehicle->GetActorLocation(),Vehicle->GetActorForwardVector().GetSafeNormal2D(),Car.Half,T.Velocity*.35)){
-        P->ClientNotice(TEXT("Verkehr kreuzt · kurz warten"));return;
-    }
+    Car.Kerbside=false;
     S.Active=S.Nearby; S.Pilot=P; S.Nearby=S.Guide=INDEX_NONE;
     UE_LOG(LogTemp,Display,TEXT("SL_RIDE enter=%d"),Car.BayIndex);
-    P->ClientNotice(FString::Printf(TEXT("%s · %s · %s"),Car.ModelName,Bays[Car.BayIndex].Label,
+    if(Car.BayIndex==INDEX_NONE)P->ClientNotice(FString::Printf(TEXT("%s · %s"),Car.ModelName,
+        Takeover?TEXT("übernommen"):Car.Bike?TEXT("aufgestiegen"):TEXT("eingestiegen")));
+    else P->ClientNotice(FString::Printf(TEXT("%s · %s · %s"),Car.ModelName,Bays[Car.BayIndex].Label,
         Car.Borrowed?TEXT("Leihe fortgesetzt"):TEXT("ausgeliehen")));
     Car.Borrowed=true;
     S.MeshHome=Pose->GetRelativeTransform();
@@ -660,11 +804,11 @@ bool TrafficBrake(const FSession& S,const FVehicle& Car,const AActor* A,double D
     if(Speed<55.)return false;
     const FVector Origin=A->GetActorLocation(),Along=A->GetActorForwardVector().GetSafeNormal2D();
     const FVector Direction=S.Speed<0.?-Along:Along;
-    const double Horizon=.13+Speed/(2.*Decel);
+    const double Horizon=.16+Speed/(2.*Decel);
     if(WalkerInLane(S,Origin,Origin+Direction*(Speed*Horizon),Along,Along,Car.Half,Horizon))return true;
     for(const auto& T:S.Traffic){
         auto* Other=T.Unit.Get();
-        if(!T.Tracked || !Other)continue;
+        if(!T.Tracked || !Other || Other==A)continue;
         const FVector Gap=Other->GetActorLocation()-Origin;
         if((Gap|Direction)<Car.Half.X*.45)continue;
         const FVector Closing=Direction*Speed-T.Velocity;
@@ -694,24 +838,55 @@ void ParkingDistance(FSession& S,const FVehicle& Car,AActor* A,ASLRunner* P,doub
     FHitResult Hit;
     S.BumperCm=A->GetWorld()->SweepSingleByChannel(Hit,Start,Start+Dir*250.,Axis,ECC_Pawn,
         FCollisionShape::MakeBox(Size),Q)?FMath::RoundToInt(Hit.Distance):INDEX_NONE;
+    // Pedestrians and moving traffic have no blocking pawn hull. Include
+    // their current footprint in the same sensor, without predicting motion.
+    const FVector Origin=A->GetActorLocation(),Forward=Dir.GetSafeNormal2D(),Side(-Forward.Y,Forward.X,0);
+    double Range=S.BumperCm==INDEX_NONE?250.:double(S.BumperCm);
+    for(const auto& Item:S.Walkers){
+        auto* Walker=Item.Body.Get();
+        if(!Walker || Walker->IsHidden())continue;
+        const FVector Foot=Walker->GetActorLocation();
+        if(!WalkerLevel(Origin.Z,Origin.Z+2.*Car.Half.Z,Foot.Z))continue;
+        const FVector Delta=Foot-Origin;
+        const double Ahead=Delta|Forward;
+        const double Overhang=FMath::Max(0.,FMath::Abs(Delta|Side)-Car.Half.Y);
+        if(Ahead<=0. || Overhang>WalkerRadius)continue;
+        const double Gap=Ahead-Car.Half.X-FMath::Sqrt(WalkerRadius*WalkerRadius-Overhang*Overhang);
+        if(Gap<=Range){
+            Range=FMath::Max(0.,Gap);
+            S.BumperCm=FMath::RoundToInt(Range);
+        }
+    }
+    for(const auto& T:S.Traffic){
+        auto* Unit=T.Unit.Get();
+        if(!Unit || Unit==A || !T.Tracked || ((Unit->GetActorLocation()-Origin)|Forward)<=0.)continue;
+        if(!Touch(T,Origin,Forward,Car.Half,-Forward*Range))continue;
+        double Low=0.;
+        while(Range-Low>.5){
+            const double Mid=(Low+Range)*.5;
+            if(Touch(T,Origin,Forward,Car.Half,-Forward*Mid))Range=Mid;
+            else Low=Mid;
+        }
+        S.BumperCm=FMath::RoundToInt(Range);
+    }
 }
 
 void Step(FSession& S,FVehicle& Car,UWorld* W,ASLRunner* P,double Dt,double Throttle,double Turn,bool Brake,double Grip)
 {
     auto* A=Car.Object.Get();
     if(Dt<=0.)return;
-    const double Initial=S.Speed;
+    const double Limit=Car.Bike?BikeSpeedCap:Car.TopSpeed;
+    const double Reverse=Car.Bike?80.:390.;
+    const double Initial=FMath::Clamp(S.Speed,-Reverse,Limit);
     S.ShiftDelay=FMath::Max(0.,S.ShiftDelay-Dt);
     const bool Opposite=Throttle*Initial<0.;
     const bool Slowing=Brake || Opposite || S.ShiftDelay>0.;
-    const double Reverse=Car.Bike?80.:340.;
-    const double Cruise=Car.Bike?680.:1230.;
-    const double Limit=Car.Bike?830.:Cruise;
+    const double Cruise=Car.Bike?766.:Limit;
     const double Gear=Throttle<0.?Reverse:(S.Effort?Limit:Cruise);
     const double MaxSpeed=S.Manoeuvre?FMath::Min(Gear,Car.Bike?110.:150.):Gear;
     const double Target=Slowing?0.:Throttle*MaxSpeed;
     const double Drag=Car.Bike?24.+.000065*Initial*Initial:128.;
-    const double Power=Car.Accel*(S.Effort?1.25:1.);
+    const double Power=Car.Accel*(S.Effort?1.25:1.)*(1.-.18*Car.Damage);
     // A low gear is selected deliberately. Ease down to walking pace
     // even with the controls released, with no instant speed change.
     const bool Limiting=S.Manoeuvre && FMath::Abs(Initial)>MaxSpeed;
@@ -734,8 +909,10 @@ void Step(FSession& S,FVehicle& Car,UWorld* W,ASLRunner* P,double Dt,double Thro
         }
     }
     if(Opposite && S.Speed==0.)S.ShiftDelay=Car.Bike?.08:.18;
+    S.Speed=FMath::Clamp(S.Speed,-Reverse,Limit);
     const double OldSteer=S.Steer;
-    S.Steer+=(Turn-S.Steer)*(1.-FMath::Exp(-Dt*(Turn==0.?10.:7.5)));
+    const double Response=FMath::Lerp(Car.Bike?14.:12.,8.,FMath::Abs(S.Speed)/Limit);
+    S.Steer+=(Turn-S.Steer)*(1.-FMath::Exp(-Dt*(Turn==0.?16.:Response)));
     if(FMath::Abs(Turn-S.Steer)<.00001)S.Steer=Turn;
 
     const FVector Before=A->GetActorLocation();
@@ -747,7 +924,7 @@ void Step(FSession& S,FVehicle& Car,UWorld* W,ASLRunner* P,double Dt,double Thro
             Face.Roll*=FMath::Exp(-13.*Dt);A->SetActorRotation(Face);
         }
         if(Car.Bike && S.Steer!=OldSteer && Car.Wheels.IsValidIndex(1) && Car.Wheels[1].IsValid()){
-            const double AtRest=FMath::Atan(FMath::Tan(FMath::DegreesToRadians(33.))*S.Steer);
+            const double AtRest=FMath::Atan(FMath::Tan(FMath::DegreesToRadians(Car.SteerLock))*S.Steer);
             Car.Wheels[1]->SetRelativeRotation(FRotator(-FMath::RadiansToDegrees(Car.FrontTravel/34.),
                 FMath::RadiansToDegrees(AtRest),0));
         }
@@ -761,53 +938,97 @@ void Step(FSession& S,FVehicle& Car,UWorld* W,ASLRunner* P,double Dt,double Thro
     // Braking and steering share the tyre's available grip. A small reserve
     // keeps emergency steering possible under full braking.
     const double Demand=FMath::Min(.92,FMath::Abs(S.Speed-Initial)/(Dt*Car.Decel*Grip));
-    const double GripLimit=(Car.Bike?330.:630.)*Grip*FMath::Sqrt(1.-Demand*Demand)/FMath::Max(1.,Speed2);
-    const double Lock=FMath::Tan(FMath::DegreesToRadians(Car.Bike?33.:34.))/Car.Axles;
+    const double GripLimit=Car.LateralGrip*Grip*FMath::Sqrt(1.-Demand*Demand)/FMath::Max(1.,Speed2);
+    const double Lock=FMath::Tan(FMath::DegreesToRadians(Car.SteerLock))/Car.Axles;
     const double Curve=S.Steer*FMath::Min(Lock,GripLimit);
     const double Steering=FMath::RadiansToDegrees(FMath::Atan(Curve*Car.Axles));
-    const double HalfArc=.5*Arc*Curve;
-    const double Chord=FMath::Abs(HalfArc)<1.e-6?Arc:Arc*FMath::Sin(HalfArc)/HalfArc;
-    const double Bend=FMath::RadiansToDegrees(2.*HalfArc);
     const double Rear=Car.Bike?44.:Car.Axles*.5;
     const FVector OldHeading=Face.Vector().GetSafeNormal2D();
-    Face.Yaw+=Bend;
-    const FVector NewHeading=Face.Vector().GetSafeNormal2D();
-    FVector To=Before+FRotator(0,Face.Yaw-Bend*.5,0).Vector()*Chord+(NewHeading-OldHeading)*Rear;
     const double OldBank=Face.Roll;
     FCollisionQueryParams Q(NAME_None,false,P);Q.AddIgnoredActor(A);
-    bool Open=SurfacePose(W,Car,To,Face,Q,18.);
+    FVector To,NewHeading;
+    // The frame centre travels farther than the back hub on a bend. Use
+    // the actual three-dimensional bike path for the 33 km/h limit.
+    double RearArc=Arc;
+    if(Car.Bike){
+        const double Rise=FMath::Tan(FMath::DegreesToRadians(Face.Pitch));
+        // Leave a sub-millimetre tolerance at full speed to avoid re-probing
+        // a flat road just because of world-coordinate roundoff.
+        RearArc=FMath::Min(Arc,.999999*BikeSpeedCap*Dt)/FMath::Sqrt(1.+FMath::Square(Rear*Curve)+Rise*Rise);
+    }
+    auto Advance=[&](){
+        const double HalfArc=.5*RearArc*Curve;
+        const double Chord=FMath::Abs(HalfArc)<1.e-6?RearArc:RearArc*FMath::Sin(HalfArc)/HalfArc;
+        const double Bend=FMath::RadiansToDegrees(2.*HalfArc);
+        Face=A->GetActorRotation();
+        Face.Yaw+=Bend;
+        NewHeading=Face.Vector().GetSafeNormal2D();
+        To=Before+FRotator(0,Face.Yaw-Bend*.5,0).Vector()*Chord+(NewHeading-OldHeading)*Rear;
+        return SurfacePose(W,Car,To,Face,Q,18.);
+    };
+    bool Open=Advance();
+    if(Open && Car.Bike && FVector::DistSquared(Before,To)>FMath::Square(BikeSpeedCap*Dt)){
+        // At a grade change, shorten and re-project once. Never move the
+        // bike off its sampled tyre contacts to satisfy a distance clamp.
+        RearArc*=.999*BikeSpeedCap*Dt/FVector::Dist(Before,To);
+        Open=Advance() && FVector::DistSquared(Before,To)<=FMath::Square(BikeSpeedCap*Dt);
+    }
     if(Car.Bike && S.Speed!=0.){
         const double Bank=FMath::RadiansToDegrees(FMath::Atan(Curve*Speed2/981.));
         Face.Roll=OldBank+(Bank-OldBank)*(1.-FMath::Exp(-11.*Dt));
     }
-    if(Open && WalkerInLane(S,Before,To,OldHeading,NewHeading,Car.Half,0.))Open=false;
-    if(Open)Open=Clear(W,Car,Before,To,Face,Q);
+    FHitResult Solid;
+    AActor* Walker=nullptr;
+    AActor* Struck=nullptr;
+    FVector Point=To+NewHeading*(Arc<0.?-Car.Half.X:Car.Half.X)+FVector(0,0,Car.Half.Z);
+    if(Open && !Clear(W,Car,Before,To,Face,Q,&Solid)){
+        Open=false;
+        Struck=Solid.GetActor();
+        if(Solid.bBlockingHit && !Solid.bStartPenetrating)Point=Solid.ImpactPoint;
+    }
+    if(Open && WalkerInLane(S,Before,To,OldHeading,NewHeading,Car.Half,0.,&Walker)){
+        Open=false;
+        if(Walker)Point=Walker->GetActorLocation();
+    }
     if(Open)for(const auto& T:S.Traffic){
-        if(!Touch(T,To,Face.Vector().GetSafeNormal2D(),Car.Half))continue;
+        if(T.Unit.Get()==A || !Touch(T,To,NewHeading,Car.Half,To-Before))continue;
         // Allow backing away when a tram has already brushed a stationary vehicle.
         if(!Touch(T,Before,A->GetActorForwardVector().GetSafeNormal2D(),Car.Half) ||
            FVector::DistSquared2D(Before,T.Unit->GetActorLocation())>=FVector::DistSquared2D(To,T.Unit->GetActorLocation())){
+            Struck=T.Unit.Get();
+            Point=Struck->GetActorLocation();
             Open=false;break;
         }
     }
     if(!Open){
-        const bool Impact=FMath::Abs(S.Speed)>240.;
-        if(S.Obstacle.Blocked(Dt,Impact,!Slowing && Throttle!=0.)){
+        const bool Impact=FMath::Abs(S.Speed)>175.;
+        const bool Warn=S.Obstacle.Blocked(Dt,Impact,!Slowing && Throttle!=0.);
+        const double HitSpeed=FMath::Abs(S.Speed);
+        S.Speed=0.;
+        if(Impact && (Solid.bBlockingHit || Struck || Walker)){
+            RoadImpact(Car,P,HitSpeed,Point);
+            if(Struck)for(auto& Other:S.Vehicles)if(Other.Object.Get()==Struck){
+                RoadImpact(Other,nullptr,HitSpeed,Before);
+                break;
+            }
+        }else if(Warn){
             if(Impact)P->ClientNotice(TEXT("Hindernis · gebremst"));
             else P->ClientNotice(Throttle<0.?TEXT("Weg hinten blockiert · vorwärts versuchen"):
                                               TEXT("Weg vorne blockiert · zurücksetzen"));
         }
-        S.Speed=0.;return;
+        if(Walker && HitSpeed>=85.)NotifyWalkerHit(P,Walker,HitSpeed,(To-Before).GetSafeNormal2D());
+        return;
     }
     S.Obstacle.Clear(Dt);
     A->SetActorLocationAndRotation(To,Face);
     if(Car.Bike){
         // On a bend the front hub travels a longer arc. The freehub
         // disconnects the pedals on overrun, braking and rolling back.
-        Car.Travel+=Arc;
-        Car.FrontTravel+=Arc*FMath::Sqrt(1.+FMath::Square(Car.Axles*Curve));
+        const double RollArc=FMath::Sign(RearArc)*FMath::Sqrt(FMath::Square(RearArc)+FMath::Square(To.Z-Before.Z));
+        Car.Travel+=RollArc;
+        Car.FrontTravel+=RollArc*FMath::Sqrt(1.+FMath::Square(Car.Axles*Curve));
         if(Throttle>0. && Arc>0. && !Slowing && !Freewheel)
-            Car.CrankPhase=FMath::Fmod(Car.CrankPhase+Arc/68.,2.*UE_DOUBLE_PI);
+            Car.CrankPhase=FMath::Fmod(Car.CrankPhase+RollArc/68.,2.*UE_DOUBLE_PI);
         for(int K=0;K<Car.Wheels.Num();++K)if(auto* Wheel=Car.Wheels[K].Get()){
             const double Phase=K==2?Car.CrankPhase:(K==1?Car.FrontTravel:Car.Travel)/34.;
             Wheel->SetRelativeRotation(FRotator(-FMath::RadiansToDegrees(Phase),K==1?Steering:0.,0));
@@ -891,7 +1112,7 @@ bool Update(ASLRunner* P,APlayerController* PC,UWorld* W)
     // Hold to check the road behind. Looking back never reverses the steering.
     S.LookingBack=PC->IsInputKeyDown(EKeys::C) || PC->IsInputKeyDown(EKeys::Gamepad_RightThumbstick);
     ParkingDistance(S,Car,A,P,Now,Throttle);
-    const double Pace=FMath::Min(1.,FMath::Abs(S.Speed)/(Car.Bike?680.:1230.));
+    const double Pace=FMath::Min(1.,FMath::Abs(S.Speed)/Car.TopSpeed);
     const double Ease=1.-FMath::Exp(-Dt*6.);
     S.ParkingView+=((S.Manoeuvre?1.:0.)-S.ParkingView)*Ease;
     S.LookAhead+=((S.Speed>0.?S.Steer*Pace*7.:0.)-S.LookAhead)*Ease;
@@ -902,13 +1123,25 @@ bool Update(ASLRunner* P,APlayerController* PC,UWorld* W)
     return true;
 }
 
+const TCHAR* RideSector(double Bearing)
+{
+    return FMath::Abs(Bearing)<=35.?TEXT("vorn"):FMath::Abs(Bearing)>145.?TEXT("hinten"):
+               Bearing<0.?TEXT("links"):TEXT("rechts");
+}
+
+FString DepotHint(const FVehicle& Car)
+{
+    const auto* A=Car.Object.Get();
+    if(!A || Car.BayIndex==INDEX_NONE)return {};
+    const FVector Home=Bays[Car.BayIndex].Origin-A->GetActorLocation();
+    if(FMath::Abs(Home.Z)<=75. && Home.SizeSquared2D()<=FMath::Square(Car.Bike?150.:250.))return TEXT("Rückgabe");
+    const double Bearing=FRotator::NormalizeAxis(Home.Rotation().Yaw-A->GetActorRotation().Yaw);
+    return FString::Printf(TEXT("Depot %s %d m"),RideSector(Bearing),int32(FMath::CeilToInt(Home.Size()*.01)));
+}
+
 FString Prompt(UWorld* W,bool& Driving)
 {
     auto& S=Session(W);
-    auto Sector=[](double Bearing){
-        return FMath::Abs(Bearing)<=35.?TEXT("vorn"):FMath::Abs(Bearing)>145.?TEXT("hinten"):
-               Bearing<0.?TEXT("links"):TEXT("rechts");
-    };
     Driving=S.Active!=INDEX_NONE;
     if(Driving){
         const auto& Car=S.Vehicles[S.Active];
@@ -926,10 +1159,9 @@ FString Prompt(UWorld* W,bool& Driving)
         }
         if(S.LookingBack)
             return FString::Printf(TEXT("%s  %s%.0f km/h · Blick zurück"),Car.ModelName,Mode,FMath::Abs(S.Speed)*.036);
-        const FVector Home=Bays[Car.BayIndex].Origin-A->GetActorLocation();
-        const bool Return=FMath::Abs(Home.Z)<=75. && Home.SizeSquared2D()<=FMath::Square(Car.Bike?150.:250.);
-        const double Bearing=FRotator::NormalizeAxis(Home.Rotation().Yaw-A->GetActorRotation().Yaw);
-        const FString Depot=Return?TEXT("Rückgabe"):FString::Printf(TEXT("Depot %s %d m"),Sector(Bearing),int32(FMath::CeilToInt(Home.Size()*.01)));
+        if(Car.BayIndex==INDEX_NONE)return FString::Printf(TEXT("%s  %s%.0f km/h · %s"),Car.ModelName,Mode,
+            FMath::Abs(S.Speed)*.036,Parked?TEXT("Enter/L3 Ausstieg"):Car.Bike?TEXT("Shift/RB Tempo"):TEXT("C/R3 Rückblick"));
+        const FString Depot=DepotHint(Car);
         const TCHAR* Controls=Parked?
             (S.UsingPad?TEXT("RT/LT · LB Rangieren · L3 Ausstieg"):TEXT("WASD · Z Rangieren · Enter Ausstieg")):
             Car.Bike?(S.UsingPad?TEXT("RB Tempo · A Bremse · R3 Rückblick"):TEXT("Shift Tempo · Leertaste · C Rückblick")):
@@ -939,12 +1171,22 @@ FString Prompt(UWorld* W,bool& Driving)
     if(S.Nearby==INDEX_NONE){
         if(!S.Vehicles.IsValidIndex(S.Guide))return {};
         return FString::Printf(TEXT("%s · %d m · %s"),S.Vehicles[S.Guide].ModelName,
-            FMath::Max(S.Metres,1),S.Metres<=2?TEXT("Seitlich nähern"):Sector(S.GuideBearing));
+            FMath::Max(S.Metres,1),S.Metres<=2?TEXT("Seitlich nähern"):RideSector(S.GuideBearing));
     }
     const auto& Car=S.Vehicles[S.Nearby];
-    return FString::Printf(TEXT("Enter/L3 · %s · %s"),Car.ModelName,Bays[Car.BayIndex].Label);
+    const TCHAR* Action=Car.BayIndex!=INDEX_NONE?Bays[Car.BayIndex].Label:
+        Car.Occupied?TEXT("übernehmen"):Car.Bike?TEXT("aufsteigen"):TEXT("einsteigen");
+    return FString::Printf(TEXT("Enter/L3 · %s · %s"),Car.ModelName,Action);
 }
 } // namespace Ride
+
+bool KerbVehicle(AActor* Host,FVector Point,FRotator Face,int Coat,UStaticMesh* Model)
+{
+    UWorld* W=Host?Host->GetWorld():nullptr;
+    if(!W || !W->IsGameWorld() || W->GetNetMode()!=NM_Standalone)return false;
+    Ride::Session(W).Kerbs.Add(Ride::FKerb{Point,Face,Coat,TStrongObjectPtr<UStaticMesh>(Model)});
+    return true;
+}
 
 void ObserveTraffic(AActor* Unit,double X,double Y,double Z)
 {
@@ -975,7 +1217,7 @@ void ObserveTraffic(AActor* Unit,double X,double Y,double Z)
     if(X>=269.){
         auto* Screen=NewObject<UBoxComponent>(Unit);
         Unit->AddInstanceComponent(Screen);Screen->SetupAttachment(Unit->GetRootComponent());
-        Screen->SetBoxExtent(FVector(X+120.,135.,167.));
+        Screen->SetBoxExtent(FVector(X+140.,135.,167.));
         Screen->SetRelativeLocation(FVector(0,0,167));
         Screen->SetCanEverAffectNavigation(false);Screen->CanCharacterStepUpOn=ECB_No;
         Screen->SetGenerateOverlapEvents(false);
@@ -993,9 +1235,9 @@ double ParkedAhead(UWorld* W,const FVector& P,const FVector& Tangent,double Nose
     for(int I=0;I<Fleet.Vehicles.Num();++I){
         const auto& Car=Fleet.Vehicles[I];
         auto* A=Car.Object.Get();
-        if(I==Fleet.Active || !A || !Car.Ready)continue;
+        if(I==Fleet.Active || Car.Occupied || !A || !Car.Ready)continue;
         const FVector D=A->GetActorLocation()-P;
-        if(D.SizeSquared2D()>FMath::Square(3600.) || FMath::Abs(D.Z)>195.)continue;
+        if(D.SizeSquared2D()>FMath::Square(4400.) || FMath::Abs(D.Z)>195.)continue;
         const double Ahead=D|Tangent;
         if(Ahead<0.)continue;
         const FVector Across(-Tangent.Y,Tangent.X,0);

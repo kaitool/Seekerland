@@ -12,6 +12,7 @@
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "UnrealClient.h"
+#include "InputKeyEventArgs.h"
 #endif
 #include "HAL/IConsoleManager.h"
 #include "Components/ChildActorComponent.h"
@@ -37,6 +38,8 @@
 #include "Components/CapsuleComponent.h"
 #include "CollisionShape.h"
 #include "Engine/Canvas.h"
+#include "CanvasItem.h"
+#include "GlobalRenderResources.h"
 #include "Engine/Texture2D.h"
 #include "Engine/World.h"
 #include "Camera/PlayerCameraManager.h"
@@ -233,24 +236,31 @@ namespace SLLanes
         if(!Bound){return;}
         if(Fabric && Jacket && (Bike || Number==0 || Standing)) Jacket->SetMaterial(0,Fabric);
         UE_LOG(LogTemp,Display,TEXT("SL_DRIVER id=%d cycle=%d tram=%d"),Number,int(Bike),int(TramSeat));
+        // A newly allocated driver is hidden until its first distance check.
+        Pose->SetComponentTickEnabled(false);
+        for(auto* Part:Pieces)if(Part->GetSkeletalMeshAsset())Part->SetComponentTickEnabled(false);
         FTimerHandle Adjust;
-        W->GetTimerManager().SetTimer(Adjust,FTimerDelegate::CreateWeakLambda(Guest,[Guest,Pose,Seat,Owner,W,Active=true,Fit=Standing,Standing]()mutable{
+        W->GetTimerManager().SetTimer(Adjust,FTimerDelegate::CreateWeakLambda(Guest,[Guest,Pose,Seat,Owner,W,Active=false,Fit=Standing,Standing,Range=TramSeat?7950.:Bike?5500.:3250.]()mutable{
             const auto* PC=W->GetFirstPlayerController(); const APawn* Local=PC?PC->GetPawn():nullptr;
-            const bool Near=Local && !Owner->IsHidden() && FVector::DistSquared2D(Local->GetActorLocation(),Owner->GetActorLocation())<FMath::Square(7950.);
+            const bool Displaced=Owner->ActorHasTag(TEXT("SL.Taken"));
+            const FVector Point=Displaced?Pose->GetComponentLocation():Owner->GetActorLocation();
+            const bool Near=Local && (Displaced || !Owner->IsHidden()) && FVector::DistSquared2D(Local->GetActorLocation(),Point)<FMath::Square(Range);
             if(Active!=Near){
                 Active=Near; Pose->SetComponentTickEnabled(Near);
                 TInlineComponentArray<USkeletalMeshComponent*> Parts(Guest);
                 for(auto* Part:Parts) if(Part->GetSkeletalMeshAsset())Part->SetComponentTickEnabled(Near);
             }
-            if(Near && !Standing){
+            if(Near && !Standing && !Displaced){
                 const FVector Hip=Pose->GetSocketTransform(FName(TEXT("pelvis")),RTS_Component).GetLocation();
                 if(Hip.Z>28. && Hip.Z<86.){
                     Pose->SetRelativeLocation(Seat-FRotator(0,-90.,0).RotateVector(Hip)); Fit=true;
                 }
             }
-            Guest->SetActorHiddenInGame(!Near || !Fit);
+            Guest->SetActorHiddenInGame(!Near || (!Fit && !Displaced));
         }),.18f,true);
     }
+#include "SLStreetRoutes.inl"
+
     // Road traffic uses one transform per vehicle, with articulated passengers as children.
     void StreetTraffic(ASLFieldState* Field)
     {
@@ -261,17 +271,25 @@ namespace SLLanes
         constexpr int Moving=10;
         auto LaneCars=MakeShared<TArray<TWeakObjectPtr<AActor>>>();
         LaneCars->SetNum(Moving);
-        const int Fleet=Moving+(W->GetNetMode()==NM_Standalone?int(UE_ARRAY_COUNT(Ride::Bays)):0);
+        const bool Solo=W->GetNetMode()==NM_Standalone;
+        auto& Pool=Ride::Session(W);
+        const int DistrictStart=Moving+(Solo?int(UE_ARRAY_COUNT(Ride::Bays)):0);
+        const int KerbStart=DistrictStart+(Solo?ExtraTraffic:0);
+        const int Fleet=KerbStart+Pool.Kerbs.Num();
+        Pool.Vehicles.Reserve(Fleet);
+        FBuilder::FPalette Paints;
         for(int Number=0;Number<Fleet;++Number){
-            const bool Parked=Number>=Moving;
-            const bool Bike=Parked?!Ride::Bays[Number-Moving].Asset:Number==2 || Number==3;
+            const bool Parked=Number>=Moving && Number<DistrictStart;
+            const auto* Site=Number>=KerbStart?&Pool.Kerbs[Number-KerbStart]:nullptr;
+            const int Model=Number>=DistrictStart && !Site?TrafficModel(Number-DistrictStart):Number;
+            const bool Bike=Site?!Site->Model.IsValid():Parked?!Ride::Bays[Number-Moving].Asset:Model==2 || Model==3;
             const double Dir=Number%2?-1.:1., Side=2750.-Dir*(Bike?451.:179.);
             auto* Vehicle=W->SpawnActor<AActor>();if(!Vehicle)continue;
             auto* Base=NewObject<USceneComponent>(Vehicle);
             Vehicle->AddInstanceComponent(Base);Vehicle->SetRootComponent(Base);Base->SetMobility(EComponentMobility::Movable);Base->RegisterComponent();
             TArray<USceneComponent*> Wheels;
             if(Bike){
-                FBuilder Tube;Tube.Host=Vehicle;
+                FBuilder Tube;Tube.Host=Vehicle;Tube.Palette=&Paints;
                 const V Hub(-44,0,34),Fork(60,0,34),Crank(0,0,28),Saddle(-18,0,82),Head(34,0,85);
                 for(double D:{-4.,4.}){
                     const V Gap(0,D,0);
@@ -280,7 +298,7 @@ namespace SLLanes
                     Tube.Rod(Lead,Head+V(0,0,18),V(29,D*6.,108),1.5);
                     Tube.Rod(Recess,V(29,D*4.,108),V(29,D*7.,108),2.1);
                 }
-                const int Paint=Dir>0?Vermilion:RailBlue;
+                const int Paint=Site?Site->Coat:Dir>0?Vermilion:RailBlue;
                 Tube.Rod(Paint,Crank,Saddle,2.2);Tube.Rod(Paint,Saddle,Head,1.9);Tube.Rod(Paint,Head,Crank,2.55);
                 Tube.Rod(Lead,Saddle,V(-20,0,90),1.65); Tube.Rod(Alloy,Head,Head+V(0,0,18),1.3);
                 Tube.Box(Recess,-29,-10,-7,7,87,90);Tube.Rod(Honey,V(39,0,83),V(44,0,83),3.);
@@ -298,18 +316,18 @@ namespace SLLanes
                 }
                 for(double X:{-70.,-55.,-40.,-25.})Tube.Rod(Lead,V(X,-7,75),V(X,7,75),1.1,5);
                 Tube.Box(Vermilion,-72,-69,-5,5,72,76);
-                if(Number==3){
+                if(Model==3){
                     Tube.Box(Pine,-68,-38,-24,-8,42,73);Tube.Box(Lead,-69,-37,-25,-7,69,75);
                     Tube.Box(Chalk,-65,-41,-25.6,-25.1,51,54);
                     Tube.Box(Brass,-69,-67,-22,-10,49,52);
                 }
                 Tube.Rod(Lead,Hub+V(0,5,-4),Crank+V(0,5,-9),.7);Tube.Rod(Lead,Hub+V(0,5,4),Crank+V(0,5,9),.7);
-                Tube.Commit(Master,Master);
+                Tube.Commit(Master,Master,10500.f);
                 // Rotate only the wheel and crank assemblies. The pedal solver shares their phase.
                 for(int K=0;K<3;++K){
                     auto* Spin=W->SpawnActor<AActor>();if(!Spin)continue;
                     auto* Pivot=NewObject<USceneComponent>(Spin); Spin->AddInstanceComponent(Pivot); Spin->SetRootComponent(Pivot);Pivot->RegisterComponent();
-                    FBuilder Rim;Rim.Host=Spin;
+                    FBuilder Rim;Rim.Host=Spin;Rim.Palette=&Paints;
                     for(int J=0;J<32;++J){
                         auto Ring=[](int S,double Radius){const double T=S*UE_DOUBLE_PI/16.;return V(Radius*FMath::Sin(T),0,Radius*FMath::Cos(T));};
                         if(K<2){
@@ -321,23 +339,30 @@ namespace SLLanes
                         Rim.Rod(Alloy,V(0,D*6.,0),V(0,D*8.,-D*16.),1.3);
                         Rim.Rod(Recess,V(0,D*8.,-D*16.),V(0,D*17.,-D*16.),1.8);
                     }
-                    Rim.Commit(Master,Master); Pivot->AttachToComponent(Base,FAttachmentTransformRules::KeepRelativeTransform);
+                    Rim.Commit(Master,Master,10500.f); Pivot->AttachToComponent(Base,FAttachmentTransformRules::KeepRelativeTransform);
                     Pivot->SetRelativeLocation(K==0?Hub:K==1?Fork:Crank); Wheels.Add(Pivot);
                 }
             }else{
                 const TCHAR* Path=Parked?Ride::ModelPath(Number-Moving):
-                    Number==4 || Number==7?TEXT("/Game/VehicleVarietyPack/Meshes/SM_SportsCar.SM_SportsCar"):
-                    Number==5 || Number==8?TEXT("/Game/VehicleVarietyPack/Meshes/SM_Pickup.SM_Pickup"):
-                    Number==1 || Number==6?TEXT("/Game/VehicleVarietyPack/Meshes/SM_SUV.SM_SUV"):TEXT("/Game/VehicleVarietyPack/Meshes/SM_Hatchback.SM_Hatchback");
-                auto* Asset=LoadObject<UStaticMesh>(nullptr,Path);if(!Asset){ Vehicle->Destroy();continue; }
+                    Model==4 || Model==7?TEXT("/Game/VehicleVarietyPack/Meshes/SM_SportsCar.SM_SportsCar"):
+                    Model==5 || Model==8?TEXT("/Game/VehicleVarietyPack/Meshes/SM_Pickup.SM_Pickup"):
+                    Model==1 || Model==6?TEXT("/Game/VehicleVarietyPack/Meshes/SM_SUV.SM_SUV"):TEXT("/Game/VehicleVarietyPack/Meshes/SM_Hatchback.SM_Hatchback");
+                auto* Asset=Site?Site->Model.Get():LoadObject<UStaticMesh>(nullptr,Path);if(!Asset){ Vehicle->Destroy();continue; }
                 auto* Car=NewObject<UStaticMeshComponent>(Vehicle);Vehicle->AddInstanceComponent(Car);Car->SetupAttachment(Base);
-                Car->SetStaticMesh(Asset);Car->SetCollisionEnabled(ECollisionEnabled::NoCollision);Car->SetRelativeLocation(V(0,0,-Asset->GetBoundingBox().Min.Z)); Car->RegisterComponent();
+                Car->SetCullDistance(18500.f); Car->SetStaticMesh(Asset);Car->SetCollisionEnabled(ECollisionEnabled::NoCollision);Car->SetRelativeLocation(V(0,0,-Asset->GetBoundingBox().Min.Z)); Car->RegisterComponent();
             }
             if(Parked){Ride::Park(Vehicle,Number-Moving,Wheels);continue;}
-            (*LaneCars)[Number]=Vehicle;
+            if(Site){Ride::Park(Vehicle,INDEX_NONE,Wheels,Site);continue;}
+            if(Number<Moving)(*LaneCars)[Number]=Vehicle;
             ObserveTraffic(Vehicle,Bike?92.:210.,Bike?29.:96.,86.);
-            Passenger(W,Vehicle,Bike,Number);
+            Passenger(W,Vehicle,Bike,Model);
             auto* Body=Vehicle->FindComponentByClass<USLStrokeMesh>();
+            auto* CarState=Solo?&Ride::Park(Vehicle,INDEX_NONE,Wheels):nullptr;
+            if(CarState)CarState->Driver=Body;
+            if(Number>=DistrictStart){
+                DistrictDrive(W,Vehicle,Number-DistrictStart,Wheels,Body,CarState->LaneTimer);
+                continue;
+            }
             auto Position=[Side](double D){
                 constexpr double Profile[][2]={{-17800,5942},{-16000,5832},{-14000,5708},{-12000,5602},{-10000,5487},{-8500,5404},{-6500,5294},{5200,4665},{7000,4559},{8000,4504},{9000,4438},{10000,4377},{11000,4314},{12000,4267},{13000,4233},{14000,4208}};
                 int J=1;while(J<15 && D>Profile[J][0])++J;
@@ -370,7 +395,7 @@ namespace SLLanes
                     if(!Bike)for(int K=Number%2;K<LaneCars->Num();K+=2){
                         if(K==2 || K==3 || K==Number)continue;
                         const auto* Other=(*LaneCars)[K].Get();
-                        if(!Other)continue;
+                        if(!Other || Other->ActorHasTag(TEXT("SL.Taken")))continue;
                         const V Gap=Other->GetActorLocation()-P;
                         const double Ahead=V::DotProduct(Gap,Tangent);
                         if(Ahead>0.)Free=FMath::Min(Free,FMath::Max(0.,Ahead-585.));
@@ -409,7 +434,14 @@ namespace SLLanes
                 for(int K=0;K<Wheels.Num();++K)Wheels[K]->SetRelativeRotation(FRotator(-FMath::RadiansToDegrees(Travel/(K==2?68.:34.)),0,0));
                 if(Now>=Report){Report=Now+16.;UE_LOG(LogTemp,Display,TEXT("SL_TRAFFIC id=%d v=%.1f speed=%.1f wheels=%d"),Number,At,Speed,Wheels.Num());}
             }),1.f/90.f,FTimerManagerTimerParameters{true,true,.04f});
+            if(CarState)CarState->LaneTimer=Handle;
         }
+        int BikeCount=0;
+        for(const auto& Item:Pool.Vehicles)BikeCount+=int(Item.Bike);
+        if(Solo)UE_LOG(LogTemp,Display,TEXT("SL_FLEET total=%d moving=%d kerb=%d bikes=%d"),
+            Pool.Vehicles.Num(),Moving+ExtraTraffic,Pool.Kerbs.Num(),
+            BikeCount);
+        Pool.Kerbs.Empty();
     }
     // One lifetime per crowd, shared by its weak timers. Never synchronously
     // reload a gesture on a cue after the last actor stopped playing it.
@@ -1709,6 +1741,9 @@ namespace SLPlaces
 #include "SLMuseumVisit.inl"
 #if !UE_BUILD_SHIPPING
 #include "SLReitRoute.inl"
+#include "SLDriveTrial.inl"
+#include "SLStreetTrial.inl"
+#include "SLCabinTrial.inl"
 #endif
     void Update(ASLFieldState* Field, UWorld* World)
     {
@@ -1727,6 +1762,15 @@ namespace SLPlaces
             return;
         }
 #if !UE_BUILD_SHIPPING
+        static const bool DrivingRun=FParse::Param(FCommandLine::Get(),TEXT("SLDriveTrial"));
+        static const bool StreetRun=FParse::Param(FCommandLine::Get(),TEXT("SLStreetTrial"));
+        static const bool CabinRun=FParse::Param(FCommandLine::Get(),TEXT("SLCabinTrial"));
+        if((DrivingRun || StreetRun || CabinRun) && World->WorldType==EWorldType::Game && World->GetNetMode()==NM_Standalone &&
+           Field->Phase==ESLRound::Explore && World->GetMapName().EndsWith(TEXT("Bern")) && World->GetTimeSeconds()>(CabinRun?3.5:5.)){
+            if(DrivingRun)DriveTrial(Player,PC,World);
+            else if(StreetRun)StreetTrial(Player,PC,World);
+            else CabinTrial(Player,PC,World);
+        }
         static const bool ReitRun=FParse::Param(FCommandLine::Get(),TEXT("SLReitTest")) ||
             FParse::Param(FCommandLine::Get(),TEXT("SLReitWalkOnly")) ||
             FParse::Param(FCommandLine::Get(),TEXT("SLReitschule"));
@@ -2277,22 +2321,115 @@ void ASLHud::DrawHUD()
         Print(TEXT("© swisstopo"),872,606,Pale,.72f);
         return;
     }
-    if (Explore && P->bHideFieldHud && !P->bPhone) return;
-    if (Explore)
+    if (Explore && P->bHideFieldHud && !P->bPhone && !P->bJoinAddress) return;
+    if (Explore && !P->bPhone)
     {
-
-        if(!P->bPhone && !P->bJoinAddress && GetWorld()->GetNetMode()==NM_Standalone){
-            bool Driving=false;
-            const auto& Tram=SLPlaces::Tram::Trip;
-            auto Hint=[&](const FString& Text,float Width,float Size){
-                float TW=0,TH=0;
-                GetTextSize(Text,TW,TH,nullptr,1.f);
-                DrawRect(Ink,18*S,76*S,Width*S,34*S);
-                Label(Text,30,85,FMath::Min(Size,(Width-24.f)/FMath::Max(1.f,TW)),White);
+        const float H=Canvas->SizeY/S;
+        const FLinearColor Mint(.24f,.91f,.72f),Amber(1.f,.72f,.19f),Slate(.07f,.12f,.14f);
+        // One translucent fan per surface. Reuse the same vertex storage for every panel.
+        FCanvasTriangleItem Shape{FCanvasUVTri(),GWhiteTexture};
+        Shape.BlendMode=SE_BLEND_Translucent;
+        Shape.TriangleList.SetNum(20);
+        auto Card=[&](float X,float Y,float Width,float Height){
+            constexpr float R=9.f;
+            constexpr float Arc[]={0.f,.38268343f,.70710678f,.92387953f,1.f};
+            const FVector2D Mid((X+Width*.5f)*S,(Y+Height*.5f)*S);
+            FVector2D Previous(X+Width-R,Y);
+            int Index=0;
+            auto Edge=[&](float U,float V){
+                auto& Tri=Shape.TriangleList[Index++];
+                Tri.V0_Pos=Mid; Tri.V1_Pos=Previous*S; Tri.V2_Pos=FVector2D(U*S,V*S);
+                Tri.V0_Color=Tri.V1_Color=Tri.V2_Color=Ink;
+                Previous=FVector2D(U,V);
             };
+            for(int K=1;K<=4;++K)Edge(X+Width-R+R*Arc[K],Y+R-R*Arc[4-K]);
+            for(int K=0;K<=4;++K)Edge(X+Width-R+R*Arc[4-K],Y+Height-R+R*Arc[K]);
+            for(int K=0;K<=4;++K)Edge(X+R-R*Arc[K],Y+Height-R+R*Arc[4-K]);
+            for(int K=0;K<=4;++K)Edge(X+R-R*Arc[4-K],Y+R-R*Arc[K]);
+            Edge(X+Width-R,Y);
+            Canvas->DrawItem(Shape);
+        };
+        auto Fit=[&](const FString& Value,float X,float Y,float Width,float Size,FLinearColor Colour){
+            float TW=0,TH=0;
+            GetTextSize(Value,TW,TH,nullptr,1.f);
+            Label(Value,X,Y,FMath::Min(Size,Width/FMath::Max(1.f,TW)),Colour);
+        };
+        auto Hint=[&](const FString& Value,float X,float Y,float Limit,FLinearColor Colour){
+            float TW=0,TH=0;
+            GetTextSize(Value,TW,TH,nullptr,1.f);
+            const float Size=FMath::Min(.95f,(Limit-26.f)/FMath::Max(TW,1.f));
+            Card(X,Y,TW*Size+26.f,32.f);
+            Label(Value,X+13,Y+8,Size,Colour);
+        };
+        const bool Solo=GetWorld()->GetNetMode()==NM_Standalone;
+        const auto& Tram=SLPlaces::Tram::Trip;
+        const auto* Ride=Solo?&SLLanes::Ride::Session(GetWorld()):nullptr;
+        bool Driving=Ride && Ride->Pilot.Get()==P && Ride->Vehicles.IsValidIndex(Ride->Active);
+        const bool Passenger=Solo && Tram.Run;
+        const bool Help=!P->bJoinAddress && PlayerOwner->IsInputKeyDown(EKeys::I);
+        const float Left=W-351.f;
+        if(P->bJoinAddress){
+            Card(Left,18,333,111);
+            Label(TEXT("LAN   ·   Lokale Adresse des Hosts"),Left+16,32,1.f,Mint);
+            Label(P->JoinAddress+TEXT("_"),Left+16,57,1.45f,White);
+            Label(TEXT("Eingabe   Beitreten       J   Zurück"),Left+16,99,.93f,Quiet);
+        }else if(Help){
+            Card(Left,18,333,Driving || Passenger?234:350);
+            float Row=32;
+            auto Group=[&](const TCHAR* Name){
+                Label(Name,Left+16,Row,.94f,Mint); Row+=27;
+            };
+            auto Key=[&](const TCHAR* Keys,const TCHAR* Action){
+                Fit(Keys,Left+16,Row,113,.93f,White);
+                Fit(Action,Left+138,Row,179,.93f,Quiet);
+                Row+=22;
+            };
+            if(Driving){
+                const auto& Vehicle=Ride->Vehicles[Ride->Active];
+                Group(Vehicle.ModelName);
+                Key(TEXT("W / S   ·   RT / LT"),TEXT("Vorwärts / rückwärts"));
+                Key(TEXT("A / D   ·   Stick"),TEXT("Lenken"));
+                Key(TEXT("Leertaste   ·   A"),TEXT("Bremsen"));
+                Key(TEXT("C   ·   R3"),TEXT("Zurückblicken"));
+                Key(TEXT("Z   ·   LB"),TEXT("Rangieren"));
+                if(Vehicle.Bike)Key(TEXT("Shift   ·   RB"),TEXT("Kräftiger treten"));
+                Key(TEXT("Eingabe   ·   L3"),TEXT("Im Stand aussteigen"));
+                Key(TEXT("H"),TEXT("Anzeige ein / aus"));
+            }else if(Passenger){
+                Group(TEXT("TRAM UND BUS"));
+                Key(TEXT("T"),TEXT("Halt anfordern / löschen"));
+                Key(TEXT("T bei offener Tür"),TEXT("Aussteigen"));
+                Key(TEXT("Ziffer am Halt"),TEXT("Ziel wählen / löschen"));
+                Key(TEXT("E"),TEXT("Sitzen / aufstehen"));
+                Key(TEXT("C"),TEXT("Fensteransicht"));
+                Key(TEXT("H"),TEXT("Anzeige ein / aus"));
+            }else{
+                Group(TEXT("ZU FUSS"));
+                Key(TEXT("WASD"),TEXT("Gehen"));
+                Key(TEXT("Shift + W   ·   X"),TEXT("Sprinten"));
+                Key(TEXT("2× Leertaste"),TEXT("Doppelsprung"));
+                Key(TEXT("G   ·   E"),TEXT("Ducken / sitzen"));
+                Key(TEXT("M   ·   T"),TEXT("Karte / ÖV-Einstieg"));
+                Key(TEXT("Eingabe   ·   L3"),TEXT("Auto oder Velo nehmen"));
+                Key(TEXT("C   ·   L   ·   H"),TEXT("Kamera / Licht / Anzeige"));
+                Key(TEXT("Linksklick"),TEXT("Schlagen"));
+                Key(TEXT("N   ·   U"),TEXT("Parieren / ausweichen"));
+                Row+=9;
+                Group(TEXT("LAN   ·   VERSTECKEN UND AUFSPÜREN"));
+                Key(TEXT("K"),TEXT("LAN eröffnen"));
+                Key(TEXT("J"),TEXT("Beitreten"));
+            }
+        }else if(GetWorld()->GetTimeSeconds()<11. && !Passenger && !Driving){
+            Hint(TEXT("M   Karte     ·     I halten   Hilfe"),W-253,18,235,Quiet);
+        }
+        if(!P->bPhone && P->SessionNoticeUntil>GetWorld()->GetRealTimeSeconds())
+            Hint(P->SessionNote,Left,Help?376.f:137.f,333,White);
+        if(P->NoticeUntil>GetWorld()->GetRealTimeSeconds())
+            Hint(P->Notice,18,158,540,White);
+        if(Solo && !P->bJoinAddress){
             const auto& Guide=SLPlaces::Museum::Visit;
             const double Age=GetWorld()->GetTimeSeconds()-Guide.Stamped;
-            if(Guide.Owner.Get()==P && (Guide.Card!=INDEX_NONE || (Age>=0. && Age<4.))){
+            if(!Driving && !Passenger && Guide.Owner.Get()==P && (Guide.Card!=INDEX_NONE || (Age>=0. && Age<4.))){
                 const TCHAR* Exhibits[]={TEXT("647    /    Wagon-Restaurant"),TEXT("621    /    Standardtram"),TEXT("37    /    Zweiachser"),TEXT("E    Billett lochen")};
                 const TCHAR* Subtitles[]={TEXT("1935     BRe 4/4     ·     einst Wagen 147"),TEXT("1960     Be 4/4     ·     zweite Serie"),TEXT("1910     Be 2/2     ·     Berner Stadttram"),TEXT("Erinnerungsbillett     ·     gratis")};
                 const bool Printed=Age>=0. && Age<4.;
@@ -2311,146 +2448,130 @@ void ASLHud::DrawHUD()
                     Label(Subtitles[Guide.Card],X+17,Y+67,.79f,Print);
                 }
             }
-            if(!Tram.Tip.IsEmpty()){
-                Hint(Tram.Tip,538.f,.93f);
-                if(Tram.HasMarker && !Tram.Run){
+            if(!Tram.Tip.IsEmpty() && !Tram.Run && !Driving){
+                Hint(Tram.Tip,18,58,538,White);
+                if(Tram.HasMarker){
                     FVector2D Pixel;
                     if(PlayerOwner->ProjectWorldLocationToScreen(Tram.Marker,Pixel,true) &&
-                       Pixel.X>42.*S && Pixel.X<Canvas->SizeX-42.*S &&
+                       Pixel.X>44.*S && Pixel.X<Canvas->SizeX-44.*S &&
                        Pixel.Y>154.*S && Pixel.Y<Canvas->SizeY-74.*S){
-                        const float X=float(Pixel.X/S), Y=float(Pixel.Y/S);
-                        const FLinearColor Gold(1.f,.72f,.13f);
-                        DrawRect(Ink,(X-39)*S,(Y-29)*S,78*S,23*S);
-                        Label(TEXT("EINSTIEG"),X-30,Y-26,.83f,Gold);
-                        DrawLine((X-7)*S,(Y-5)*S,X*S,(Y+2)*S,Gold,2.f*S);
-                        DrawLine((X+7)*S,(Y-5)*S,X*S,(Y+2)*S,Gold,2.f*S);
+                        const float X=float(Pixel.X/S),Y=float(Pixel.Y/S);
+                        Card(X-41,Y-32,82,24);
+                        Fit(TEXT("EINSTIEG"),X-30,Y-27,60,.83f,Amber);
+                        DrawLine((X-7)*S,(Y-5)*S,X*S,(Y+2)*S,Amber,2.f*S);
+                        DrawLine((X+7)*S,(Y-5)*S,X*S,(Y+2)*S,Amber,2.f*S);
                     }
                 }
             }
             if(Tram.Run){
                 const auto& Line=*Tram.Run;
-                const FLinearColor Tint=Line.Bus?FLinearColor(.55f,.69f,1.f):Line.South?FLinearColor(.23f,.83f,.77f):FLinearColor(.98f,.48f,.13f);
-                auto RouteX=[&](double D){
-                    const double Fraction=FMath::Clamp((D-Line.Mark(0))/FMath::Max(1.,Line.Mark(Line.End())-Line.Mark(0)),0.,1.);
-                    return 31.f+512.f*float(Line.Outward?Fraction:1.-Fraction);
-                };
-                const float Cursor=RouteX(Line.Distance);
-                DrawRect(Quiet,31*S,105*S,512*S,1.5f*S);
-                DrawRect(Tint,31*S,105*S,(Cursor-31)*S,2*S);
-                for(int K=0;K<=Line.End();++K){
-                    const bool Marked=Tram.PlannedStop==K || (Tram.Request && Tram.ExitStop==K);
-                    DrawRect(Marked?FLinearColor(1.f,.7f,.05f):K==Line.Next?Tint:Quiet,(RouteX(Line.Mark(K))-3)*S,103*S,6*S,6*S);
-                }
-                DrawRect(White,(Cursor-1.5f)*S,101*S,3*S,9*S);
-                // The strip reads left to right in both directions. Numbers
-                // stay identical to the atlas, including 6 and 7 on bus 19.
-                DrawRect(Ink,18*S,111*S,538*S,85*S);
+                const FLinearColor Tint=Line.Bus?FLinearColor(.55f,.69f,1.f):Line.South?Mint:FLinearColor(.98f,.48f,.13f);
+                const float Y=H-112.f;
+                Card(18,Y,538,94);
+                Fit(Tram.Tip,31,Y+9,512,1.02f,White);
+                // Locate the cursor between the actual stop labels, in either direction.
+                // Unequally spaced platforms keep the same number keys as the atlas.
                 const float Slot=512.f/(Line.End()+1);
+                auto StopX=[&](int K){return 31.f+Slot*(Line.Outward?K:Line.End()-K);};
+                int Segment=0;
+                while(Segment+1<Line.End() && Line.Mark(Segment+1)<Line.Distance)++Segment;
+                const double Span=FMath::Max(1.,Line.Mark(Segment+1)-Line.Mark(Segment));
+                const float Alpha=float(FMath::Clamp((Line.Distance-Line.Mark(Segment))/Span,0.,1.));
+                const float Cursor=FMath::Lerp(StopX(Segment),StopX(Segment+1),Alpha)+Slot*.5f;
+                const float StartX=31.f+Slot*.5f;
+                DrawRect(Slate,StartX*S,(Y+35)*S,(512.f-Slot)*S,2*S);
+                DrawRect(Tint,StartX*S,(Y+35)*S,(Cursor-StartX)*S,2*S);
                 for(int K=0;K<=Line.End();++K){
                     const bool Selected=Tram.PlannedStop==K || (Tram.Request && Tram.ExitStop==K);
-                    const bool Selectable=Line.Upcoming(K);
-                    const float X=31.f+Slot*(Line.Outward?K:Line.End()-K);
-                    const FLinearColor Colour=Selected?FLinearColor(1.f,.77f,.19f):Selectable?White:Quiet;
+                    const float X=StopX(K);
+                    const FLinearColor Colour=Selected?Amber:K==Line.Next?Tint:Line.Upcoming(K)?White:Quiet;
                     const FString Name=FString::Printf(TEXT("%d  %s"),Line.StopKey(K),Line.Name(K));
                     float TW=0,TH=0;
                     GetTextSize(Name,TW,TH,nullptr,1.f);
-                    Label(Name,X,119,FMath::Min(.87f,(Slot-6.f)/FMath::Max(TW,1.f)),Colour);
-                    if(Selected || K==Line.Next)DrawRect(Selected?Colour:Tint,X*S,138*S,(Slot-8)*S,2*S);
+                    const float Size=FMath::Min(.91f,(Slot-7.f)/FMath::Max(1.f,TW));
+                    DrawRect(Colour,(X+Slot*.5f-3)*S,(Y+33)*S,6*S,6*S);
+                    Label(Name,X+(Slot-TW*Size)*.5f,Y+45,Size,Colour);
                 }
-                Label(Tram.Sitting?TEXT("E   Aufstehen"):TEXT("E   Hinsetzen"),30,148,.86f,White);
-                Label(TEXT("C   Fenster      Ziffer   Ausstiegsziel wählen / löschen"),161,148,.86f,Quiet);
-                if(P->NoticeUntil>GetWorld()->GetRealTimeSeconds())Label(P->Notice,30,172,.89f,White);
-                else Label(FString::Printf(TEXT("Richtung %s"),Line.Name(Line.Outward?Line.End():0)),30,172,.89f,Tint);
+                DrawRect(White,(Cursor-1.5f)*S,(Y+31)*S,3*S,10*S);
+                Fit(FString::Printf(TEXT("Richtung %s"),Line.Name(Line.Outward?Line.End():0)),31,Y+68,199,.9f,Tint);
+                Fit(Tram.Sitting?TEXT("E   Aufstehen"):TEXT("E   Hinsetzen"),241,Y+68,101,.85f,Quiet);
+                Fit(TEXT("Ziffer   Ausstiegsziel wählen"),354,Y+68,189,.85f,Quiet);
+                return;
+            }
+            if(Driving){
+                const auto& Car=Ride->Vehicles[Ride->Active];
+                const float X=W-261.f,Y=H-116.f;
+                const double Speed=FMath::Abs(Ride->Speed);
+                const int Kmh=FMath::RoundToInt(Speed*.036);
+                const int Percent=FMath::RoundToInt(FMath::Clamp(Car.Damage,0.,1.)*100.);
+                const FLinearColor Wear=Percent>=65?Red:Percent>0?Amber:Quiet;
+                const bool Braking=GetWorld()->GetTimeSeconds()<Ride->BrakeUntil;
+                Card(X,Y,243,98);
+                Fit(Car.ModelName,X+15,Y+11,117,.89f,Mint);
+                Fit(FString::Printf(TEXT("Schaden  %d %%"),Percent),X+137,Y+11,91,.84f,Wear);
+                Label(FString::FromInt(Kmh),X+14,Y+29,2.04f,White);
+                Label(Ride->Speed<-.1?TEXT("km/h   R"):TEXT("km/h"),X+62,Y+42,.9f,Quiet);
+                DrawRect(Slate,(X+15)*S,(Y+65)*S,213*S,2.5f*S);
+                const float Progress=float(FMath::Clamp(Speed/FMath::Max(1.,Car.TopSpeed),0.,1.));
+                if(Progress>0.f)DrawRect(Braking?Amber:Mint,(X+15)*S,(Y+65)*S,213*Progress*S,2.5f*S);
+                FString Mode;
+                if(Braking)Mode=TEXT("Bremshilfe");
+                else if(Ride->Manoeuvre)Mode=Ride->BumperCm==INDEX_NONE?FString(TEXT("Rangieren")):
+                    FString::Printf(TEXT("%s  %d cm"),Ride->RearProbe?TEXT("Hinten"):TEXT("Vorn"),Ride->BumperCm);
+                else if(Ride->LookingBack)Mode=TEXT("Rückblick");
+                else if(Speed<=24.)Mode=Ride->UsingPad?TEXT("L3   Ausstieg"):TEXT("Enter   Ausstieg");
+                else if(Ride->Effort)Mode=TEXT("Sprint");
+                if(!Mode.IsEmpty())Fit(Mode,X+126,Y+42,102,.89f,Braking?Amber:White);
+                const FString Depot=SLLanes::Ride::DepotHint(Car);
+                Fit(Depot.IsEmpty()?FString(TEXT("I halten   Fahrhilfe")):Depot,X+15,Y+75,213,.88f,Quiet);
                 return;
             }
             const FString Tip=Tram.Tip.IsEmpty()?SLLanes::Ride::Prompt(GetWorld(),Driving):FString();
-            if(!Tip.IsEmpty()){
-                Hint(Tip,Driving?538.f:315.f,.96f);
-            }
+            if(!Tip.IsEmpty())Hint(Tip,18,58,400,White);
             if(const auto& Walk=SLPlaces::Atlas.Guide; !Driving && Walk.Walker.Get()==P){
                 // The stop, seat and temporary arrival hints use three separate rows.
-                const float WalkY=(!Tram.Tip.IsEmpty() || !Tip.IsEmpty())?206.f:76.f;
+                const float WalkY=(!Tram.Tip.IsEmpty() || !Tip.IsEmpty())?206.f:58.f;
                 const double Angle=FMath::DegreesToRadians(Walk.Bearing-P->GetControlRotation().Yaw);
                 const FVector2D Forward(FMath::Sin(Angle),-FMath::Cos(Angle)),Side(-Forward.Y,Forward.X);
                 const FVector2D Centre(37,WalkY+17),Point=Centre+Forward*10.;
-                const FLinearColor Mint(.20f,.91f,.66f);
-                DrawRect(Ink,18*S,WalkY*S,315*S,34*S);
+                Card(18,WalkY,315,34);
                 for(double Sign:{-1.,1.}){
                     const FVector2D Wing=Centre+Side*(Sign*8.);
                     DrawLine(Wing.X*S,Wing.Y*S,Point.X*S,Point.Y*S,Mint,2.5f*S);
                 }
                 const FVector2D Tail=Centre-Forward*10.;
                 DrawLine(Tail.X*S,Tail.Y*S,Point.X*S,Point.Y*S,Mint,2.5f*S);
-                Label(FString::Printf(TEXT("%s   ·   %d m"),Walk.Goal,Walk.Metres),57,WalkY+9,.92f,White);
-            }
-            if(Driving){
-                if(P->NoticeUntil>GetWorld()->GetRealTimeSeconds())Label(P->Notice,30,119,.94f,White);
-                return;
+                Fit(FString::Printf(TEXT("%s   ·   %d m"),Walk.Goal,Walk.Metres),57,WalkY+9,262,.92f,White);
             }
         }
-        if(!P->bPhone && (P->bJoinAddress || P->GetVelocity().Size2D()<5. || GetWorld()->GetTimeSeconds()<10.))
-        {
-            const float Left=W-327.f;
-            const FLinearColor Mint(.16f,.95f,.66f);
-            DrawRect(Ink,Left*S,18*S,309*S,143*S);
-            DrawRect(Mint,Left*S,18*S,309*S,2*S);
-            Label(TEXT("SEEKERLAND     /     BERN"),Left+16,33,.96f,Mint);
-            if(P->bJoinAddress)
-            {
-                Label(TEXT("Lokale Adresse des Hosts"),Left+16,57,1.15f,White);
-                Label(P->JoinAddress+TEXT("_"),Left+16,83,1.42f,White);
-                Label(TEXT("Eingabe   Beitreten       J   Zurück"),Left+16,126,.97f,Quiet);
-            }
-            else
-            {
-                Label(TEXT("Verstecken & aufspüren"),Left+16,54,1.39f,White);
-                Label(TEXT("Verrate Hinweise für Spielgeld. Entkomm."),Left+16,81,.89f,Quiet);
-                DrawRect(Mint,(Left+16)*S,108*S,135*S,31*S);
-                Label(TEXT("K   LAN eröffnen"),Left+24,115,1.f,FLinearColor(.005f,.024f,.024f));
-                Label(TEXT("J   Beitreten"),Left+170,115,1.02f,White);
-            }
-        }
-        if(!P->bPhone && !P->bJoinAddress && !P->bSeated && SLLanes::AtSeat(P->GetActorLocation())){
-            DrawRect(Ink,18*S,118*S,187*S,33*S);
-            Label(TEXT("E    Auf die Bank setzen"),30,125,.94f,White);
-        }
-        if(!P->bPhone && P->SessionNoticeUntil>GetWorld()->GetRealTimeSeconds())
-        {DrawRect(Ink,(W-327)*S,165*S,309*S,33*S); Label(P->SessionNote,W-311,172,1.f,White);}
+        if(!P->bPhone && !P->bJoinAddress && !P->bSeated && SLLanes::AtSeat(P->GetActorLocation()))
+            Hint(TEXT("E   Auf die Bank setzen"),18,98,222,White);
 
-        // A narrow field strip leaves the centre free. Convert east/south yaw to north-up bearing.
-        const int32 Azimuth = (FMath::RoundToInt(FRotator::ClampAxis(P->GetControlRotation().Yaw+90.0)) + 360) % 360;
-        static const TCHAR* const Directions[] = { TEXT("N"), TEXT("NO"), TEXT("O"), TEXT("SO"),
-                                                 TEXT("S"), TEXT("SW"), TEXT("W"), TEXT("NW") };
+        // East/south world axes to north-up bearing. Keep one quiet strip at rest.
+        const int32 Azimuth=(FMath::RoundToInt(FRotator::ClampAxis(P->GetControlRotation().Yaw+90.))+360)%360;
+        static const TCHAR* const Directions[]={TEXT("N"),TEXT("NO"),TEXT("O"),TEXT("SO"),
+                                                TEXT("S"),TEXT("SW"),TEXT("W"),TEXT("NW")};
         const float Speed=float(P->GetVelocity().Size2D());
-        const bool InAir=P->GetCharacterMovement()->IsFalling();
-        const bool Sprint=Speed>480.f && !InAir;
-        const TCHAR* Gait=P->bInRiver ? (Speed<12.f?TEXT("Treiben"):Speed>186.f?TEXT("Kraulen"):TEXT("Schwimmen")) : InAir ? TEXT("Sprung") : P->bIsCrouched ? TEXT("Geduckt") : Speed<10.f ?
-            (P->bEvening ? TEXT("Abendlicht") : TEXT("Erkundung")) : Sprint ? TEXT("Sprint") : Speed>190.f ? TEXT("Laufen") : TEXT("Gehen");
-        DrawRect(Ink,18*S,18*S,185*S,45*S);
-        DrawRect(Red,18*S,18*S,2.5f*S,45*S);
-        Label(TEXT("BERN"),30,24,1.1f,White);
-        Label(FString::Printf(TEXT("%03d°  %s"),Azimuth,Directions[((Azimuth+22)/45)%8]),132,25,.94f,Quiet);
-        const TCHAR* Caption=Gait;
-        if(P->bSeated)Caption=TEXT("E   ·   Aufstehen");
+        const TCHAR* Caption=TEXT("Bern");
+        if(P->bSeated)Caption=TEXT("E   Aufstehen");
+        else if(P->bInRiver)Caption=Speed<12.f?TEXT("Treiben"):Speed>186.f?TEXT("Kraulen"):TEXT("Schwimmen");
         else if(Speed<10.f){
             const FVector Where=P->GetActorLocation();
             if(SLLanes::AtHospitalExit(Where))Caption=TEXT("Inselspital");
             else if(const int32 Near=SLPlaces::Nearby(Where);Near>=0)Caption=SLPlaces::Stops[Near].Name;
         }
-        Label(Caption,30,43,.86f,Sprint ? Red : Quiet);
-        if(Speed>10.f) Label(FString::Printf(TEXT("%.1f km/h"),Speed*.036f),117,43,.83f,White);
-        if(Speed>10.f) DrawRect(Red,18*S,62*S,185.f*S*FMath::Clamp(Speed/828.f,0.f,1.f),1.35f*S);
-        if (!P->bPhone && (GetWorld()->GetTimeSeconds()<14. || Speed<10.f))
-        {
-            const float Bottom = Canvas->SizeY/S-64.f;
-            DrawRect(Ink,18*S,Bottom*S,376*S,46*S);
-            DrawRect(Red,18*S,Bottom*S,2.5f*S,46*S);
-            Label(TEXT("Shift + W / X   Sprint"),30,Bottom+6,.88f,White);
-            Label(TEXT("WASD   Laufen     2× Leertaste   Doppelsprung"),157,Bottom+6,.86f,White);
-            Label(TEXT("M   Karte    E   Sitzen    C   Kamera    H   HUD    T   ÖV"),30,Bottom+26,.79f,Quiet);
+        Card(18,18,225,32);
+        Fit(Caption,31,26,123,.94f,White);
+        Fit(FString::Printf(TEXT("%s   %03d°"),Directions[((Azimuth+22)/45)%8],Azimuth),166,26,65,.9f,Mint);
+        if(Help && !P->bSeated){
+            const bool InAir=P->GetCharacterMovement()->IsFalling();
+            const TCHAR* Gait=P->bInRiver?Caption:InAir?TEXT("Sprung"):P->bIsCrouched?TEXT("Geduckt"):
+                Speed>480.f?TEXT("Sprint"):Speed>190.f?TEXT("Laufen"):Speed>10.f?TEXT("Gehen"):
+                P->bEvening?TEXT("Abendlicht"):TEXT("Erkundung");
+            Hint(FString::Printf(TEXT("%s   ·   %.1f km/h"),Gait,Speed*.036f),18,H-50.f,243,Quiet);
         }
     }
-    else
+    else if(!Explore)
     {
         DrawRect(Ink,22*S,22*S,355*S,85*S);
         Label(TEXT("SEEKERLAND    /    BERN"),38,34,1.25f,White);
@@ -2493,7 +2614,7 @@ void ASLHud::DrawHUD()
             Label(TEXT("O    Zurück zur freien Erkundung"),Left+15,103,.94f,Quiet);
         }
     }
-    if (P->NoticeUntil > GetWorld()->GetRealTimeSeconds())
+    if ((!Explore || P->bPhone) && P->NoticeUntil > GetWorld()->GetRealTimeSeconds())
     {
         DrawRect(Ink,22*S,158*S,355*S,40*S);
         Label(P->Notice,38,170,1,White);

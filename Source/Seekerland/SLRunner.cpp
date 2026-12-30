@@ -60,9 +60,9 @@ struct FSLContactLibrary
         double Best=-1.,Hz=30.;
         bool Ready=false;
     };
-    static constexpr int32 MotionCount=4;
+    static constexpr int32 MotionCount=5;
     FTake Moves[MotionCount];
-    int32 Pending=MotionCount,Count=0,Indices[13]={};
+    int32 Pending=MotionCount,Count=0,Indices[13]={},ExtraSpine[2]={};
     FVector Ahead=FVector::ZeroVector,Lateral=FVector::ZeroVector;
 
     bool Read(UAnimSequence* Sequence)
@@ -74,6 +74,7 @@ struct FSLContactLibrary
         const auto& Rest=Bones.GetRefBonePose();
         constexpr int32 Parent[]={-1,0,1,2,3,4,5,6,7,4,9,10,11};
         FTake& Take=Moves[Pending];
+        const bool Knock=Pending==4,Victim=Pending==2 || Knock;
         if(Take.Keys.IsEmpty()){
             static const FName Joints[]={
                 TEXT("root"),TEXT("pelvis"),TEXT("spine_01"),TEXT("spine_02"),TEXT("spine_03"),
@@ -83,7 +84,18 @@ struct FSLContactLibrary
             Ref[0]=FTransform::Identity;
             for(int32 J=0;J<13;++J){
                 const int32 Bone=Bones.FindBoneIndex(Joints[J]);
-                if(!Rest.IsValidIndex(Bone) || (J>0 && Bones.GetParentIndex(Bone)!=Indices[Parent[J]]))return true;
+                if(!Rest.IsValidIndex(Bone))return true;
+                // MC uses a five-link spine. Resolve the two extra links between
+                // spine_03 and both clavicles before sampling either arm.
+                if(Knock && J==5){
+                    ExtraSpine[0]=Bones.FindBoneIndex(TEXT("spine_04"));
+                    ExtraSpine[1]=Bones.FindBoneIndex(TEXT("spine_05"));
+                    if(!Rest.IsValidIndex(ExtraSpine[0]) || !Rest.IsValidIndex(ExtraSpine[1]) ||
+                        Bones.GetParentIndex(ExtraSpine[0])!=Indices[4] ||
+                        Bones.GetParentIndex(ExtraSpine[1])!=ExtraSpine[0])return true;
+                    Ref[4]=Rest[ExtraSpine[1]]*Rest[ExtraSpine[0]]*Ref[4];
+                }
+                if(J>0 && Bones.GetParentIndex(Bone)!=(Knock && (J==5 || J==9)?ExtraSpine[1]:Indices[Parent[J]]))return true;
                 Indices[J]=Bone;
                 if(J>0)Ref[J]=Rest[Bone]*Ref[Parent[J]];
             }
@@ -106,6 +118,12 @@ struct FSLContactLibrary
                 Sequence->GetBoneTransform(Local,FSkeletonPoseBoneIndex(Indices[J]),Sample,false);
                 if(Local.ContainsNaN())return true;
                 Chain[J]=Local*Chain[Parent[J]];
+                if(Knock && J==4)for(int32 Link:ExtraSpine){
+                    FTransform LinkPose=Rest[Link];
+                    Sequence->GetBoneTransform(LinkPose,FSkeletonPoseBoneIndex(Link),Sample,false);
+                    if(LinkPose.ContainsNaN())return true;
+                    Chain[J]=LinkPose*Chain[J];
+                }
             }
             FSLContactPose& Key=Take.Keys.AddDefaulted_GetRef();
             const FVector Line=Basis(Chain[10].GetLocation()-Chain[6].GetLocation());
@@ -121,14 +139,14 @@ struct FSLContactLibrary
                 // Use one reach maximum per combo. The victim take is aligned
                 // to the fastest torso recoil, not to the first frame of its lead-in.
                 if(Index<3 || Index>=Count-3)continue;
-                const double Score=Pending==2?
+                const double Score=Victim?
                     FMath::Abs(Key.Lean-Take.Keys[Index-3].Lean)+.24*FMath::Abs(Key.Twist-Take.Keys[Index-3].Twist):
                     Basis(Wrist-Chain[1].GetLocation()).X+.16*Basis(Wrist-Elbow).X;
                 if(Score>Take.Best){Take.Best=Score;Take.Peak=Index;Take.Side=K;}
             }
         }
         if(Take.Keys.Num()<Count)return false;
-        Take.Ready=Take.Best>(Pending==2?.013:28.);
+        Take.Ready=Take.Best>(Victim?.013:28.);
         UE_LOG(LogTemp,Display,TEXT("SL_CONTACT take=%s keys=%d peak=%d side=%d ready=%d"),
             *Sequence->GetName(),Count,Take.Peak,Take.Side,int(Take.Ready));
         return true;
@@ -145,6 +163,7 @@ void ASLRunner::RequestContactClips()
         FSoftObjectPath(TEXT("/Game/RamsterZ_FreeAnims_Volume1/AnimationSequence/H2H/H2H_PunchCombo02.H2H_PunchCombo02")),
         FSoftObjectPath(TEXT("/Game/RamsterZ_FreeAnims_Volume1/AnimationSequence/Paired/Paired_PushShove_Vic.Paired_PushShove_Vic")),
         FSoftObjectPath(TEXT("/Game/RamsterZ_FreeAnims_Volume1/AnimationSequence/H2H/H2H_PunchCombo03.H2H_PunchCombo03")),
+        FSoftObjectPath(TEXT("/Game/MC_Sample/Animations/Fight/am_Ready_Fight_01_Knockdown_A.am_Ready_Fight_01_Knockdown_A")),
         FSoftObjectPath(TEXT("/Game/Audio/Foley/SoundWaves/Combat/foley_punch_01.foley_punch_01")),
         FSoftObjectPath(TEXT("/Game/Audio/Foley/SoundWaves/Combat/foley_punch_02.foley_punch_02")),
         FSoftObjectPath(TEXT("/Game/Audio/Foley/SoundWaves/Combat/foley_punch_03.foley_punch_03"))
@@ -170,7 +189,7 @@ bool ASLRunner::ContactPose(int32 Take,double Seconds,int32 Hand,FSLContactPose&
     const int32 I=FMath::FloorToInt32(T);
     const auto& A=Strip.Keys[I];
     const auto& B=Strip.Keys[FMath::Min(I+1,Strip.Keys.Num()-1)];
-    const bool Mirror=Take!=2 && Hand!=Strip.Side;
+    const bool Mirror=Take!=2 && Take!=4 && Hand!=Strip.Side;
     for(int32 K=0;K<2;++K){
         const int32 J=Mirror?1-K:K;
         const FVector Flip(1.,Mirror?-1.:1.,1.);
@@ -221,6 +240,16 @@ FVector USLFollowArm::BlendLocations(const FVector& Desired, const FVector& Hit,
 // The visible body consumes this pose in the existing UEFN -> MetaHuman retarget pass.
 void USLStrokeMesh::FinalizeBoneTransform()
 {
+    // These two source takes contain root travel without root extraction.
+    // Keep all relative body motion, but let CharacterMovement alone move
+    // the collision capsule. Never modify the shared animation asset.
+    if(bRollInPlace && bNeedToFlipSpaceBaseBuffers){
+        auto& Bones=GetEditableComponentSpaceTransforms();
+        if(!Bones.IsEmpty()){
+            const FVector Shift=-Bones[0].GetLocation();
+            for(auto& Bone:Bones)Bone.AddToTranslation(Shift);
+        }
+    }
     if(Blend>.001 && bNeedToFlipSpaceBaseBuffers && GetSkeletalMeshAsset())
     {
         auto& Pose=GetEditableComponentSpaceTransforms();
@@ -378,7 +407,9 @@ ASLRunner::ASLRunner(const FObjectInitializer& Initializer)
         FSoftObjectPath(TEXT("/Game/Characters/UEFN_Mannequin/Animations/Idle/M_Neutral_Crouch_Idle_Break_v02.M_Neutral_Crouch_Idle_Break_v02")),
         FSoftObjectPath(TEXT("/Game/Characters/UEFN_Mannequin/Animations/Idle/M_Neutral_Crouch_Idle_Break_v04.M_Neutral_Crouch_Idle_Break_v04")),
         FSoftObjectPath(TEXT("/Game/Characters/UEFN_Mannequin/Animations/Interactions/Bench/M_interaction_bench_into_F_Lfoot.M_interaction_bench_into_F_Lfoot")),
-        FSoftObjectPath(TEXT("/Game/Characters/UEFN_Mannequin/Animations/Interactions/Bench/M_interaction_bench_out_to_stand.M_interaction_bench_out_to_stand"))
+        FSoftObjectPath(TEXT("/Game/Characters/UEFN_Mannequin/Animations/Interactions/Bench/M_interaction_bench_out_to_stand.M_interaction_bench_out_to_stand")),
+        FSoftObjectPath(TEXT("/Game/Characters/UEFN_Mannequin/Animations/Jump/M_Neutral_Jump_F_Land_Roll_Lfoot.M_Neutral_Jump_F_Land_Roll_Lfoot")),
+        FSoftObjectPath(TEXT("/Game/Characters/UEFN_Mannequin/Animations/Jump/M_Neutral_Jump_F_Land_Roll_Rfoot.M_Neutral_Jump_F_Land_Roll_Rfoot"))
     };
     StepSources = {
         FSoftObjectPath(TEXT("/Game/A_Surface_Footstep/Niagara_FX/ParticleSystems/PSN_Grass_Surface.PSN_Grass_Surface")),
@@ -685,6 +716,100 @@ void ASLRunner::ShowSlide_Implementation()
     if(!HasAuthority() && !IsLocallyControlled() && GetVelocity().Size2D()>170.) StartSlide();
 }
 
+void ASLRunner::Landed(const FHitResult& Hit)
+{
+    // The movement component still has the impact velocity here, even
+    // when the previous render tick was well above the ground.
+    if(GetVelocity().Z < -230. && !bInRiver){
+        FallRate=FMath::Min(FallRate,double(GetVelocity().Z));
+        bAirClip=true;
+    }
+    Super::Landed(Hit);
+}
+
+bool ASLRunner::IsRolling() const
+{
+    return RollSlot!=INDEX_NONE && GetWorld()->GetTimeSeconds()-RollAt<RollDuration &&
+        !bInRiver && !bSeated && !bIsCrouched && !bPhone && !bMap && !bJoinAddress &&
+        !ActorHasTag(TEXT("SLMounted")) && GetCharacterMovement()->IsMovingOnGround();
+}
+
+bool ASLRunner::RollPath(double Distance) const
+{
+    const auto* Capsule=GetCapsuleComponent();
+    const double Half=Capsule->GetScaledCapsuleHalfHeight();
+    FVector Foot=GetActorLocation()-FVector(0,0,Half);
+    const FVector Lift(0,0,Half);
+    FCollisionQueryParams Query(NAME_None,false,this);
+    const auto Space=FCollisionShape::MakeCapsule(Capsule->GetScaledCapsuleRadius()+3.f,float(Half-10.));
+    // Follow the grade in short steps. A single sweep along the chord can
+    // miss the gap behind a parapet or reject a gentle uphill pavement.
+    const int Count=FMath::CeilToInt(Distance/42.);
+    for(int I=0;I<Count;++I){
+        const FVector Next=Foot+RollAlong*(Distance/Count);
+        FHitResult Ground;
+        if(!GetWorld()->LineTraceSingleByChannel(Ground,Next+FVector(0,0,22.),Next-FVector(0,0,22.),
+                ECC_Visibility,Query) || Ground.ImpactNormal.Z<.94 ||
+                FMath::Abs(Ground.ImpactPoint.Z-Foot.Z)>13.)return false;
+        double River=0.;
+        if(SLRegion::Aare::Surface(Ground.ImpactPoint,false,River) ||
+           GetWorld()->SweepTestByChannel(Foot+Lift,Ground.ImpactPoint+Lift,FQuat::Identity,ECC_Pawn,Space,Query))return false;
+        Foot=Ground.ImpactPoint;
+    }
+    return true;
+}
+
+bool ASLRunner::StartRoll(bool FromSlide)
+{
+    const double Now=GetWorld()->GetTimeSeconds();
+    auto* Motor=GetCharacterMovement();
+    const double Speed=GetVelocity().Size2D();
+    if(Now-RollAt<1.35 || !AllowsMovement() || bPhone || bMap || bJoinAddress || bSeated || bInRiver ||
+       bIsCrouched || ActorHasTag(TEXT("SLMounted")) || !Motor->IsMovingOnGround() ||
+       !Motor->CurrentFloor.IsWalkableFloor() || BufferedJump>0.f || Speed<180. ||
+       (FromSlide?!IsSliding():HadImpact<640.))return false;
+    int32 Slot=62;
+    if(GetNetMode()!=NM_DedicatedServer){
+        const auto* Source=GetMesh()->GetSkeletalMeshAsset();
+        if(!Source || !GetMesh()->GetSingleNodeInstance() || !StreetLook || !bHasAvatar)return false;
+        if(GetMesh()->GetSocketLocation(TEXT("foot_r")).Z<GetMesh()->GetSocketLocation(TEXT("foot_l")).Z)Slot=63;
+        auto Compatible=[&](int32 Id){
+            const auto* Clip=BernLoaded.IsValidIndex(Id)?Cast<UAnimSequence>(BernLoaded[Id].Get()):nullptr;
+            return Clip && Clip->GetSkeleton()==Source->GetSkeleton() && Clip->GetPlayLength()>2.1f;
+        };
+        if(!Compatible(Slot)){
+            Slot=Slot==62?63:62;
+            if(!Compatible(Slot))return false;
+        }
+    }
+    RollAlong=GetVelocity().GetSafeNormal2D();
+    RollEntry=FMath::Min(Speed,455.);
+    const double Duration=FromSlide?.81:.91;
+    const double Travel=(RollEntry+FMath::Min(RollEntry,220.))*.5*Duration;
+    if(!RollPath(Travel+95.))return false;
+    RollAt=Now;RollDuration=Duration;RollSlot=Slot;
+    SlideDuration=0.; StopTake=GestureClip=-1;
+    if(IsLocallyControlled())UE_LOG(LogTemp,Display,TEXT("SL_ROLL slide=%d slot=%d speed=%.1f impact=%.1f"),
+        int32(FromSlide),Slot,Speed,FromSlide?0.:HadImpact);
+    return true;
+}
+
+void ASLRunner::EndRoll()
+{
+    RollSlot=INDEX_NONE;
+    if(auto* Driver=Cast<USLStrokeMesh>(GetMesh()))Driver->bRollInPlace=false;
+}
+
+void ASLRunner::ServerRoll_Implementation()
+{
+    if(StartRoll(true))ShowRoll();
+}
+
+void ASLRunner::ShowRoll_Implementation()
+{
+    if(!HasAuthority() && !IsLocallyControlled())StartRoll(true);
+}
+
 // Survey elevations represent the water surface. Keep authoritative capsule collision
 // and normal network prediction, offset only the retargeted body to its waterline.
 void ASLRunner::UpdateRiver(float Dt)
@@ -755,6 +880,16 @@ constexpr bool SLIsLanding(int32 Slot)
 float SLTakeStart(const UAnimSequence& Sequence, int32 Slot, float StridePhase)
 {
     const float Length=Sequence.GetPlayLength();
+    if(Slot==62 || Slot==63){
+        // The right-foot take labels the later shoulder contact as another
+        // landing. Start at the first foot contact, also in stripped cooks.
+        float First=Length;
+        static const FName Contact(TEXT("FoleyEvent: Land"));
+        for(const auto& Mark:Sequence.Notifies)
+            if(Mark.NotifyName==Contact && Mark.GetTriggerTime()>.5f)
+                First=FMath::Min(First,Mark.GetTriggerTime());
+        return (First<Length?First:Slot==62?1.02172f:1.02850f)-.018f;
+    }
     if(Slot>=36 && Slot<=41){
         // Walk: end of exclusion interval. Run/sprint: centre of branch-in window.
         constexpr float Entry[]={.8747f,.9085f,.7153f,.7299f,.5082f,.5883f};
@@ -793,7 +928,10 @@ void ASLRunner::UpdateStreetMotion()
     PitchGrade=FMath::FInterpTo(PitchGrade,Speed>25.?GroundGrade():0.,Delta,8.);
     if(Air) FallRate=FMath::Min(FallRate,double(GetVelocity().Z));
     const bool JustLanded=bAirClip && !Air && FallRate<-230. && !bInRiver;
-    if(JustLanded){ GroundedAt=Now; HadImpact=-FallRate; }
+    if(JustLanded){
+        GroundedAt=Now; HadImpact=-FallRate;
+        if(HadImpact>=640.)StartRoll(false);
+    }
     if(!Air || bInRiver) FallRate=0.;
     bAirClip=Air;
     const double Elapsed=Now-GroundedAt;
@@ -831,6 +969,7 @@ void ASLRunner::UpdateStreetMotion()
         if(GetVelocity().Z<=-32. || (GetVelocity().Z<=0. && !SLIsLift(StreetClip))) Index=7;
         else Index=SLIsLift(StreetClip)?StreetClip:PickContact(0);
     }
+    else if(IsRolling())Index=RollSlot;
     else if(IsSliding() && Speed>110.){
         const double Since=Now-SlideStart;
         Index=Since<.36?24:(SlideDuration-Since<.32?26:25);
@@ -855,7 +994,7 @@ void ASLRunner::UpdateStreetMotion()
     // threshold changes. New intent, slides, water or jumps cancel it at once.
     const auto* Motor=GetCharacterMovement();
     const bool CanBrake=!Air && !bInRiver && !bSeated && !bIsCrouched && !bPhone &&
-        !IsSliding() && Elapsed>.52 && GestureClip<0 && AllowsMovement() &&
+        !IsSliding() && !IsRolling() && Elapsed>.52 && GestureClip<0 && AllowsMovement() &&
         IsLocallyControlled() && Motor->IsMovingOnGround() && !Motor->bJustTeleported &&
         Motor->GetCurrentAcceleration().SizeSquared2D()<1.;
     if(!CanBrake || Speed>LastTravelSpeed+8.)StopTake=-1;
@@ -869,7 +1008,7 @@ void ASLRunner::UpdateStreetMotion()
             }
         }
     }
-    LastTravelSpeed=(!Air && !bInRiver && !bSeated && !bIsCrouched && !bPhone && !IsSliding() && !Motor->bJustTeleported)?Speed:0.;
+    LastTravelSpeed=(!Air && !bInRiver && !bSeated && !bIsCrouched && !bPhone && !IsSliding() && !IsRolling() && !Motor->bJustTeleported)?Speed:0.;
     if(StopTake>=0 && Now<StopUntil){Index=StopTake; Rate=1.12f;}
     else StopTake=-1;
     if(GestureClip>=27){
@@ -903,6 +1042,8 @@ void ASLRunner::UpdateStreetMotion()
         Sequence=Clip(Index);
     }
     if (!Sequence) return;
+    const bool Roll=Index==62 || Index==63;
+    if(auto* Driver=Cast<USLStrokeMesh>(GetMesh()))Driver->bRollInPlace=Roll;
     if(Index==24 || Index==26) Rate=Sequence->GetPlayLength()/(Index==24?.36f:.32f);
     if (StreetClip != Index || Node->GetCurrentAsset() != Sequence)
     {
@@ -913,13 +1054,20 @@ void ASLRunner::UpdateStreetMotion()
         const double ClipStart=FPlatformTime::Seconds();
         Node->SetAnimationAsset(Sequence,Index<=5 || Index==7 || Index==11 || Index==22 || Index==23 || Index==25 || Index==34 || Index==35,1.f);
         Node->SetRootMotionMode(ERootMotionMode::IgnoreRootMotion);
-        Node->SetPosition(SLTakeStart(*Sequence,Index,Phase),false);
+        const float Entry=SLTakeStart(*Sequence,Index,Phase);
+        if(Roll){
+            // End on the first running footfall, before the authored run-out.
+            const float RunOut=Index==62?2.08427f:2.06157f;
+            RollPlayRate=(RunOut-Entry)/float(RollDuration);
+        }
+        Node->SetPosition(Entry,false);
         Node->SetPlaying(true);
         StreetClip = Index;
         UE_LOG(LogTemp,Display,TEXT("SL_STREET clip=%s switch_ms=%.3f"),*Sequence->GetName(),
             (FPlatformTime::Seconds()-ClipStart)*1000.);
     }
-    Node->SetPlayRate(FMath::Clamp(Rate,.65f,(Index==24 || Index==26)?4.f:1.32f));
+    if(Roll)Rate=RollPlayRate;
+    Node->SetPlayRate(FMath::Clamp(Rate,.65f,(Index==24 || Index==26)?4.f:Roll?1.5f:1.32f));
 }
 
 #if !UE_BUILD_SHIPPING
@@ -1013,6 +1161,8 @@ void ASLRunner::Tick(float Dt)
         }
     }
     const bool Mounted=ActorHasTag(TEXT("SLMounted")),Down=ActorHasTag(TEXT("SLKnockedOut"));
+    if(RollSlot!=INDEX_NONE && (Mounted || Down || !IsRolling() || !AllowsMovement() ||
+       GetVelocity().Size2D()<105. || GetCharacterMovement()->bJustTeleported))EndRoll();
 #if !UE_BUILD_SHIPPING
     SampleBernFrame(Mounted,Down);
 #endif
@@ -1038,6 +1188,7 @@ void ASLRunner::Tick(float Dt)
         }
     }
     UpdateRiver(Dt);
+    if(RollSlot!=INDEX_NONE && (bInRiver || !RollPath(68.)))EndRoll();
     if(SlideDuration>0. && (!IsSliding() || GetVelocity().Size2D()<110. || !AllowsMovement())) SlideDuration=0.;
     if (StreetLook && bHasAvatar) UpdateStreetMotion();
     if(!bStepsQueued && StreetLook && IsLocallyControlled()){
@@ -1202,15 +1353,19 @@ void ASLRunner::UpdateCameraRig(float Dt)
     }
     const double CycleLength=FMath::Lerp(70.,174.,FMath::SmoothStep(100.,828.,V));
     const double OldStep=Stride;
-    if(OnGround && !IsSliding()) Stride+=FMath::Min(.8,double(Dt)*V/CycleLength);
-    DetectStep(V,OnGround,Touchdown,FMath::FloorToInt(Stride)!=FMath::FloorToInt(OldStep));
+    const bool Rolling=IsRolling();
+    if(OnGround && !IsSliding() && !Rolling) Stride+=FMath::Min(.8,double(Dt)*V/CycleLength);
+    DetectStep(V,OnGround && (!Rolling || Touchdown),Touchdown,FMath::FloorToInt(Stride)!=FMath::FloorToInt(OldStep));
     const double Ease = 1.-FMath::Exp(-10.*Dt);
-    FootBlend+=((OnGround && !IsSliding() ? Moving : 0.)-FootBlend)*Ease;
+    FootBlend+=((OnGround && !IsSliding() && !Rolling ? Moving : 0.)-FootBlend)*Ease;
     PaceFov+=((bIsCrouched || bPhone ? 0. : Sprint)-PaceFov)*(1.-FMath::Exp(-6.5*Dt));
     Landing*=FMath::Exp(-13.*Dt);
     const double Wave=Stride*PI;
     const double Amount=Rig.damped && !bPhone ? (1.-Rig.focus)*FootBlend : 0.;
-    const double Lift=Amount*(.64+.70*Sprint)*FMath::Cos(Wave*2.)-(Rig.damped?3.6*Landing:0.);
+    // Keep the horizon level. Only lower the boom pivot during the tuck.
+    const double Phase=Rolling?(GetWorld()->GetTimeSeconds()-RollAt)/RollDuration:0.;
+    const double Tuck=Rig.damped && Rolling?26.*FMath::SmoothStep(0.,.32,Phase)*(1.-FMath::SmoothStep(.54,1.,Phase)):0.;
+    const double Lift=Amount*(.64+.70*Sprint)*FMath::Cos(Wave*2.)-(Rig.damped?3.6*Landing:0.)-Tuck;
     const double Sway=Amount*(.5+.49*Sprint)*FMath::Sin(Wave);
     if (bCloseView) Rig.shoulder*=1.-Alpha;
     Arm->TargetOffset.Z = FMath::Clamp(Arm->TargetOffset.Z + (WantedZ+Lift-Arm->TargetOffset.Z)*Alpha, bInRiver?-72.:0., Top);
@@ -1276,6 +1431,7 @@ void ASLRunner::UpdateCameraRig(float Dt)
 
 void ASLRunner::BeginCabinRide()
 {
+    EndRoll();
     StopJumping();
     BufferedJump=0.f; SlideDuration=0.; SeatOffset=0.; LastTravelSpeed=0.;
     GestureClip=IdleVariant=StreetClip=StopTake=-1;
@@ -1414,6 +1570,15 @@ void ASLRunner::Forward(float V)
     if (!AllowsMovement() || bJoinAddress || bSeated) return;
     auto* PC = Cast<APlayerController>(GetController());
     if (!PC) return;
+    if(IsRolling()){
+        if(V<-.25f)EndRoll();
+        else{
+            const double T=FMath::Clamp((GetWorld()->GetTimeSeconds()-RollAt)/RollDuration,0.,1.);
+            const double Pace=FMath::Lerp(RollEntry,FMath::Min(220.,RollEntry),T);
+            AddMovementInput(RollAlong,float(Pace/828.));
+            return;
+        }
+    }
     if(IsSliding()){
         if(V<-.25f) SlideDuration=0.;
         else {
@@ -1452,6 +1617,7 @@ void ASLRunner::Forward(float V)
 void ASLRunner::OnJumped_Implementation()
 {
     Super::OnJumped_Implementation();
+    EndRoll();
     // A single short horizontal impulse on take two, never a vertical launch or a stacked bonus.
     auto* Motor=GetCharacterMovement();
     const double FlatSpeed=Motor->Velocity.Size2D();
@@ -1561,7 +1727,12 @@ void ASLRunner::Fov() { if(bMap)return; Rig.wideFov = Rig.wideFov < 80 ? 90 : 74
 void ASLRunner::Shoulder() { Rig.right = !Rig.right; }
 void ASLRunner::ToggleCrouch()
 {
-    if(bInRiver || bSeated || bJoinAddress || bPhone || IsSliding()) return;
+    if(bInRiver || bSeated || bJoinAddress || bPhone || IsRolling()) return;
+    if(IsSliding()){
+        if(!HasAuthority() && !StartRoll(true))return;
+        ServerRoll();
+        return;
+    }
     if(bIsCrouched){ UnCrouch(); return; }
     if(AllowsMovement() && GetCharacterMovement()->IsMovingOnGround() && GetVelocity().Size2D()>525.
         && GetWorld()->GetTimeSeconds()-SlideStart>2.){

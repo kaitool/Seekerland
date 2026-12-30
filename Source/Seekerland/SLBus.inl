@@ -316,10 +316,11 @@ inline void CityBus(AGameStateBase* Clock,UMaterialInterface* StoneMat,UMaterial
         const double Now=W->GetTimeSeconds(),Dt=FMath::Clamp(Now-Last,0.,.12);Last=Now;
         if(!Local){
             // Cosmetic service for network clients, synchronized with late joins.
-            const double Time=FMath::Fmod(FMath::Max(0.,double(Clock->GetServerWorldTimeSeconds())),144.);
-            Direction=Time<72.?1.:-1.;
-            const double Age=FMath::Fmod(Time,72.);
-            const double T=FMath::SmoothStep(12.,72.,Age);
+            const double Leg=12.+FTramRun::TravelTime(Path.Hirsch-Path.Station,60.);
+            const double Time=FMath::Fmod(FMath::Max(0.,double(Clock->GetServerWorldTimeSeconds())),2.*Leg);
+            Direction=Time<Leg?1.:-1.;
+            const double Age=FMath::Fmod(Time,Leg);
+            const double T=FMath::SmoothStep(12.,Leg,Age);
             D=FMath::Lerp(Path.Station,Path.Hirsch,Direction>0.?T:1.-T);
             Wait=FMath::Max(0.,12.-Age);
         }else if(Wait>0. || Service->Open>.001){
@@ -340,7 +341,7 @@ inline void CityBus(AGameStateBase* Clock,UMaterialInterface* StoneMat,UMaterial
                    FMath::Abs(Gap.X*Along.Y-Gap.Y*Along.X)<174.+Buffer)
                     Free=FMath::Min(Free,FMath::Max(0.,Forward-670.-Buffer));
             }
-            const double Goal=FMath::Min(829.,FMath::Sqrt(2.*162.*Free));
+            const double Goal=FTramRun::ApproachSpeed(829.,Free,162.,Dt);
             Speed=FMath::FInterpConstantTo(Speed,Goal,Dt,Goal<Speed?180.:123.);
             D+=Direction*FMath::Min(Free,Speed*Dt);
             if(FMath::Abs(Stop-D)<.5){

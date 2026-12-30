@@ -52,6 +52,7 @@ class SEEKERLAND_API USLStrokeMesh : public USkeletalMeshComponent
     GENERATED_BODY()
 public:
     uint8 TravelPose=0; // 0 swimmer, 1 pedal cycle, 2 steering wheel
+    bool bRollInPlace=false;
     double Blend=0., Pace=0., Phase=0.;
     virtual void FinalizeBoneTransform() override;
 };
@@ -77,6 +78,7 @@ public:
     virtual void EndPlay(const EEndPlayReason::Type Reason) override;
     bool IsFocusing() const;
     virtual void Tick(float DeltaSeconds) override;
+    virtual void Landed(const FHitResult& Hit) override;
     virtual void SetupPlayerInputComponent(UInputComponent* Input) override;
     virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
@@ -144,6 +146,16 @@ private:
     void StartSlide();
     UFUNCTION(Server, Reliable) void ServerSlide();
     UFUNCTION(NetMulticast, Unreliable) void ShowSlide();
+    int32 RollSlot=INDEX_NONE;
+    double RollAt=-10.,RollEntry=0.,RollDuration=0.;
+    float RollPlayRate=1.f;
+    FVector RollAlong=FVector::ZeroVector;
+    bool IsRolling() const;
+    bool RollPath(double Distance) const;
+    bool StartRoll(bool FromSlide);
+    void EndRoll();
+    UFUNCTION(Server, Reliable) void ServerRoll();
+    UFUNCTION(NetMulticast, Unreliable) void ShowRoll();
     UFUNCTION(Server, Reliable) void ServerGesture(uint8 Kind);
     UFUNCTION(NetMulticast, Unreliable) void ShowGesture(uint8 Kind);
     int32 GestureClip=-1, IdleVariant=-1;

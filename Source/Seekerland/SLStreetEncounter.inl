@@ -6,6 +6,7 @@ struct FResponse
     TWeakObjectPtr<AActor> Actor;
     TWeakObjectPtr<USkeletalMeshComponent> Body;
     TWeakObjectPtr<UAnimationAsset> Original;
+    FDelegateHandle Running;
     FVector Home=FVector::ZeroVector, LastSeen=FVector::ZeroVector;
     FRotator Facing=FRotator::ZeroRotator;
     TArray<FVector> Trail;
@@ -13,7 +14,7 @@ struct FResponse
     double Height=0., Stop=0., Until=0., Saw=0., LookAt=0., StepAt=0., Blocked=-1.;
     double Contact=-1., AttackAt=0.;
     double RecoilTime=-1., RecoilDone=0., RecoilLength=24.;
-    double SearchYaw=0.;
+    double SearchYaw=0., SprintUntil=0., Speed=0.;
     FVector RecoilDir=FVector::ZeroVector;
     float Position=0.f, Rate=1.f;
     bool Loop=false, Playing=false, Visible=false;
@@ -84,6 +85,77 @@ static bool GroundStep(const FResidentMotion& Crowd,AActor* Self,ASLRunner* Play
                                   FCollisionShape::MakeCapsule(float(Radius),79.f),Params);
 }
 
+static void StopRunning(FResponse& R)
+{
+    if(!R.Running.IsValid())return;
+    if(auto* Body=R.Body.Get())Body->UnregisterOnBoneTransformsFinalizedDelegate(R.Running);
+    R.Running.Reset();
+}
+
+bool VehicleHit(FResidentMotion& Crowd,AActor* Walker,ASLRunner* Driver,FVector Travel,double Speed)
+{
+    if(!IsValid(Walker) || !IsValid(Driver) || Walker->IsHidden() || Walker==Driver ||
+       Walker->GetWorld()!=Driver->GetWorld() || !FMath::IsFinite(Speed) || Speed<85.)return false;
+    Travel=Travel.GetSafeNormal2D();
+    if(Travel.IsNearlyZero() || Travel.ContainsNaN())return false;
+    UWorld* W=Walker->GetWorld();
+    const double Now=W->GetTimeSeconds();
+    for(const FLayer& L:Layers){
+        if(L.Subject.Get()==Walker && L.End>Now && (L.Move==EMove::Down || L.Move==EMove::Hurt))return false;
+    }
+    auto FindMesh=[](AActor* A)->USkeletalMeshComponent*{
+        TInlineComponentArray<USkeletalMeshComponent*> Parts(A);
+        for(auto* M:Parts)if(M->GetSkeletalMeshAsset() && M->GetName().StartsWith(TEXT("VisualMesh")))return M;
+        return nullptr;
+    };
+    auto* Mesh=FindMesh(Walker);
+    if(!Mesh || !Mesh->GetSingleNodeInstance())return false;
+    const FVector Feet=Mesh->GetComponentLocation();
+    bool Fall=Speed>=305.;
+    // Test the full fall, including changes in height, other pedestrians,
+    // bollards and the river. A constrained fall becomes a standing flinch.
+    FVector From=Feet;
+    for(int J=1;Fall && J<=5;++J){
+        FVector Target=Feet+Travel*(32.*J);
+        Fall=GroundStep(Crowd,Walker,nullptr,From,Target,35.) && FMath::Abs(Target.Z-Feet.Z)<16.;
+        From=Target;
+    }
+    for(int I=Layers.Num()-1;I>=0;--I){
+        if(Layers[I].Subject.Get()!=Walker)continue;
+        if(auto* Old=Layers[I].Mesh.Get())Old->UnregisterOnBoneTransformsFinalizedDelegate(Layers[I].Handle);
+        Layers.RemoveAtSwap(I);
+    }
+    if(auto* R=FindResponse(Walker)){
+        StopRunning(*R);
+        R->Mode=EResponse::Return;
+        R->Stop=R->StepAt=Now+(Fall?5.3:3.25);
+        R->RecoilTime=R->Contact=-1.; R->Speed=0.;
+    }
+    Start(Mesh,Fall?EMove::Down:EMove::Hurt,Travel,Now,Driver);
+    if(Now>=StartleAt){
+        const FVector Target=Feet+FVector(0,0,122);
+        FCollisionQueryParams Params(NAME_None,false,Walker);
+        Params.AddIgnoredActor(Driver);
+        double Best=510.*510.;
+        USkeletalMeshComponent* Witness=nullptr;
+        FVector Look=FVector::ZeroVector;
+        for(const auto& Person:Crowd.Pedestrians){
+            auto* A=Person.Get();
+            if(!A || A==Walker || A->IsHidden() || A->ActorHasTag(FTownClock::Tag()))continue;
+            const FVector Diff=Target-A->GetActorLocation();
+            const double D=Diff.SizeSquared2D();
+            if(D>=Best || D<75.*75. || (A->GetActorForwardVector()|Diff)<0.)continue;
+            auto* Other=FindMesh(A);
+            if(!Other)continue;
+            const FVector Eyes=Other->GetComponentLocation()+FVector(0,0,151);
+            if(FMath::Abs(Eyes.Z-Target.Z)>102. || W->LineTraceTestByChannel(Eyes,Target,ECC_Visibility,Params))continue;
+            Best=D; Witness=Other; Look=Diff.GetSafeNormal2D();
+        }
+        if(Witness){Start(Witness,EMove::Flinch,Look,Now);StartleAt=Now+2.4;}
+    }
+    return true;
+}
+
 void Respond(USkeletalMeshComponent* Mesh,ASLRunner* Player,bool Group,bool Down,double Now,double Recovery)
 {
     AActor* Person=Mesh->GetOwner();
@@ -113,15 +185,18 @@ void Respond(USkeletalMeshComponent* Mesh,ASLRunner* Player,bool Group,bool Down
     R->Mode=Down?EResponse::Return:Group?EResponse::Pursue:EResponse::Flee;
     R->LastSeen=Player->GetActorLocation();
     R->SearchYaw=Person->GetActorRotation().Yaw;
-    R->RecoilLength=24.;
+    StopRunning(*R);
+    R->RecoilLength=24.;R->Speed=0.;
     R->Visible=true; R->Saw=Now; R->LookAt=Now;
-    R->Stop=R->StepAt=Now+Recovery; R->Until=R->Stop+(Group?8.5:3.15);
+    R->Stop=R->StepAt=Now+Recovery; R->Until=R->Stop+(Group?18.:4.4);
+    R->SprintUntil=R->Stop+3.2;
     R->RecoilTime=-1.; R->Contact=-1.; R->Blocked=-1.; R->AttackAt=R->Stop+.16;
     Person->Tags.AddUnique(FTownClock::Tag());
 }
 
 static void Resume(FResponse& R)
 {
+    StopRunning(R);
     auto* Person=R.Actor.Get();
     if(!Person)return;
     Person->Tags.Remove(FTownClock::Tag());
@@ -140,10 +215,21 @@ static void Resume(FResponse& R)
 
 static void Pace(FResponse& R,FResidentMotion& Crowd,double Speed)
 {
-    auto* Node=R.Body->GetSingleNodeInstance();
+    auto* Mesh=R.Body.Get();
+    auto* Node=Mesh?Mesh->GetSingleNodeInstance():nullptr;
     if(!Node)return;
+    if(Speed<1.)R.Speed=0.;
+    if(Speed<302.)StopRunning(R);
+    else if(!R.Running.IsValid()){
+        const auto Stride=FOnBoneTransformsFinalizedMultiCast::FDelegate::CreateWeakLambda(Mesh,[Mesh](){
+            auto* A=Mesh->GetOwner();
+            if(A && !A->IsHidden() && A->ActorHasTag(FTownClock::Tag()))
+                Pose(Mesh,EMove::Sprint,FVector::ZeroVector,0.);
+        });
+        R.Running=Mesh->RegisterOnBoneTransformsFinalizedDelegate(Stride);
+    }
     UAnimSequence* Source=Speed>1.?Crowd.Walk.Get():Crowd.Idle.Get();
-    const float Rate=Speed>1.?float(FMath::Clamp(Speed/142.,.7,1.92)):1.f;
+    const float Rate=Speed>1.?float(FMath::Clamp(Speed/142.,.7,1.8)+FMath::Max(0.,Speed-256.)*.0016):1.f;
     if(Node->GetCurrentAsset()!=Source){
         Node->SetAnimationAsset(Source,true,Rate);
         Node->SetRootMotionMode(ERootMotionMode::IgnoreRootMotion);
@@ -314,9 +400,9 @@ void Encounter(UWorld* W,APlayerController* PC,ASLRunner* Player,FResidentMotion
         const FVector Eyes=Feet+FVector(0,0,151);
         const FVector ToPlayer=Player?Player->GetActorLocation()-Here:FVector::ZeroVector;
         const double Range=ToPlayer.Size2D();
-        const bool ActiveNow=Active() && Range<1360. && FMath::Abs(ToPlayer.Z)<220.;
+        const bool ActiveNow=Active() && Range<2950. && FMath::Abs(ToPlayer.Z)<220.;
         const bool Chasing=R.Mode==EResponse::Pursue;
-        if(!ActiveNow || Now>=R.Until || R.Trail.Num()>=144){
+        if(!ActiveNow || Now>=R.Until || R.Trail.Num()>=448){
             R.Mode=EResponse::Return; R.Contact=-1.;
         }else if(Chasing){
             if(Now>=R.LookAt){
@@ -327,7 +413,7 @@ void Encounter(UWorld* W,APlayerController* PC,ASLRunner* Player,FResidentMotion
                 R.Visible=Seen;
                 if(R.Visible){R.Saw=Now; R.LastSeen=Player->GetActorLocation();}
             }
-            if(Now-R.Saw>.85){R.Mode=EResponse::Return; R.Contact=-1.;}
+            if(Now-R.Saw>2.25){R.Mode=EResponse::Return; R.Contact=-1.;}
         }
         if(R.Contact>=0. && Now>=R.Contact){
             // Strike towards the old aim, never snap onto a sidestepping player.
@@ -406,6 +492,9 @@ void Encounter(UWorld* W,APlayerController* PC,ASLRunner* Player,FResidentMotion
         R.StepAt=Now;
         const bool Pursue=R.Mode==EResponse::Pursue;
         const bool Return=R.Mode==EResponse::Return;
+        if(Return && Range>6600. && Player && FVector::DistSquared2D(Player->GetActorLocation(),R.Home)>6600.*6600.){
+            Resume(R); Responses.RemoveAtSwap(I); continue;
+        }
         if(Return && R.Trail.IsEmpty() && FVector::DistSquared2D(Here,R.Home)<.25){
             const FRotator Turn=FMath::RInterpConstantTo(A->GetActorRotation(),R.Facing,float(Dt),315.f);
             if(!Turn.Equals(R.Facing,2.)){
@@ -420,7 +509,7 @@ void Encounter(UWorld* W,APlayerController* PC,ASLRunner* Player,FResidentMotion
         // Lead only a visible target. Never lead an actual punch.
         if(Pursue && R.Visible && Range>125.){
             const double Blend=FMath::Clamp((Range-125.)/155.,0.,1.);
-            const FVector LeadMotion=Player->GetVelocity().GetClampedToMaxSize2D(360.);
+            const FVector LeadMotion=Player->GetVelocity().GetClampedToMaxSize2D(540.);
             Goal+=FVector(LeadMotion.X,LeadMotion.Y,0.)*(.16*Blend);
         }
         // Keep the nearer partner on the direct line. The rear one sidesteps
@@ -465,7 +554,7 @@ void Encounter(UWorld* W,APlayerController* PC,ASLRunner* Player,FResidentMotion
         }
         if(Pursue && !R.Visible && FVector::DistSquared2D(Here,Goal)<68.*68.){
             // Search around the previous bearing without tracking through walls.
-            const double ScanPhase=FMath::Clamp((Now-R.Saw)/.85,0.,1.);
+            const double ScanPhase=FMath::Clamp((Now-R.Saw)/2.25,0.,1.);
             const double Sweep=(R.Lead?1.:-1.)*54.*FMath::Sin(2.*UE_DOUBLE_PI*ScanPhase);
             A->SetActorRotation(FMath::RInterpConstantTo(A->GetActorRotation(),
                 FRotator(0,R.SearchYaw+Sweep,0),float(Dt),270.f));
@@ -474,7 +563,15 @@ void Encounter(UWorld* W,APlayerController* PC,ASLRunner* Player,FResidentMotion
         if((Turn.Vector()|LookDir)<.70 && !LookDir.IsNearlyZero()){
             A->SetActorRotation(Turn); Pace(R,Crowd,0.);continue;
         }
-        const double Speed=Return?155.:Pursue?279.:268.;
+        // Burst out of a confrontation, settle into a run, brake before
+        // striking. A lost target only warrants a jog to the last sighting.
+        double TargetSpeed=Return?185.:Pursue?279.:435.;
+        if(Pursue && R.Visible && !Spreading){
+            const double Sprint=Now<R.SprintUntil?715.:560.;
+            TargetSpeed=FMath::Lerp(205.,Sprint,FMath::SmoothStep(121.,392.,Range));
+        }
+        R.Speed=FMath::Min(TargetSpeed,R.Speed+Dt*1470.);
+        const double Speed=R.Speed;
         const double Step=FMath::Min(Speed*Dt,FVector::Dist2D(Goal,Here));
         const double Side=R.Lead?1.:-1.;
         bool Advanced=false;
@@ -487,9 +584,18 @@ void Encounter(UWorld* W,APlayerController* PC,ASLRunner* Player,FResidentMotion
                 else if(CanSwap)Along=-Flank;
                 else break;
             }else if(Try)Along=Dir.RotateAngleAxis(Try==1?Side*42.:-Side*54.,FVector::UpVector);
-            FVector Landing=Feet+Along*Step;
-            if(!GroundStep(Crowd,A,Player,Feet,Landing))continue;
-            if(!Return && (R.Trail.IsEmpty() || FVector::DistSquared2D(Here,R.Trail.Last())>18.*18. ||
+            // Keep probes under one foot-width even in a low-FPS sprint.
+            // Commit nothing until all substeps have valid support.
+            FVector Landing=Feet;
+            const int Samples=FMath::Max(1,FMath::CeilToInt(Step/14.));
+            bool Safe=true;
+            for(int K=1;K<=Samples;++K){
+                FVector Candidate=Landing+Along*(Step/Samples);
+                if(!GroundStep(Crowd,A,Player,Landing,Candidate)){Safe=false;break;}
+                Landing=Candidate;
+            }
+            if(!Safe)continue;
+            if(!Return && (R.Trail.IsEmpty() || FVector::DistSquared2D(Here,R.Trail.Last())>28.*28. ||
                            ((Here-R.Trail.Last()).GetSafeNormal2D()|Along)<.985))
                 R.Trail.Add(Here);
             if(Return && !R.Trail.IsEmpty() && FVector::DistSquared2D(Landing,Goal)<.25)R.Trail.Pop(EAllowShrinking::No);
@@ -500,7 +606,7 @@ void Encounter(UWorld* W,APlayerController* PC,ASLRunner* Player,FResidentMotion
         if(Advanced)continue;
         Pace(R,Crowd,0.);
         if(R.Blocked<0.)R.Blocked=Now;
-        if(Now-R.Blocked>.65)R.Mode=EResponse::Return;
+        if(Now-R.Blocked>(Pursue?1.25:.65))R.Mode=EResponse::Return;
         if(Return && Now-R.Blocked>.85){
             // A blocked return should not re-run expensive sweeps every frame.
             R.StepAt=Now+.16;

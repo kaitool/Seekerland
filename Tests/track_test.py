@@ -76,7 +76,8 @@ class Track(unittest.TestCase):
         self.assertIn('Algo::LowerBound(Dist,D)',street)
         self.assertIn('V B=Track.At(Centre+7.*269.)',street)
         self.assertIn('B=A;',street.split('auto Place=[Units,&Track]',1)[1])
-        self.assertIn('4050.-1860.+182.+Buffer',street)
+        self.assertIn('Horizon-1860.+182.+Buffer',street)
+        horizon=int(re.search(r'constexpr double Horizon=(\d+)\.;',street.split('inline void CityTram(')[1])[1])
         # Compare every articulated section on the curved link, including
         # clamped samples and exact joint coordinates.
         distances=[0.]
@@ -95,8 +96,8 @@ class Track(unittest.TestCase):
                     self.assertEqual(index(q),i)
                 hinge=d-269
         for buffer in (0,235):
-            for pos in range(1860,4050,72):
-                self.assertLess(pos-1860+182+buffer,4050-1860+182+buffer)
+            for pos in range(1860,horizon,72):
+                self.assertLess(pos-1860+182+buffer,horizon-1860+182+buffer)
 
     def test_stop_continuity(self):
         self.assertEqual(TRAM[-1][:2],WEST[0][:2])

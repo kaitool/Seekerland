@@ -23,6 +23,7 @@
 #include "SeekerAtmosphere.h"
 #include "BernPreview.h"
 namespace SLLanes{
+bool KerbVehicle(AActor* Host,FVector Point,FRotator Face,int Coat,UStaticMesh* Model);
 void ObserveTraffic(AActor* Unit,double X,double Y,double Z);
 double ParkedAhead(UWorld*,const FVector&,const FVector&,double,double,double);
 }
@@ -328,6 +329,9 @@ struct FBuilder
     {
         const double G=FixedZ>-1.e7?FixedZ:Grade(X,Y);
         const double Delta=FixedZ>-1.e7?AxleRise:Grade(X+108,Y)-G;
+        // Anchor the playable wheelbase on the same two contact patches.
+        const FRotator Face(FMath::RadiansToDegrees(FMath::Atan2(Delta,108.)),Along.Rotation().Yaw,0);
+        if(SLLanes::KerbVehicle(Host,At(V(X+46.,Y,G+Delta*46./108.)),Face,Enamel,nullptr))return;
         auto P=[&](double U,double H,double D=0.) {return V(X+U,Y+D-H*.095,G+H+U*Delta/108.);};
         auto Tube=[&](double A,double B,double C,double D,double Radius,int32 Finish)
         { Rod(Finish,P(A,B),P(C,D),Radius,7); };
@@ -8739,6 +8743,7 @@ struct FBuilder
         }
         auto Park=[&](UStaticMesh* Model,V P,double Pitch,double Yaw,double Lift,V Half){
             if(Visual && !Model)return;
+            if(Model && SLLanes::KerbVehicle(Host,P,FRotator(Pitch,Yaw,0),0,Model))return;
             Frame(P,P+FRotator(0,Yaw,0).Vector()*100.);
             // Measured mesh extents, independent of the renderer or the current vehicle LOD.
             Block(0,0,Half.Z*.85,Half.X*.95,Half.Y*.94,Half.Z*.89);
@@ -14350,21 +14355,21 @@ inline void CityTram(AGameStateBase* Clock,UMaterialInterface* StoneMat,UMateria
         const double Now=W->GetTimeSeconds(),Dt=FMath::Clamp(Now-Last,0.,.1);Last=Now;
         if(Clock->GetNetMode()!=NM_Standalone){
             // All peers sample the same reversible, non-blocking service, including late joins.
-            if(Track.Middle>0.){
-                const double Time=FMath::Fmod(FMath::Max(0.,double(Clock->GetServerWorldTimeSeconds())),288.);
-                const double Phase=Time<144.?Time:288.-Time;
-                Place(Phase<72.?FMath::Lerp(Track.Station,Track.Middle,FMath::SmoothStep(4.5,67.5,Phase)):
-                      FMath::Lerp(Track.Middle,Track.Hirsch,FMath::SmoothStep(76.5,139.5,Phase)));
-                return;
-            }
-            const double T=FMath::Fmod(FMath::Max(0.,double(Clock->GetServerWorldTimeSeconds())),144.);
-            const double Leg=T<72.?T:144.-T;
-            Place(FMath::Lerp(Track.Station,Track.Hirsch,FMath::SmoothStep(4.5,67.5,Leg)));
+            const double FirstStop=Track.Middle>0.?Track.Middle:Track.Hirsch;
+            const double First=9.+FTramRun::TravelTime(FirstStop-Track.Station,63.);
+            const double Leg=First+(Track.Middle>0.?9.+FTramRun::TravelTime(Track.Hirsch-FirstStop,63.):0.);
+            const double Time=FMath::Fmod(FMath::Max(0.,double(Clock->GetServerWorldTimeSeconds())),2.*Leg);
+            const double Phase=Time<Leg?Time:2.*Leg-Time;
+            Place(Phase<=First?FMath::Lerp(Track.Station,FirstStop,FMath::SmoothStep(4.5,First-4.5,Phase)):
+                  FMath::Lerp(FirstStop,Track.Hirsch,FMath::SmoothStep(First+4.5,Leg-4.5,Phase)));
             return;
         }
-        if(Service)Service->Step(D,Wait,Dir,Served,Dt);
         if(!Service)return;
-        if(Wait>0. || Service->Open>.001){Wait=Service->TickDwell(Wait,Dt);return;}
+        if(Wait>0. || Service->Open>.001){
+            Wait=Service->TickDwell(Wait,Dt);
+            Service->Step(D,Wait,Dir,Served,Dt);
+            return;
+        }
         const int Target=Service->NextStop(D,Dir);
         const bool Approach=Target>0 && Target<Service->End();
         const double Stop=Service->Mark(Target);
@@ -14378,8 +14383,9 @@ inline void CityTram(AGameStateBase* Clock,UMaterialInterface* StoneMat,UMateria
                 const double Buffer=Pawn->ActorHasTag(FName(TEXT("SLMounted")))?235.:0.;
                 // Route distances are planar arc lengths. No point in the
                 // sweep can be farther from the nose than the remaining arc.
-                if(V::DistSquared2D(Nose,Player)<=FMath::Square(4050.-1860.+182.+Buffer))
-                for(double S=1860.;S<4050.;S+=72.){
+                constexpr double Horizon=5400.;
+                if(V::DistSquared2D(Nose,Player)<=FMath::Square(Horizon-1860.+182.+Buffer))
+                for(double S=1860.;S<Horizon;S+=72.){
                     const V Q=Track.At(D+S*Dir);
                     if(V::DistSquared2D(Q,Player)<FMath::Square(182.+Buffer) && FMath::Abs(Player.Z-Q.Z)<314.){
                         Free=FMath::Min(Free,FMath::Max(0.,S-2000.-Buffer));break;
@@ -14392,12 +14398,13 @@ inline void CityTram(AGameStateBase* Clock,UMaterialInterface* StoneMat,UMateria
             (D-Track.Station>16500. && D-Track.Station<24200.?408.:685.):
             SouthD<0.?(Join>4100. && Join<10700.?330.:660.):
             (SouthD<9500. || SouthD>52000.?389.:745.);
-        const double Goal=FMath::Min(CapSpeed,FMath::Sqrt(2.*147.*Free));
+        const double Goal=FTramRun::ApproachSpeed(CapSpeed,Free,147.,Dt);
         Speed=FMath::FInterpConstantTo(Speed,Goal,Dt,Goal<Speed?160.:111.);
         const double Before=D;
         D+=Dir*FMath::Min(Free,Speed*Dt);
         if(FMath::Abs(D-Stop)<.5){D=Stop;Served=Approach;if(!Approach)Dir=-Dir;Speed=0.;Wait=9.;Report=0.;}
         if(D!=Before)Place(D);
+        Service->Step(D,Wait,Dir,Served,Dt);
         if(Now>=Report){Report=Now+9.;UE_LOG(LogTemp,Display,TEXT("SL_TRAM metre=%.2f speed=%.1f wait=%.1f dir=%.0f"),(D-Track.Station)*.01,Speed,Wait,Dir);}
     }),1.f/90.f,FTimerManagerTimerParameters{true,true,.02f});
 }

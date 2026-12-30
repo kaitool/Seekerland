@@ -2,7 +2,7 @@
 
 **Freie Erkundung und LAN-Duell auf dem Mac** · Unreal Engine 5.9 · Bern–Wabern
 
-**Quellstand vom 30. Dezember 2026.** Die jüngsten Änderungen warten noch auf den Spieltest. Die Mac-App soll standardmässig im Fenster starten. Mit `-fullscreen` wählst du Vollbild.
+**Quellstand vom 30. Dezember 2026.** Halte **I** gedrückt, um die Tasten für deine aktuelle Situation zu sehen. **H** blendet die Spielanzeige aus und wieder ein. Die Mac-App startet standardmässig im Fenster. Mit `-fullscreen` wählst du Vollbild.
 
 ## Bern erkunden
 
@@ -49,6 +49,8 @@ Unter **M → ÖV** siehst du, wie weit das Fahrzeug noch entfernt ist oder wann
 
 Stell dich bei geschlossener Karte an die markierte Tür. Mit **T** steigst du ein, sobald die Tür offen ist. Ist das Fahrzeug noch unterwegs, merkt **T** den Einstieg vor. Warte an der Markierung oder drücke nochmals **T**, um die Vormerkung aufzuheben.
 
+Bus und Tram haben auf den Streckenabschnitten ein um 6 km/h höheres Tempolimit. Vor Halten und Hindernissen bremsen sie weiterhin ab.
+
 Im Fahrzeug wechselst du mit **E** zwischen Sitzen und Stehen und mit **C** zur Fensteransicht. Während der Fahrt setzt oder löschst du mit **T** den Haltewunsch. Mit Haltewunsch steigst du am nächsten Halt automatisch aus, sobald der Weg frei ist. Bei offener Tür kannst du auch direkt mit **T** aussteigen. Danach steht dir die Karte wieder zur Verfügung.
 
 Der Sitzplatz im Tram liegt am mittleren Fenster. Beim Aussteigen prüft die Verfolgerkamera den Platz hinter der Figur und weicht bei Bedarf seitlich entlang der Haltekante aus. Auch der hintere Teil eines abfahrenden Trams begrenzt den Kameraschwenk.
@@ -59,11 +61,23 @@ Bleibt die Tür blockiert, versucht die Figur es während des Halts erneut. Schl
 
 ### Auto und Velo
 
-In der freien Erkundung findest du bei der **Reitschule** die Autos und das Kuriervelo. Vor dem Bahnhof steht ein Cityvelo. Bei Sichtkontakt erscheint in der Nähe ein Richtungshinweis. Geh seitlich ans Fahrzeug und drücke **Eingabe** oder **L3**. Halte für den Ausstieg an und drücke dieselbe Taste.
+Stell dich in der **freien Erkundung** neben ein Auto oder ein Velo und drücke **Eingabe** oder **L3**. Beim Veloständer brauchst du eine freie Fläche im Gang. Bei einem besetzten Fahrzeug verdrängst du die bisherige Fahrerin oder den Fahrer. Wenn die Tür blockiert ist, versuche es von der anderen Seite. Zum Aussteigen bremst du bis zum Stillstand und drückst dieselbe Taste.
+
+Die Leihfahrzeuge bei der Reitschule und am Bahnhof zeigen dir weiterhin den Weg zum Depot. Ein übernommenes Fahrzeug kannst du an einem freien Platz stehen lassen und später wieder benutzen. Auf der Schanzenbrücke, an der Laupenstrasse, der Effingerstrasse, in der Bundesgasse und an der Inselzufahrt sind zusammen 34 Autos und Velos unterwegs.
+
+| Fahrzeug | Höchsttempo im Spiel | Fahrgefühl |
+| --- | ---: | --- |
+| Velo | 33 km/h | Kurzer Radstand und enge Kurven |
+| Pickup | 66 km/h | Langsamer Antritt und weiter Wendekreis |
+| SUV | 72 km/h | Mehr Schub als der Pickup |
+| Kompaktwagen | 75 km/h | Wendig beim Abbiegen |
+| Sportwagen | 84 km/h | Stärkste Beschleunigung und Bremsen |
 
 - **W / S** fahren vorwärts und rückwärts, **A / D** lenken. Die **Leertaste** oder **W + S** bremst. Halte **C** für den Blick zurück.
 - Halte **Z** zum Rangieren. Die Kamera fährt höher, das Tempo sinkt auf Schrittgeschwindigkeit. Die Anzeige schätzt den Abstand zum nächsten Hindernis vorne oder hinten bis 2,5 m.
 - Mit **Shift + W** trittst du auf dem Velo kräftiger. Lass **W** los, um auszurollen. Auf dem Controller entsprechen **LB** dem Rangieren und **RB** dem kräftigeren Treten.
+
+Der Tacho zeigt Tempo und Schaden. Ein kräftiger Aufprall kann Kratzer am Auto hinterlassen oder Lenker und Gepäckträger am Velo verbiegen. Getroffene Passanten schützen den Arm oder stürzen, wenn genug Platz für den Fall bleibt.
 
 Blockiert das Fahrzeug beim langsamen Rangieren, erscheint nach kurzem Druck auf die Fahrttaste ein Richtungshinweis. Der erhöhte Rand unter dem Viadukt vor der Reitschule hat eine helle Markierung. Dort bleibt der Absatz 65 cm hoch.
 
@@ -73,12 +87,12 @@ Quartierbewohner bremsen, wenn du ihren Weg kreuzt, und gehen danach wieder an. 
 
 Mit **U** oder der **mittleren Maustaste** weichst du aus. Mit **A** oder **D** gibst du die Seite vor. Ohne Richtung probiert die Figur bei einem Hindernis auch die andere Seite.
 
-Wenn zwei Personen aus derselben Richtung angreifen, versucht die hintere, zur Seite zu treten. Bei einem K. o. senkt sich die Kamera mit der Figur. Nach der Schwarzblende stehst du im Normalfall am Ausgang des Inselspitals zur Freiburgstrasse. Die Ortsanzeige berücksichtigt den Eingang und die Rampe.
+Verfolger können kurz sprinten und bis zu 18 Sekunden dranbleiben. Verlierst du sie hinter einer Ecke, suchen sie noch kurz am letzten bekannten Ort. Wenn zwei Personen aus derselben Richtung angreifen, versucht die hintere, zur Seite zu treten. Bei einem K. o. senkt sich die Kamera mit der Figur. Nach der Schwarzblende stehst du im Normalfall am Ausgang des Inselspitals zur Freiburgstrasse. Die Ortsanzeige berücksichtigt den Eingang und die Rampe.
 
 ### Bewegung und Kamera
 
 - Mit **Shift + W** oder **X** sprintest du. Mit **Z** gehst du langsam. Die **Leertaste** löst den Sprung aus, in der Luft einen zweiten Sprung.
-- **G** duckt die Figur. Im Sprint rutschst du mit **G**. Bergab gleitest du weiter. Mit **A** und **D** lenkst du leicht nach, mit **S** bremst du. Die **Leertaste** beendet das Rutschen mit einem Sprung.
+- **G** duckt die Figur. Im Sprint rutschst du mit **G**. Drücke beim Rutschen nochmals **G** für eine Rolle. Nach einem tiefen Fall rollt sich die Figur automatisch ab, wenn sie genug Vorwärtsbewegung und freien Boden hat. Bergab gleitest du weiter. Mit **A** und **D** lenkst du leicht nach, mit **S** bremst du. Die **Leertaste** beendet das Rutschen mit einem Sprung.
 - Mit **E** setzt du dich an eine freie Sitzstelle und stehst wieder auf. Im Stehen winkst du mit **Rückschritt** jemanden heran, mit **Punkt** stimmst du zu und mit **Komma** lehnst du ab. Bewegung beendet die Geste.
 - **C** wechselt die Kameradistanz, **R** richtet den Blick nach vorn, **H** blendet die Anzeigen ein oder aus und **L** wechselt zwischen Tag und Abend. **P** macht nach drei Sekunden ein Bildschirmfoto. In der Entwicklungsversion nimmt **F9** sofort ein Bild mit Oberfläche auf.
 
@@ -397,7 +411,8 @@ Wähle **M → A – Z → Aare · Münsterblick** für den Blick zum Münster. 
 - Über **M → A – Z → Münsterplattform** gelangst du zur Bank beim Kaffeestand. Tritt nah an die Bank, bleib stehen und drücke **E**. Beim Aufstehen bleibt die Figur vor der Sitzfläche. Zum Aufstehen drückst du nochmals **E** oder die **Leertaste**.
 - **M → A – Z → Bundesplatz** zeigt die Bundeshausfront mit drei nach dem Höhenprofil rekonstruierten Kuppeln. Wähle **Bahnhofplatz** für die Aussenansicht des Bahnhofs oder **Bahnhofhalle** für den Blick auf die Abfahrtstafeln. Die Abfahrtszeiten sind fiktiv. Die Automaten verkaufen keine Billette.
 - Der Sprint erreicht 8,28 m/s. Die Spielfigur hat eigene Clips für den Absprung aus dem Stand und im Sprint, für den freien Fall und für leichte und schwere Landungen. Für den zweiten Sprung wird der Absprung erneut angesetzt.
-- Bis zu 41 lokale Passanten verteilen sich auf die Münstergasse, die Münsterplattform, die westliche Altstadt, den Bundesplatz, die Bahnhofhalle, die Perrons, den Bahnhofplatz, den Hirschengraben, die Nydeggbrücke und das Aareufer. Sechs gehen und warten in der Bahnhofhalle, vier im Erdgeschoss und je eine Person auf den beiden Galerien. Sechs weitere gehen am Fluss auf einem gemeinsamen Weg hin und zurück. Zwei Paare wechseln zwischen Gesten und Pausen. Ein weiterer Besucher sitzt auf der Münsterplattform. Passanten werden ausserhalb der Umgebung ausgeblendet. Sie haben keine Dialoge oder eigene Reiserouten durchs ganze Stadtgebiet. Bei jedem Start ändern sich die Ausgangspositionen auf den vorgegebenen Wegen. Die Passanten sind lokale Figuren und können je nach Client an unterschiedlichen Stellen sein.
+- Auf den Perrons 3/4, 5/6 und 7/8 gibt es zwölf zusätzliche Rollen. Das Spiel verteilt bis zu 16 Figuren aus dem Quartierpool auf die nahen Gruppen und reduziert bei entfernten Figuren die Häufigkeit der Animation.
+- Weitere Passanten verteilen sich auf die Münstergasse, die Münsterplattform, die westliche Altstadt, den Bundesplatz, die Bahnhofhalle, die Perrons, den Bahnhofplatz, den Hirschengraben, die Nydeggbrücke und das Aareufer. Sechs gehen und warten in der Bahnhofhalle, vier im Erdgeschoss und je eine Person auf den beiden Galerien. Sechs weitere gehen am Fluss auf einem gemeinsamen Weg hin und zurück. Zwei Paare wechseln zwischen Gesten und Pausen. Ein weiterer Besucher sitzt auf der Münsterplattform. Passanten werden ausserhalb der Umgebung ausgeblendet. Sie haben keine Dialoge oder eigene Reiserouten durchs ganze Stadtgebiet. Bei jedem Start ändern sich die Ausgangspositionen auf den vorgegebenen Wegen. Die Passanten sind lokale Figuren und können je nach Client an unterschiedlichen Stellen sein.
 
 ## Vom Münster zur Aare
 
@@ -452,6 +467,18 @@ Für die Strecken und die neuen Details gibt es weitere Prüfungen ohne Unreal. 
 Das Kartenbild wird im Hintergrund entpackt. Beim Nachladen der Stadt kommen Strassenmarkierungen in der Nähe zuerst. Passanten teilen sich pro Bild die Liste der Spielerfiguren für die Bodenprüfung. Um die Wirkung zu messen, vergleiche beim nächsten Spieltest das erste Öffnen der Karte, denselben Fussweg und dieselben Ortswechsel bei gleicher Auflösung. Die Prüfungen ohne Unreal liefern keine Bildzeiten.
 
 Ein vorhandenes Unreal-Protokoll lässt sich mit `python3 -B Tools/studio.py check-survey-log --log Survey.log` prüfen. Ersetze `Survey.log` durch den Pfad zum Protokoll. Der Befehl startet kein Spiel. Er erwartet genau einen erfolgreichen Lauf von `Seekerland.Bern.Survey` und die Zähler aus `SL_SURVEY`. Von den 576 Zellen der Stadtkarte müssen am Start 46 bereit sein. Weitere Zellen können schon geladen sein. Bei langen Bildzeiten zeigt `SL_CELL_COST`, wie lange Geometrie, Kollision und Registrierung einer Zelle gedauert haben.
+
+### Automatische Spielproben auf dem Mac
+
+Wähle für jeden Lauf genau einen Startparameter in einer eigenen Instanz der Entwicklungsversion. Die Proben setzen die Figur am Testort ab und verwenden die Eingaben des Spiels. Sie speichern Bilder im Screenshot-Ordner der Instanz. Im LAN und im Editor bleiben sie aus.
+
+| Parameter | Ablauf | Ergebnis im Spielprotokoll |
+| --- | --- | --- |
+| `-SLDriveTrial` | Besetztes Velo und Auto übernehmen, danach Velo am Ständer und parkiertes Auto ausprobieren. Anfahren, lenken, bremsen und aussteigen. | `SL_DRIVE_TRIAL done` |
+| `-SLStreetTrial` | Auf dem Perron sprinten, rutschen, abrollen und zwei Schläge gegen ein Gegenüber versuchen. | `SL_STREET_TRIAL done` |
+| `-SLCabinTrial` | Bei offener Tür einsteigen, nach Abfahrt hinsetzen, die Fensterseite wechseln und wieder aufstehen. | `SL_CABIN_TRIAL done` |
+
+Die Schlagbewegungen verwenden die vorhandenen RamsterZ-Clips. Für den Sturz liest das Spiel zusätzlich den Knockdown aus MC Sample aus. Die Landungsrollen verwenden die beiden UEFN-Clips für den linken und rechten Fuss. Die Animationspakete müssen lokal im Unreal-Projekt vorhanden sein.
 
 ### Vergleich im nächsten Spieltest
 

@@ -7,6 +7,8 @@ import unittest
 SRC = Path(__file__).resolve().parents[1] / 'Source' / 'Seekerland'
 RIDE = (SRC / 'SLRide.inl').read_text(encoding='utf-8')
 STEP = RIDE.split('void Step(', 1)[1].split('bool Update(', 1)[0]
+DYNAMICS = (SRC / 'SLDriveDynamics.inl').read_text(encoding='utf-8')
+PROFILES = [tuple(map(float, line.split(','))) for line in re.findall(r'\bSet\(([\d.,]+)\);', DYNAMICS)]
 
 
 def values(pattern, source=RIDE):
@@ -82,17 +84,16 @@ class Driving(unittest.TestCase):
         self.assertIn('Arc=(Initial+S.Speed)*.5*Dt', STEP)
         self.assertIn('S.ShiftDelay=FMath::Max(0.,S.ShiftDelay-Dt)', STEP)
         self.assertIn('if(Opposite && S.Speed==0.)S.ShiftDelay=', STEP)
-        vmax = values(r'Cruise=Car.Bike\?([\d.]+):([\d.]+);', STEP)
         delay = values(r'S.ShiftDelay=Car.Bike\?([\d.]+):([\d.]+);', STEP)
-        bike, = values(r'Accel=[\d.]+, Decel=([\d.]+);')
-        brakes = (bike,) + values(r'Car.Decel=Sport\?([\d.]+):Truck\?([\d.]+):([\d.]+);')
+        self.assertEqual(len(PROFILES), 6)
         hz, = values(r'CeilToInt\(Dt\*([\d.]+)\)')
-        for model, decel in enumerate(brakes):
-            index = int(model != 0)
+        for kmh, _, decel, _, _ in PROFILES:
+            vmax = kmh/.036
+            index = int(kmh > 33)
             for grip in (1., wet):
                 for fps in (15, 30, 45, 60, 120, 144):
                     dt = 1 / (fps * math.ceil(hz/fps))
-                    speed, distance = vmax[index], 0.
+                    speed, distance = vmax, 0.
                     for _ in range(10*fps*math.ceil(hz/fps)):
                         before = speed
                         speed = max(0., speed-dt*decel*grip)
@@ -100,7 +101,7 @@ class Driving(unittest.TestCase):
                         if speed == 0:
                             break
                     self.assertEqual(speed, 0)
-                    self.assertAlmostEqual(distance, vmax[index]**2/(2*decel*grip), delta=.05)
+                    self.assertAlmostEqual(distance, vmax**2/(2*decel*grip), delta=.05)
                     # Count complete stationary steps before reverse engages.
                     self.assertGreaterEqual(delay[index], 4*dt)
                     steps = math.ceil(delay[index]/dt)
@@ -111,20 +112,22 @@ class Driving(unittest.TestCase):
         self.assertIn('Arc*FMath::Sin(HalfArc)/HalfArc', STEP)
         self.assertIn('(NewHeading-OldHeading)*Rear', STEP)
         self.assertIn('Curve*Speed2/981.', STEP)
-        limits = values(r'GripLimit=\(Car.Bike\?([\d.]+):([\d.]+)\)\*Grip', STEP)
-        locks = values(r'DegreesToRadians\(Car.Bike\?([\d.]+):([\d.]+)\)', STEP)
+        self.assertIn('GripLimit=Car.LateralGrip*Grip', STEP)
+        self.assertIn('DegreesToRadians(Car.SteerLock)', STEP)
         axle, = values(r'Axles=([\d.]+), Accel=')
         rear, = values(r'Rear=Car.Bike\?([\d.]+):Car.Axles\*\.5;', STEP)
         field = (SRC / 'SLField.cpp').read_text(encoding='utf-8')
         back, front = values(r'Hub\((-\d+),0,34\),Fork\((\d+),0,34\)', field)
         self.assertEqual((back, front), (-rear, axle-rear))
-        for index, (wheelbase, pivot) in enumerate(((axle, rear), (273., 136.5))):
-            for speed in (-340., 50., 680., 1230.):
+        for kmh, _, _, lock, limit in PROFILES:
+            bike = kmh == 33
+            wheelbase, pivot = (axle, rear) if bike else (273., 136.5)
+            for speed in (-390., 50., 680., kmh/.036):
                 for hand in (-1, 1):
-                    curve = hand*min(math.tan(math.radians(locks[index]))/wheelbase, limits[index]/speed**2)
-                    self.assertLessEqual(abs(curve)*speed**2, limits[index]+1e-6)
-                    if not index:
-                        self.assertLess(abs(math.degrees(math.atan(curve*speed**2/981))), 20.)
+                    curve = hand*min(math.tan(math.radians(lock))/wheelbase, limit/speed**2)
+                    self.assertLessEqual(abs(curve)*speed**2, limit+1e-6)
+                    if bike:
+                        self.assertLess(abs(math.degrees(math.atan(curve*speed**2/981))), 23.)
                     arc = speed/60
                     half = .5*arc*curve
                     chord = arc*math.sin(half)/half
@@ -253,14 +256,12 @@ class Driving(unittest.TestCase):
     def test_low_gear_on_slopes_and_rough_frames(self):
         low = values(r'Min\(Gear,Car.Bike\?([\d.]+):([\d.]+)\)', STEP)
         reverse = values(r'Reverse=Car.Bike\?([\d.]+):([\d.]+);', STEP)
-        bike_limit, = values(r'Limit=Car.Bike\?([\d.]+):Cruise;', STEP)
-        car_limit, = values(r'Cruise=Car.Bike\?[\d.]+:([\d.]+);', STEP)
-        bike_brake, = values(r'Accel=[\d.]+, Decel=([\d.]+);')
-        car_brake = min(values(r'Car.Decel=Sport\?([\d.]+):Truck\?([\d.]+):([\d.]+);'))
+        self.assertIn('Limit=Car.Bike?BikeSpeedCap:Car.TopSpeed;', STEP)
         applied, = values(r'Limiting\?([\d.]+)\*Car.Decel\*Grip:', STEP)
         self.assertIn('Ceiling=FMath::Max(MaxSpeed,FMath::Abs(Initial)-Rate*Dt)', STEP)
         self.assertIn('FMath::Clamp(S.Speed,-Ceiling,Ceiling)', STEP)
-        for kind, (full,brakes) in enumerate(((bike_limit,bike_brake),(car_limit,car_brake))):
+        for kmh, _, brakes, _, _ in PROFILES:
+            kind, full = int(kmh > 33), kmh/.036
             self.assertTrue(3 < low[kind]*.036 <= 5.5)
             for direction, vmax in ((1,full),(-1,reverse[kind])):
                 limit=min(vmax,low[kind])
@@ -294,8 +295,9 @@ class Driving(unittest.TestCase):
             side=(v-y)*math.cos(a)-(u-x)*math.sin(a)
             distance=math.hypot(max(0,abs(along)-95*.82),abs(side)-29)
             self.assertTrue(reach<distance<guide)
-        self.assertIn('if(W->LineTraceSingleByChannel(Hit,Here',RIDE)
-        self.assertIn('S.Metres<=2?TEXT("Seitlich nähern"):Sector(S.GuideBearing)',RIDE)
+        self.assertIn('const FVector Hand=Here+FVector(0,0,Rack?55.:0.)',RIDE)
+        self.assertIn('if(W->LineTraceSingleByChannel(Hit,Hand,Grip,ECC_Pawn,Q))continue;',RIDE)
+        self.assertIn('S.Metres<=2?TEXT("Seitlich nähern"):RideSector(S.GuideBearing)',RIDE)
         self.assertIn('if(!Use || S.Nearby==INDEX_NONE)return false;',RIDE)
 
     def test_entry_uses_loaded_pose_and_checks_player_state(self):
@@ -317,8 +319,8 @@ class Driving(unittest.TestCase):
         self.assertIn('K==2?Car.CrankPhase:',STEP)
         self.assertIn('if(Throttle>0. && Arc>0. && !Slowing && !Freewheel)',STEP)
         self.assertLess(STEP.index('if(!Open)'),STEP.index('Car.CrankPhase='))
-        self.assertIn('Car.FrontTravel+=Arc*FMath::Sqrt(1.+FMath::Square(Car.Axles*Curve))',STEP)
-        ratio,=values(r'Car.CrankPhase\+Arc/([\d.]+)',STEP)
+        self.assertIn('Car.FrontTravel+=RollArc*FMath::Sqrt(1.+FMath::Square(Car.Axles*Curve))',STEP)
+        ratio,=values(r'Car.CrankPhase\+RollArc/([\d.]+)',STEP)
         axle,=values(r'Axles=([\d.]+), Accel=')
         # Turning through a full circle, each wheel must cover the
         # circumference of its own path. Rolling back reverses wheel spin.
@@ -343,8 +345,8 @@ class Driving(unittest.TestCase):
         self.assertIn('const bool Freewheel=Car.Bike && Initial>0. && Initial>Target',STEP)
         base,coef=values(r'Drag=Car.Bike\?([\d.]+)\+([\d.]+)\*Initial\*Initial',STEP)
         push,=values(r'Power=Car.Accel\*\(S.Effort\?([\d.]+):1.\)',STEP)
-        speed,=values(r'Limit=Car.Bike\?([\d.]+):Cruise;',STEP)
-        self.assertTrue(29 < speed*.036 <= 30)
+        kmh, conversion=values(r'BikeSpeedCap=([\d.]+)/([\d.]+);',DYNAMICS)
+        self.assertAlmostEqual((kmh/conversion)*.036,33.)
         self.assertGreater(push,1.)
         # Compare one second of unpowered travel at the same starting speed.
         velocities=[]

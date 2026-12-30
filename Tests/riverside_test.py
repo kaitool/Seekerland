@@ -95,7 +95,9 @@ class MaterialAndMotion(unittest.TestCase):
         config=(ROOT/'Config/DefaultEditor.ini').read_text().splitlines()
         clips=runner.split('BernMotion = {',1)[1].split('};',1)[0]
         names=re.findall(r'FSoftObjectPath\(TEXT\("([^"]+)"',clips)
-        self.assertEqual(len(names),62)
+        self.assertEqual(len(names),64)
+        for name, foot in zip(names[62:64], ('Lfoot','Rfoot')):
+            self.assertIn('M_Neutral_Jump_F_Land_Roll_'+foot,name)
         self.assertIn('M_interaction_bench_into_F_Lfoot',names[60])
         self.assertIn('M_interaction_bench_out_to_stand',names[61])
         self.assertIn('Slope_up',names[34])
@@ -750,13 +752,20 @@ class ParkService(unittest.TestCase):
             self.assertIn('ECue::'+cue+');',people)
         self.assertIn('UnregisterOnBoneTransformsFinalizedDelegate(Ambient)',people)
         self.assertIn('S.StopAmbient(); S.Body=Mesh',people)
-        self.assertIn('S.Clock.Held(A,Now)){ S.StopAmbient()',people)
+        held=people.index('const bool Reacting=S.Clock.Held(A,Now);')
+        paused=people.index('if(Reacting){S.StopAmbient();continue;}',held)
+        self.assertLess(paused,people.index('if(S.Last>=0. && Now-S.Last<Interval)continue;',held))
+        base=int(re.search(r'BaseCapacity=(\d+);',people)[1])
+        extra=int(re.search(r'Capacity=BaseCapacity\+(\d+);',people)[1])
+        self.assertEqual((base,base+extra),(12,16))
+        self.assertIn('FSlot Slots[Capacity]',people)
+        self.assertIn('Left-G.Count<Capacity-BaseCapacity',people)
         self.assertIn('LineTraceSingleByChannel',people)
         for name in ('CheckIn','Watches','Brasserie','DoorVisitor','Neighbour','NeighbourGuest',
                      'Errands','CoffeeBreak','CafeRegular','Florist'):
             self.assertEqual(people.count('"SL.'+name+'"'),1)
         ride=(SRC/'SLRide.inl').read_text()
-        self.assertLess(ride.index('LineTraceSingleByChannel(Hit,Here'),ride.index('S.Guide=I;'))
+        self.assertLess(ride.index('LineTraceSingleByChannel(Hit,Hand,Grip'),ride.index('S.Guide=I;'))
         self.assertIn('if(!CanBoard)S.Guide=INDEX_NONE',ride)
         self.assertIn('S.Nearby=S.Guide=INDEX_NONE',ride)
 
@@ -3696,10 +3705,18 @@ class Survey(unittest.TestCase):
 
     def test_pavement_jobs_and_bench_clearance(self):
         # These walks must fit within the actor's floor probe even before foot IK.
-        code=(SRC/'SLTownLife.inl').read_text().split('// Use the same twelve nearby actors.')[1].split('// Keep adjacent speakers')[0]
-        routes=re.findall(r'(?:Pair|Job)\((.*)\);',code)
+        code=(SRC/'SLTownLife.inl').read_text()
+        # Select pavement jobs by name. Station jobs use the constructed
+        # platform datum and must not be compared with the terrain below.
+        names=('WabernReader','ChoirArrival','CampusReader','Scholar','OldTownView','SkateVisitor','SwimCoach')
+        routes=re.findall(r'(?:Pair|Job)\((TEXT\("SL\.(?:'+'|'.join(names)+r')"\)[^;]*)\);',code)
         self.assertEqual(len(routes),7)
-        self.assertEqual(len(set(re.findall(r'TEXT\("(SL\.\w+)"\)',code))),9)
+        roles=re.findall(r'TEXT\("SL\.(\w+)"\)',' '.join(routes))
+        self.assertCountEqual(roles,(*names,'Tutor','SwimClub'))
+        station=re.findall(r'TEXT\("SL\.Bern(34\w*|56\w*|78\w*)"\)',code)
+        expected=['34Change','34Wait']+[pair+role for pair in ('56','78')
+                                       for role in ('','Change','Board','Arrival','Guest')]
+        self.assertCountEqual(station,expected)
         seat=points('BernPreview.h','Seats')[35]
         for job in routes:
             coords=[tuple(map(float,row.split(','))) for row in re.findall(r'\{([-\d.,]+)\}',job)]

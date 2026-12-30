@@ -221,7 +221,7 @@ class Bus(unittest.TestCase):
     def test_walker_bounds_cover_the_sweeps_and_landing(self):
         source=(SRC/'SLRide.inl').read_text()
         probe=source.split('bool PedestrianCrossing(',1)[1].split('\n}',1)[0]
-        speed=float(re.search(r'Delta\.GetClampedToMaxSize2D\(([\d.]+)\*Elapsed',source)[1])
+        speed=float(re.search(r'const double Limit=.*?\?([\d.]+):',source)[1])
         travel,hold=map(float,re.findall(r'Item.Velocity\*([\d.]+)',probe))
         max_speed,horizon=map(float,re.search(r'Margin=([\d.]+)\*([\d.]+)\+\(Radius\+WalkerRadius\+5\.\)',probe).groups())
         self.assertGreaterEqual(max_speed*horizon,speed*max(travel,hold))
@@ -539,7 +539,8 @@ class Bus(unittest.TestCase):
 
     def test_shuttle_and_braking(self):
         cap, braking = map(float, re.search(
-            r"Goal=FMath::Min\(([\d.]+),FMath::Sqrt\(2\.\*([\d.]+)\*Free", BUS).groups())
+            r"Goal=FTramRun::ApproachSpeed\(([\d.]+),Free,([\d.]+),Dt", BUS).groups())
+        cap += float(re.search(r'CruiseDelta=([\d.]+)/.036', SERVICE)[1])/.036
         decel, accel = map(float, re.search(r"Goal<Speed\?([\d.]+):([\d.]+)\)", BUS).groups())
         self.assertIn("Service->Open>.001", BUS)
         self.assertIn("SL.TramPassenger", BUS)
@@ -552,14 +553,14 @@ class Bus(unittest.TestCase):
                     target = stop if obstruction is None else obstruction
                     while abs(d-target) >= .5 and elapsed < 75:
                         free = abs(target-d)
-                        goal = min(cap, math.sqrt(2*braking*free))
+                        goal = min(cap, math.sqrt(2*braking*free+(braking*dt)**2)-braking*dt)
                         speed += max(-decel*dt, min(accel*dt, goal-speed))
                         d += sign*min(free, speed*dt)
                         self.assertGreaterEqual((target-d)*sign, -.001)
                         elapsed += dt
                     self.assertAlmostEqual(d, target, delta=.5)
                     if obstruction is None:
-                        self.assertTrue(53 < elapsed < 62)
+                        self.assertTrue(49 < elapsed < 51)
 
 
 if __name__ == "__main__":
