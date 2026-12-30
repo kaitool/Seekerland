@@ -9,6 +9,70 @@ P = u.MaterialProperty
 
 
 def shader(paving, family="stone"):
+    if family == "interior":
+        # One draw section per existing glazing family. Project each surveyed
+        # opening into a shallow shop or a deeper room without tracing the world.
+        return """
+float2 pn = saturate(PaneUV);
+float scalePx = max(length(ddx(StoneUV)),length(ddy(StoneUV)));
+float nearDetail = 1.-smoothstep(.016,.078,scalePx);
+float litOpening = smoothstep(.17,.43,min(PaneSize.x,PaneSize.y));
+float seed = PaneColour.r;
+float retail = step(.5,PaneColour.g);
+float shade = step(.5,PaneColour.b);
+float rain = saturate(RainAmount);
+float dusk = saturate(Evening);
+float2 frameAxis = PaneAxis * rsqrt(max(.001,dot(PaneAxis,PaneAxis)));
+float2 outAxis = float2(-frameAxis.y,frameAxis.x);
+float incidence = saturate(abs(dot(Gaze.xy,outAxis)));
+float2 view = -float2(dot(Gaze.xy,frameAxis),Gaze.z)/max(.095,incidence);
+float2 sizeM = clamp(PaneSize,float2(.28,.32),float2(6.5,3.9));
+float2 atGlass = (pn-.5)*sizeM;
+float2 roomRadius = sizeM*.5 + lerp(float2(.52,.44),float2(.14,.13),retail);
+float roomDepth = lerp(2.45+1.1*seed,.76+.38*seed,retail);
+float2 dWalls = (roomRadius-sign(view)*atGlass)/max(abs(view),float2(.001,.001));
+float hit = min(roomDepth,min(dWalls.x,dWalls.y));
+float2 atWall = (atGlass+hit*view)/(2.*roomRadius)+.5;
+float rearWall = step(roomDepth-.002,hit);
+float wallSide = step(dWalls.x,dWalls.y)*(1.-rearWall);
+float timber = .58+.33*frac(5.21*seed);
+float2 interiorUV = float2(lerp(atWall.x,hit/roomDepth,wallSide),atWall.y);
+float3 paint = lerp(float3(.27,.261,.22),float3(.32,.233,.169),frac(2.41*seed));
+float3 room = paint*(.58+rearWall*.29-.32*(1.-wallSide-rearWall));
+float2 shelf = interiorUV*float2(6.,lerp(3.,5.,retail));
+float product = frac(dot(floor(shelf),float2(.391,.688))+seed);
+float board = 1.-smoothstep(.045,.091,frac(shelf.y));
+float bookSpine = smoothstep(.09,.14,frac(shelf.x))*(1.-smoothstep(.79,.83,frac(shelf.x)));
+float books = bookSpine*(1.-smoothstep(.28+.54*product,.38+.54*product,frac(shelf.y)));
+float furniture = saturate(retail+step(.56,seed))*rearWall*nearDetail;
+float3 goods = lerp(float3(.071,.11,.104),float3(.32,.099,.065),product);
+room = lerp(room,goods,books*furniture*.88);
+room = lerp(room,float3(.11,.059,.027)*timber,furniture*board);
+float2 curtain = (atGlass+.105*view)/sizeM+.5;
+float fold = .5+.5*sin(42.*curtain.x*sizeM.x+6.*seed+curtain.y*.3);
+float drape = smoothstep(.28-.18*seed,.33-.18*seed,abs(curtain.x-.5));
+float blind = smoothstep(.49+.44*seed,.51+.44*seed,curtain.y);
+float covering = (1.-retail)*saturate(blind*shade+.86*drape);
+room = lerp(room,lerp(float3(.23,.213,.176),float3(.46,.389,.256),fold),covering);
+float lightOn = lerp(step(.56,frac(seed*5.17)),step(.13,seed),retail);
+float3 glow = lerp(float3(1.,.612,.289),float3(.77,.87,1.),step(.85,seed));
+float lamp = 1.-smoothstep(.015,.059,length((atWall-float2(.5,.82))*float2(.58,1.5)));
+float2 margin = min(pn,1.-pn)*sizeM;
+float gasket = 1.-smoothstep(.008,.046+scalePx,min(margin.x,margin.y));
+float dirt = saturate(GrimeTex.r*.87+gasket*.13);
+float wetDrops = smoothstep(.24,.71,DropTex.r)*rain*nearDetail;
+float stain = dirt*(.37+gasket*.56+.37*(1.-smoothstep(.01,.19,margin.y)));
+float2 warp = .004*float2(sin(StoneUV.x*3.11),cos(StoneUV.y*2.54));
+float2 rim = clamp(float2(ddx(wetDrops),ddy(wetDrops)),-.24,.24);
+StoneNormal=normalize(float3(warp+.26*rim,1.));
+StoneAO=1.-.43*gasket;
+StoneRough=clamp(.091+.204*stain+.09*gasket-.029*rain+.071*wetDrops,.061,.49);
+float transmission = litOpening*(.41+.59*incidence)*(1.-.79*gasket)*(1.-.35*stain);
+float3 opaque = lerp(room*.29,float3(.027,.044,.059),.32+.33*shade);
+float3 haze = float3(.081,.091,.092)*(.24+.76*stain);
+Radiance=glow*(.03+.97*dusk)*lightOn*transmission*(room*1.52+lamp*1.3*rearWall*(1.-covering));
+return lerp(haze,opaque,transmission)*(.96-.38*dusk);
+"""
     # UV0 is measured in metres. Rotate each octave independently. Hash integer
     # lattice corners before interpolation so opposite signs share no pattern.
     field = """
@@ -597,8 +661,31 @@ def material(name, paving=False, family="stone"):
         inputs.append(('RiverPosition', node(u.MaterialExpressionWorldPosition, -960, 580)))
     if family == 'commons':
         inputs.append(('Canopy', prop(node(u.MaterialExpressionTextureCoordinate, -960, 380), coordinate_index=1)))
-    if family == 'shop':
+    if family in ('shop', 'interior'):
         inputs.append(('Gaze', node(u.MaterialExpressionCameraVectorWS, -960, 380)))
+    if family == 'interior':
+        inputs.append(('Evening', prop(node(u.MaterialExpressionScalarParameter, -960, 240),
+                                       parameter_name="Twilight", default_value=0.)))
+        for i, channel in enumerate(("PaneUV", "PaneAxis", "PaneSize"), start=1):
+            inputs.append((channel, prop(node(u.MaterialExpressionTextureCoordinate, -960, 400+i*126),
+                                         coordinate_index=i)))
+        inputs.append(('PaneColour', node(u.MaterialExpressionVertexColor, -960, 940)))
+        base = "/Game/AdvancedGlassPack/Textures/"
+        for key, stem, repeat, row in (("GrimeTex", "DirtMask/T_DirtMask_03", .51, 1120),
+                                        ("DropTex", "RainMask/T_RainDroplets_M", 1.27, 1380)):
+            asset = A.load_asset(base + stem)
+            if not isinstance(asset, u.Texture2D):
+                raise RuntimeError("Missing glazing mask " + stem)
+            scale = prop(node(u.MaterialExpressionConstant, -1560, row), r=repeat)
+            tiled = node(u.MaterialExpressionMultiply, -1370, row)
+            mode = u.MaterialSamplerType
+            source = mode.SAMPLERTYPE_COLOR if asset.get_editor_property("srgb") else mode.SAMPLERTYPE_LINEAR_COLOR
+            tex = prop(node(u.MaterialExpressionTextureSample, -1120, row), texture=asset, sampler_type=source)
+            if not (M.connect_material_expressions(uv, "", tiled, "A") and
+                    M.connect_material_expressions(scale, "", tiled, "B") and
+                    M.connect_material_expressions(tiled, "", tex, "Coordinates")):
+                raise RuntimeError("Cannot connect mask " + stem)
+            inputs.append((key, tex))
     if family == 'stripe':
         prop(mat, blend_mode=u.BlendMode.BLEND_MASKED, opacity_mask_clip_value=.5)
         inputs.append(('StrokeSides', prop(node(u.MaterialExpressionTextureCoordinate, -961, 350), coordinate_index=1)))
@@ -643,7 +730,7 @@ def material(name, paving=False, family="stone"):
         outputs.append(("PaintMask", T.CMOT_FLOAT1, P.MP_OPACITY_MASK))
     if family == "gasbell":
         outputs.append(("BellMetal", T.CMOT_FLOAT1, P.MP_METALLIC))
-    if family == "lamp":
+    if family in ("lamp","interior"):
         outputs.append(("Radiance", T.CMOT_FLOAT3, P.MP_EMISSIVE_COLOR))
     graph = prop(node(u.MaterialExpressionCustom, -480, -90),
                  description=name, code=shader(paving, family), output_type=T.CMOT_FLOAT3,
@@ -703,6 +790,7 @@ def surfaces():
     material('M_BernTrottoir', family='footway')
     material('M_BernGassen', family='gasse')
     material('M_BernMarkierung', family='stripe')
+    material('M_BernFenstertiefe', family='interior')
     material('M_BernVorplatz', family='forecourt')
     material('M_BernHallenboden', family='hallfloor')
     material('M_BernShop', family='shop')

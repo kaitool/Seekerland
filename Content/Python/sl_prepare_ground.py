@@ -27,6 +27,9 @@ if footway.get_name() != "M_BernTrottoir_V3":
 paving = material("M_BernGassen", family="gasse")
 if paving.get_name() != "M_BernGassen_V3":
     raise RuntimeError("Unexpected cobblestone finish")
+windows = material("M_BernFenstertiefe", family="interior")
+if windows.get_name() != "M_BernFenstertiefe_V3":
+    raise RuntimeError("Unexpected window finish")
 bell = material("M_BernGaskessel", family="gasbell")
 if bell.get_name() != "M_BernGaskessel_V3":
     raise RuntimeError("Unexpected Gaskessel finish")

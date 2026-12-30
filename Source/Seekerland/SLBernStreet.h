@@ -63,6 +63,13 @@ struct FBuilder
 #include "SLLanggasse.inl"
 #include "SLOstblick.inl"
 #include "SLKaWeDe.inl"
+#include "SLBrunngasse.inl"
+#include "SLMatteTurnhalle.inl"
+#include "SLFalkenplatz.inl"
+#include "SLSpital34.inl"
+#include "SLMatteSchule.inl"
+#include "SLSitemWest.inl"
+#include "SLKraftwerkMatte.inl"
 #include "SLSchifflaube.inl"
 #include "SLTychGelaender.inl"
 #include "SLLandoltBlock.inl"
@@ -14281,6 +14288,13 @@ inline void Build(AGameStateBase* Clock, UMaterialInterface* Paving)
         { FBuilder Eglise; Eglise.Share(B); Eglise.FranzoesischeKirche(); Eglise.Commit(StoneMat,Master,37500.f); }
         { FBuilder Ost; Ost.Share(B); Ost.Ostblick(); Ost.Commit(StoneMat,Master,18000.f); }
         { FBuilder Bad; Bad.Share(B); Bad.KaWeDe(); Bad.Commit(StoneMat,Master,22500.f); }
+        { FBuilder Zone; Zone.Share(B); Zone.Brunngasse(); Zone.Commit(StoneMat,Master,20300.f); }
+        { FBuilder Zone; Zone.Share(B); Zone.MatteTurnhalle(); Zone.Commit(StoneMat,Master,21100.f); }
+        { FBuilder Zone; Zone.Share(B); Zone.Falkenplatz(); Zone.Commit(StoneMat,Master,25400.f); }
+        { FBuilder Zone; Zone.Share(B); Zone.Spital34(); Zone.Commit(StoneMat,Master,19800.f); }
+        { FBuilder Zone; Zone.Share(B); Zone.MatteSchule(); Zone.Commit(StoneMat,Master,30000.f); }
+        { FBuilder Zone; Zone.Share(B); Zone.SitemWest(); Zone.Commit(StoneMat,Master,26400.f); }
+        { FBuilder Zone; Zone.Share(B); Zone.KraftwerkMatte(); Zone.Commit(StoneMat,Master,24400.f); }
         { FBuilder Zone; Zone.Share(B); Zone.Schifflaube(); Zone.Commit(StoneMat,Master,24600.f); }
         { FBuilder Zone; Zone.Share(B); Zone.TychGelaender(); Zone.Commit(StoneMat,Master,26600.f); }
         { FBuilder Zone; Zone.Share(B); Zone.LandoltBlock(); Zone.Commit(StoneMat,Master,24800.f); }

@@ -29,13 +29,20 @@ namespace SLRegion
     // Local Fab material dependencies are optional. A streamed-out cell cannot receive late marks.
     inline const TCHAR* InstalledPatina(const TCHAR* Short){
         // Native site palette. Use only the material instances referenced by this map.
+        if(FCString::Strcmp(Short,TEXT("ChalkHopscotch_02"))==0)return TEXT("/Game/CityDecalPack/Materials/Sidewalk/MI_Decal_Sidewalk_ChalkHopscotch_02");
+        if(FCString::Strcmp(Short,TEXT("CoffeeStain_01"))==0)return TEXT("/Game/CityDecalPack/Materials/Sidewalk/MI_Decal_Sidewalk_CoffeeStain_01");
         if(FCString::Strcmp(Short,TEXT("CoffeeStain_02"))==0)return TEXT("/Game/CityDecalPack/Materials/Sidewalk/MI_Decal_Sidewalk_CoffeeStain_02");
+        if(FCString::Strcmp(Short,TEXT("CoffeeStain_03"))==0)return TEXT("/Game/CityDecalPack/Materials/Sidewalk/MI_Decal_Sidewalk_CoffeeStain_03");
         if(FCString::Strcmp(Short,TEXT("ConcreteCrack_01"))==0)return TEXT("/Game/CityDecalPack/Materials/Sidewalk/MI_Decal_Sidewalk_ConcreteCrack_01");
         if(FCString::Strcmp(Short,TEXT("ConcreteCrack_02"))==0)return TEXT("/Game/CityDecalPack/Materials/Sidewalk/MI_Decal_Sidewalk_ConcreteCrack_02");
         if(FCString::Strcmp(Short,TEXT("DrainChannel_02"))==0)return TEXT("/Game/CityDecalPack/Materials/Utility/MI_Decal_Utility_DrainChannel_02");
+        if(FCString::Strcmp(Short,TEXT("DrainChannel_03"))==0)return TEXT("/Game/CityDecalPack/Materials/Utility/MI_Decal_Utility_DrainChannel_03");
         if(FCString::Strcmp(Short,TEXT("FlyerTearTabs_01"))==0)return TEXT("/Game/CityDecalPack/Materials/Wall/MI_Decal_Wall_FlyerTearTabs_01");
+        if(FCString::Strcmp(Short,TEXT("GumStains_02"))==0)return TEXT("/Game/CityDecalPack/Materials/Sidewalk/MI_Decal_Sidewalk_GumStains_02");
         if(FCString::Strcmp(Short,TEXT("GumStains_03"))==0)return TEXT("/Game/CityDecalPack/Materials/Sidewalk/MI_Decal_Sidewalk_GumStains_03");
         if(FCString::Strcmp(Short,TEXT("LeafPile_01"))==0)return TEXT("/Game/CityDecalPack/Materials/Sidewalk/MI_Decal_Sidewalk_LeafPile_01");
+        if(FCString::Strcmp(Short,TEXT("LeafPile_02"))==0)return TEXT("/Game/CityDecalPack/Materials/Sidewalk/MI_Decal_Sidewalk_LeafPile_02");
+        if(FCString::Strcmp(Short,TEXT("LeafPile_03"))==0)return TEXT("/Game/CityDecalPack/Materials/Sidewalk/MI_Decal_Sidewalk_LeafPile_03");
         if(FCString::Strcmp(Short,TEXT("LeafScatter_01"))==0)return TEXT("/Game/CityDecalPack/Materials/Sidewalk/MI_Decal_Sidewalk_LeafScatter_01");
         if(FCString::Strcmp(Short,TEXT("LeafScatter_02"))==0)return TEXT("/Game/CityDecalPack/Materials/Sidewalk/MI_Decal_Sidewalk_LeafScatter_02");
         if(FCString::Strcmp(Short,TEXT("LeafScatter_03"))==0)return TEXT("/Game/CityDecalPack/Materials/Sidewalk/MI_Decal_Sidewalk_LeafScatter_03");
@@ -44,6 +51,8 @@ namespace SLRegion
         if(FCString::Strcmp(Short,TEXT("ManholeRound_03"))==0)return TEXT("/Game/CityDecalPack/Materials/Utility/MI_Decal_Utility_ManholeRound_03");
         if(FCString::Strcmp(Short,TEXT("MudSplash_02"))==0)return TEXT("/Game/CityDecalPack/Materials/Sidewalk/MI_Decal_Sidewalk_MudSplash_02");
         if(FCString::Strcmp(Short,TEXT("PaperLitter_02"))==0)return TEXT("/Game/CityDecalPack/Materials/Sidewalk/MI_Decal_Sidewalk_PaperLitter_02");
+        if(FCString::Strcmp(Short,TEXT("PaverCracked_01"))==0)return TEXT("/Game/CityDecalPack/Materials/Sidewalk/MI_Decal_Sidewalk_PaverCracked_01");
+        if(FCString::Strcmp(Short,TEXT("PaverCracked_02"))==0)return TEXT("/Game/CityDecalPack/Materials/Sidewalk/MI_Decal_Sidewalk_PaverCracked_02");
         if(FCString::Strcmp(Short,TEXT("PaverCracked_03"))==0)return TEXT("/Game/CityDecalPack/Materials/Sidewalk/MI_Decal_Sidewalk_PaverCracked_03");
         if(FCString::Strcmp(Short,TEXT("PlasterPeelBrickM_01"))==0)return TEXT("/Game/CityDecalPack/Materials/Wall/MI_Decal_Wall_PlasterPeelBrickM_01");
         if(FCString::Strcmp(Short,TEXT("PlasterPeelBrickM_02"))==0)return TEXT("/Game/CityDecalPack/Materials/Wall/MI_Decal_Wall_PlasterPeelBrickM_02");
@@ -263,12 +272,14 @@ inline const FVector Seats[]={
     {-159831,50212,2462},
     {-159207,49554,2472},
     {45253,-32927,366.45},
-    {-38447,69410,2168.07},{-38134,68299,2172.24}
+    {-38447,69410,2168.07},{-38134,68299,2172.24},
+    {-123192,-46292,6169.48},{-123295,-46401,6167.47},{-123424,-46554,6167.0}
 };
 inline double SeatFacing(int Seat){
     constexpr double TreeYaw[]={130.02864,40.02864,-94.97136,-4.97136,130.02864,-139.97136,-49.97136,40.02864};
-    static_assert(UE_ARRAY_COUNT(TreeYaw)+46==UE_ARRAY_COUNT(Seats));
+    static_assert(UE_ARRAY_COUNT(TreeYaw)+49==UE_ARRAY_COUNT(Seats));
     constexpr double LocalYaw39[]={130.1326,130.1326,130.1326,-158,-158,-158,-13,-13,-13,-13,-13,98,-130.01};
+    if(Seat>=54 && Seat<=56)return -41.5;
     if(Seat==52 || Seat==53)return 15.739;
     if(Seat>=39 && Seat<52)return LocalYaw39[Seat-39];
     if(Seat==37 || Seat==38)return 118.351;
@@ -334,7 +345,7 @@ struct FGrid
     TWeakObjectPtr<UMaterialInterface> Materials[3];
     // Road sections may all be streamed out at the same time. The transient
     // shared wetness instance has no world outer and lives with this grid.
-    TStrongObjectPtr<UMaterialInterface> CarriageFinish,MarkingFinish,FootwayFinish,SettsFinish;
+    TStrongObjectPtr<UMaterialInterface> CarriageFinish,MarkingFinish,FootwayFinish,SettsFinish,PaneFinish;
     // The loaded sections own their materials. Let the weak cache expire with them.
     TWeakObjectPtr<UMaterialInterface> FacadeFinish[13];
     double NextDistantWorkAt=0.;
@@ -750,11 +761,21 @@ struct FGrid
             const FVector Axis=(Q1-Q0).GetSafeNormal(),Normal=((Q3-Q0)^Axis).GetSafeNormal();
             if(Normal.IsNearlyZero())return;
             const FVector Across=Normal^Axis;
+            const bool Glazed=(Id==0 || Id==4) && FMath::Abs(Normal.Z)<.04;
+            int CornerId=0;
+            const FVector2D Opening=Glazed?FVector2D(FVector::Dist(Q0,Q1)*.01,FVector::Dist(Q0,Q3)*.01):FVector2D::ZeroVector;
             for(const FVector& Corner:{Q0,Q1,Q2,Q3}){
                 auto& Vertex=R.ProcVertexBuffer.AddDefaulted_GetRef();
                 Vertex.Position=Corner; Vertex.Normal=Normal;
                 Vertex.Tangent=FProcMeshTangent(Axis,false);
                 Vertex.UV0=FVector2D(.01*(Corner|Axis),.01*(Corner|Across));
+                if(Glazed){
+                    Vertex.UV1=FVector2D(CornerId==1 || CornerId==2?1.:0.,CornerId>=2?1.:0.);
+                    Vertex.UV2=FVector2D(Axis.X,Axis.Y);
+                    Vertex.UV3=Opening;
+                    Vertex.Color=FColor(123,0,Id==4?255:0,255);
+                    ++CornerId;
+                }
                 R.SectionLocalBox+=Corner;
             }
             R.ProcIndexBuffer.Append({H,H+1,H+2,H,H+2,H+3});++Total;
@@ -889,6 +910,13 @@ struct FGrid
 #define SL_QUARTIER_TRIM
 #include "SLQuartiere.inl"
 #include "SLGurtenbahn.inl"
+#include "SLBrunngasse.inl"
+#include "SLMatteTurnhalle.inl"
+#include "SLFalkenplatz.inl"
+#include "SLSpital34.inl"
+#include "SLMatteSchule.inl"
+#include "SLSitemWest.inl"
+#include "SLKraftwerkMatte.inl"
 #include "SLSchifflaube.inl"
 #include "SLLandoltBlock.inl"
 #include "SLKloesterli.inl"
@@ -1301,7 +1329,17 @@ struct FGrid
                     uint32 Room=(uint32(Style+1)*0x9e3779b9u) ^ (uint32(I/2+1)*0x85ebca6bu) ^ (uint32(F+1)*0xc2b2ae35u);
                     Room^=Room>>16; Room*=0x7feb352du; Room^=Room>>15;
                     const int Glazing=(!Shop && (Room%11u+uint32(I&1))%11u<4u)?4:0;
+                    const int32 BeforePane=Panels[Glazing].ProcVertexBuffer.Num();
                     Strip(Door?(Rich && Style%4==0?7:2):Glazing,4,L,R,Lo,Hi);
+                    if(!Door && Panels[Glazing].ProcVertexBuffer.Num()==BeforePane+4){
+                        auto& Corners0=Panels[Glazing].ProcVertexBuffer;
+                        // Neighbouring pairs share furniture and light. Include the surveyed wall
+                        // position so a matching bay count never synchronises an entire street.
+                        const uint32 Mix=Room ^ (uint32(FMath::RoundToInt32(Site.X))*73856093u)
+                                              ^ (uint32(FMath::RoundToInt32(Site.Y))*19349663u);
+                        const FColor Profile(uint8(Mix>>9),Shop?255:0,Glazing==4?255:0,255);
+                        for(int J0=0;J0<4;++J0)Corners0[BeforePane+J0].Color=Profile;
+                    }
                     Strip(1,7,C-2.5,C+2.5,Lo,Hi);
                     Strip(1,8,L,R,Hi-51,Hi-45);
                     if(Door)Strip(0,9,L+5,R-5,Hi-44,Hi-5);
@@ -1428,7 +1466,7 @@ struct FGrid
             if(Only>=0 && Only!=I)continue;
             auto& R=Panels[I]; if(R.ProcIndexBuffer.IsEmpty())continue;
             const FString Path=FString::Printf(TEXT("/Game/Seekerland/Materials/M_Bern%s_V3.M_Bern%s_V3"),Names[I],Names[I]);
-            UMaterialInterface* Mat=FacadeFinish[I].Get();
+            UMaterialInterface* Mat=(I==0 || I==4) && Usable(PaneFinish.Get()) ? PaneFinish.Get() : FacadeFinish[I].Get();
             if(!Mat){
                 const TCHAR* Library=I==6?TEXT("/Game/MetalMat/Materials/MI_MetallMat_Inst8.MI_MetallMat_Inst8"):
                     I==7?TEXT("/Game/MeshRift_CW_MaterialPackSample/Materials/Instances/MI_Chiselled_Smooth_Damaged.MI_Chiselled_Smooth_Damaged"):
@@ -1907,49 +1945,24 @@ struct FGrid
         }
         return false;
     }
-    static bool PaintCell(int32 X,int32 Y){
-        if((X==-50400 || X==-37800) && Y==63000)return true;
-        if(Y==-50400 && (X==-75600 || X==-63000))return true;
-        if(X==37800 && Y==-37800)return true;
-        if(X==-151200 && (Y==-12600 || Y==0))return true;
-        if((X==-100800 && (Y==100800 || Y==113400)) || (X==-88200 && Y==113400))return true;
-        if(Y==-50400 && (X==-113400 || X==-100800))return true;
-        if((X==-50400 || X==-37800) && (Y==113400 || Y==126000))return true;
-        if(X>=-113400 && X<=25200 && Y>=-37800 && Y<=0)return true;
-        for(const auto& Road:DistrictRoads())if(Road.Near(X+6300.,Y+6300.,6790.))return true;
-        return false;
-    }
-    // Anchor sparse wear to the owning cell. No collision, ticking or work on a dedicated server.
-    void RoadWear(UProceduralMeshComponent* Mesh,int32 X,int32 Y){
-        auto* Host=Mesh->GetOwner();
-        auto Owns=[&](double E,double S){return E>=X && E<X+12600 && S>=Y && S<Y+12600;};
-        struct FScrap { double E,S,H,Yaw,Nx,Ny,K; };
-        static constexpr FScrap Scraps[]={
-            {-9500,52475,3039.24,79.643,-.0267,-.0150,.37},
-            {-18815,187705,5100.52,28.032,.0067,0,.42},
-            {-116607,8301,3577.35,-177.397,-.0283,.0417,.34},
-            {-79055,1344,4122.57,-12.680,-.0042,.0248,.40},
-            {-157443,59608,2431.5,74.713,-.0485,-.0206,.38}};
-        for(const auto& M:Scraps){
-            if(!Owns(M.E,M.S))continue;
-            auto* Paper=LoadObject<UStaticMesh>(nullptr,TEXT("/Game/dumpsters/Meshes/SM_papers.SM_papers"),nullptr,LOAD_NoWarn|LOAD_Quiet);
-            if(!Paper || !Usable(Paper->GetMaterial(0)))continue;
-            const FQuat R=FRotationMatrix::MakeFromZY(FVector(M.Nx,M.Ny,1.),FRotator(0,M.Yaw,0).Vector()).ToQuat();
-            auto* I=NewObject<UStaticMeshComponent>(Host);
-            Host->AddInstanceComponent(I);I->SetupAttachment(Mesh);
-            I->SetMobility(EComponentMobility::Static);I->SetStaticMesh(Paper);
-            I->SetCollisionEnabled(ECollisionEnabled::NoCollision);I->SetCanEverAffectNavigation(false);
-            I->SetGenerateOverlapEvents(false);I->SetCastShadow(false);
-            I->SetCullDistance(2900.f);
-            I->SetRelativeTransform(FTransform(R,FVector(M.E-X,M.S-Y,M.H)-R.RotateVector(Paper->GetBounds().Origin*M.K),FVector(M.K)));
-            I->RegisterComponent();
-        }
-        auto* Base=Mesh->GetProcMeshSection(0); if(!Base)return;
-        FCollisionQueryParams Ray; Ray.bTraceComplex=true; Ray.bReturnFaceIndex=true;
+    struct FPavementSite { double E,S,H,Yaw; const TCHAR* Key; int W,L; };
+    static TConstArrayView<FPavementSite> PavementSites(){
         // Author these once in survey coordinates. Each shoe-sized receiver
         // follows its own triangle, never a passing car, pedestrian or kerb.
-        struct FPavementSite { double E,S,H,Yaw; const TCHAR* Key; int W,L; };
         static constexpr FPavementSite Sites[]={
+            // Arcades, school forecourt, restaurant approaches and garden walls
+            {-75110,-15896,4160.8,-13,TEXT("GumStains_02"),59,45},
+            {30793,-3680,-18.42,-31,TEXT("ChalkHopscotch_02"),161,84},
+            {-88443,118080,1904,65,TEXT("PaverCracked_02"),78,61},
+            {-163008,117027,4899.36,5,TEXT("LeafPile_02"),73,58},
+            {-154929,-42786,5944.03,46,TEXT("LeafPile_03"),64,52},
+            {-149344,-31173,4456.47,-32,TEXT("LeafScatter_03"),83,74},
+            {-11552,33411,3060.85,16,TEXT("CoffeeStain_03"),38,38},
+            {-93300,-10577,4223.27,-13,TEXT("DrainChannel_03"),80,23},
+            {-92062,13903,3687.28,31,TEXT("PaverCracked_01"),75,65},
+            {-38956,-3254,4190.22,0,TEXT("RustRing_01"),31,31},
+            {-116728,110513,3064.47,-7,TEXT("CoffeeStain_01"),39,38},
+            {-67011,-49605,3525.03,-36,TEXT("GumStains_03"),52,47},
             // Tychweg
             {16690,3840,40,-16,TEXT("PaverCracked_03"),86,67},
             {20985,2200,29.18,-35,TEXT("RustRing_01"),37,37},
@@ -2038,7 +2051,54 @@ struct FGrid
             // DalmaziWest
             {-50146,20492,316.56,32,TEXT("PaverCracked_03"),63,55},
         };
-        for(const auto& Site:Sites){
+        return MakeArrayView(Sites);
+    }
+    static bool HasPatina(int32 X,int32 Y){
+        for(const auto& Mark:PavementSites())
+            if(Mark.E>=X && Mark.E<X+12600 && Mark.S>=Y && Mark.S<Y+12600)return true;
+        return false;
+    }
+    static bool PaintCell(int32 X,int32 Y){
+        if(Y==-12600 && (X==-201600 || X==-189000))return true;
+        if((X==-50400 || X==-37800) && Y==63000)return true;
+        if(Y==-50400 && (X==-75600 || X==-63000 || X==-126000))return true;
+        if(X==37800 && Y==-37800)return true;
+        if(X==-151200 && (Y==-12600 || Y==0))return true;
+        if((X==-100800 && (Y==100800 || Y==113400)) || (X==-88200 && Y==113400))return true;
+        if(Y==-50400 && (X==-113400 || X==-100800))return true;
+        if((X==-50400 || X==-37800) && (Y==113400 || Y==126000))return true;
+        if(X>=-113400 && X<=25200 && Y>=-37800 && Y<=0)return true;
+        for(const auto& Road:DistrictRoads())if(Road.Near(X+6300.,Y+6300.,6790.))return true;
+        return false;
+    }
+    // Anchor sparse wear to the owning cell. No collision, ticking or work on a dedicated server.
+    void RoadWear(UProceduralMeshComponent* Mesh,int32 X,int32 Y){
+        auto* Host=Mesh->GetOwner();
+        auto Owns=[&](double E,double S){return E>=X && E<X+12600 && S>=Y && S<Y+12600;};
+        struct FScrap { double E,S,H,Yaw,Nx,Ny,K; };
+        static constexpr FScrap Scraps[]={
+            {-9500,52475,3039.24,79.643,-.0267,-.0150,.37},
+            {-18815,187705,5100.52,28.032,.0067,0,.42},
+            {-116607,8301,3577.35,-177.397,-.0283,.0417,.34},
+            {-79055,1344,4122.57,-12.680,-.0042,.0248,.40},
+            {-157443,59608,2431.5,74.713,-.0485,-.0206,.38}};
+        for(const auto& M:Scraps){
+            if(!Owns(M.E,M.S))continue;
+            auto* Paper=LoadObject<UStaticMesh>(nullptr,TEXT("/Game/dumpsters/Meshes/SM_papers.SM_papers"),nullptr,LOAD_NoWarn|LOAD_Quiet);
+            if(!Paper || !Usable(Paper->GetMaterial(0)))continue;
+            const FQuat R=FRotationMatrix::MakeFromZY(FVector(M.Nx,M.Ny,1.),FRotator(0,M.Yaw,0).Vector()).ToQuat();
+            auto* I=NewObject<UStaticMeshComponent>(Host);
+            Host->AddInstanceComponent(I);I->SetupAttachment(Mesh);
+            I->SetMobility(EComponentMobility::Static);I->SetStaticMesh(Paper);
+            I->SetCollisionEnabled(ECollisionEnabled::NoCollision);I->SetCanEverAffectNavigation(false);
+            I->SetGenerateOverlapEvents(false);I->SetCastShadow(false);
+            I->SetCullDistance(2900.f);
+            I->SetRelativeTransform(FTransform(R,FVector(M.E-X,M.S-Y,M.H)-R.RotateVector(Paper->GetBounds().Origin*M.K),FVector(M.K)));
+            I->RegisterComponent();
+        }
+        auto* Base=Mesh->GetProcMeshSection(0); if(!Base)return;
+        FCollisionQueryParams Ray; Ray.bTraceComplex=true; Ray.bReturnFaceIndex=true;
+        for(const auto& Site:PavementSites()){
             if(!Owns(Site.E,Site.S))continue;
             FHitResult Hit;
             const FVector Q(Site.E,Site.S,Site.H);
@@ -2137,7 +2197,9 @@ struct FGrid
     static void ShapeLines(FInkSlots& Marks,const TArray<FVector>& P,const TArray<int32>& Tris,int32 X,int32 Y)
     {
         auto Segment=[&](FVector Start,FVector End,int Mode,double Entry=0.,double Exit=0.,const FDistrictRoad* Road=nullptr){
-            const double Border=Mode==0?14000.:Mode==618?4420.:1450.;
+            // Bounds include the whole sports ground and the north return of the arcade.
+            const bool BroadCourt=Mode>=709 && Mode<=712;
+            const double Border=Mode==0?14000.:Mode==618?4420.:BroadCourt?4100.:(Mode==690 || Mode==691)?1670.:1450.;
             if(FMath::Min(Start.X,End.X)>X+12600.+Border || FMath::Max(Start.X,End.X)<X-Border ||
                FMath::Min(Start.Y,End.Y)>Y+12600.+Border || FMath::Max(Start.Y,End.Y)<Y-Border) return;
             const double Len=FVector::Dist2D(Start,End);
@@ -2150,7 +2212,9 @@ struct FGrid
                 if(Mode==605 && (Hi< -66. || Lo>66. || R< -18. || L>Len+18.))continue;
                 if(Mode==682){
                     if(R< -2900 || L>1810 || Hi<100 || Lo>3130)continue;
-                }else if(Mode && (R< -520 || L>Len+520 || Hi<(Mode==618?-4420.:-1380.) || Lo>1380)) continue;
+                }else if(BroadCourt){
+                    if(R< -1300 || L>Len+1300 || Hi< -3700 || Lo>3700)continue;
+                }else if(Mode && (R< -520 || L>Len+520 || Hi<(Mode==618?-4420.:-1380.) || Lo>((Mode==690 || Mode==691)?1670.:1380.))) continue;
                 if(Road){
                     const double Margin=Road->Route.GetData()==MarziliUfer?48.:Mode==34 && Start.X<=-177700.?558.:8.;
                     if(R< -120. || L>Len+120. || Hi< -Road->Outer-Margin || Lo>Road->Outer+Margin)continue;
@@ -2183,7 +2247,11 @@ struct FGrid
                 const double Levels[]={2.9,1.7,2.65,.78,1.63,1.55,1.10,1.70,.98,1.21,1.17,1.04,.78};
                 static_assert(UE_ARRAY_COUNT(Levels)==UE_ARRAY_COUNT(Marks));
                 // Side streets pass underneath the continuous tram surface at a junction.
-                const double Bias=Mode==689?-.05:Mode==688?.21:Mode==687?-.12:Mode==684?.10:Mode==685?-.21:Mode==686?.33:
+                // Keep asphalt patches over the existing paving at the west entrance.
+                // The narrow stone quoin and drainage strips need a positive reveal.
+                const double Bias=Mode==707?(Ink==3?.42:.02):Mode==708?.16:
+                    (Mode==690 || Mode==691 || Mode==692) && Ink==8?.49:
+                    Mode==690?.16:Mode==691?.05:Mode==692?.26:Mode==689?-.05:Mode==688?.21:Mode==687?-.12:Mode==684?.10:Mode==685?-.21:Mode==686?.33:
                     Mode==680?.10:Mode==681?.17:Mode==45 && Ink==3?-.16:Mode==46 && Ink==3?-.28:Mode==44?.13:Mode==3 && Ink==3?-.19:Mode==607?-.36:Mode==43?.41:Mode==40?-.29:Mode==41?.22:Mode==39?-.46:Mode==606?-.38:Mode==605?.39:(Mode>=91 && Mode<=97)?-.07-.027*(Mode-91):Mode==37?.58:Mode==36?-.17:Mode==35?.38:(Mode==32 || Mode==604)?-.31:(Mode==28 && Start.Y<9000.)?.32:Mode==31?.45:Mode==15 || Mode==17 || Mode==25 || Mode==28 || Mode==33?.64:Mode==18?.27:Mode==20 || Mode==22?-.26:Mode==13?.34:0.;
                 for(const auto& Q:Polygon){
                     Batch.Points.Add(BasePoint+Dir*Q.X+Across*Q.Y+FVector(0,0,Q.Z+Levels[Ink]+Bias));
@@ -2658,6 +2726,33 @@ struct FGrid
                 if(Start.X==18950.)BlueZone(-696.,2,258.);
                 continue;
             }
+            if(Mode==690 || Mode==691){
+                // Front courts, set-back entrances and the ends of both schools.
+                // Positive transverse coordinates are behind the north facade.
+                const bool Gross=Mode==690;
+                const double L0=Gross?813.:641.,R0=L0+(Gross?2638.:1987.);
+                const double Depth=Gross?1502.:1087.;
+                const double D0=Gross?-693.:-641.;
+                Paint(6,L0,R0,D0,32.);
+                Paint(6,0,L0,D0,Depth+104.);
+                Paint(6,R0,Len,D0,Depth+104.);
+                Paint(7,L0+23.,R0-23.,-312.,-301.);
+                for(double P0=L0+92;P0<R0-62;P0+=366.)Paint(1,P0,P0+32,-310,-304);
+                // Quoin strips read as borders without raising the collision mesh.
+                Paint(8,L0-49.,L0-13.,0.,Depth);
+                Paint(8,R0+13.,R0+49.,0.,Depth);
+                if(!Gross)Paint(6,L0+411.,R0-411.,Depth-28.,Depth+369.);
+                continue;
+            }
+            if(Mode==692){
+                // Generator forebay. Leave the diagonal corner of the footbridge open.
+                Paint(6,0,Len,405.,1336.);
+                Paint(7,711,Len-72.,444.,460.);
+                for(double W0=750;W0<Len-96;W0+=203.)Paint(1,W0,W0+26,445,459);
+                Paint(8,106.,601.,611.,659.);
+                Paint(8,520.,585.,659.,1336.);
+                continue;
+            }
             if(Mode==689){
                 Paint(6,0,Len,-424,424);
                 Paint(7,0,Len,-334,-324);
@@ -2773,6 +2868,15 @@ struct FGrid
             if(Mode==608){DZAareBelag(Paint,Len,L,R,Lo,Hi);continue;}
             if(Mode==609){DZWestBelag(Paint,Len,L,R,Lo,Hi);continue;}
                 if(Mode==606){Paint(8,0,Len,0,1060);continue;}
+#define SL_ZMK_PAVING
+#include "SLSitemWest.inl"
+#undef SL_ZMK_PAVING
+#define SL_FALKEN_PAVING
+#include "SLFalkenplatz.inl"
+#undef SL_FALKEN_PAVING
+#define SL_MATTE_PLAYGROUND
+#include "SLMatteTurnhalle.inl"
+#undef SL_MATTE_PLAYGROUND
             if(Mode==604){
                 // Freiburgstrasse forecourt, cycle lane and tactile guidance under the arcade.
                 Paint(8,0,2320,-350,1360);
@@ -3100,6 +3204,16 @@ struct FGrid
                 Corridor(Badgasse,685);
             }
             if((X==0 || X==12600) && Y==0)Corridor(Aare::TychQuay,686);
+            if((X==12600 || X==25200) && (Y==-12600 || Y==0)){
+                const FVector Gross(27086,-960,0),Klein(23504,1053,0);
+                const FVector U1=FVector(2202,-1453,0).GetSafeNormal2D(),U2=FVector(1656,-1098,0).GetSafeNormal2D();
+                Segment(Gross-U1*813.,Gross+U1*3952.,690);
+                Segment(Klein-U2*641.,Klein+U2*2784.,691);
+            }
+            if(X==25200 && (Y==-12600 || Y==0)){
+                const FVector Kante(36193,1251,0),U=FVector(-1624,1199,0).GetSafeNormal2D();
+                Segment(Kante-U*212.,Kante+U*2426.,692);
+            }
             if((X==12600 || X==25200) && (Y==0 || Y==-12600)){
                 const FVector Schulweg[]={{20710,2487,0},{21500,1820,0},{22120,981,0},{22850,301,0},
                     {24250,-704,0},{26520,-2214,0},{28251,-3374,0},{29688,-4338,0}};
@@ -3128,7 +3242,17 @@ struct FGrid
             Corridor(ZytTor,94);Corridor(ZytNord,95);Corridor(KaeHof,96);Corridor(KaeGasse,97);
             Corridor(Alley1,7);Corridor(Alley2,7);Corridor(Alley3,98);Corridor(Alley4,7);
             Segment(FVector(4205,-22671,0),FVector(4955,-16758,0),32);
+#define SL_FALKEN_COURTS
+#include "SLFalkenplatz.inl"
+#undef SL_FALKEN_COURTS
+#define SL_MATTE_COURTS
+#include "SLMatteTurnhalle.inl"
+#undef SL_MATTE_COURTS
             Segment(FVector(-180087,-14732,0),FVector(-187629,-11328,0),604);
+            if(Y==-12600 && (X==-201600 || X==-189000)){
+                Segment(FVector(-188385,-10980,0),FVector(-193304,-8752,0),707);
+                Segment(FVector(-192269,-9221,0),FVector(-189856,-3892,0),708);
+            }
             Corridor(Alley5,8);Corridor(Alley6,9);Corridor(Alley7,10);
             Corridor(TramRoute,1); Corridor(RoadRoute,2);
             for(const auto& Road:DistrictRoads())if(Road.Near(X+6300.,Y+6300.,6790.))Corridor(Road.Route,Road.Mode,&Road);
@@ -3747,6 +3871,11 @@ struct FGrid
 #define SL_QUARTIER_PORTAL
 #include "SLQuartiere.inl"
 #include "SLGurtenbahn.inl"
+#include "SLBrunngasse.inl"
+#include "SLFalkenplatz.inl"
+#include "SLSpital34.inl"
+#include "SLSitemWest.inl"
+#include "SLKraftwerkMatte.inl"
 #include "SLSchifflaube.inl"
 #include "SLKloesterli.inl"
 #include "SLBundesarchiv.inl"
@@ -4376,7 +4505,8 @@ struct FGrid
         Mesh->FinishBernCollision({0,1,2,6,7,24,25,31});
         Mesh->SetCanEverAffectNavigation(false);
         Mesh->RegisterComponent();
-        if(bPaint && World->GetNetMode()!=NM_DedicatedServer)RoadWear(Mesh,X,Y);
+        if(FApp::CanEverRender() && World->GetNetMode()!=NM_DedicatedServer && (bPaint || HasPatina(X,Y)))
+            RoadWear(Mesh,X,Y);
         if(C.bCore || C.bLandmark) DetailCell(C);
         return true;
     }
@@ -4488,7 +4618,8 @@ inline bool Focus(UWorld* W,const FVector& P)
 inline bool BuildBern(UWorld* World, UMaterialInterface* Terrain = nullptr,
                       UMaterialInterface* Roof = nullptr, UMaterialInterface* Wall = nullptr,
                       UMaterialInterface* StreetFinish = nullptr, UMaterialInterface* StripeFinish = nullptr,
-                      UMaterialInterface* Footway = nullptr, UMaterialInterface* Setts = nullptr)
+                      UMaterialInterface* Footway = nullptr, UMaterialInterface* Setts = nullptr,
+                      UMaterialInterface* Panes = nullptr)
 {
     if(!World) return false;
     auto Grid=MakeShared<SLRegion::FGrid>();
@@ -4498,6 +4629,7 @@ inline bool BuildBern(UWorld* World, UMaterialInterface* Terrain = nullptr,
     Grid->MarkingFinish.Reset(StripeFinish);
     Grid->FootwayFinish.Reset(Footway);
     Grid->SettsFinish.Reset(Setts);
+    Grid->PaneFinish.Reset(Panes);
     const FString Folder=FPaths::ProjectContentDir()/TEXT("Geo/Bern");
     const bool Regional=FPaths::FileExists(Folder/TEXT("region.bin"));
     if(Regional) Grid->ReadCanopy(Folder);

@@ -17,7 +17,7 @@ namespace SLWeather
 {
 struct FSurveyBindings
 {
-    TWeakObjectPtr<UMaterialInstanceDynamic> Soil, Roof, Stone, Street, Marking, Walk, Setts;
+    TWeakObjectPtr<UMaterialInstanceDynamic> Soil, Roof, Stone, Street, Marking, Walk, Setts, Panes;
     TWeakObjectPtr<UDirectionalLightComponent> Sun;
     TWeakObjectPtr<USkyLightComponent> Sky;
 
@@ -35,6 +35,11 @@ struct FSurveyBindings
         if (auto* M = Setts.Get()) M->SetScalarParameterValue(Wetness, .71f*S.Soil+.29f*S.Stone);
         if (auto* M = Walk.Get()) M->SetScalarParameterValue(Wetness, .43f*S.Soil+.57f*S.Stone);
         if (auto* M = Marking.Get()) M->SetScalarParameterValue(Wetness, .62f*S.Soil+.38f*S.Roof);
+        if (auto* M = Panes.Get()){
+            static const FName Twilight(TEXT("Twilight"));
+            M->SetScalarParameterValue(Wetness, .74f*S.Roof+.26f*S.Stone);
+            M->SetScalarParameterValue(Twilight,bDusk?1.f:0.f);
+        }
         if (auto* L = Sun.Get())
         {
             const FRotator Angle = bDusk ? FRotator(-5.5,7.,0.) : FRotator(-37.,-47.,0.);
@@ -55,7 +60,8 @@ struct FSurveyBindings
 inline bool BuildSurvey(AGameStateBase* Clock, UMaterialInterface* Soil,
                         UMaterialInterface* Roof, UMaterialInterface* Stone,
                         UMaterialInterface* Street = nullptr, UMaterialInterface* Marking = nullptr,
-                        UMaterialInterface* Walk = nullptr, UMaterialInterface* Setts = nullptr)
+                        UMaterialInterface* Walk = nullptr, UMaterialInterface* Setts = nullptr,
+                        UMaterialInterface* Panes = nullptr)
 {
     UWorld* World = Clock ? Clock->GetWorld() : nullptr;
     if (!World) return false;
@@ -68,10 +74,11 @@ inline bool BuildSurvey(AGameStateBase* Clock, UMaterialInterface* Soil,
     if (Roof) B.Roof = UMaterialInstanceDynamic::Create(Roof, Clock);
     if (Stone) B.Stone = UMaterialInstanceDynamic::Create(Stone, Clock);
     if (Street) B.Street = UMaterialInstanceDynamic::Create(Street, GetTransientPackage());
+    if (Panes) B.Panes = UMaterialInstanceDynamic::Create(Panes, GetTransientPackage());
     if (Setts) B.Setts = UMaterialInstanceDynamic::Create(Setts, GetTransientPackage());
     if (Walk) B.Walk = UMaterialInstanceDynamic::Create(Walk, GetTransientPackage());
     if (Marking) B.Marking = UMaterialInstanceDynamic::Create(Marking, GetTransientPackage());
-    if (!BuildBern(World, B.Soil.Get(), B.Roof.Get(), B.Stone.Get(), B.Street.Get(), B.Marking.Get(), B.Walk.Get(), B.Setts.Get())) return false;
+    if (!BuildBern(World, B.Soil.Get(), B.Roof.Get(), B.Stone.Get(), B.Street.Get(), B.Marking.Get(), B.Walk.Get(), B.Setts.Get(), B.Panes.Get())) return false;
 
     // Only the generated map's primary atmospheric sun and movable sky.
     for (TActorIterator<ADirectionalLight> It(World); It; ++It)
