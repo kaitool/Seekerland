@@ -1519,6 +1519,41 @@ struct FBuilder
             }
         };
         Trail(BearBank,true); Trail(BearArch,false);
+        // Separate swimming channel on the enclosure side of the promenade.
+        if(FApp::CanEverRender() && Host->GetNetMode()!=NM_DedicatedServer){
+            LocalFloor=Ridge;
+            const V South=FMath::Lerp(BearBank[9],BearBank[10],1050./1220.);
+            V A=BearBank[0];
+            for(int J=1;J<=10;++J){
+                const V B=J==10?South:BearBank[J];
+                const V L(130,0,-92),R(1320,0,-92);
+                Face(Ridge,A+L,A+R,B+R,B+L,V::UpVector);
+                // World eastings exceed the shader's reserved overflow UV strip.
+                auto& UV=Parts[Ridge].UV;
+                for(int I=UV.Num()-4;I<UV.Num();++I)UV[I].X-=546.;
+                A=B;
+            }
+            for(double S:{1.,-1.}){
+                const V Base=S>0?BearBank[0]:South;
+                const double X=Base.X,Y=Base.Y+S*12.,G=Y+S*14.;
+                Box(Concrete,X+160,X+1310,Y-12,Y+12,-155,-44);
+                Box(GraniteBase,X+158,X+1310,Y-13,Y+13,-49,-40);
+                Box(Graphite,X+415,X+640,G-2,G+2,-121,-61);
+                for(double D=419.;D<640.;D+=11.)
+                    Rod(Zinc,V(X+D,G+S*3,-112),V(X+D,G+S*3,-59),1.6,6);
+            }
+            // Enrichment ropes and hanging floats clear of the visitor rail.
+            for(int J:{3,6,8}){
+                const V P=BearBank[J],Pole=P+V(951,0,218),K=P+V(535,0,104);
+                Rod(WornWood,P+V(951,0,-154),Pole+V(0,0,17),10.,14);
+                Rod(Forged,P+V(145,0,103),K,1.1,5);
+                Rod(Forged,K,Pole,1.1,5);
+                const V Float=P+V(535,0,-80+J*2.);
+                Rod(WornWood,K,Float,2.2,6);
+                Rod(Graphite,Float-V(0,0,10),Float+V(0,0,10),13.,16);
+                Rod(Forged,Float+V(0,0,9),Float+V(0,0,15),8.,14);
+            }
+        }
         auto Landing=[&](double L,double R,double Y,double EndY,double H){
             Box(Stone,L,R,Y,EndY,-396,H);Box(Concrete,L,R,Y,EndY,H+.04,H+.35);
         };
@@ -13598,7 +13633,7 @@ struct FBuilder
             // Area-specific finishes must not enter the global swatch cache.
             if(Id==LocalFloor || (Id==Ridge && bRiver)){
                 const TCHAR* LocalName=Id==Ridge?TEXT("Aare"):Id==WalnutSeat?TEXT("Hallenboden"):TEXT("Vorplatz");
-                const int Version=(Id==Ridge || Id==WalnutSeat)?3:4;
+                constexpr int Version=4;
                 const FString LocalPath=FString::Printf(TEXT("/Game/Seekerland/Materials/M_Bern%s_V%d.M_Bern%s_V%d"),LocalName,Version,LocalName,Version);
                 auto* LocalMat=LoadObject<UMaterialInterface>(nullptr,*LocalPath,nullptr,LOAD_NoWarn|LOAD_Quiet);
                 if(SLRegion::Usable(LocalMat)){
@@ -13929,7 +13964,36 @@ inline bool BearLift(AGameStateBase* Clock,UMaterialInterface* StoneMat,UMateria
     Line->PrimaryComponentTick.TickGroup=Line->PrimaryComponentTick.EndTickGroup=TG_PrePhysics;
     auto* Curve=NewObject<UCurveFloat>(Line);
     for(float T:{0.f,98.f})Curve->FloatCurve.SetKeyInterpMode(Curve->FloatCurve.AddKey(T,T),RCIM_Linear);
-    auto Travel=[Cab,Low,High,Gates](float Seconds){
+    auto Travel=[Cab,Low,High,Gates,Last=0.,Seconds=0.,Recover=false,ClearTime=0.](float Raw)mutable{
+        // Advance a local service clock. Reversing the closing motion must
+        // never advance the deck or make it catch up after a blocked doorway.
+        const double Delta=FMath::Clamp(Raw-Last+(Raw<Last?98.:0.),0.,.1);
+        Last=Raw;
+        const bool Upper=Seconds>=49.;
+        const double OriginTime=Upper?49.:0.,OpenUntil=OriginTime+2.7;
+        bool Occupied=false;
+        if(Seconds+Delta>=OpenUntil && Seconds<=OriginTime+3.5){
+            auto* PC=Cab->GetWorld()->GetFirstPlayerController();
+            if(APawn* Rider=PC?PC->GetPawn():nullptr){
+                const V Door=(Upper?High:Low)+V(Upper?110.5:-110.5,0,8);
+                const V Gap=Rider->GetActorLocation()-Door;
+                float Radius=35.f,HalfHeight=90.f;
+                Rider->GetSimpleCollisionCylinder(Radius,HalfHeight);
+                Occupied=FMath::Abs(Gap.X)<14.+Radius && FMath::Abs(Gap.Y)<103.+Radius &&
+                    Gap.Z-HalfHeight<110. && Gap.Z+HalfHeight>-4.;
+            }
+        }
+        if(Occupied){Recover=true;ClearTime=0.;}
+        if(Recover){
+            Seconds=FMath::Max(OpenUntil,Seconds-Delta);
+            if(!Occupied && Seconds<=OpenUntil){
+                ClearTime+=Delta;
+                if(ClearTime>=.6){Recover=false;ClearTime=0.;}
+            }
+        }else{
+            Seconds+=Delta;
+            if(Seconds>=98.)Seconds-=98.;
+        }
         // 7 s at each stop. Equal acceleration and braking at 1.2 m/s peak.
         constexpr double Trip=42.,Hold=7.;
         const double Phase=Seconds<49.f?Seconds:98.-Seconds;
@@ -14121,7 +14185,7 @@ inline void Build(AGameStateBase* Clock, UMaterialInterface* Paving)
         {FBuilder Q;Q.Share(B);Q.SchweizerhofLounge();Q.Commit(StoneMat,Master,33500.f);}
         {FBuilder Q;Q.Share(B);Q.Landolt24();Q.Commit(StoneMat,Master,18500.f);}
         {FBuilder Q;Q.Share(B);Q.SulgenauFront();Q.Commit(StoneMat,Master,21000.f);}
-        {FBuilder Q;Q.Share(B);Q.BaerenDetails();Q.Commit(StoneMat,Master,16000.f);}
+        {FBuilder Q;Q.Share(B);Q.BaerenDetails();Q.Commit(StoneMat,Master,42500.f);}
         FBuilder Post; Post.Share(B); Post.BollwerkSteg(); Post.Aarbergertor(); Post.Commit(StoneMat,Master,24800.f);
         FBuilder Korntal; Korntal.Share(B); Korntal.Kornbruecke(); Korntal.Commit(StoneMat,Master,42500.f);
         FBuilder Steel; Steel.Share(B); Steel.Kirchenfeld(); Steel.Commit(StoneMat,Master,41400.f);

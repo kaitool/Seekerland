@@ -493,9 +493,31 @@ class ParkService(unittest.TestCase):
         for samples in opened:
             self.assertAlmostEqual(samples/100,hold,delta=.02)
 
+    def test_door_reverses_before_departure(self):
+        h=(SRC/'SLBernStreet.h').read_text().split('inline bool BearLift(')[1].split('inline void CityTram(')[0]
+        self.assertIn('GetSimpleCollisionCylinder(Radius,HalfHeight)',h)
+        self.assertIn('Seconds+Delta>=OpenUntil && Seconds<=OriginTime+3.5',h)
+        self.assertIn('if(Occupied){Recover=true;ClearTime=0.;}',h)
+        self.assertIn('Seconds=FMath::Max(OpenUntil,Seconds-Delta)',h)
+        self.assertIn('if(ClearTime>=.6)',h)
+        # Two barriers per landing. The sensor must include both steel edges
+        # and a full capsule radius with room for a rider at the deck centre.
+        for x,y,z in self.anchors():
+            d=-1 if z==0 else 1
+            line=x+d*110.5
+            for offset in (105,116):
+                for radius in (35,42):
+                    self.assertLess(abs(x+d*offset-line)+3+radius,14+radius)
+                    self.assertLess(98+radius,103+radius)
+                    self.assertGreater(abs(x-line),14+radius)
+            self.assertGreater(abs(y+6365),103+42)
+        hud=(SRC/'SLField.cpp').read_text()
+        self.assertIn('!P->bJoinAddress && !P->bSeated && SLLanes::AtSeat',hud)
+        self.assertIn('!P->bPhone && P->SessionNoticeUntil',hud)
+
     def test_neighbourhood_gestures_and_ride_hints(self):
         people=(SRC/'SLTownLife.inl').read_text()
-        for cue in ('Service','CheckIn','Monitor','Watch'):
+        for cue in ('Service','CheckIn','Monitor','Watch','CheckTime','Hail'):
             self.assertIn('ECue::'+cue+');',people)
         self.assertIn('UnregisterOnBoneTransformsFinalizedDelegate(Ambient)',people)
         self.assertIn('S.StopAmbient(); S.Body=Mesh',people)
@@ -511,6 +533,18 @@ class ParkService(unittest.TestCase):
 
 
 class Survey(unittest.TestCase):
+    def test_bear_channel_in_bank(self):
+        path=points('SLBernStreet.h','BearBank')[:11]
+        path[-1]=tuple(a+(b-a)*1050/1220 for a,b in zip(path[-2],path[-1]))
+        self.assertLess(path[-1][1],-6500)
+        self.assertAlmostEqual(sum(math.dist(p,q) for p,q in zip(path,path[1:])),10239,delta=4)
+        for p,q in zip(path,path[1:]):
+            steps=math.ceil(math.dist(p,q)/10)
+            for i in range(steps+1):
+                x,y,z=[a+(b-a)*i/steps for a,b in zip(p,q)]
+                self.assertLess(self.floor(x+550,y)[0],z-92)
+                self.assertGreater(self.floor(x+1320,y)[0],z-92)
+
     def test_park_south_connection(self):
         h=(SRC/'SLBernStreet.h').read_text()
         low,high=ParkService.anchors()
@@ -3851,7 +3885,7 @@ class Reitschule(unittest.TestCase):
         exec(compile(ast.Module(body=[shader],type_ignores=[]),'sl_art.py','exec'),env)
         cfg=(ROOT/'Config/DefaultEditor.ini').read_text().splitlines()
         for name,family in [('Aare','aare'),('Vorplatz','forecourt'),('Hallenboden','hallfloor')]:
-            suffix='_V4' if family=='forecourt' else '_V3'
+            suffix='_V4'
             self.assertEqual(cfg.count('+Map=/Game/Seekerland/Materials/M_Bern'+name+suffix),1)
             text=env['shader'](False,family)
             self.assertEqual(text.count('{'),text.count('}'))
@@ -3863,6 +3897,13 @@ class Reitschule(unittest.TestCase):
             if family=='aare':
                 self.assertIn('FlowTime',text)
                 self.assertIn('slBank',text)
+                self.assertIn('slEddy',text)
+                self.assertIn('slCrossing',text)
+            if family=='hallfloor':
+                self.assertIn('slSkirt',text)
+        self.assertNotIn('Box(GraniteBase,X-34,X+34,-3460',self.model)
+        self.assertIn('Lens->PostProcessSettings=Player->View->PostProcessSettings',
+                      (SRC/'SLReitRoute.inl').read_text())
         for filename in ('SLQuartiere.inl','SLReitProps.inl'):
             code=(SRC/filename).read_text()
             for path in re.findall(r'TEXT\("(/Game/[^".]+)',code):
@@ -3891,6 +3932,33 @@ class Reitschule(unittest.TestCase):
         self.assertIn('RequestAsyncLoad(Path',self.model)
 
 
+class BernInteriorFinish(unittest.TestCase):
+    def test_fab_props_fall_back_before_creating_instance_batch(self):
+        code=(SRC/'SLReitProps.inl').read_text().split('auto Attach=',1)[1].split('if(Path.ResolveObject())',1)[0]
+        self.assertLess(code.index('GetUsageByFlag(MATUSAGE_InstancedStaticMeshes)'),
+                        code.index('CanBatch?NewObject<UInstancedStaticMeshComponent>'))
+        self.assertIn('!Slot.MaterialInterface',code)
+        self.assertIn('CanBatch=false;',code)
+        self.assertIn('Batch->AddInstance(Relative)',code)
+        self.assertIn('Part->SetRelativeTransform(Relative)',code)
+        self.assertIn('Part->SetCullDistance(7900.f)',code)
+        self.assertIn('Part->SetCollisionEnabled(ECollisionEnabled::NoCollision)',code)
+        self.assertNotIn('CheckMaterialUsage(',code)
+
+    def test_reception_finish_keeps_the_entrance_clear(self):
+        hotel=(SRC/'SLQuartiere.inl').read_text().split('void SchweizerhofLounge()',1)[1]
+        floor=hotel.split('Box(HonedLimestone,1731',1)[1].split('for(double X:{2250.,2654.})',1)[0]
+        for primitive in ('Box(Stone,','Box(Slate,','Block(','NewObject<'):
+            self.assertNotIn(primitive,floor)
+        dims=re.search(r'Box\(Recess,(\d+),(\d+),(-\d+),(-\d+),4103.9,4104.04\)',floor)
+        x0,x1,y0,y1=map(int,dims.groups())
+        self.assertEqual((x1-x0,y1-y0),(12*56,12*56))
+        self.assertGreaterEqual(y0,-1149)
+        self.assertLessEqual(y1,-446)
+        self.assertIn('Box(Stone,2140,2764,-1270,-1160,4103,4205)',hotel)
+        self.assertIn('Box(Stone,2296,2608,-455,-432,4414,4520)',hotel)
+
+
 class ReitDevelopmentWalk(unittest.TestCase):
     def test_real_walk_and_three_views(self):
         code=(SRC/'SLReitRoute.inl').read_text()
@@ -3917,10 +3985,12 @@ class ReitDevelopmentWalk(unittest.TestCase):
         self.assertIn('FileSize(*Shot)>0',code)
         views=code.split('FFrame Views[]={')[1].split('};',1)[0]
         self.assertEqual(re.findall(r'TEXT\("(\w+)"\)',views),['Vorplatz','Innenhof','GrosseHalle',
-                         'Schweizerhof','Hotelhalle','Landoltstrasse24','Sulgenau','Baerengraben','Baerenlift','Aare'])
+                         'Schweizerhof','Hotelhalle','Landoltstrasse24','Sulgenau','Baerengraben','Baerenlift','Aare',
+                         'Dampfzentrale','Welle','KanteD'])
         for label,idx in re.findall(r'TEXT\("(\w+)"\).*?\.f,(\d+)\}',views):
             shown={'Hotelhalle':'Schweizerhof','Landoltstrasse24':'Landoltstrasse 24',
-                'Aare':'Bärenpark','Baerenlift':'Bärenpark','Baerengraben':'Bärengraben'}.get(label,label)
+                'Aare':'Bärenpark','Baerenlift':'Bärenpark','Baerengraben':'Bärengraben',
+                'Welle':'Welle Bern','KanteD':'Tramperron'}.get(label,label)
             self.assertEqual(entries[int(idx)][2],shown)
         self.assertIn('FPlatformTime::Seconds()',walk)
         self.assertIn('SL_WALK_TIME',code)

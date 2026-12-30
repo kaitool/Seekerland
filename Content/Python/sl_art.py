@@ -89,11 +89,14 @@ float slJoint = (1.-smoothstep(.003,.011+slPx,min(slCut.x,slCut.y)))*(1.-smooths
 float slEdge = smoothstep(11.95,14.35,abs(StoneUV.x)+.73*slMacro);
 float slTraffic = smoothstep(.04,.28,slMacro+.39*slPatch+.071*slChip);
 float slHeel = smoothstep(.2,.4,slGrit+.26*slChip)*slTraffic;
-float3 slBed = lerp(float3(.13,.114,.095),float3(.074,.071,.067),slTraffic);
-StoneAO=saturate(.97-.32*slJoint-.14*slEdge);
-StoneRough=clamp(.72-.16*slTraffic+.076*slPatch+.15*slHeel,.44,.9);
-StoneNormal=normalize(float3(slRelief*.38,1.));
-return slBed*(1.-.35*slJoint-.28*slEdge+.31*slPatch+.21*slSand+.19*slChip-.23*slHeel);
+float3 slBed=lerp(float3(.067,.052,.040),float3(.039,.033,.028),slTraffic);
+float2 slDeckGap=max(float2(abs(StoneUV.x)-8.87,StoneUV.y+17.),0.);
+float slSkirt=1.-smoothstep(.03,.95,length(slDeckGap));
+float slShade=max(slSkirt,slEdge);
+StoneAO=saturate(.91-.36*slJoint-.22*slShade);
+StoneRough=clamp(.84-.12*slTraffic+.067*slPatch+.11*slHeel,.63,.93);
+StoneNormal=normalize(float3(slRelief*.67,1.));
+return slBed*max(.22,1.-.45*slJoint-.37*slShade+.34*slPatch+.23*slSand+.23*slChip-.26*slHeel);
 """
     if family == 'aare':
         return field + """
@@ -105,7 +108,12 @@ float slBank = smoothstep(25.1,32.,abs(slQ.x))*(1.-slFall);
 float slFine = 1.-smoothstep(.035,.22,slPx);
 float slMid = 1.-smoothstep(.12,.52,slPx);
 float slT = fmod(FlowTime,628.31853);
-float slRoll = sin(.91*slQ.x+.46*slQ.y-.5*slT+1.7*slMacro);
+// Bend cross ripples around slower eddies. Decouple the surface normals
+// from the colour variation so long stripes cannot dominate at grazing angles.
+float slEddy = sin(.21*slQ.x-.31*slQ.y+.37*slT+4.*slMacro);
+float slCrossing = sin(-.52*slQ.x+.19*slQ.y-.21*slT+3.2*slPatch);
+slQ+=float2(.29*slEddy+.22*slPatch,.34*slCrossing+.5*slMacro);
+float slRoll = .64*sin(.91*slQ.x+.46*slQ.y-.5*slT+2.6*slMacro+.7*slCrossing)+.36*slEddy;
 float slA = sin(slQ.x*1.86+slQ.y*3.1-4.1*slT+1.34*slRoll+.6*slPatch);
 float slB = sin(-slQ.x*5.3+slQ.y*5.8-6.9*slT+1.1*slA);
 float slC = sin(slQ.x*13.5+slQ.y*11.-10.2*slT+1.9*slB+.65*slChip);
@@ -116,8 +124,8 @@ slSlope+=slFine*float2(.034*slB+.016*slC,.021*slB-.026*slC);
 StoneNormal=normalize(float3(slSlope*(1.+slFall*1.22)+slRelief*(.031+.25*slFoam),1.));
 StoneAO = 1.;
 StoneRough=clamp(.131+.027*slB*slFine+.083*slBank+.27*slFoam,.085,.56);
-float slDeep=saturate(.52+.27*slRoll+.43*slMacro+.12*slA*slMid);
-float3 slRiver=lerp(float3(.006,.074,.089),float3(.018,.216,.195),slDeep);
+float slDeep=saturate(.48+.08*slEddy*slCrossing+.55*slMacro+.16*slPatch+.028*slA*slMid);
+float3 slRiver=lerp(float3(.006,.055,.068),float3(.016,.165,.142),slDeep);
 slRiver=lerp(slRiver,float3(.082,.166,.113)*(1.+.44*slPatch),slBank*.62);
 return lerp(slRiver,float3(.49,.65,.62),slFoam);
 """
@@ -343,7 +351,7 @@ def prop(obj, **settings):
 
 
 def material(name, paving=False, family="stone"):
-    name += "_V4" if family == "forecourt" else "_V3"
+    name += "_V4" if family in ("forecourt","hallfloor","aare") else "_V3"
     path = ROOT + "/" + name
     if A.does_asset_exist(path):
         asset = A.load_asset(path)

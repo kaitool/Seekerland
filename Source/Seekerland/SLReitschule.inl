@@ -870,6 +870,36 @@ void ReitRanges()
     Box(WornWood,Mid-22,Mid+22,2153,2173,583,1114);
     ReitPrint(3,V(Mid,2154,507),440,180);
     ReitMarquee();
+    // Festival bunting from the Dachstock eave to the hall's west turret.
+    // Temporary anniversary dressing, original two-tone rosettes.
+    {
+        const V Hook(-2535,2203,629),Eye(-1484,2594,861);
+        auto Wire=[&](double T){
+            return FMath::Lerp(Hook,Eye,T)-V(0,0,175.*T*(1.-T));
+        };
+        for(int J=0;J<24;++J)Rod(Forged,Wire(J/24.),Wire((J+1)/24.),1.25,4);
+        const int Dye[]={RailBlue,Vermilion,TrafficYellow,Myrtle,RedMetal,RailBlue,TrafficYellow,Vermilion};
+        for(int I=0;I<8;++I){
+            const double T=(I+.5)/8.,Drop=97.+7.*(I%3);
+            auto Cloth=[&](int J,int K){
+                const double U=J/6.,H=K/8.,Phase=I*1.92+U*6.2+H*1.4;
+                return Wire(T+(U-.5)/12.)+
+                    V(H*(16.+6.*FMath::Cos(Phase)),H*(26.+13.*FMath::Sin(Phase)),
+                      H*(4.*FMath::Sin(Phase)-Drop));
+            };
+            for(int J=0;J<6;++J)for(int K=0;K<8;++K){
+                const int Ring=FMath::Abs(2*J-5)+FMath::Abs(2*K-7);
+                const int Ink=Ring==4?Canvas:Ring==2?Graphite:Dye[I];
+                const V A=Cloth(J,K),B=Cloth(J+1,K),C=Cloth(J+1,K+1),D=Cloth(J,K+1);
+                Face(Ink,A,B,C,D,V::RightVector);
+                Face(Ink,A,B,C,D,-V::RightVector);
+            }
+            for(double S:{-1.,1.}){
+                const V Clip=Wire(T+S/24.);
+                Rod(Zinc,Clip+V(0,0,2),Clip-V(0,0,5),2.,5);
+            }
+        }
+    }
     Letter(TEXT("DACHSTOCK"),V(Mid-447,2083,396),30,FColor(252,231,195));
     for(double X:{-3768.,-2132.}){
         Box(RedCedar,X-64,X+64,1938,2071,605,827);
@@ -982,12 +1012,7 @@ void ReitCourt()
     LocalFloor=Asphalt;
     Face(Asphalt,V(-2540,-3516,.71),V(-1463,-3516,.71),V(-1463,-798,.71),V(-2540,-798,.71),V::UpVector);
     Face(Asphalt,V(-2050,-798,.71),V(-1463,-798,.71),V(-1463,2053,.71),V(-2050,2053,.71),V::UpVector);
-    // The yard shares the base asphalt. Only the recessed lane is resurfaced.
-    for(double X:{-1852.,-1660.}){
-        Box(GraniteBase,X-34,X+34,-3460,2110,.12,1.1);
-        Box(GraniteBase,X-2,X+2,-3460,2110,1.1,1.27);
-        for(double Y=-3330;Y<2100;Y+=119)Box(Grey,X-34,X+34,Y,Y+1.6,1.1,1.36);
-    }
+    // Preserve the weathered asphalt all the way through the gate.
     for(double Y:{-2760.,-600.,1340.,2622.}){
         Rod(Graphite,V(-1756,Y,1),V(-1756,Y,2),30,16);
         Rod(Zinc,V(-1756,Y,2),V(-1756,Y,2.3),23,14);

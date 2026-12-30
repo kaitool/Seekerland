@@ -1486,11 +1486,11 @@ void ASLHud::DrawHUD()
                 Label(TEXT("J   Beitreten"),Left+170,115,1.02f,White);
             }
         }
-        if(!P->bPhone && !P->bSeated && SLLanes::AtSeat(P->GetActorLocation())){
+        if(!P->bPhone && !P->bJoinAddress && !P->bSeated && SLLanes::AtSeat(P->GetActorLocation())){
             DrawRect(Ink,18*S,118*S,187*S,33*S);
             Label(TEXT("E    Auf die Bank setzen"),30,125,.94f,White);
         }
-        if(P->SessionNoticeUntil>GetWorld()->GetRealTimeSeconds())
+        if(!P->bPhone && P->SessionNoticeUntil>GetWorld()->GetRealTimeSeconds())
         {DrawRect(Ink,(W-327)*S,165*S,309*S,33*S); Label(P->SessionNote,W-311,172,1.f,White);}
 
         // A narrow field strip leaves the centre free. Convert east/south yaw to north-up bearing.

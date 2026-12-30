@@ -23,23 +23,43 @@ void ReitDressing()
             const V Extent=B.GetSize();
             const double SpanXY=FMath::Max(Extent.X,Extent.Y);
             if(SpanXY<.01 || Extent.Z>SpanXY*9.)return;
-            auto* Batch=NewObject<UInstancedStaticMeshComponent>(Actor);
-            Actor->AddInstanceComponent(Batch);
-            Batch->SetupAttachment(Actor->GetRootComponent());
-            Batch->SetStaticMesh(Model);
-            Batch->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-            Batch->SetCanEverAffectNavigation(false);
-            Batch->SetGenerateOverlapEvents(false);
-            Batch->SetCullDistances(4770,7900);
+            // Cooked materials cannot acquire an ISM permutation at runtime.
+            // Preserve the original Fab surface on each incompatible prop.
+            bool CanBatch=Spots.Num()>1 && !Model->GetStaticMaterials().IsEmpty();
+            if(CanBatch)for(const FStaticMaterial& Slot:Model->GetStaticMaterials()){
+                if(!Slot.MaterialInterface || !Slot.MaterialInterface->GetUsageByFlag(MATUSAGE_InstancedStaticMeshes)){
+                    CanBatch=false;
+                    break;
+                }
+            }
+            auto Setup=[Actor,Model](UStaticMeshComponent* Part){
+                Actor->AddInstanceComponent(Part);
+                Part->SetupAttachment(Actor->GetRootComponent());
+                Part->SetMobility(EComponentMobility::Static);
+                Part->SetStaticMesh(Model);
+                Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+                Part->SetCanEverAffectNavigation(false);
+                Part->SetGenerateOverlapEvents(false);
+            };
+            auto* Batch=CanBatch?NewObject<UInstancedStaticMeshComponent>(Actor):nullptr;
+            if(Batch){ Setup(Batch); Batch->SetCullDistances(4770,7900); }
             const V Pivot(B.GetCenter().X,B.GetCenter().Y,B.Min.Z);
             for(const auto& Site:Spots){
                 const double K=Site.GetScale3D().X/SpanXY;
                 const FQuat R=Site.GetRotation();
                 const V Center=Site.GetLocation()-Actor->GetActorLocation()-R.RotateVector(Pivot*K);
-                Batch->AddInstance(FTransform(R,Center,V(K)));
+                const FTransform Relative(R,Center,V(K));
+                if(Batch)Batch->AddInstance(Relative);
+                else{
+                    auto* Part=NewObject<UStaticMeshComponent>(Actor);
+                    Setup(Part);
+                    Part->SetRelativeTransform(Relative);
+                    Part->SetCullDistance(7900.f);
+                    Part->RegisterComponent();
+                }
             }
-            Batch->RegisterComponent();
-            UE_LOG(LogTemp,Display,TEXT("SL_REIT_PROP %s x%d"),*Model->GetName(),Spots.Num());
+            if(Batch)Batch->RegisterComponent();
+            UE_LOG(LogTemp,Display,TEXT("SL_REIT_PROP %s x%d instanced=%d"),*Model->GetName(),Spots.Num(),Batch?1:0);
         };
         if(Path.ResolveObject())Attach();
         else if(UAssetManager::IsInitialized())UAssetManager::GetStreamableManager().RequestAsyncLoad(

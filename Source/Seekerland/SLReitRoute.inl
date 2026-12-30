@@ -55,6 +55,10 @@ struct FReitWalk
         if(!Tripod.IsValid())return false;
         Tripod->SetActorLocationAndRotation(Origin,Look);
         auto* Lens=Tripod->GetCameraComponent();
+        if(const ASLRunner* Player=Owner.Get(); Player && Player->View){
+            Lens->PostProcessSettings=Player->View->PostProcessSettings;
+            Lens->PostProcessBlendWeight=Player->View->PostProcessBlendWeight;
+        }
         Lens->SetConstraintAspectRatio(false);
         Lens->SetFieldOfView(ShotView.Fov);
         PC->SetViewTarget(Tripod.Get());
@@ -174,7 +178,10 @@ struct FReitWalk
             {TEXT("Sulgenau"),{-122616,65963,2241},{-120640,66385,2809},94.f,107},
             {TEXT("Baerengraben"),{60295,-17884,2328},{59581,-16474,1792},97.f,47},
             {TEXT("Baerenlift"),{52600,-5200,460},{55000,-6660,475},90.f,33},
-            {TEXT("Aare"),{54502,-12231,180},{49600,-11033,-312},87.f,33}};
+            {TEXT("Aare"),{54502,-12231,180},{49600,-11033,-312},87.f,33},
+            {TEXT("Dampfzentrale"),{-54890,68860,626},{-56680,66720,746},86.f,100},
+            {TEXT("Welle"),{-128757,-19824,4696},{-129720,-19479,4736},93.f,17},
+            {TEXT("KanteD"),{-88903,-12753,4390},{-88301,-12315,4419},88.f,19}};
         ++FrameCount;
         const double Elapsed=Now-Since;
         switch(Step){
@@ -187,7 +194,7 @@ struct FReitWalk
                 return true;
             }
             if(FParse::Param(FCommandLine::Get(),TEXT("SLReitTest")))
-                P->ClientNotice(TEXT("10 Fotos und Wegtest laufen   ·   WASD für freies Spiel"));
+                P->ClientNotice(FString::Printf(TEXT("%d Fotos und Wegtest laufen   ·   WASD für freies Spiel"),int(UE_ARRAY_COUNT(Views))));
             Change(EStep::Settle,Now);
             break;
         case EStep::Settle:

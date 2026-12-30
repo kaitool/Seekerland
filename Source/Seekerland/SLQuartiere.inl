@@ -282,18 +282,83 @@
         }
         Box(Bronze,2287,2617,-436,-407,4414,4488);
         Letter(TEXT("HOTEL   SCHWEIZERHOF"),V(2452,-405,4452),19,FColor(235,213,158));
-        Box(ConcourseGranite,1731,3169,-1489,-446,4103.25,4103.6);
-        Box(Oxblood,2304,2600,-1152,-399,4103.7,4104.7);
-        for(double X:{2311.,2592.})Box(Brass,X-1,X+1,-1149,-403,4104.7,4105.1);
-        Box(WalnutSeat,1731,3169,-1490,-1481,4102,4507);
-        for(int K=0;K<21;++K){
-            const double X=1740.+70*K;
-            Box(Bronze,X,X+4,-1481,-1476,4104,4486);
+        // Keep the continuous walkable slab. A narrow brass fillet frames a
+        // two-colour stone field right up to the arcade, with no raised tiles.
+        Box(HonedLimestone,1731,3169,-1489,-446,4103.25,4103.6);
+        Box(Brass,2113,2791,-1146,-466,4103.62,4103.88);
+        Box(Recess,2116,2788,-1142,-470,4103.9,4104.04);
+        for(int Row=0;Row<12;++Row)for(int Col=0;Col<12;++Col){
+            const V P(2116.+56.*Col,-1142.+56.*Row,4104.21);
+            const V E(56.,0,0),N(0,56.,0);
+            // One diagonal per tile. Mirror adjacent pairs to form 112 cm diamonds.
+            const V A=P+(Col%2?E:V::ZeroVector)+(Row%2?N:V::ZeroVector);
+            const V B=A+(Col%2?-E:E),C=A+(Row%2?-N:N);
+            Face((Row+Col)%4==0?Canvas:Chalk,A,B,(B+C)*.5,C,V::UpVector);
         }
-        Box(PolishedSill,2129,2775,-1280,-1149,4205,4213);
-        Box(WalnutSeat,2140,2764,-1160,-1155,4102,4205);
-        for(int J=0;J<25;++J)Box(Brass,2150+25*J,2152+25*J,-1155,-1154,4111,4201);
-        Letter(TEXT("RÉCEPTION"),V(2452,-1474,4354),43,FColor(240,213,160));
+        Box(WarmAshlar,1731,3169,-1489,-1481,4104,4507);
+        Box(PolishedSill,1731,3169,-1481,-1476,4104,4117);
+        // Deep key recess with amber ribbons and vacant hooks behind the host.
+        Box(Recess,2274,2630,-1481,-1471,4160,4507);
+        for(double X:{2276.,2628.})Box(Brass,X-1.6,X+1.6,-1471,-1468,4163,4505);
+        for(int J=0;J<31;++J){
+            const double X=2294.+J*10.5,Z=4316.-(J*7%12)*3.3;
+            Rod(Brass,V(X,-1471,4331),V(X,-1465,4331),1.1,6);
+            if(J%7==1 || J==20)continue;
+            Box(J%3?Honey:Terracotta,X-1.3,X+1.3,-1468,-1466,Z,4331);
+            Box(J%4?Brass:Copper,X-2.8,X+2.8,-1469,-1464,Z-11,Z);
+        }
+        Box(Brass,2286,2618,-1472,-1463,4334,4336);
+        Letter(TEXT("RÉCEPTION"),V(2452,-1468,4395),32,FColor(240,213,160));
+        // Coved ceiling and twin bronze returns frame the panel.
+        for(double X:{1985.,2919.}){
+            Box(WalnutSeat,X-106,X+106,-1480,-1463,4120,4414);
+            Box(Recess,X-99,X+99,-1463,-1461,4124,4407);
+            for(int I=0;I<14;++I){
+                const double U0=X-91.+14.*I;
+                Box(Bronze,U0-2.,U0+2.,-1460,-1452,4125,4406);
+            }
+            Rod(Brass,V(X,-1453,4319),V(X,-1446,4319),38.,32);
+            Rod(Linen,V(X,-1446,4319),V(X,-1445,4319),34.,32);
+            for(int I=0;I<12;++I){
+                const V D(FMath::Sin(I*PI/6.),0.,FMath::Cos(I*PI/6.));
+                Rod(Graphite,V(X,-1444,4319)+28.*D,V(X,-1444,4319)+32.*D,.86,5);
+            }
+            // Radial wall sconces with a frosted central diffuser.
+            Rod(Honey,V(X,-1444,4319),V(X,-1439,4319),22.,24);
+        }
+        for(double X:{1740.,3158.})Box(Linen,X-10,X+10,-1485,-447,4474,4515);
+        for(double Y:{-1440.,-1085.,-730.}){
+            Box(Linen,1751,3147,Y-9,Y+9,4493,4515);
+            Box(Brass,1751,3147,Y-1,Y+1,4491,4493);
+        }
+        // Pale stone desk, mitred returns, recessed kick and a narrow brass reveal.
+        Box(WarmAshlar,2129,2775,-1280,-1149,4205,4213);
+        Box(Recess,2139,2765,-1271,-1159,4104,4118);
+        for(double X:{2137.,2767.})Box(WarmAshlar,X-8,X+8,-1280,-1150,4118,4204.9);
+        for(int I=0;I<4;++I){
+            const double X=2145.+I*153.5;
+            Box(WarmAshlar,X,X+153.3,-1161,-1150,4118,4204.9);
+        }
+        Box(Brass,2129,2775,-1150,-1148,4117,4119);
+        Box(Brass,2129,2775,-1150,-1148,4203,4205);
+        Rod(PolishedSill,V(2402,-1173,4213),V(2402,-1173,4214.5),7.,16);
+        Rod(Brass,V(2402,-1173,4214.5),V(2402,-1173,4219),5.6,16);
+        Rod(Brass,V(2402,-1173,4219),V(2402,-1173,4221),1.5,14);
+        // Slender vase and an asymmetrical arrangement of flowering branches.
+        Rod(CopperShade,V(2718,-1199,4213),V(2718,-1199,4251),10.,16);
+        Rod(Brass,V(2718,-1199,4249),V(2718,-1199,4252),10.5,16);
+        for(int J=0;J<9;++J){
+            const double T=J*2.40;
+            const V D(FMath::Cos(T),FMath::Sin(T),0.);
+            const V A=V(2718,-1199,4251)+D*5.,B=A+D*(16.+J*1.6)+V(0,0,68.-(J*19)%41);
+            Rod(Oak,A,B,.58,5);
+            for(int K=0;K<3;++K){
+                const V Fork=FMath::Lerp(A,B,.48+K*.21);
+                const V Bud=Fork+D*(K==1?-8.:7.)+V(0,0,9.+K*2.);
+                Rod(Oak,Fork,Bud,.36,4);
+                Rod((J+K)%3?Oxblood:Vermilion,Bud,Bud+V(0,0,4.),2.4,6);
+            }
+        }
         for(double X:{2250.,2654.}){
             Box(Graphite,X-31,X+31,-1220,-1215,4213,4251);
             Rod(Brass,V(X,-1206,4213),V(X,-1206,4238),3.,8);
@@ -303,7 +368,7 @@
             for(double S:{-1.,1.})QuartierProp(TEXT("/Game/SDG/Packs/Exec_Office/Furniture_Starter/Meshes/SM_Ottoman_Exec_01.SM_Ottoman_Exec_01"),V(X,-894+124*S,4104),48.,S*11.,82.);
         }
         for(double X:{2179.,2725.})QuartierProp(TEXT("/Game/RestaurantScene/Meshes/SM_PlantPot.SM_PlantPot"),V(X,-339,4103),128.,37.,91.);
-        Glow(V(2452,-895,4438),1180.f,745.f,3240.f,4190.f);
+        Glow(V(2452,-1010,4438),790.f,718.f,3060.f,4190.f);
         Glow(V(2452,-241,4410),310.f,437.f,3150.f,3940.f);
         Box(Masonry,0,4904,-23,6,4558,6168);
         for(double Z:{4565.,4994.,5770.,6136.}){
@@ -543,7 +608,7 @@
             for(double X:{60418.,60658.}){
                 for(int K=0;K<10;++K){
                     const double Y=-17042.+128.9*K;
-                    Box(K%3?Concrete:GraniteBase,X-13,X+13,Y+1,Y+128,1652,1719);
+                    Box(K%3?Grey:Cap,X-13,X+13,Y+1,Y+128,1652,1719);
                 }
             }
             // Slightly skewed reflections and separate broken ripple arcs.
@@ -573,11 +638,42 @@
             for(int J=0;J<4;++J)for(int K=0;K<5;++K){
                 const double X=243.+212.*K+(J%2)*48.,Y=902.+165.*J;
                 const double Z=1798.+47.*FMath::Min(J,3-J)+41.*FMath::Min(K,4-K)+8.*((K+J)%3);
-                Box((K+J)%4?GraniteBase:Concrete,X-.45,X+210.45,Y-.52,Y+163.52,1671,Z+.6);
-                if((J+2*K)%4==0){
-                    QuartierProp(TEXT("/Game/PN_FoliageCollection/Meshes/groundPlantMesh/ground_05_01.ground_05_01"),V(X+32,Y+37,Z-2),28+K*6.,K*109.,111.);
-                    Wear(V(X+128,Y+103,Z+1),false,58.);
+                // Layered sandstone around the existing collision core.
+                const int Seed=5*J+K;
+                const V C(X+105,Y+81.5,Z);
+                const double Seam=-38.-7.*(Seed%7),Bias=FMath::Sin(Seed*5.31);
+                const V Peak=C+V(39.*Bias,27.*FMath::Cos(Seed*4.2),19.+Seed%5*4.);
+                const int Skin=Seed%3?Lime:Grey;
+                V Rim[12][7];
+                for(int I=0;I<12;++I){
+                    const double A=I*PI/6.,W=FMath::Sin(2.31*I+5.72*Seed);
+                    auto Cut=[](double D){return FMath::Sign(D)*FMath::Pow(FMath::Abs(D),.60);};
+                    const V R=V(155.*Cut(FMath::Cos(A)),121.*Cut(FMath::Sin(A)),0)*(1.+.055*W);
+                    const double H=Seam+6.*W+7.*Bias*FMath::Sin(A);
+                    auto& P=Rim[I];
+                    P[0]=C+R*(1.14+.1*W)+V(0,0,1632.-Z);
+                    P[1]=C+R*1.055+V(0,0,H-9.);
+                    P[2]=C+R*.974+V(0,0,H-4.);
+                    P[3]=C+R*1.046+V(0,0,H);
+                    P[4]=C+R+V(0,0,4.+3.*W);
+                    P[5]=FMath::Lerp(C,Peak,.5)+R*(.76+.12*W);
+                    P[6]=Peak+R*.001;
                 }
+                for(int I=0;I<12;++I){
+                    auto& P=Rim[I];auto& QP=Rim[(I+1)%12];
+                    for(int T=0;T<6;++T)
+                        Face(T==2?Cap:T==0?Grey:Skin,P[T],QP[T],QP[T+1],P[T+1],
+                             T>=4?V::UpVector:(P[4]-C).GetSafeNormal2D());
+                }
+                if(Seed%3==1 && Z>1830.)for(int I=0;I<11;++I){
+                    const double A=I*2.4+Seed;
+                    const V R(FMath::Cos(A),FMath::Sin(A),0),D(-R.Y,R.X,0);
+                    const V Base=Peak-V(0,0,4),Mid=Base+R*15.+V(0,0,19.+I%3*4.);
+                    const V Tip=Mid+R*(14.+I%4*4.)+V(0,0,14.-I*2.);
+                    Face(I%3?Thyme:Myrtle,Base,Mid+D*5.,Tip,Mid-D*5.,V::UpVector);
+                }
+                if((J+2*K)%4==0)
+                    QuartierProp(TEXT("/Game/PN_FoliageCollection/Meshes/groundPlantMesh/ground_05_01.ground_05_01"),Peak-V(0,0,5),40+K*6.,K*109.,111.);
             }
         }
         // Altes Tramdepot. Set tables on the existing level terrace, not the slope below it.

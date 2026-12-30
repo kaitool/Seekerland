@@ -55,7 +55,7 @@ struct FTownClock
 
 struct FTownAction
 {
-    enum class EMove : uint8 { Swing, Stagger, Down, Watch, Monitor };
+    enum class EMove : uint8 { Swing, Stagger, Down, Watch, Monitor, CheckTime, Hail };
     struct FLayer {
         TWeakObjectPtr<USkeletalMeshComponent> Mesh;
         TWeakObjectPtr<AActor> Subject;
@@ -106,7 +106,23 @@ struct FTownAction
             if(!D.IsNearlyZero()) Turn(I,FQuat::FindBetweenNormals(D,Goal.GetSafeNormal()),Weight);
         };
         auto Ramp=[T](double Begin,double End){return FMath::SmoothStep(Begin,End,T);};
-        if(Move==EMove::Watch || Move==EMove::Monitor){
+        if(Move==EMove::CheckTime){
+            // Kante D: look up, raise the left wrist, look back up before moving off.
+            const double Lift=Ramp(.74,1.49)*(1.-Ramp(2.66,3.32));
+            const double Read=Ramp(1.02,1.65)*(1.-Ramp(2.56,3.1));
+            const double Sign=Ramp(0.,.49)*(1.-Ramp(3.88,4.42))*(1.-Read);
+            const int32 Elbow=Joint(TEXT("lowerarm_l"));
+            Turn(Joint(TEXT("spine_01")),FQuat(Side,.09*Read-.08*Sign),1.);
+            Turn(Joint(TEXT("neck_01")),FQuat(Side,.37*Read-.25*Sign),1.);
+            Aim(Joint(TEXT("upperarm_l")),Elbow,Front*.84-Side*.26-Up*.55,Lift);
+            Aim(Elbow,Joint(TEXT("hand_l")),Front*.36+Side*.72+Up*.68,Lift);
+        }else if(Move==EMove::Hail){
+            const double Wave=Ramp(.45,1.23)*(1.-Ramp(2.85,3.67));
+            const int32 Elbow=Joint(TEXT("lowerarm_r"));
+            Turn(Joint(TEXT("neck_01")),FQuat(Up,.34*FMath::Sin(T*1.55)),Ramp(0.,.4)*(1.-Ramp(3.82,4.41)));
+            Aim(Joint(TEXT("upperarm_r")),Elbow,Front*.69+Side*.55+Up*.46,Wave);
+            Aim(Elbow,Joint(TEXT("hand_r")),Up+Front*.25+Side*(.28*FMath::Sin(T*7.)),Wave);
+        }else if(Move==EMove::Watch || Move==EMove::Monitor){
             const double W=Ramp(0.,.62)*(1.-Ramp(3.62,4.42));
             const int32 Elbow=Joint(TEXT("lowerarm_r"));
             if(Move==EMove::Watch){
@@ -262,7 +278,7 @@ struct FTownAction
 struct FTownLife
 {
     static constexpr int32 Capacity=12;
-    enum class ECue : uint8 { Quiet, Greeting, Reply, Rehearsal, Service, CheckIn, Watch, Monitor };
+    enum class ECue : uint8 { Quiet, Greeting, Reply, Rehearsal, Service, CheckIn, Watch, Monitor, CheckTime, Hail };
     struct FRoute
     {
         FName Job;
@@ -349,8 +365,8 @@ struct FTownLife
         const double C=Nave.Rotation().Yaw;
         Job(TEXT("SL.BenchVisitor"),Church(3460,285,4212),Church(2945,240,4203),C+87,C-133,8,14);
         Job(TEXT("SL.ChurchVisitor"),Church(560,245,4165),Church(1500,237,4181),C+82,C-49,7,6);
-        Job(TEXT("SL.TaxiQueue"),Station(1520,3565,4137),Station(1915,3680,4141),77,-78,17,6);
-        Job(TEXT("SL.Departures"),Station(1070,9640,4226),Station(1403,9649,4226),157,-111,7,12);
+        Job(TEXT("SL.TaxiQueue"),Station(1520,3565,4137),Station(1915,3680,4141),77,-78,17,6,ECue::Hail);
+        Job(TEXT("SL.Departures"),Station(1070,9640,4226),Station(1760,9593,4226),-32.59,177.32,7,12,ECue::CheckTime);
         Pair(TEXT("SL.MeetGuide"),TEXT("SL.MeetGuest"),Station(2500,6020,4175),Station(2600,6130,4175));
 
         const FVector Desk(-81907.39,-24579.43,4103.60);
@@ -534,10 +550,12 @@ struct FTownLife
                 const FVector From=Back?R.B:R.A,To=Back?R.A:R.B;
                 Feet=From; Yaw=Back?R.YawB:R.YawA;
                 Rest=Hold-T;
-                if(R.Cue==ECue::Watch || R.Cue==ECue::Monitor){
-                    if(T<1. || T>=5.45) S.StopAmbient();
+                if(R.Cue==ECue::Watch || R.Cue==ECue::Monitor || R.Cue==ECue::CheckTime || R.Cue==ECue::Hail){
+                    if(T<1. || T>=5.45 || (Back && R.Cue==ECue::Hail)) S.StopAmbient();
                     else if(S.Grounded && !S.Ambient.IsValid()){
-                        const auto Kind=R.Cue==ECue::Watch?FTownAction::EMove::Watch:FTownAction::EMove::Monitor;
+                        using Motion=FTownAction::EMove;
+                        const auto Kind=R.Cue==ECue::CheckTime?Motion::CheckTime:R.Cue==ECue::Hail?Motion::Hail:
+                            R.Cue==ECue::Watch?Motion::Watch:Motion::Monitor;
                         const auto Call=FOnBoneTransformsFinalizedMultiCast::FDelegate::CreateWeakLambda(Body,[Body,Kind,Start=Now-T+1.](){
                             auto* Owner=Body->GetOwner();
                             if(!Owner || Owner->IsHidden() || !Body->GetWorld() || Owner->ActorHasTag(FTownClock::Tag())) return;
