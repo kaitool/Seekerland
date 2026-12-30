@@ -71,6 +71,18 @@ class SurveyResult(unittest.TestCase):
 
 
 class Launch(unittest.TestCase):
+    def test_enhanced_input_for_game_and_ui(self):
+        # The Enhanced Input subsystem changes mode tags at the first viewport
+        # transition. A legacy player input leaves its player reference null.
+        settings=(ROOT/'Config/DefaultInput.ini').read_text(encoding='utf-8-sig')
+        for key, klass in (('DefaultPlayerInputClass','EnhancedPlayerInput'),
+                           ('DefaultInputComponentClass','EnhancedInputComponent')):
+            self.assertEqual(re.findall('^'+key+'=(.*)$',settings,re.M),
+                             ['/Script/EnhancedInput.'+klass])
+        for axis, key in (('SLForward','W'),('SLRight','D'),('SLForward','Gamepad_LeftY')):
+            self.assertRegex(settings, r'AxisName="'+axis+r'"[^\n]*Key='+key+r'\)')
+        self.assertRegex(settings, r'ActionName="SLPhone"[^\n]*Key=Tab\)')
+
     def test_window_override_precedes_preload_and_respects_explicit_modes(self):
         early = MODULE.split('#if PLATFORM_MAC && !WITH_EDITOR && !UE_SERVER', 1)[1].split('#endif', 1)[0]
         self.assertIn('EDelayedRegisterRunPhase::IniSystemReady', early)

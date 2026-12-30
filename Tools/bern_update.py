@@ -540,7 +540,7 @@ FILES = {
     ],
     "Tests/runtime_test.py": [
         None,
-        "6ab4e1a76952f8e88f0e2a8e1c42b5ad2467234d721cab3ed8aab82cd2d862bd"
+        "61ba768a010e3459254a82f815668aac1600a9ffd30ec0533bc0b11515c144cc"
     ],
     "Tests/street_detail_test.py": [
         None,
@@ -701,6 +701,10 @@ FILES = {
     "Tests/weihergasse_test.py": [
         None,
         "987c6c032c792579e8ad015059ad780bed5b9cb1aa6e45884fa4bee61c0cd71a"
+    ],
+    "Config/DefaultInput.ini": [
+        "dae48803b483b7fb67328350f7a0110547cda3c9e2b2895c06d4a260142b9721",
+        "e69fcfd1483a446043d53128c90fc95ac07f7a115daa51b5f5d24aadd5b5f020"
     ]
 }
 # Also accept each previous published digest so upgrades can skip releases.
@@ -1133,7 +1137,8 @@ INTERMEDIATE = {
         "b4dd5c5605418a4ea03932d497a3e00dfb17d37702dc65bcaa1856737f8ff03e"
     ],
     "Tests/runtime_test.py": [
-        "37bef26fe3aac16fa47f65c3edb8fa92376c4407739eb8070b891fc26099f07d"
+        "37bef26fe3aac16fa47f65c3edb8fa92376c4407739eb8070b891fc26099f07d",
+        "6ab4e1a76952f8e88f0e2a8e1c42b5ad2467234d721cab3ed8aab82cd2d862bd"
     ],
     "Tests/station_walk_test.py": [
         "4a628ec8dfa6653984a95c90b4191e934cb7b6b364ab78bb08d2578ae1fccac5"
@@ -1200,6 +1205,14 @@ def plan(source, root):
         current = digest(dst)
         if current == new:
             continue
+        if name == "Config/DefaultInput.ini" and current and current != old:
+            # The editor also writes expanded mappings and device settings.
+            # Preserve them when it has already selected both Enhanced Input classes.
+            lines = dst.read_text(encoding="utf-8-sig").splitlines()
+            keys = ("DefaultPlayerInputClass=", "DefaultInputComponentClass=")
+            if sorted(row for row in lines if row.startswith(keys)) == sorted(
+                    row for row in src.read_text().splitlines() if row.startswith(keys)):
+                continue
         if current != old and current not in INTERMEDIATE.get(name,()):
             raise SystemExit(f"Lokale Änderung, nichts überschrieben: {name}")
         changes[name] = current
