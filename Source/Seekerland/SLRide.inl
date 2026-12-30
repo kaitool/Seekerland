@@ -45,10 +45,19 @@ struct FTraffic
     FVector Velocity=FVector::ZeroVector;
     double MovingUntil=0.;
 };
+// Cosmetic Mass actors are positioned by route timers. Their root velocity
+// is not a walking speed, and enabling their physics would fight the route.
+struct FWalker
+{
+    TWeakObjectPtr<AActor> Body;
+    FVector Last=FVector::ZeroVector,Velocity=FVector::ZeroVector;
+    double Stamp=-1.;
+};
 struct FSession
 {
     TArray<FVehicle> Vehicles;
     TArray<FTraffic> Traffic;
+    TArray<FWalker> Walkers;
     TWeakObjectPtr<ASLRunner> Pilot;
     FTransform MeshHome=FTransform::Identity;
     FVector Boom=FVector::ZeroVector, Shoulder=FVector::ZeroVector;
@@ -67,6 +76,104 @@ FSession& Session(UWorld* W)
     if(auto* Existing=Sessions.Find(Key))return *Existing;
     for(auto It=Sessions.CreateIterator();It;++It)if(!It.Key().IsValid())It.RemoveCurrent();
     return Sessions.Add(Key);
+}
+
+void TrackPedestrian(AActor* A)
+{
+    UWorld* W=A?A->GetWorld():nullptr;
+    if(!W || W->GetNetMode()!=NM_Standalone)return;
+    auto& Walkers=Session(W).Walkers;
+    Walkers.RemoveAllSwap([](const FWalker& Item){return !Item.Body.IsValid();});
+    for(const auto& Item:Walkers)if(Item.Body.Get()==A)return;
+    Walkers.AddDefaulted_GetRef().Body=A;
+}
+
+void SampleWalkers(FSession& S,const FVector& Eye,double Now)
+{
+    for(auto& Item:S.Walkers){
+        auto* A=Item.Body.Get();
+        if(!A || A->IsHidden() || FVector::DistSquared2D(Eye,A->GetActorLocation())>FMath::Square(3500.)){
+            Item.Stamp=-1.; Item.Velocity=FVector::ZeroVector;
+            continue;
+        }
+        const double Elapsed=Now-Item.Stamp;
+        if(Item.Stamp>=0. && Elapsed>=0. && Elapsed<.075)continue;
+        const FVector Here=A->GetActorLocation();
+        const FVector Delta=Here-Item.Last;
+        // Ignore warps when pooled actors get assigned to a new job.
+        if(Item.Stamp>=0. && Elapsed>=.075 && Elapsed<.25 && Delta.SizeSquared()<FMath::Square(320.*Elapsed+5.)){
+            Item.Velocity=Delta.GetClampedToMaxSize2D(185.*Elapsed)/Elapsed;
+            Item.Velocity.Z=0.;
+        }else Item.Velocity=FVector::ZeroVector;
+        Item.Last=Here; Item.Stamp=Now;
+    }
+}
+
+// Depending on the crowd blueprint the root is at the feet or at the
+// capsule centre. Keep the vertical test separate from projected paths.
+constexpr double WalkerRadius=35.;
+bool WalkerLevel(double FloorZ,double TopZ,double RootZ)
+{
+    return RootZ+159.>FloorZ && RootZ-82.<TopZ;
+}
+
+bool PedestrianCrossing(const FSession& S,const FVector& From,const FVector& To,double Radius,double Half)
+{
+    const double Gap=FMath::Square(Radius+WalkerRadius+5.);
+    for(const auto& Item:S.Walkers){
+        const auto* A=Item.Body.Get();
+        if(!A || A->IsHidden())continue;
+        const FVector Root=A->GetActorLocation();
+        if(!WalkerLevel(FMath::Min(From.Z,To.Z),FMath::Max(From.Z,To.Z)+2.*Half,Root.Z))continue;
+        auto Crosses=[&](FVector GapAtStart,FVector Change,bool CanLeave){
+            GapAtStart.Z=Change.Z=0.;
+            const double Approach=-(GapAtStart|Change);
+            if(CanLeave && Approach<=0. && (GapAtStart+Change).SizeSquared()>=Gap)return false;
+            const double T=FMath::Clamp(Approach/FMath::Max(.0001,Change.SizeSquared()),0.,1.);
+            return (GapAtStart+Change*T).SizeSquared()<Gap;
+        };
+        if(Crosses(Root-From,Item.Velocity*.35-(To-From),true) ||
+           Crosses(Root-To,Item.Velocity*.85,false))return true;
+    }
+    return false;
+}
+
+// Clip relative movement in the vehicle's local frame at both ends of
+// each physics substep, so the nose and tail also sweep while turning.
+bool WalkerInLane(const FSession& S,const FVector& From,const FVector& To,
+                  const FVector& StartDir,const FVector& EndDir,const FVector& Half,double Seconds)
+{
+    const double X=Half.X+WalkerRadius,Y=Half.Y+WalkerRadius;
+    const double Range=Half.Size2D()+WalkerRadius+FVector::Dist2D(From,To)+185.*Seconds+20.;
+    for(const auto& Item:S.Walkers){
+        const auto* A=Item.Body.Get();
+        if(!A || A->IsHidden())continue;
+        const FVector Root=A->GetActorLocation();
+        if(FVector::DistSquared2D(Root,From)>Range*Range ||
+           !WalkerLevel(FMath::Min(From.Z,To.Z),FMath::Max(From.Z,To.Z)+2.*Half.Z,Root.Z))continue;
+        auto Local=[](FVector Q,const FVector& F){
+            return FVector(Q.X*F.X+Q.Y*F.Y,Q.Y*F.X-Q.X*F.Y,0.);
+        };
+        const FVector L=Local(Root-From,StartDir),R=Local(Root+Item.Velocity*Seconds-To,EndDir);
+        const double Old=FMath::Max(FMath::Abs(L.X)-X,FMath::Abs(L.Y)-Y);
+        if(Old<=0.){
+            // A walker can step next to an already stopped car. Let the driver
+            // back out without accepting a deeper overlap or crossing the body.
+            const double Next=FMath::Max(FMath::Abs(R.X)-X,FMath::Abs(R.Y)-Y);
+            if(Next+1.e-6>=Old && (L|(R-L))>=-1.e-6 && R.SizeSquared()>L.SizeSquared())continue;
+            return true;
+        }
+        double First=0.,Last=1.;
+        auto Clip=[&](double P,double D,double Extent){
+            if(FMath::Abs(D)<1.e-7)return FMath::Abs(P)<=Extent;
+            const double T0=(-Extent-P)/D,T1=(Extent-P)/D;
+            First=FMath::Max(First,FMath::Min(T0,T1));
+            Last=FMath::Min(Last,FMath::Max(T0,T1));
+            return First<=Last;
+        };
+        if(Clip(L.X,R.X-L.X,X) && Clip(L.Y,R.Y-L.Y,Y))return true;
+    }
+    return false;
 }
 
 // Alternate only between compatible, already cooked road models. Keep each
@@ -190,6 +297,7 @@ void Contact(FSession& S,ASLRunner* P,double Dt,double Now)
     const FVector Here=P->GetActorLocation();
     auto* Capsule=P->GetCapsuleComponent();
     const bool Passenger=P->ActorHasTag(FName(TEXT("SL.TramPassenger")));
+    SampleWalkers(S,Here,Now);
     const FVector Foot=Here-FVector::UpVector*Capsule->GetScaledCapsuleHalfHeight();
     const FVector Motion=FVector::DistSquared(Foot,S.PreviousFoot)<FMath::Square(215.)?Foot-S.PreviousFoot:FVector::ZeroVector;
     S.PreviousFoot=Foot;
@@ -317,6 +425,8 @@ int Nearest(FSession& S,UWorld* W,ASLRunner* P)
                 }
             }
             if(!SurfacePose(W,Car,Point,Face,Q,42.) || !Clear(W,Car,Point,Point,Face,Q))continue;
+            const FVector Dir=Face.Vector().GetSafeNormal2D();
+            if(WalkerInLane(S,Point,Point,Dir,Dir,Car.Half,0.))continue;
             A->SetActorLocationAndRotation(Point,Face);
             A->SetActorHiddenInGame(false);
             for(auto Wheel:Car.Wheels)if(Wheel.IsValid())Wheel->GetOwner()->SetActorHiddenInGame(false);
@@ -383,6 +493,7 @@ void Leave(FSession& S,ASLRunner* P,APlayerController* PC,const FVector& At)
 // for the next half-second. A cyclist may arrive after the door itself clears.
 bool DoorCrossing(const FSession& S,const FVector& From,const FVector& To,double Radius,double Half)
 {
+    if(PedestrianCrossing(S,From,To,Radius,Half))return true;
     const FVector Size(Radius+8.,Radius+8.,Half);
     for(const auto& T:S.Traffic){
         if(Touch(T,From,FVector::ForwardVector,Size,T.Velocity*.35-(To-From)) ||
@@ -489,6 +600,7 @@ bool TrafficBrake(const FSession& S,const FVehicle& Car,const AActor* A,double D
     const FVector Origin=A->GetActorLocation(),Along=A->GetActorForwardVector().GetSafeNormal2D();
     const FVector Direction=S.Speed<0.?-Along:Along;
     const double Horizon=.13+Speed/(2.*Decel);
+    if(WalkerInLane(S,Origin,Origin+Direction*(Speed*Horizon),Along,Along,Car.Half,Horizon))return true;
     for(const auto& T:S.Traffic){
         auto* Other=T.Unit.Get();
         if(!T.Tracked || !Other)continue;
@@ -549,6 +661,7 @@ void Step(FSession& S,FVehicle& Car,UWorld* W,ASLRunner* P,double Dt,double Thro
         const double Bank=FMath::RadiansToDegrees(FMath::Atan(Curve*Speed2/981.));
         Face.Roll=OldBank+(Bank-OldBank)*(1.-FMath::Exp(-11.*Dt));
     }
+    if(Open && WalkerInLane(S,Before,To,OldHeading,NewHeading,Car.Half,0.))Open=false;
     if(Open)Open=Clear(W,Car,Before,To,Face,Q);
     if(Open)for(const auto& T:S.Traffic){
         if(!Touch(T,To,Face.Vector().GetSafeNormal2D(),Car.Half))continue;

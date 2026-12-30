@@ -118,6 +118,67 @@ class Driving(unittest.TestCase):
             self.assertIn('SweepSingleByChannel', code)
             self.assertIn('DoorCrossing(S,', code)
 
+    def test_visible_pedestrians_in_vehicle_path(self):
+        crowd = (SRC / 'SLTownLife.inl').read_text(encoding='utf-8')
+        self.assertIn('SLLanes::Ride::TrackPedestrian(A)', crowd)
+        self.assertIn('Item.Body.Get()==A', RIDE)
+        self.assertIn('SampleWalkers(S,Here,Now)', RIDE)
+        lane = RIDE.split('bool WalkerInLane(', 1)[1].split('\n}', 1)[0]
+        self.assertIn('!A || A->IsHidden()', lane)
+        self.assertIn('WalkerLevel(', lane)
+        self.assertIn('Local(Root+Item.Velocity*Seconds-To,EndDir)', lane)
+        self.assertIn('WalkerInLane(S,Origin,Origin+Direction*(Speed*Horizon)', RIDE)
+        self.assertIn('WalkerInLane(S,Point,Point,', RIDE)
+        self.assertLess(STEP.index('WalkerInLane(S,Before,To,OldHeading,NewHeading'),
+                        STEP.index('A->SetActorLocationAndRotation(To,Face)'))
+        radius, = values(r'WalkerRadius=([\d.]+);')
+        up, down = values(r'RootZ\+([\d.]+)>FloorZ && RootZ-([\d.]+)<TopZ')
+        self.assertTrue(90+up > 0 and 90-down < 145)
+        self.assertFalse(360+up > 0 and 360-down < 145)
+        ext = (210+radius, 96+radius)
+        # A person crossing a one-second stopping corridor, or arriving too late.
+        self.assertTrue(swept((550, 203), (1000, 159), ext))
+        self.assertFalse(swept((550, 300), (1000, 159), ext))
+        # The nose catches a person on an arc without any forward translation.
+        theta = math.radians(1.5)
+        x, y = 203., ext[1]+3.
+        end = (x*math.cos(theta)+y*math.sin(theta), y*math.cos(theta)-x*math.sin(theta))
+        self.assertTrue(swept((x, y), (x-end[0], y-end[1]), ext))
+        self.assertIn('Next+1.e-6>=Old', lane)
+        self.assertIn('(L|(R-L))>=-1.e-6', lane)
+        # A walker already touching a bumper permits retreat but not driving through.
+        def backing(l, r):
+            def depth(p):
+                return max(abs(x)-h for x, h in zip(p, ext))
+            return (depth(r)+1e-6 >= depth(l) and
+                    sum(x*(y-x) for x, y in zip(l, r)) >= -1e-6 and math.hypot(*r) > math.hypot(*l))
+        for side in (1, -1):
+            before = (side*(ext[0]-6), 43)
+            self.assertTrue(backing(before, (before[0]+side, 43)))
+            self.assertFalse(backing(before, (before[0]-side, 43)))
+
+    def test_pedestrian_door_sweep(self):
+        tram = (SRC / 'SLTramRide.inl').read_text(encoding='utf-8')
+        self.assertIn('DoorCrossing(Fleet,Door,Ground,Radius,Half)', tram)
+        self.assertIn('PedestrianCrossing(S,From,To,Radius,Half)', RIDE)
+        radius, = values(r'WalkerRadius=([\d.]+);')
+        extra, = values(r'Radius\+WalkerRadius\+([\d.]+)\)')
+        travel, hold = values(r'Crosses\(Root-From,Item.Velocity\*([\d.]+).*?\n.*?Crosses\(Root-To,Item.Velocity\*([\d.]+)')
+        gap = 35.+radius+extra
+
+        def blocked(x, y, speed):
+            def near(px, py, dx, dy, leaving):
+                approach = -px*dx-py*dy
+                if leaving and approach <= 0 and math.hypot(px+dx, py+dy) >= gap:
+                    return False
+                t = min(1, max(0, approach/max(.0001, dx*dx+dy*dy)))
+                return math.hypot(px+t*dx, py+t*dy) < gap
+            return near(x, y, speed*travel, -196, True) or near(x, y-196, speed*hold, 0, False)
+        self.assertTrue(blocked(0, 102, 0))          # doorway
+        self.assertTrue(blocked(150, 196, -160))    # arrives after crossing
+        self.assertFalse(blocked(150, 196, 160))    # walking away
+        self.assertFalse(blocked(0, -35, 0))        # player can escape a preexisting overlap
+
     def test_controls_and_ground(self):
         for key in ('Gamepad_LeftThumbstick', 'Gamepad_RightThumbstick', 'Gamepad_LeftX',
                     'Gamepad_RightTriggerAxis', 'Gamepad_LeftTriggerAxis', 'Enter', 'SpaceBar'):

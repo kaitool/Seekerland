@@ -1138,15 +1138,23 @@ namespace SLPlaces
         }
         return Index;
     }
-    bool Visit(UWorld* W,APlayerController* PC,ASLRunner* P,int I)
+    bool Visit(UWorld* W,APlayerController* PC,ASLRunner* P,int I,const FStop* Platform=nullptr)
     {
         if(!W || !PC || !P || I<0 || I>=int32(UE_ARRAY_COUNT(Stops))) return false;
-        const auto& Stop=Stops[I];
+        if(Platform && (W->GetNetMode()!=NM_Standalone || !PC->IsLocalController()))return false;
+        const auto& Stop=Platform?*Platform:Stops[I];
         const FVector D=Stop.Ground;
         if(!SLRegion::Focus(W,D)) return false;
         FHitResult Hit;
         FCollisionQueryParams Params(NAME_None,false,P);
-        if(Stop.bStationFloor){
+        if(Platform){
+            // Probe close to rail level so a canopy, passing vehicle or underpass is never a travel surface.
+            if(!W->LineTraceSingleByChannel(Hit,D+FVector(0,0,64),D-FVector(0,0,64),ECC_Pawn,Params) ||
+               Hit.bStartPenetrating || Hit.ImpactNormal.Z<.87 || FMath::Abs(Hit.ImpactPoint.Z-D.Z)>40.)return false;
+            const auto* Shape=P->GetCapsuleComponent();
+            if(SLLanes::Ride::DoorCrossing(SLLanes::Ride::Session(W),Hit.ImpactPoint,Hit.ImpactPoint,
+                 Shape->GetScaledCapsuleRadius(),Shape->GetScaledCapsuleHalfHeight()))return false;
+        }else if(Stop.bStationFloor){
             const auto* Capsule=P->GetCapsuleComponent();
             const FCollisionResponseParams Responses(Capsule->GetCollisionResponseToChannels());
             auto Probe=[&](const FStop& S,FHitResult& H){
@@ -1175,13 +1183,13 @@ namespace SLPlaces
         const double Slope=Cap->GetScaledCapsuleRadius()*(1./FMath::Min(1.,Hit.ImpactNormal.Z)-1.);
         const double Lift=Cap->GetScaledCapsuleHalfHeight()+Gap+Slope;
         const FVector Landing=Hit.ImpactPoint+FVector(0,0,Lift);
-        if(Stop.bStationFloor){
+        if(Platform || Stop.bStationFloor){
             const FCollisionResponseParams Responses(Cap->GetCollisionResponseToChannels());
             if(W->OverlapBlockingTestByChannel(Landing,FQuat::Identity,Cap->GetCollisionObjectType(),
                 Cap->GetCollisionShape(),Params,Responses)) return false;
         }
         if(!P->TeleportTo(Landing,R) &&
-           (Stop.bStationFloor || !P->TeleportTo(Landing+FVector(0,0,10),R)))return false;
+           (Platform || Stop.bStationFloor || !P->TeleportTo(Landing+FVector(0,0,10),R)))return false;
         if(P->bSeated) P->ServerBench(true);
         const FRotator Look(Stop.Pitch,Stop.Yaw,0);
         FinishBernTravel(P,PC,Look);
@@ -1212,10 +1220,52 @@ namespace SLPlaces
         static FVector2D Project(FVector P){
             return FVector2D(46.+(P.X+200100.)*.00156,113.+(P.Y+50100.)*.00156);
         }
+        // Keep the ordinary map, tour, shortcuts and network destinations unchanged.
+        // Only the transit tab targets the actual boarding edge of the middle car.
+        static constexpr int Timetable=3;
+        bool Transit()const{return Sort==Timetable && ShortcutBank<0;}
+        static constexpr const TCHAR* TramStops[]={TEXT("Tramperron"),TEXT("Hirschengraben"),
+            TEXT("Kocherpark"),TEXT("Hasler"),TEXT("Eigerplatz"),TEXT("Tramremise Weissenbühl")};
+        const SLBernStreet::FTramRun* Line(UWorld* W,int Row) const {
+            if(!Transit() || Row<0 || Row>=5 || !W)return nullptr;
+            auto& Run=SLBernStreet::TramLines(W).Run[Row>=2?1:0];
+            return Run && Run->Car.IsValid()?Run.Get():nullptr;
+        }
+        FStop Destination(UWorld* W,int Row,double Side=292.)const{
+            const FStop& Default=Stops[Order[Offset+Row]];
+            auto* Service=Line(W,Row);
+            if(!Service)return Default;
+            const int Stop=Row<2?Row:Row-2;
+            const double D=Service->Mark(Stop);
+            const auto* Path=Service->Path;
+            const FVector Along=(Path->At(D-269.)-Path->At(D+269.)).GetSafeNormal2D();
+            const FVector Normal(-Along.Y,Along.X,0);
+            // At Eigerplatz the shelter bench almost meets a 35 cm capsule 292 cm from track centre.
+            if(Row==4)Side=FMath::Min(280.,Side);
+            return {Path->At(D)+Along*63.5-Normal*Side,Normal.Rotation().Yaw,Service->Name(Stop),-3.};
+        }
+        bool Go(UWorld* W,APlayerController* PC,ASLRunner* P,int Target){
+            const int Row=Order.IndexOfByKey(Target)-Offset;
+            if(Transit() && Row>=0 && Row<5){
+                if(!Line(W,Row))return false;
+                for(double Side:{292.,240.,364.,435.}){
+                    if(Row==4 && Side>292.)break;
+                    const FStop Near=Destination(W,Row,Side);
+                    if(Visit(W,PC,P,Target,&Near))return true;
+                }
+                return false;
+            }
+            return Visit(W,PC,P,Target);
+        }
         void Filter(int Kind,FVector Where,int Bank=-1){
-            Sort=Kind;Offset=0;ShortcutBank=Bank;Order.Reset(Total);
+            Pending=INDEX_NONE;Sort=Kind;Offset=0;ShortcutBank=Bank;Order.Reset(Total);
             if(Bank>=0){
                 for(int I=Bank*PageSize;I<FMath::Min(Total,(Bank+1)*PageSize);++I)Order.Add(I);
+                return;
+            }
+            if(Transit()){
+                for(const TCHAR* Label:TramStops)
+                    for(int I=0;I<Total;++I)if(FCString::Strcmp(Stops[I].Name,Label)==0){Order.Add(I);break;}
                 return;
             }
             for(int I=Total-1;I>=0;--I)Order.Add(I);
@@ -1233,7 +1283,7 @@ namespace SLPlaces
         void Layout(APlayerController* PC){
             const int N=Visible();
             for(int J=0;J<N;++J){
-                const FVector2D Home=Project(Stops[Order[Offset+J]].Ground);
+                const FVector2D Home=Project(Destination(PC->GetWorld(),J).Ground);
                 Anchors[J]=Home;
                 // Spread only overlapping symbols, keeping a fine leader to each true position.
                 for(int K=0;K<=96;++K){
@@ -1258,8 +1308,8 @@ namespace SLPlaces
                 if((X>=544. && X<954. && Y>=Top && Y<Top+47.) ||
                     (Pins[J]-FVector2D(X,Y)).SizeSquared()<=14.*14.)Hovered=J;
             }
-            for(int K=0;K<3;++K)if(X>=544.+K*139. && X<676.+K*139. && Y>=86. && Y<122.)TabHit=K;
-            if(Y>=559. && Y<599.)ArrowHit=X>=544. && X<666.?-1:X>=832. && X<954.?1:0;
+            for(int K=0;K<4;++K)if(X>=544.+K*104. && X<642.+K*104. && Y>=86. && Y<122.)TabHit=K;
+            if(!Transit() && Y>=559. && Y<599.)ArrowHit=X>=544. && X<666.?-1:X>=832. && X<954.?1:0;
             CloseHit=X>=826. && X<954. && Y>=30. && Y<72.;
         }
         void Release(){
@@ -1285,7 +1335,7 @@ namespace SLPlaces
                 return true;
             }
             const int Held=Page(PC);
-            if(Held>0 && Held!=ShortcutBank)Filter(3,P->GetActorLocation(),Held);
+            if(Held>0 && Held!=ShortcutBank){Pending=INDEX_NONE;Filter(3,P->GetActorLocation(),Held);}
             if(!Held && ShortcutBank>0 && !Latched(PC))Filter(0,P->GetActorLocation());
             Layout(PC);
             const bool Click=PC->WasInputKeyJustPressed(EKeys::LeftMouseButton);
@@ -1297,7 +1347,7 @@ namespace SLPlaces
                 PagingOwner.Reset();Browsing=0;
                 Filter(TabHit,P->GetActorLocation());Layout(PC);return true;
             }
-            const int Turn=Click?ArrowHit:int(PC->WasInputKeyJustPressed(EKeys::MouseScrollDown))-
+            const int Turn=Transit()?0:Click?ArrowHit:int(PC->WasInputKeyJustPressed(EKeys::MouseScrollDown))-
                 int(PC->WasInputKeyJustPressed(EKeys::MouseScrollUp));
             if(Turn){Pending=INDEX_NONE;Move(Turn);Layout(PC);return true;}
             const double Now=W->GetRealTimeSeconds();
@@ -1307,8 +1357,10 @@ namespace SLPlaces
             if(Pending==INDEX_NONE)return false;
             if(Now>=NextProbe){
                 const int Target=Pending;
-                if(Visit(W,PC,P,Target)){
-                    Release();P->ClientNotice(Stops[Target].Name);return true;
+                if(Go(W,PC,P,Target)){
+                    const FString Arrival=Transit() && Order.IndexOfByKey(Target)<5?
+                        FString(TEXT("T  ·  Tram bei Ankunft nehmen")):FString(Stops[Target].Name);
+                    Release();P->ClientNotice(Arrival);return true;
                 }
                 NextProbe=Now+.24;
                 if(Now>=RetryUntil){
@@ -1784,7 +1836,24 @@ void ASLHud::DrawHUD()
                 if(A.Y>=79. && B.Y>=79. && A.Y<581. && B.Y<581.)Stroke(A,B,Pale,1.3f);
             }
         };
-        Trace(FNorth::Neubrueck);Trace(FNorth::Schuetzenmatt);Trace(FNorth::BollwerkNord);
+        const FLinearColor LineNine(.98f,.48f,.13f),LineThree(.23f,.83f,.77f);
+        if(Map.Transit()){
+            for(int Row:{0,2})if(const auto* Service=Map.Line(GetWorld(),Row)){
+                const auto* Rail=Service->Path;
+                const FLinearColor Route=Row?LineThree:LineNine;
+                FVector2D Prev=Project(Rail->At(Rail->Station));
+                for(int K=1;K<Rail->Points.Num();++K){
+                    if(Rail->Dist[K]<=Rail->Station)continue;
+                    const auto End=Project(Rail->At(FMath::Min(Rail->Dist[K],Rail->Hirsch)));
+                    Stroke(Prev,End,Base,5.3f);Stroke(Prev,End,Route,2.8f);
+                    Prev=End;if(Rail->Dist[K]>=Rail->Hirsch)break;
+                }
+                const auto Now=Project(Service->Car->GetActorLocation());
+                Disc(Now,6.5f,Base);Disc(Now,4.f,Route);
+            }
+        }else{
+            Trace(FNorth::Neubrueck);Trace(FNorth::Schuetzenmatt);Trace(FNorth::BollwerkNord);
+        }
         Panel(46,88,59,20,Base);Print(TEXT("NORD"),54,91,Pale,.85f);
         const auto Here=Project(P->GetActorLocation());
         Disc(Here,7,Base);Disc(Here,5,White);
@@ -1794,15 +1863,17 @@ void ASLHud::DrawHUD()
             const auto A=Map.Anchors[J],B=Map.Pins[J];
             if((A-B).SizeSquared()>9.){Stroke(A,B,Base,2.8f);Stroke(A,B,White,1.f);Disc(A,2,White);}
         }
-        const TCHAR* Names[]={TEXT("Neueste"),TEXT("In der Nähe"),TEXT("A – Z")};
-        for(int J=0;J<3;++J){
-            const bool Selected=J==Map.Sort;
-            Panel(544+J*139,86,132,36,Selected?Accent:Map.TabHit==J?Focus:Sea);
-            Print(Names[J],565+J*139,96,Selected?Base:White,1.01f);
+        const TCHAR* Names[]={TEXT("Neueste"),TEXT("Nähe"),TEXT("A – Z"),TEXT("ÖV")};
+        for(int J=0;J<4;++J){
+            const bool Selected=J==Map.Sort && Map.ShortcutBank<0;
+            Panel(544+J*104,86,98,36,Selected?Accent:Map.TabHit==J?Focus:Sea);
+            float TextW=0,TextH=0;GetTextSize(Names[J],TextW,TextH,nullptr,1.f);
+            Print(Names[J],593+J*104-.5f*TextW,96,Selected?Base:White,1.f);
         }
         for(int J=0;J<Map.Visible();++J){
             const int I=Map.Order[Map.Offset+J];
-            const auto& Stop=SLPlaces::Stops[I];
+            const auto Stop=Map.Destination(GetWorld(),J);
+            const auto* Service=Map.Line(GetWorld(),J);
             const auto Pin=Map.Pins[J];
             const bool Active=Map.Hovered==J || Map.Pending==I;
             const float Y=140.f+51.f*J;
@@ -1811,19 +1882,34 @@ void ASLHud::DrawHUD()
             Disc(Pin,14,Base);Disc(Pin,11,Active?Accent:White);
             Print(FString::FromInt(J+1),Pin.X-4,Pin.Y-7,Base,.98f);
             Print(FString::FromInt(J+1),560,Y+14,Active?Accent:Pale,1.06f);
-            const FString Place(Stop.Name);
+            const FString Place=Service?FString::Printf(TEXT("%d    %s"),Service->Number(),Stop.Name):FString(Stop.Name);
+            if(Service)Panel(588,Y+6,17,2,Service->South?LineThree:LineNine);
             float TW=0,TH=0;
             GetTextSize(Place,TW,TH,nullptr,1.f);
             Print(Place,590,Y+7,White,FMath::Min(1.12f,264.f/FMath::Max(TW,1.f)));
             const int Metres=FMath::RoundToInt32(FVector::Dist2D(P->GetActorLocation(),Stop.Ground)*.01);
-            Print(FString::Printf(TEXT("%d m    ·    %s"),Metres,SLPlaces::Codes[I]),590,Y+27,Pale,.85f);
+            if(Service){
+                const int StopId=J<2?J:J-2;
+                const bool Arrived=Service->Here==StopId;
+                const FString Detail=Arrived?
+                    FString::Printf(TEXT("%s   ·   Abfahrt in %d s"),Service->AtDoor()?TEXT("Einstieg offen"):TEXT("Am Halt"),FMath::CeilToInt32(Service->Wait)):
+                    FString::Printf(TEXT("Noch %d m bis zum Halt"),Service->MetresTo(StopId));
+                Print(Detail,590,Y+27,Arrived?Accent:Pale,.85f);
+            }else Print(FString::Printf(TEXT("%d m    ·    %s"),Metres,SLPlaces::Codes[I]),590,Y+27,Pale,.85f);
             Print(Map.Pending==I?TEXT("Lädt ..."):Active?TEXT("Los  >"):TEXT(">"),Active?883:928,Y+15,Active?Accent:Pale);
         }
-        Panel(544,559,122,40,Map.ArrowHit<0?Focus:Sea);Panel(832,559,122,40,Map.ArrowHit>0?Focus:Sea);
-        Print(TEXT("<   Zurück"),566,571,White);Print(TEXT("Weiter   >"),857,571,White);
-        Print(FString::Printf(TEXT("%d   /   %d"),1+Map.Offset/Map.Rows,Map.Pages()),722,571,Pale);
+        if(Map.Transit()){
+            Print(TEXT("Haltestelle anklicken und am Perron starten"),546,478,White,.98f);
+            Print(TEXT("T   Einsteigen, Halt wünschen oder aussteigen"),546,505,Pale,.91f);
+            Print(TEXT("C   Fenster wechseln"),546,526,Pale,.91f);
+            Print(TEXT("Spielbetrieb    ·    zwei Teilstrecken"),546,575,Accent,.89f);
+        }else{
+            Panel(544,559,122,40,Map.ArrowHit<0?Focus:Sea);Panel(832,559,122,40,Map.ArrowHit>0?Focus:Sea);
+            Print(TEXT("<   Zurück"),566,571,White);Print(TEXT("Weiter   >"),857,571,White);
+            Print(FString::Printf(TEXT("%d   /   %d"),1+Map.Offset/Map.Rows,Map.Pages()),722,571,Pale);
+        }
         if(P->NoticeUntil>GetWorld()->GetRealTimeSeconds())Print(P->Notice,46,595,Accent,.91f);
-        else Print(TEXT("Ort oder Nummer anklicken   ·   Mausrad blättert"),46,595,Pale,.92f);
+        else Print(Map.Transit()?TEXT("Farbige Punkte zeigen die Trams im Spiel"):TEXT("Ort oder Nummer anklicken   ·   Mausrad blättert"),46,595,Pale,.92f);
         Print(TEXT("© swisstopo"),872,606,Pale,.72f);
         return;
     }

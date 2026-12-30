@@ -54,7 +54,7 @@ bool Platform(UWorld* W,ASLRunner* P,const AActor* Car,double Side,FVector& Exit
     for(double Offset:{240.,292.,364.,435.}){
         const FVector Test=Frame.TransformPosition(FVector(63.5,Side*Offset,0.));
         FVector Ground;
-        if(!SLLanes::Ride::Floor(W,Test,Q,Ground,57.))continue;
+        if(!SLLanes::Ride::Floor(W,Test,Q,Ground,40.))continue;
         const FVector Point=Ground+FVector(0,0,Half+5.);
         if(W->OverlapBlockingTestByChannel(Point,FQuat::Identity,ECC_Pawn,Shape->GetCollisionShape(),Q))continue;
         FHitResult Hit;
@@ -77,6 +77,10 @@ bool Enter(FJourney& J,UWorld* W,ASLRunner* P,APlayerController* PC,const TShare
     FHitResult Hit;
     if(W->SweepSingleByChannel(Hit,P->GetActorLocation(),Step,FQuat::Identity,
         ECC_Pawn,Capsule->GetCollisionShape(),Q))return false;
+    const double Half=Capsule->GetScaledCapsuleHalfHeight();
+    const FVector Foot=P->GetActorLocation()-FVector::UpVector*Half;
+    if(SLLanes::Ride::PedestrianCrossing(SLLanes::Ride::Session(W),Foot,Step-FVector::UpVector*Half,
+        Capsule->GetScaledCapsuleRadius(),Half)){P->ClientNotice(TEXT("Bitte zuerst aussteigen lassen"));return false;}
     auto* Eye=W->SpawnActor<ACameraActor>();
     if(!Eye)return false;
     if(!Eye->AttachToActor(Car,FAttachmentTransformRules::KeepRelativeTransform)){Eye->Destroy();return false;}
@@ -133,13 +137,13 @@ bool Update(ASLRunner* P,APlayerController* PC,UWorld* W)
                         *Hint,FMath::CeilToInt32(Run->Wait-.8));
                     if(Close && (Use || Previous==Ticket) && Enter(J,W,P,PC,Run,-1.))return true;
                 }else{
-                    const int Metres=FMath::RoundToInt(FMath::Abs(D-Run->Distance)/100.);
+                    const int Metres=Run->MetresTo(Stop);
                     // Leave the waiting zone, open the map, press T again or change pawns to cancel.
                     if(Close && ((Previous==Ticket)!=Use)){J.Queue=Ticket;J.Waiting=P;}
                     const FString Hint=Close?FString(J.Queue==Ticket?TEXT("T  Warten abbrechen"):TEXT("T  Bei Ankunft einsteigen")):
                         FMath::Abs(Cross)<202.?FString(TEXT("Gleise freihalten")):
                         FString::Printf(TEXT("Einstieg  %d m"),Away);
-                    J.Tip=FString::Printf(TEXT("%d   %s  ·  %s  ·  Tram %d m entfernt"),Run->Number(),Run->Name(Stop),*Hint,Metres);
+                    J.Tip=FString::Printf(TEXT("%d   %s  ·  %s  ·  Anfahrt %d m"),Run->Number(),Run->Name(Stop),*Hint,Metres);
                 }
                 return false;
             }

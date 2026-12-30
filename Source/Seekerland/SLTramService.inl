@@ -5,7 +5,7 @@ struct FTramRun
     TWeakObjectPtr<AActor> Car,Leaf[2];
     TWeakObjectPtr<UTextRenderComponent> Boards[2];
     int LastBoard=INDEX_NONE;
-    bool Requested=false;
+    bool Requested=false,Outward=true;
     const FNorthLine* Path=nullptr;
     double Distance=0.,Wait=0.,Open=0.;
     int Here=INDEX_NONE,Next=0;
@@ -17,10 +17,17 @@ struct FTramRun
         if(!South)return Index==0?TEXT("Bahnhof"):TEXT("Hirschengraben");
         return Index==0?TEXT("Kocherpark"):Index==1?TEXT("Hasler"):TEXT("Eigerplatz");
     }
+    int MetresTo(int Index) const {
+        if(Here==Index)return 0;
+        const double Target=Mark(Index),Turn=Outward?Path->Hirsch:Path->Station;
+        const double Travel=(Target-Distance)*(Outward?1.:-1.)>=0.?FMath::Abs(Target-Distance):
+            FMath::Abs(Turn-Distance)+FMath::Abs(Turn-Target);
+        return FMath::RoundToInt32(Travel*.01);
+    }
     bool AtDoor() const {return Here!=INDEX_NONE && Wait>.85 && Open>.96 && Leaf[0].IsValid() && Leaf[1].IsValid();}
     void Step(double D,double Dwell,double Direction,bool Served,double Dt)
     {
-        Distance=D; Wait=FMath::Max(0.,Dwell);
+        Outward=Direction>0.;Distance=D; Wait=FMath::Max(0.,Dwell);
         Here=Wait>0.?(FMath::Abs(D-Path->Station)<1.?0:FMath::Abs(D-Path->Hirsch)<1.?End():1):INDEX_NONE;
         Next=South && !Served?1:Direction>0.?End():0;
         // The display also works with the screen HUD hidden. Update only on a state change.

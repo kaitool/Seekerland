@@ -37,6 +37,7 @@ static AActor* MakeResident(ASLFieldState* Field,UClass* Type,UObject* Outfit,co
     A->ProcessEvent(Set,&Choice);
     Crowd.Pedestrians.RemoveAllSwap([](const TWeakObjectPtr<AActor>& P){ return !P.IsValid(); });
     Crowd.Pedestrians.Add(A);
+    SLLanes::Ride::TrackPedestrian(A);
     return A;
 }
 

@@ -1051,7 +1051,9 @@ class Survey(unittest.TestCase):
         self.assertIn('Pending=Order[Offset+Hovered]',field)
         self.assertIn('PC->SetInputMode(FInputModeGameOnly())',field)
         self.assertIn('W->GetNetMode()!=NM_Standalone',field.split('bool Handle(ASLRunner*')[1])
-        self.assertIn('if(Visit(W,PC,P,Target))',field)
+        self.assertIn('if(Go(W,PC,P,Target))',field)
+        self.assertIn('return Visit(W,PC,P,Target);',field)
+        self.assertIn('if(Visit(W,PC,P,Target,&Near))',field)
         stops=field.split('static const FStop Stops[]={')[1].split('};',1)[0]
         items=[(name,float(x),float(y)) for x,y,name in re.findall(r'\{\{([-\d.]+),([-\d.]+),[^"]+"([^"]+)"',stops)]
         self.assertGreaterEqual(len(items),175)
@@ -1142,6 +1144,49 @@ class Survey(unittest.TestCase):
                     self.assertGreater(offset-124,58)
             # All four landing centres must fit between carriage and far curb.
             self.assertTrue(all(202<offset<465 for offset in offsets))
+
+    def test_transit_filter_and_positions(self):
+        field=(SRC/'SLField.cpp').read_text()
+        labels=re.findall(r'TEXT\("([^"]+)"\)',field.split('TramStops[]={')[1].split('};',1)[0])
+        names=re.findall(r'TEXT\("([^"]+)"\)',field.split('static const FStop Stops[]={')[1].split('};',1)[0])
+        self.assertEqual(labels,['Tramperron','Hirschengraben','Kocherpark','Hasler','Eigerplatz','Tramremise Weissenbühl'])
+        for name in labels:
+            self.assertEqual(names.count(name),1)
+        self.assertIn('Sort==Timetable && ShortcutBank<0',field)
+        self.assertIn('Transit() && Row>=0 && Row<5',field)
+        self.assertIn('!Transit() && Y>=559.',field)
+        self.assertIn('DoorCrossing(SLLanes::Ride::Session(W),Hit.ImpactPoint',field)
+        self.assertIn('if(Row==4)Side=FMath::Min(280.,Side)',field)
+        self.assertIn('if(Row==4 && Side>292.)break',field)
+        # Match the 4 rendered tabs to the 4 actual click targets at the supported viewport shapes.
+        for width,height in ((1280,800),(1440,900),(1920,1080),(2560,1080),(1024,768)):
+            scale=min(width/1000,height/650)
+            for tab in range(4):
+                x=(width-1000*scale)/2+(593+104*tab)*scale
+                screen=(x-(width-1000*scale)/2)/scale
+                self.assertEqual([k for k in range(4) if 544+104*k<=screen<642+104*k],[tab])
+                self.assertLessEqual(544+104*tab+98,954)
+
+    def test_shuttle_distance_on_return(self):
+        service=(SRC/'SLTramService.inl').read_text()
+        self.assertIn('FMath::Abs(Turn-Distance)+FMath::Abs(Turn-Target)',service)
+        self.assertIn('if(Here==Index)return 0;',service)
+        # A tram leaving the middle stop has to reverse at the terminus before returning.
+        for distance in range(101,999,23):
+            for sign in (1,-1):
+                turn=1000 if sign>0 else 100
+                for target in (100,530,1000):
+                    position=distance
+                    direction=sign
+                    stepped=0
+                    while position!=target:
+                        if position in (100,1000):
+                            direction=-direction
+                        position+=direction
+                        stepped+=1
+                        self.assertLess(stepped,1801)
+                    expected=abs(target-distance) if (target-distance)*sign>=0 else abs(turn-distance)+abs(turn-target)
+                    self.assertEqual(stepped,expected)
 
     def test_shuttle_door_interlock(self):
         code=(SRC/'SLTramService.inl').read_text()
