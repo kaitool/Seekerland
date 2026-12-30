@@ -53,7 +53,7 @@ Bus und Tram haben auf den Streckenabschnitten ein um 6 km/h höheres Tempolimit
 
 Im Fahrzeug wechselst du mit **E** zwischen Sitzen und Stehen und mit **C** zur Fensteransicht. Während der Fahrt setzt oder löschst du mit **T** den Haltewunsch. Mit Haltewunsch steigst du am nächsten Halt automatisch aus, sobald der Weg frei ist. Bei offener Tür kannst du auch direkt mit **T** aussteigen. Danach steht dir die Karte wieder zur Verfügung.
 
-Der Sitzplatz im Tram liegt am mittleren Fenster. Beim Aussteigen prüft die Verfolgerkamera den Platz hinter der Figur und weicht bei Bedarf seitlich entlang der Haltekante aus. Auch der hintere Teil eines abfahrenden Trams begrenzt den Kameraschwenk.
+Die Kamera zeigt im Sitzen den Blick aus dem gewählten Fenster. **C** schwenkt zur anderen Seite. Deine eigene Figur ist im Innenraum für die Kamera ausgeblendet. Beim Aussteigen prüft die Verfolgerkamera den Platz hinter der Figur und weicht bei Bedarf seitlich entlang der Haltekante aus. Auch der hintere Teil eines abfahrenden Trams begrenzt den Kameraschwenk.
 
 **Ein späteres Ziel wählen.** Im Fahrzeug zeigt die Leiste die Halte in Fahrtrichtung. Die Ziffern entsprechen der ÖV-Karte. Steigst du am Bahnhof ins Tram 3 Richtung Eigerplatz, kannst du direkt **4** für Hasler drücken. Du bleibst an den Zwischenhalten im Tram. Das gewählte Ziel ist gelb markiert. Drücke dieselbe Ziffer oder **T**, um den Wunsch zu löschen. Ein anderes vorausliegendes Ziel ersetzt die Auswahl. Im Bus 19 gelten **6** für Wander und **7** für Sulgenau. Die Karte zeigt an jedem Halt die Richtung der nächsten Abfahrt.
 
@@ -470,13 +470,15 @@ Ein vorhandenes Unreal-Protokoll lässt sich mit `python3 -B Tools/studio.py che
 
 ### Automatische Spielproben auf dem Mac
 
-Wähle für jeden Lauf genau einen Startparameter in einer eigenen Instanz der Entwicklungsversion. Die Proben setzen die Figur am Testort ab und verwenden die Eingaben des Spiels. Sie speichern Bilder im Screenshot-Ordner der Instanz. Im LAN und im Editor bleiben sie aus.
+Wähle pro Instanz der Entwicklungsversion eine Zeile aus der Tabelle. Die Proben setzen die Figur am Testort ab und verwenden die Eingaben des Spiels. Die separate Aufprallprobe platziert ein Testauto vor einem Passanten und prüft die Kollision direkt. Die Bilder landen im Screenshot-Ordner der Instanz. Im LAN und im Editor bleiben die Proben aus.
 
 | Parameter | Ablauf | Ergebnis im Spielprotokoll |
 | --- | --- | --- |
 | `-SLDriveTrial` | Besetztes Velo und Auto übernehmen, danach Velo am Ständer und parkiertes Auto ausprobieren. Anfahren, lenken, bremsen und aussteigen. | `SL_DRIVE_TRIAL done` |
 | `-SLStreetTrial` | Auf dem Perron sprinten, rutschen, abrollen und zwei Schläge gegen ein Gegenüber versuchen. | `SL_STREET_TRIAL done` |
+| `-SLStreetTrial -SLImpactOnly` | Auf einer isolierten Teststrecke auf dem Perron 5/6 Fahrzeugschaden, Kratzer und die Körperbewegung des getroffenen Passanten prüfen. | `SL_STREET_TRIAL done impact=` |
 | `-SLCabinTrial` | Bei offener Tür einsteigen, nach Abfahrt hinsetzen, die Fensterseite wechseln und wieder aufstehen. | `SL_CABIN_TRIAL done` |
+| `-SLCabinTrial -SLBusOnly` | Dieselbe Probe gezielt im Bus 19 ausführen. | `SL_CABIN_TRIAL done` |
 
 Die Schlagbewegungen verwenden die vorhandenen RamsterZ-Clips. Für den Sturz liest das Spiel zusätzlich den Knockdown aus MC Sample aus. Die Landungsrollen verwenden die beiden UEFN-Clips für den linken und rechten Fuss. Die Animationspakete müssen lokal im Unreal-Projekt vorhanden sein.
 

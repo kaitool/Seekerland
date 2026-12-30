@@ -432,7 +432,10 @@ struct FTownAction
         // Pin the take for this action. A late async completion cannot switch
         // from the fallback pose half way through a swing.
         FSLContactPose Probe;
-        if(Move==EMove::Down && Source && Source->ContactPose(4,0.,Lead,Probe))TakeId=4;
+        if(Move==EMove::Down && Source && Source->ContactPose(4,0.,Lead,Probe)){
+            TakeId=4;
+            UE_LOG(LogTemp,Display,TEXT("SL_FALL source=MC_Sample"));
+        }
         else if(Swing && FinishCombo && Source && Source->ContactPose(3,0.,Lead,Probe))TakeId=3;
         else if(!Source || TakeId<0 || !Source->ContactPose(TakeId,0.,Lead,Probe))TakeId=INDEX_NONE;
         const auto Call=FOnBoneTransformsFinalizedMultiCast::FDelegate::CreateWeakLambda(Mesh,[Mesh,Move,Push,Now,Driver,TakeId,Lead,Beat](){

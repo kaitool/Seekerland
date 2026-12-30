@@ -648,6 +648,22 @@ class TownLife(unittest.TestCase):
                 self.assertAlmostEqual(k/fps-delay, 0.)
             self.assertAlmostEqual((3.+1./fps-delay)*142.,142./fps)
 
+    def test_knockdown_samples_a_bounded_window_of_the_session(self):
+        self.assertIn("Duration>(Knock?30.:5.)", RUN)
+        self.assertIn("Take.Start+Index/Take.Hz", RUN)
+        self.assertIn("Take.ProbeIndex<=End)return false", RUN)
+        self.assertIn("Take.LastHip-Height>Take.FastestDrop",RUN)
+        self.assertIn("TakeId=4;", TOWN)
+        duration=25.
+        width=float(re.search(r'Span=Knock\?FMath::Min\(([\d.]+),Duration\)', RUN)[1])
+        self.assertLessEqual(math.ceil(width*30)+1,39)
+        for index in range(251):
+            peak=index*.1
+            begin=max(0,min(duration-width,peak-.69))
+            self.assertLessEqual(begin,peak)
+            self.assertLessEqual(peak,begin+width)
+            self.assertLessEqual(begin+width,duration)
+
     def test_contact_cook_contract(self):
         clips = RUN.split("void ASLRunner::RequestContactClips()", 1)[1].split("bool ASLRunner::ContactPose", 1)[0]
         paths = re.findall(r'FSoftObjectPath\(TEXT\("([^"]+)"', clips)

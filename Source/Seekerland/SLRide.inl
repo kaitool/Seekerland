@@ -666,6 +666,8 @@ bool WheelOut(const FSession& S,FVehicle& Car,ASLRunner* P,AActor* Vehicle,const
     return false;
 }
 
+void BalanceDriver(USLStrokeMesh* Mesh,const FVector& Travel,double Age);
+
 // Reserve a clear landing first. A rejected attempt leaves driver, guard and lane clock intact.
 bool DisplaceDriver(FSession& S,FVehicle& Car,ASLRunner* P,AActor* A,const FCollisionQueryParams& Q)
 {
@@ -676,15 +678,19 @@ bool DisplaceDriver(FSession& S,FVehicle& Car,ASLRunner* P,AActor* A,const FColl
     const FVector Centre=A->GetActorLocation();
     const double Side=((P->GetActorLocation()-Centre)|A->GetActorRightVector())<0.?-1.:1.;
     const double Door=(Car.Half.Y+92.)*Side;
-    FVector Ground;
+    FVector Start,Ground;
     bool Found=false;
     for(double D:{Door,-Door})for(double X:{Car.Seat.X,-Car.Half.X*.65,Car.Half.X*.65}){
         if(Found)break;
         const FVector Test=A->GetActorTransform().TransformPosition(FVector(X,D,0));
         if(!Floor(W,Test,Q,Ground,52.))continue;
+        const FVector Out=A->GetActorRightVector().GetSafeNormal2D()*FMath::Sign(D);
+        if(!Floor(W,Ground-Out*52.,Q,Start,10.))continue;
         FHitResult Hit;
         const FVector Lift(0,0,95.);
         if(W->SweepSingleByChannel(Hit,Centre+Lift,Ground+Lift,FQuat::Identity,ECC_Pawn,
+            FCollisionShape::MakeCapsule(34.,85.),Q))continue;
+        if(W->SweepSingleByChannel(Hit,Start+Lift,Ground+Lift,FQuat::Identity,ECC_Pawn,
             FCollisionShape::MakeCapsule(34.,85.),Q))continue;
         if(!DoorCrossing(S,Centre,Ground,36.,89.,A))Found=true;
     }
@@ -701,16 +707,25 @@ bool DisplaceDriver(FSession& S,FVehicle& Car,ASLRunner* P,AActor* A,const FColl
     Driver->DetachFromComponent(FDetachmentTransformRules::KeepWorldTransform);
     Driver->TravelPose=0;Driver->Blend=0.;Driver->Phase=0.;
     Driver->PlayAnimation(Idle,true);
-    const FRotator Face(0,(Centre-Ground).Rotation().Yaw-90.,0);
-    const FVector Start=Ground-A->GetActorRightVector()*(FMath::Sign((Ground-Centre)|A->GetActorRightVector())*52.)+FVector(0,0,12);
+    const FVector Travel=Ground-Start;
+    const FRotator Face(0,(A->GetActorForwardVector()-Travel.GetSafeNormal2D()*.62).Rotation().Yaw-90.,0);
     Driver->SetWorldLocationAndRotation(Start,Face);
-    // Bounded lateral stumble. The retargeted child stays attached to the driver, never to the new rider.
+    // Bend the source rig before the retargeted child samples it. Keep the
+    // landing independent of animation visibility and retire the short overlay.
+    const double Epoch=W->GetTimeSeconds();
+    const auto Pose=FOnBoneTransformsFinalizedMultiCast::FDelegate::CreateWeakLambda(Driver,[Driver,Travel,Epoch](){
+        if(Driver->GetOwner() && Driver->GetWorld())
+            BalanceDriver(Driver,Travel,Driver->GetWorld()->GetTimeSeconds()-Epoch);
+    });
+    const auto Handle=Driver->RegisterOnBoneTransformsFinalizedDelegate(Pose);
+    FTimerHandle Release;
+    W->GetTimerManager().SetTimer(Release,FTimerDelegate::CreateWeakLambda(Driver,[Driver,Handle](){
+        Driver->UnregisterOnBoneTransformsFinalizedDelegate(Handle);
+    }),2.2f,false);
     auto Timer=MakeShared<FTimerHandle>();
-    W->GetTimerManager().SetTimer(*Timer,FTimerDelegate::CreateWeakLambda(Driver,[Driver,W,Timer,Start,Ground,Face,Epoch=W->GetTimeSeconds()](){
+    W->GetTimerManager().SetTimer(*Timer,FTimerDelegate::CreateWeakLambda(Driver,[Driver,W,Timer,Start,Ground,Epoch](){
         const double T=FMath::Clamp(double(W->GetTimeSeconds()-Epoch)/.52,0.,1.);
-        const double Weight=FMath::Sin(T*UE_DOUBLE_PI);
-        Driver->SetWorldLocationAndRotation(FMath::Lerp(Start,Ground,1.-FMath::Square(1.-T))+FVector(0,0,16.*Weight),
-            Face+FRotator(0,0,-23.*Weight));
+        Driver->SetWorldLocation(FMath::Lerp(Start,Ground,FMath::SmoothStep(0.,1.,T)));
         if(T>=1.)W->GetTimerManager().ClearTimer(*Timer);
     }),1.f/60.f,FTimerManagerTimerParameters{true,true,.01f});
     UE_LOG(LogTemp,Display,TEXT("SL_TAKEOVER model=%s driver=clear"),Car.ModelName);

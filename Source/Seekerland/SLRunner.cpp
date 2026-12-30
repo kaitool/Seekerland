@@ -57,7 +57,9 @@ struct FSLContactLibrary
     {
         TArray<FSLContactPose> Keys;
         int32 Peak=0,Side=1;
-        double Best=-1.,Hz=30.;
+        double Best=-1.,Hz=30.,Start=0.;
+        int32 ProbeIndex=0;
+        double LastHip=0.,FastestDrop=0.;
         bool Ready=false;
     };
     static constexpr int32 MotionCount=5;
@@ -69,12 +71,33 @@ struct FSLContactLibrary
     {
         if(!Sequence || !Sequence->GetSkeleton())return true;
         const double Duration=Sequence->GetPlayLength();
-        if(!FMath::IsFinite(Duration) || Duration<.35 || Duration>5.)return true;
+        const bool Knock=Pending==4,Victim=Pending==2 || Knock;
+        if(!FMath::IsFinite(Duration) || Duration<.35 || Duration>(Knock?30.:5.))return true;
         const FReferenceSkeleton& Bones=Sequence->GetSkeleton()->GetReferenceSkeleton();
         const auto& Rest=Bones.GetRefBonePose();
         constexpr int32 Parent[]={-1,0,1,2,3,4,5,6,7,4,9,10,11};
         FTake& Take=Moves[Pending];
-        const bool Knock=Pending==4,Victim=Pending==2 || Knock;
+        if(Knock){
+            // MC Sample is a 25 s session. Scan just the pelvis at 10 Hz to
+            // locate the fall, then evaluate arms and spine only around contact.
+            const int Hip=Bones.FindBoneIndex(TEXT("pelvis"));
+            if(!Rest.IsValidIndex(Hip))return true;
+            const int32 End=FMath::FloorToInt32(Duration*10.);
+            for(int Work=0;Work<36 && Take.ProbeIndex<=End;++Work,++Take.ProbeIndex){
+                const double Time=Take.ProbeIndex*.1;
+                const FAnimExtractContext Probe(FMath::Min(Duration,Time));
+                FTransform Motion=Rest[Hip];
+                Sequence->GetBoneTransform(Motion,FSkeletonPoseBoneIndex(Hip),Probe,false);
+                if(Motion.ContainsNaN())return true;
+                const double Height=Motion.GetTranslation().Z;
+                if(Take.ProbeIndex>0 && Take.LastHip-Height>Take.FastestDrop){
+                    Take.FastestDrop=Take.LastHip-Height;
+                    Take.Start=FMath::Clamp(Time-.69,0.,FMath::Max(0.,Duration-1.25));
+                }
+                Take.LastHip=Height;
+            }
+            if(Take.ProbeIndex<=End)return false;
+        }
         if(Take.Keys.IsEmpty()){
             static const FName Joints[]={
                 TEXT("root"),TEXT("pelvis"),TEXT("spine_01"),TEXT("spine_02"),TEXT("spine_03"),
@@ -102,15 +125,16 @@ struct FSLContactLibrary
             Lateral=(Ref[10].GetLocation()-Ref[6].GetLocation()).GetSafeNormal2D();
             if(Lateral.IsNearlyZero())return true;
             Ahead=Lateral^FVector::UpVector;
-            Count=FMath::CeilToInt32(Duration*30.)+1;
-            Take.Hz=(Count-1.)/Duration;
+            const double Span=Knock?FMath::Min(1.25,Duration):Duration;
+            Count=FMath::CeilToInt32(Span*30.)+1;
+            Take.Hz=(Count-1.)/Span;
             Take.Keys.Reserve(Count);
         }
         auto Basis=[&](FVector V){return FVector(V|Ahead,V|Lateral,V.Z);};
         // Fixed work ceiling per game tick. The animation callback only interpolates.
         for(int Step=0;Step<7 && Take.Keys.Num()<Count;++Step){
             const int32 Index=Take.Keys.Num();
-            const FAnimExtractContext Sample(FMath::Min(Duration,Index/Take.Hz));
+            const FAnimExtractContext Sample(FMath::Min(Duration,Take.Start+Index/Take.Hz));
             FTransform Chain[13];
             Chain[0]=FTransform::Identity;
             for(int32 J=1;J<13;++J){
@@ -147,8 +171,8 @@ struct FSLContactLibrary
         }
         if(Take.Keys.Num()<Count)return false;
         Take.Ready=Take.Best>(Victim?.013:28.);
-        UE_LOG(LogTemp,Display,TEXT("SL_CONTACT take=%s keys=%d peak=%d side=%d ready=%d"),
-            *Sequence->GetName(),Count,Take.Peak,Take.Side,int(Take.Ready));
+        UE_LOG(LogTemp,Display,TEXT("SL_CONTACT take=%s keys=%d peak=%d side=%d ready=%d from_s=%.2f drop=%.1f"),
+            *Sequence->GetName(),Count,Take.Peak,Take.Side,int(Take.Ready),Take.Start,Take.FastestDrop);
         return true;
     }
 };

@@ -490,6 +490,90 @@ namespace SLLanes
 #include "SLRecovery.inl"
 #include "SLTownLife.inl"
 
+    // The detached UEFN source faces local +Y. Its owner is still the departing
+    // vehicle, so only the gaze uses the owner's current transform.
+    void Ride::BalanceDriver(USLStrokeMesh* Mesh,const FVector& Travel,double Age)
+    {
+        const auto* Asset=Mesh->GetSkeletalMeshAsset();
+        if(!Asset || Age<0. || Age>=2.12)return;
+        const auto& Ref=Asset->GetRefSkeleton();
+        const auto& Source=Mesh->GetComponentSpaceTransforms();
+        const int32 N=FMath::Min(Ref.GetNum(),Source.Num());
+        auto Joint=[&](const TCHAR* Name){return Ref.FindBoneIndex(FName(Name));};
+        const int32 Hip=Joint(TEXT("pelvis"));
+        if(Hip<0 || Hip>=N)return;
+        const auto& Frame=Mesh->GetComponentTransform();
+        const FVector Front(0,1,0),Up=FVector::UpVector,Side=Up^Front;
+        const FVector Step=Frame.InverseTransformVector(Travel);
+        const double Sign=(Step|Side)>0.?1.:-1.;
+        auto Ramp=[Age](double A,double B){return FMath::SmoothStep(A,B,Age);};
+        Mesh->SetComponentSpaceTransformsDoubleBuffering(false);
+        auto& P=Mesh->GetEditableComponentSpaceTransforms();
+        if(&P!=&Source)P=Source;
+        auto Turn=[&](int32 I,FQuat Q,double Weight){
+            if(I<0 || I>=N || Weight<=0.)return;
+            Q=FQuat::Slerp(FQuat::Identity,Q,Weight).GetNormalized();
+            const FVector Pivot=P[I].GetLocation();
+            for(int32 J=I;J<N;++J){
+                if(J!=I && !Ref.BoneIsChildOf(J,I))continue;
+                P[J].SetLocation(Pivot+Q.RotateVector(P[J].GetLocation()-Pivot));
+                P[J].SetRotation((Q*P[J].GetRotation()).GetNormalized());
+            }
+        };
+        auto Aim=[&](int32 I,int32 J,FVector Goal,double Weight){
+            if(I<0 || J<0 || I>=N || J>=N || Weight<=0.)return;
+            const FVector Dir=(P[J].GetLocation()-P[I].GetLocation()).GetSafeNormal();
+            if(!Dir.IsNearlyZero() && !Goal.IsNearlyZero())
+                Turn(I,FQuat::FindBetweenNormals(Dir,Goal.GetSafeNormal()),Weight);
+        };
+        if(Age<.52){
+            const double Body=Ramp(0.,.52);
+            const FVector Shift=-Up*(13.*Ramp(0.,.12)*(1.-Ramp(.38,.52)))
+                -Side*(Sign*3.*FMath::Sin(2.*UE_DOUBLE_PI*Body));
+            for(int32 J=Hip;J<N;++J)
+                if(J==Hip || Ref.BoneIsChildOf(J,Hip))P[J].AddToTranslation(Shift);
+            // Only the swinging foot advances. Cancel root travel at the
+            // planted ankle and solve each knee using its actual limb lengths.
+            for(int K=0;K<2;++K){
+                const int32 Thigh=Joint(K?TEXT("thigh_r"):TEXT("thigh_l"));
+                const int32 Knee=Joint(K?TEXT("calf_r"):TEXT("calf_l"));
+                const int32 Foot=Joint(K?TEXT("foot_r"):TEXT("foot_l"));
+                if(Thigh<0 || Knee<0 || Foot<0 || Thigh>=N || Knee>=N || Foot>=N)continue;
+                const double Phase=(K?1.:-1.)==Sign?Ramp(0.,.26):Ramp(.26,.52);
+                const FVector Ankle=P[Foot].GetLocation()-Shift+Step*(Phase-Body)+Up*(11.*FMath::Sin(UE_DOUBLE_PI*Phase));
+                const FQuat Sole=P[Foot].GetRotation();
+                const FVector Root=P[Thigh].GetLocation();
+                const double A=FVector::Dist(Root,P[Knee].GetLocation()),B=FVector::Dist(P[Knee].GetLocation(),P[Foot].GetLocation());
+                if(A<1. || B<1.)continue;
+                const FVector Axis=(Ankle-Root).GetSafeNormal();
+                const double Dist=FMath::Clamp((Ankle-Root).Size(),FMath::Abs(A-B)+.01,A+B-.01);
+                const double Along=(A*A-B*B+Dist*Dist)/(2.*Dist);
+                const FVector Pole=(Front-Axis*(Front|Axis)).GetSafeNormal();
+                const double Weight=Ramp(0.,.035)*(1.-Ramp(.485,.52));
+                Aim(Thigh,Knee,Axis*Along+Pole*FMath::Sqrt(FMath::Max(0.,A*A-Along*Along)),Weight);
+                Aim(Knee,Foot,Ankle-P[Knee].GetLocation(),Weight);
+                Turn(Foot,Sole*P[Foot].GetRotation().Inverse(),1.);
+            }
+        }
+        const double Balance=Ramp(0.,.13)*(1.-Ramp(.4,.90));
+        const FVector Car=Frame.InverseTransformPosition(Mesh->GetOwner()->GetActorLocation());
+        const double Look=-Sign*FMath::Clamp(FMath::Atan2(FMath::Abs(Car|Side),Car|Front),0.,1.18)
+            *Ramp(.12,.47)*(1.-Ramp(1.43,2.12));
+        Turn(Joint(TEXT("spine_01")),FQuat(Side,.19)*FQuat(Front,Sign*.12),Balance);
+        Turn(Joint(TEXT("spine_02")),FQuat(Up,.28*Look),1.);
+        Turn(Joint(TEXT("neck_01")),FQuat(Up,.72*Look)*FQuat(Side,-Balance*.10),1.);
+        for(int K=0;K<2 && Balance>0.;++K){
+            const double D=K?1.:-1.;
+            const bool Outer=D==Sign;
+            const int32 Elbow=Joint(K?TEXT("lowerarm_r"):TEXT("lowerarm_l"));
+            Aim(Joint(K?TEXT("upperarm_r"):TEXT("upperarm_l")),Elbow,
+                Front*(Outer?.26:.65)+Side*(D*(Outer?.9:.46))-Up*(Outer?.42:.57),Balance);
+            Aim(Elbow,Joint(K?TEXT("hand_r"):TEXT("hand_l")),
+                Front*(Outer?.59:.73)+Side*(D*(Outer?.62:-.22))+Up*(Outer?.12:.47),Balance);
+        }
+        Mesh->SetComponentSpaceTransformsDoubleBuffering(true);
+    }
+
     struct FStreetFloor {
         TWeakObjectPtr<UPrimitiveComponent> Surface;
         FVector Point=FVector::ZeroVector;
@@ -2408,7 +2492,7 @@ void ASLHud::DrawHUD()
                 Key(TEXT("WASD"),TEXT("Gehen"));
                 Key(TEXT("Shift + W   ·   X"),TEXT("Sprinten"));
                 Key(TEXT("2× Leertaste"),TEXT("Doppelsprung"));
-                Key(TEXT("G   ·   E"),TEXT("Ducken / sitzen"));
+                Key(TEXT("G / G erneut   ·   E"),TEXT("Rutschen / rollen   ·   sitzen"));
                 Key(TEXT("M   ·   T"),TEXT("Karte / ÖV-Einstieg"));
                 Key(TEXT("Eingabe   ·   L3"),TEXT("Auto oder Velo nehmen"));
                 Key(TEXT("C   ·   L   ·   H"),TEXT("Kamera / Licht / Anzeige"));
@@ -2509,7 +2593,13 @@ void ASLHud::DrawHUD()
                 Card(X,Y,243,98);
                 Fit(Car.ModelName,X+15,Y+11,117,.89f,Mint);
                 Fit(FString::Printf(TEXT("Schaden  %d %%"),Percent),X+137,Y+11,91,.84f,Wear);
-                Label(FString::FromInt(Kmh),X+14,Y+29,2.04f,White);
+                // Use the large face at its native scale instead of magnifying a small glyph atlas.
+                auto* DialFont=GEngine->GetLargeFont();
+                const FString Reading=FString::FromInt(Kmh);
+                float TW=0,TH=0;
+                GetTextSize(Reading,TW,TH,DialFont,1.f);
+                const float Scale=FMath::Min(42.f/FMath::Max(1.f,TW),30.f/FMath::Max(1.f,TH));
+                DrawText(Reading,White,(X+14)*S,(Y+29)*S,DialFont,Scale*S,false);
                 Label(Ride->Speed<-.1?TEXT("km/h   R"):TEXT("km/h"),X+62,Y+42,.9f,Quiet);
                 DrawRect(Slate,(X+15)*S,(Y+65)*S,213*S,2.5f*S);
                 const float Progress=float(FMath::Clamp(Speed/FMath::Max(1.,Car.TopSpeed),0.,1.));
@@ -2544,7 +2634,8 @@ void ASLHud::DrawHUD()
                 Fit(FString::Printf(TEXT("%s   ·   %d m"),Walk.Goal,Walk.Metres),57,WalkY+9,262,.92f,White);
             }
         }
-        if(!P->bPhone && !P->bJoinAddress && !P->bSeated && SLLanes::AtSeat(P->GetActorLocation()))
+        if(P->GetVelocity().SizeSquared2D()<FMath::Square(120.) && P->GetCharacterMovement()->IsMovingOnGround() &&
+            !P->bPhone && !P->bJoinAddress && !P->bSeated && SLLanes::AtSeat(P->GetActorLocation()))
             Hint(TEXT("E   Auf die Bank setzen"),18,98,222,White);
 
         // East/south world axes to north-up bearing. Keep one quiet strip at rest.

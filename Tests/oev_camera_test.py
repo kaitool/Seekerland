@@ -108,37 +108,58 @@ class TransitCamera(unittest.TestCase):
                     self.assertLess(wall*dx, 0)
                     self.assertGreater(240+dy, WIDTH + RADIUS)
 
-    def test_tram_seat_and_window(self):
-        x, y, z = numbers(r'SeatedEye=Run.Bus\?FVector\([^)]+\):FVector\(([-\d.]+),([-\d.]+),([-\d.]+)\)', TRIP)
-        yaw, pitch = numbers(r'else\{J.Window=-1.;J.Yaw=([-\d.]+);J.Pitch=([-\d.]+)', TRIP)
-        self.assertIn('if(!Run.Bus)Anchor.X=-75.', TRIP)
+    def test_visibility_and_exit(self):
+        enter = TRIP.split('bool Enter(',1)[1].split('bool Update(',1)[0]
+        self.assertLess(enter.index('J.WasHidden=P->IsHidden()'),enter.index('P->BeginCabinRide()'))
+        self.assertIn('SetCabinHidden(true)',RUNNER.split('void ASLRunner::BeginCabinRide()',1)[1].split('\n}',1)[0])
+        hide = RUNNER.split('void ASLRunner::SetCabinHidden(',1)[1].split('\n}',1)[0]
+        self.assertIn('SetActorHiddenInGame(Hide)',hide)
+        self.assertIn('Human->SetActorHiddenInGame(Hide)',hide)
+        active = TRIP.split('bool Update(',1)[1]
+        self.assertEqual(re.findall(r'P->SetCabinHidden\((.*?)\);',active),['true'])
+        self.assertIn('PlaySeat(60,false)',active)
+        self.assertIn('PlaySeat(61,false)',active)
+        leave = TRIP.split('void Leave(',1)[1].split('bool Platform(',1)[0]
+        self.assertLess(leave.index('P->SetCabinHidden(J.WasHidden)'),leave.index('PC->SetViewTarget('))
+        trial=(SRC/'SLCabinTrial.inl').read_text()
+        self.assertIn('TEXT("SLBusOnly")',trial)
+        self.assertIn('BusOnly && !Line->Bus',trial)
+        self.assertIn('if(!Enabled || !World',trial)
+
+    def test_seated_view_through_both_window_panes(self):
         self.assertIn('for(double U:{-184.,-75.,184.})', CAB)
         self.assertIn('Face(ShopPane,V(U+5,112*S,115),V(U+122,112*S,115)', CAB)
+        self.assertIn('B.Face(ShopPane,V(L+5,114*S,119)',BUS)
         self.assertIn('-215.,215.', SERVICE)
-        for accel in (-215., 0., 215.):
-            for heading, tilt in ((yaw, pitch), (-86., -5.), (86., -5.)):
-                theta = math.radians(heading)
-                side = math.copysign(1., heading)
-                eye = x-accel*.009*.48
-                distance = (112*side-y)/math.sin(theta)
-                glass_x = eye+math.cos(theta)*distance
-                glass_z = z+math.tan(math.radians(tilt-accel*.003*.48))*distance
-                self.assertTrue(-122 < glass_x < -5 and 115 < glass_z < 215)
-                rail_x = eye + (59*side-y)/math.tan(theta)
-                self.assertGreater(min(abs(rail_x-pole) for pole in (-216,-14,141,227)), 10)
-
-    def test_bus_seat_window_avoids_head_and_frame(self):
-        x,y,z = numbers(r'SeatedEye=Run.Bus\?FVector\(([-\d.]+),([-\d.]+),([-\d.]+)\)',TRIP)
-        yaw,pitch = numbers(r'if\(Run.Bus\)\{J.Window=-1.;J.Yaw=([-\d.]+);J.Pitch=([-\d.]+)',TRIP)
-        for sway in (-2.,0.,2.):
-            for angle,side in ((yaw,-1),(-86.,-1),(86.,1)):
-                ray = math.radians(angle)
-                t = (114*side-y)/math.sin(ray)
-                window = x+sway+t*math.cos(ray)
-                self.assertTrue((128<window<260) if angle==yaw else (68<window<119))
-                self.assertTrue(119 < z+t*math.tan(math.radians(pitch)) < 214)
-                head = abs((184-x-sway)*math.sin(ray)-(-81-y)*math.cos(ray))
-                self.assertGreater(head,35)
+        eyes = re.findall(r'FVector\(([-\d.]+),([\d.]+)\*J.LensSide,([\d.]+)\)',
+                          TRIP.split('const FVector SeatedEye=',1)[1].split(';',1)[0])
+        self.assertEqual(len(eyes),2)
+        yaw,pitch = numbers(r'J.Window\*=-1.;J.Yaw=J.Window\*([\d.]+);J.Pitch=([-\d.]+)',TRIP)
+        fov, = numbers(r'SetFieldOfView\(([\d.]+)f\)',TRIP)
+        half = math.tan(math.radians(.5*fov))
+        for eye,glass,lo,hi,bottom,top,support in (
+                (eyes[0],114,128,260,119,214,47),
+                (eyes[1],112,-122,-5,115,215,59)):
+            x,offset,z=map(float,eye)
+            self.assertTrue(74 <= z-89 <= 84)
+            self.assertGreater(offset-support,12)
+            self.assertGreater(glass-offset,30)
+            for side in (-1,1):
+                for accel in (-215.,0.,215.):
+                    # Trace centre and corner rays of the perspective frustum,
+                    # including spring deflection under full service braking.
+                    a = math.radians(yaw*side)
+                    b = math.radians(pitch-accel*.003*.48)
+                    for lateral in (-half,0,half):
+                        for vertical in (-half*9/16,0,half*9/16):
+                            flat = math.cos(b)-vertical*math.sin(b)
+                            dx = flat*math.cos(a)-lateral*math.sin(a)
+                            dy = flat*math.sin(a)+lateral*math.cos(a)
+                            dz = math.sin(b)+vertical*math.cos(b)
+                            dist = (glass-offset)*side/dy
+                            self.assertGreater(dist,0)
+                            self.assertTrue(lo < x-accel*.009*.48+dx*dist < hi)
+                            self.assertTrue(bottom < z+dz*dist < top)
 
     def test_car_local_motion_and_rapid_view_changes(self):
         self.assertIn('P->AttachToActor(Car,FAttachmentTransformRules::KeepWorldTransform)',TRIP)
@@ -147,6 +168,8 @@ class TransitCamera(unittest.TestCase):
         self.assertIn('J.View->GetRootComponent()->SetRelativeLocationAndRotation(',TRIP)
         self.assertIn('ShiftYaw=FRotator::NormalizeAxis(LensYaw-Yaw)',TRIP)
         rate, = numbers(r'ShiftTime\+Dt\*([\d.]+)',TRIP)
+        lift, = numbers(r'J.Sitting && !J.Rising\?1.:0.,Dt,([\d.]+)',TRIP)
+        self.assertLessEqual(rate,1.25)
         norm = lambda deg: (deg+180)%360-180
         smooth = lambda a: a*a*(3-2*a)
         for bus in (False,True):
@@ -155,17 +178,17 @@ class TransitCamera(unittest.TestCase):
                 # Interrupt the first turn with another window change,
                 # sit down mid-turn, change windows seated, then stand up.
                 for target,window,sit,duration in ((-86,-1,0,.21),(86,1,0,.19),
-                        (-62 if bus else -58,-1,1,1.),(86,1,1,.7),(86,1,0,1.)):
+                        (86,1,1,1.),(-86,-1,1,1.),(86,1,1,.7),(86,1,0,1.)):
                     dyaw,dside = norm(yaw-target),side-window
                     for tick in range(1,math.ceil(hz*duration)+1):
                         rest = 1-smooth(min(1.,tick*rate/hz))
                         old = yaw
                         yaw,side = norm(target+dyaw*rest),window+dside*rest
                         self.assertLessEqual(abs(norm(yaw-old)),1.5*180*rate/hz+.001)
-                        seated += max(-rate/hz,min(rate/hz,sit-seated))
+                        seated += max(-lift/hz,min(lift/hz,sit-seated))
                         a = smooth(seated)
-                        x = (-32 if bus else -47)*(1-a)+(84 if bus else -108)*a
-                        y = 23*side*(1-a)+(18 if bus else 28)*a
+                        x = (-32 if bus else -47)*(1-a)+(188 if bus else -69)*a
+                        y = 23*side*(1-a)+74*side*a
                         for sign in (-1,1):
                             pole = (-58,47*sign) if bus else (-14,59*sign)
                             self.assertGreater(math.dist((x,y),pole),30)

@@ -9,6 +9,11 @@ void StreetTrial(ASLRunner* P,APlayerController* PC,UWorld* World)
     struct FTrial {
         TWeakObjectPtr<UWorld> Level;
         TWeakObjectPtr<USkeletalMeshComponent> Target;
+        TWeakObjectPtr<ACameraActor> Camera;
+        TWeakObjectPtr<AActor> Prop;
+        FVector Nose=FVector::ZeroVector, Head=FVector::ZeroVector;
+        double Damage=0., HeadShift=0.;
+        int32 Panel=0;
         ETrial Step=ETrial::Arrive;
         FString Directory;
         TArray<FString> Images;
@@ -17,12 +22,14 @@ void StreetTrial(ASLRunner* P,APlayerController* PC,UWorld* World)
     };
     static FTrial T;
     const double Now=World->GetTimeSeconds();
+    static const bool ImpactOnly=FParse::Param(FCommandLine::Get(),TEXT("SLImpactOnly"));
     if(T.Level.Get()!=World){
         T=FTrial();
         T.Level=World; T.Start=T.Since=Now;
         T.Directory=FPaths::Combine(FPaths::ScreenShotDir(),TEXT("StreetTrial"),FGuid::NewGuid().ToString(EGuidFormats::Digits));
         IFileManager::Get().MakeDirectory(*T.Directory,true);
-        UE_LOG(LogTemp,Display,TEXT("SL_STREET_TRIAL begin directory=%s"),*T.Directory);
+        if(ImpactOnly){ UE_LOG(LogTemp,Display,TEXT("SL_IMPACT_TRIAL begin directory=%s"),*T.Directory); }
+        else { UE_LOG(LogTemp,Display,TEXT("SL_STREET_TRIAL begin directory=%s"),*T.Directory); }
         P->RequestContactClips();
     }
     if(T.Step==ETrial::Done)return;
@@ -38,14 +45,16 @@ void StreetTrial(ASLRunner* P,APlayerController* PC,UWorld* World)
         if(T.Images.Contains(Shot))return;
         T.Images.Add(Shot);
         FScreenshotRequest::RequestScreenshot(Shot,false,false,false,FIntRect(),true);
-        UE_LOG(LogTemp,Display,TEXT("SL_STREET_TRIAL photo=%s t=%.2f"),*Shot,Now-T.Start);
+        if(ImpactOnly){ UE_LOG(LogTemp,Display,TEXT("SL_IMPACT_TRIAL photo=%s t=%.2f"),*Shot,Now-T.Start); }
+        else { UE_LOG(LogTemp,Display,TEXT("SL_STREET_TRIAL photo=%s t=%.2f"),*Shot,Now-T.Start); }
     };
     const double Elapsed=Now-T.Since;
     // Release taps on the next frame. X is held until slide entry.
     Key(EKeys::G,T.G,false);
     Key(EKeys::LeftMouseButton,T.Mouse,false);
     if(Now-T.Start>36. && T.Step!=ETrial::Save){
-        UE_LOG(LogTemp,Display,TEXT("SL_STREET_TRIAL timeout stage=%d"),int32(T.Step));
+        if(ImpactOnly){ UE_LOG(LogTemp,Display,TEXT("SL_IMPACT_TRIAL timeout stage=%d"),int32(T.Step)); }
+        else { UE_LOG(LogTemp,Display,TEXT("SL_STREET_TRIAL timeout stage=%d"),int32(T.Step)); }
         Key(EKeys::X,T.X,false);Change(ETrial::Save);return;
     }
     const FVector Ground(-99127.49,-28498.02,4076.5);
@@ -75,9 +84,106 @@ void StreetTrial(ASLRunner* P,APlayerController* PC,UWorld* World)
         if(auto* M=T.Target.Get()){
             const double Loss=T.Standing-M->GetSocketLocation(TEXT("pelvis")).Z;
             T.Drop=FMath::Max(T.Drop,Loss);
+            if(ImpactOnly && M->DoesSocketExist(TEXT("head")))
+                T.HeadShift=FMath::Max(T.HeadShift,FVector::Dist(T.Head,M->GetSocketLocation(TEXT("head"))));
             if(M->GetOwner() && M->GetOwner()->ActorHasTag(TEXT("SL.React")))T.Reacted=true;
             if(T.Reacted && Loss>48.)T.Down=true;
         }
+    }
+    if(ImpactOnly){
+        using namespace SLLanes::Ride;
+        if(T.Step==ETrial::Arrive){
+            if(Place(Ground))Change(ETrial::Settle);
+            return;
+        }
+        if(T.Step==ETrial::Settle && Elapsed>3.){
+            // Closed test strip on the platform, away from live traffic.
+            // Clone the mesh and driving dimensions, never move a real car
+            // out of its lane or take control of the player's vehicle.
+            auto& Live=Session(World);
+            if(!Live.PedestrianImpact)return;
+            for(const auto& Item:Live.Walkers){
+                auto* A=Item.Body.Get();
+                if(!A || A->IsHidden() || !A->ActorHasTag(TEXT("SL.Bern56")))continue;
+                TInlineComponentArray<USkeletalMeshComponent*> Parts(A);
+                for(auto* M:Parts)if(M->GetName().StartsWith(TEXT("VisualMesh")) &&
+                        M->GetSingleNodeInstance() && M->DoesSocketExist(TEXT("pelvis")))T.Target=M;
+                if(!T.Target.IsValid())return;
+                for(const auto& Source:Live.Vehicles){
+                    if(Source.Bike || !Source.Object.IsValid() || Source.Damage>0. || Source.Half.X>240.)continue;
+                    auto* Original=Source.Object->FindComponentByClass<UStaticMeshComponent>();
+                    if(!Original || !Original->GetStaticMesh())continue;
+                    const FVector Mark=A->GetActorLocation();
+                    const double Sign=((Mark-Ground)|Facing.Vector())<1000.?-1.:1.;
+                    const FVector Along=Facing.Vector()*Sign;
+                    const FVector Right=FVector::UpVector^Facing.Vector();
+                    FVector Start=Mark-Along*(Source.Half.X+62.)-Right*57.;
+                    Start.Z=Ground.Z;
+                    FRotator Angle=Along.Rotation();
+                    FCollisionQueryParams Q(NAME_None,false,P);
+                    FVehicle Vehicle=Source;
+                    if(!SurfacePose(World,Vehicle,Start,Angle,Q,18.) ||
+                       !Clear(World,Vehicle,Start,Start,Angle,Q))return;
+                    FActorSpawnParameters Params;
+                    Params.ObjectFlags|=RF_Transient;
+                    auto* Prop=World->SpawnActor<AActor>(Start,Angle,Params);
+                    if(!Prop)return;
+                    T.Prop=Prop;
+                    auto* Base=NewObject<USceneComponent>(Prop);
+                    Prop->AddInstanceComponent(Base);Prop->SetRootComponent(Base);Base->RegisterComponent();
+                    Prop->SetActorLocationAndRotation(Start,Angle);
+                    auto* Visual=NewObject<UStaticMeshComponent>(Prop);
+                    Prop->AddInstanceComponent(Visual);Visual->SetupAttachment(Base);
+                    Visual->SetMobility(EComponentMobility::Movable);
+                    Visual->SetStaticMesh(Original->GetStaticMesh());
+                    Visual->SetRelativeTransform(Original->GetRelativeTransform());
+                    Visual->SetCollisionEnabled(ECollisionEnabled::NoCollision);Visual->RegisterComponent();
+                    Vehicle.Object=Prop;
+                    FSession Sim;
+                    Sim.Walkers=Live.Walkers;Sim.Traffic=Live.Traffic;Sim.Speed=1030.;
+                    T.Standing=T.Target->GetSocketLocation(TEXT("pelvis")).Z;
+                    T.Head=T.Target->GetSocketLocation(TEXT("head"));
+                    // Real suspension, sweep, walker clipping and impact dispatch.
+                    for(int K=0;K<4 && Sim.Speed>1.;++K)
+                        Step(Sim,Vehicle,World,P,1./60.,1.,0.,false,1.);
+                    T.Damage=Vehicle.Damage;T.Panel=Vehicle.Scuffs;
+                    T.Nose=Prop->GetActorLocation()+Along*(Vehicle.Half.X-5.)+Right*22.+FVector(0,0,64);
+                    const FVector Aim=Mark+FVector(0,0,76.-(Mark.Z-Ground.Z));
+                    const FVector Eye=Aim+Along*250.+Right*362.+FVector(0,0,77.);
+                    T.Camera=World->SpawnActor<ACameraActor>(Eye,(Aim-Eye).Rotation(),Params);
+                    if(T.Camera.IsValid()){
+                        T.Camera->GetCameraComponent()->SetFieldOfView(70.f);
+                        PC->SetViewTarget(T.Camera.Get());
+                    }
+                    UE_LOG(LogTemp,Display,TEXT("SL_IMPACT_TRIAL speed=%.1f damage=%.3f panel=%d"),
+                        Sim.Speed,T.Damage,T.Panel);
+                    Change(ETrial::Verify);return;
+                }
+            }
+        }else if(T.Step==ETrial::Verify){
+            if(Elapsed>.26)Photo(TEXT("01_Impact"));
+            if(Elapsed>1.25)Photo(TEXT("02_Reaktion"));
+            if(Elapsed>1.78 && T.Camera.IsValid() && T.Prop.IsValid()){
+                const FVector Aim=T.Nose;
+                const FVector Eye=Aim+T.Prop->GetActorForwardVector()*201.+
+                    (FVector::UpVector^Facing.Vector())*127.+FVector(0,0,38.);
+                T.Camera->SetActorLocationAndRotation(Eye,(Aim-Eye).Rotation());
+            }
+            if(Elapsed>2.1)Photo(TEXT("03_Schaden"));
+            if(Elapsed>2.7)Change(ETrial::Save);
+        }else if(T.Step==ETrial::Save){
+            int Saved=0;
+            for(const auto& File:T.Images)if(IFileManager::Get().FileSize(*File)>0)++Saved;
+            if((FScreenshotRequest::IsScreenshotRequested() || Saved<T.Images.Num()) && Elapsed<5.)return;
+            const bool Framed=T.Camera.IsValid() && PC->GetViewTarget()==T.Camera.Get();
+            if(T.Camera.IsValid()){PC->SetViewTarget(P);T.Camera->Destroy();}
+            if(T.Prop.IsValid())T.Prop->Destroy();
+            const bool Passed=Framed && T.Reacted && (T.Down || T.HeadShift>12.) && T.Damage>0. && T.Panel!=0 && Saved==3;
+            UE_LOG(LogTemp,Display,TEXT("SL_STREET_TRIAL done impact=%s damage=%.3f panel=%d reacted=%d down=%d pelvis_drop=%.1f head_shift=%.1f images=%d/3"),
+                Passed?TEXT("PASS"):TEXT("FAIL"),T.Damage,T.Panel,int(T.Reacted),int(T.Down),T.Drop,T.HeadShift,Saved);
+            Change(ETrial::Done);
+        }
+        return;
     }
     switch(T.Step){
     case ETrial::Arrive:

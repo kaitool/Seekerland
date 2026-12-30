@@ -3,6 +3,7 @@
 void CabinTrial(ASLRunner* P,APlayerController* PC,UWorld* World)
 {
     static const bool Enabled=FParse::Param(FCommandLine::Get(),TEXT("SLCabinTrial"));
+    static const bool BusOnly=FParse::Param(FCommandLine::Get(),TEXT("SLBusOnly"));
     if(!Enabled || !World || World->WorldType!=EWorldType::Game || World->GetNetMode()!=NM_Standalone ||
        !P || !PC || !PC->IsLocalController() || PC->GetPawn()!=P)return;
     enum class EStage { Find, Ground, Board, Standing, Sit, Seated, Turn, Window, Rise, Upright, Finish, Done };
@@ -63,7 +64,7 @@ void CabinTrial(ASLRunner* P,APlayerController* PC,UWorld* World)
             const auto& Line=Lines.Run[Index];
             // Keep time for one movement tick and the controller input tick
             // before the door stops accepting passengers at 0.85 s.
-            if(!Line || !Line->Car.IsValid() || !Line->AtDoor() || Line->Wait<1.10 ||
+            if(!Line || (BusOnly && !Line->Bus) || !Line->Car.IsValid() || !Line->AtDoor() || Line->Wait<1.10 ||
                !Line->Platforms.IsValidIndex(Line->Here))continue;
             const auto& Frame=Line->Platforms[Line->Here];
             if(!SLRegion::Focus(World,Frame.Pad))continue;

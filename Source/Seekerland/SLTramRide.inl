@@ -399,6 +399,10 @@ bool Update(ASLRunner* P,APlayerController* PC,UWorld* W)
     if(PC->WasInputKeyJustPressed(EKeys::H))P->bHideFieldHud=!P->bHideFieldHud;
     auto& Run=*J.Run;
     auto* Car=Run.Car.Get();
+    // One first-person view throughout the ride. Keep the retargeted child
+    // (including its groom) hidden even if it finishes loading mid-journey.
+    // Leave() restores the pre-boarding visibility before the camera handoff.
+    P->SetCabinHidden(true);
     const double Dt=FMath::Clamp(double(W->GetDeltaSeconds()),0.,.12);
     if(!J.Attached)P->SetActorLocationAndRotation(Car->GetActorLocation()+FVector(0,0,142),
         FRotator(0.,Car->GetActorRotation().Yaw,0.),false,nullptr,ETeleportType::TeleportPhysics);
@@ -420,7 +424,6 @@ bool Update(ASLRunner* P,APlayerController* PC,UWorld* W)
     auto Stand=[&](){
         if(!J.Rising){J.Yaw=J.Window*86.;J.Pitch=-5.;J.Reframe();}
         J.Rising=J.Sitting=false; J.SeatEnd=0.;
-        P->SetCabinHidden(true);
         P->GetMesh()->SetRelativeTransform(J.MeshHome);
     };
     if(J.SeatEnd>0. && Now>=J.SeatEnd){
@@ -434,12 +437,12 @@ bool Update(ASLRunner* P,APlayerController* PC,UWorld* W)
             else Stand();
         }else if(Node && P->CabinSeatClip(11) && (PlaySeat(60,false) || PlaySeat(11,true))){
             J.Sitting=true;
-            if(Run.Bus){J.Window=-1.;J.Yaw=-62.;J.Pitch=-9.;}
-            else{J.Window=-1.;J.Yaw=-58.;J.Pitch=-10.;}
+            // Sit at the currently selected window, also after a manual turn.
+            J.Yaw=J.Window*86.;J.Pitch=-5.;
             J.Reframe();
         }else P->ClientNotice(TEXT("Sitzanimation fehlt"));
     }
-    J.SeatAlpha=FMath::FInterpConstantTo(J.SeatAlpha,J.Sitting && !J.Rising?1.:0.,Dt,1.85);
+    J.SeatAlpha=FMath::FInterpConstantTo(J.SeatAlpha,J.Sitting && !J.Rising?1.:0.,Dt,1.20);
     if(J.Sitting && Pose){
         const FVector Hip=Pose->GetSocketTransform(FName(TEXT("pelvis")),RTS_Component).GetLocation();
         FVector Anchor=FVector(184,-81,101);
@@ -453,7 +456,6 @@ bool Update(ASLRunner* P,APlayerController* PC,UWorld* W)
         const FVector Local=P->GetActorTransform().InverseTransformPosition(Car->GetActorTransform().TransformPosition(Anchor));
         const FQuat Rotation=P->GetActorQuat().Inverse()*Car->GetActorQuat()*FRotator(0,-90,0).Quaternion();
         Pose->SetRelativeLocationAndRotation(Local-Rotation.RotateVector(Hip),Rotation);
-        P->SetCabinHidden(J.SeatAlpha<(Run.Bus?.25:.65));
     }
     SLLanes::Ride::Contact(Fleet,P,Dt,W->GetTimeSeconds());
     float DX=0,DY=0;PC->GetInputMouseDelta(DX,DY);
@@ -462,7 +464,7 @@ bool Update(ASLRunner* P,APlayerController* PC,UWorld* W)
     if(PC->WasInputKeyJustPressed(EKeys::C) || PC->WasInputKeyJustPressed(EKeys::Gamepad_RightThumbstick)){
         J.Window*=-1.;J.Yaw=J.Window*86.;J.Pitch=-5.;J.Reframe();
     }
-    J.ShiftTime=FMath::Min(1.,J.ShiftTime+Dt*1.85);
+    J.ShiftTime=FMath::Min(1.,J.ShiftTime+Dt*1.10);
     const double Remaining=1.-FMath::SmoothStep(0.,1.,J.ShiftTime);
     J.LensYaw=FRotator::NormalizeAxis(J.Yaw+J.ShiftYaw*Remaining);
     J.LensPitch=FMath::Clamp(J.Pitch+J.ShiftPitch*Remaining,-55.,48.);
@@ -471,9 +473,10 @@ bool Update(ASLRunner* P,APlayerController* PC,UWorld* W)
     const double Spring=1.-.52*J.SeatAlpha;
     J.PitchLag=FMath::FInterpTo(J.PitchLag,-Run.Accel*.003*Spring,Dt,5.);
     J.Sway=FMath::FInterpTo(J.Sway,-Run.Accel*.009*Spring,Dt,6.);
-    // Leave the standing passenger at (-151,0) behind the lens. The seated
-    // tram view looks obliquely through the glass, between the two handrails.
-    const FVector SeatedEye=Run.Bus?FVector(84,18,194):FVector(-108,28,194);
+    // Cushion top 89 + 79 cm to the eyes. Both seats have a clear pane:
+    // tram X -122..-5, bus X 128..260. Slide across the aisle in sync
+    // with the turn, above the 154 cm seat backs and below the straps.
+    const FVector SeatedEye=Run.Bus?FVector(188,74*J.LensSide,168):FVector(-69,74*J.LensSide,168);
     const FVector Seat=FMath::Lerp(FVector(Run.Bus?-32.:-47.,23*J.LensSide,185),SeatedEye,
         FMath::SmoothStep(0.,1.,J.SeatAlpha));
     J.View->GetRootComponent()->SetRelativeLocationAndRotation(Seat+FVector(J.Sway,0.,0.),

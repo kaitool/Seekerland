@@ -44,8 +44,45 @@ class Fleet(unittest.TestCase):
         for width in (29.,89.,98.,116.):
             for side in (-1,1):
                 for frame in range(61):
-                    x=(width+92-52*(1-frame/60)**2)*side
+                    t=frame/60
+                    x=(width+92-52*(1-t*t*(3-2*t)))*side
                     self.assertGreaterEqual(abs(x),width+35)
+
+    def test_displaced_driver_steps_then_looks_back(self):
+        swap=ride.split('bool DisplaceDriver(',1)[1].split('void Enter(',1)[0]
+        self.assertIn('Floor(W,Ground-Out*52.,Q,Start,10.)',swap)
+        self.assertIn('Start+Lift,Ground+Lift',swap)
+        self.assertEqual(swap.count('SetWorldLocationAndRotation('),1)
+        self.assertIn('FMath::Lerp(Start,Ground,FMath::SmoothStep(0.,1.,T))',swap)
+        self.assertIn('RegisterOnBoneTransformsFinalizedDelegate(Pose)',swap)
+        self.assertIn('UnregisterOnBoneTransformsFinalizedDelegate(Handle)',swap)
+        pose=field.split('void Ride::BalanceDriver(',1)[1].split('struct FStreetFloor',1)[0]
+        for token in ('Step*(Phase-Body)','Ramp(0.,.26):Ramp(.26,.52)','Aim(Thigh,Knee',
+                      'Aim(Knee,Foot','Turn(Foot,Sole','neck_01','spine_02','upperarm_r',
+                      'lowerarm_l','hand_l','GetOwner()->GetActorLocation()',
+                      'SetComponentSpaceTransformsDoubleBuffering(true)'):
+            self.assertIn(token,pose)
+        def ramp(t,a,b):
+            u=min(1,max(0,(t-a)/(b-a)))
+            return u*u*(3-2*u)
+        # Mirrored lead feet on flat ground and at both limits of the floor probe.
+        for side in (-1,1):
+            for rise in (-10,0,10):
+                for frame in range(105):
+                    t=frame*.005
+                    body=ramp(t,0,.52)
+                    drop=13*ramp(t,0,.12)*(1-ramp(t,.38,.52))
+                    for foot in (-1,1):
+                        phase=ramp(t,0,.26) if foot==side else ramp(t,.26,.52)
+                        dx=52*side*(phase-body)
+                        dz=rise*(phase-body)+11*math.sin(math.pi*phase)
+                        # The planted foot stays fixed while the other clears the road.
+                        if phase in (0,1):
+                            self.assertAlmostEqual(side*52*body+dx,side*52*phase)
+                            self.assertAlmostEqual(rise*body+dz,rise*phase)
+                        # Example 44 cm thigh and calf, relaxed hip 85 cm above ankle.
+                        sway=3*side*math.sin(2*math.pi*body)
+                        self.assertLess(math.hypot(dx+sway,85-drop-dz),88)
 
     def test_racks_and_obstacles(self):
         start=ride.split('void Enter(FSession',1)[1].split('S.Active=S.Nearby',1)[0]
