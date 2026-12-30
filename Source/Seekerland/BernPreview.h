@@ -1093,13 +1093,23 @@ struct FGrid
                 }
             }
         }
-        for(int Pass=0;Pass<3;++Pass)
-        for(int K=0;K+2<WallIndices.Num() && Total<Budget;K+=3)
-        for(int J=0;J<3;++J){
-            auto Point=[&](int L){return WallPoint(WallIndices[K+(J+L)%3]);};
-            const FVector A=Point(0),B=Point(1),WallTip=Point(2);
-            const double Foot=FMath::Max(A.Z,B.Z);
-            if(FMath::Abs(A.Z-B.Z)>12. || WallTip.Z<Foot+65.)continue;
+        // Classify each bottom edge once. Keep just its two source indices
+        // and trim flags in survey order, so duplicate suppression and both
+        // detail budgets still run street first, then long and short courts.
+        if(Total>=Budget)return;
+        struct FPanelEdge { uint32 Start,End; bool Rail,Allee,Market; };
+        TArray<FPanelEdge> Edges[3];
+        for(int K=0;K+2<WallIndices.Num();K+=3){
+            // A valid tip is at least 65 cm above both endpoints, hence
+            // unique. Select its opposite edge in the original winding.
+            const uint32* Tri=WallIndices.GetData()+K;
+            const double Z[]={WallPoint(Tri[0]).Z,WallPoint(Tri[1]).Z,WallPoint(Tri[2]).Z};
+            const int Tip=Z[0]>=Z[1] && Z[0]>=Z[2]?0:Z[1]>=Z[2]?1:2;
+            const int J=(Tip+1)%3,L=(Tip+2)%3;
+            const double Foot=FMath::Max(Z[J],Z[L]);
+            if(FMath::Abs(Z[J]-Z[L])>12. || Z[Tip]<Foot+65.)continue;
+            const FVector& A=WallPoint(Tri[J]);
+            const FVector& B=WallPoint(Tri[L]);
             const double Len=FVector::Dist2D(A,B);
             if(Len<188. || Len>7350.)continue;
             const FVector T=(B-A).GetSafeNormal2D(),N(-T.Y,T.X,0.),Mid=(A+B)*.5,Site=Mid+Origin;
@@ -1199,6 +1209,8 @@ struct FGrid
             if((Site-FVector(-165034,53074,0)).SizeSquared2D()<9. || (Site-FVector(-163743,51625,0)).SizeSquared2D()<9.)continue;
             if(FMath::Abs(Site.X+112985.)<3. && FMath::Abs(Site.Y+16205.5)<3.)continue;
             if(Site.X>-71575. && Site.X<-69550. && FMath::Abs(Site.Y+9661.-(Site.X+71139.)*13./921.+17.5)<21.)continue;
+            // Dining room facing the wooden terrace, Weihergasse 4.
+            if(Site.X> -51170. && Site.X< -49160. && FMath::Abs(Site.Y-9256.)<9.)continue;
             // Four surveyed walls have hand-built window ribbons at Hallwylstrasse 15.
             if(Site.X> -21700. && Site.X< -8800. && Site.Y>58800. && Site.Y<61200.){
                 const double CourtLine=.169655*(Site.X+17992.)+.985503*(Site.Y-60238.);
@@ -1345,7 +1357,16 @@ struct FGrid
                 const FVector Ray=Target-Site;
                 if(Ray.SizeSquared2D()<9400.*9400. && (N|Ray)>.52*Ray.Size2D()){Front=true;break;}
             }
-            if(Pass!=(Front?0:Len>=680.?1:2))continue;
+            Edges[Front?0:Len>=680.?1:2].Add(FPanelEdge{Tri[J],Tri[L],RailFace,AlleeSide,Markt});
+        }
+        for(int Pass=0;Pass<3;++Pass)
+        for(const FPanelEdge& Face:Edges[Pass]){
+            if(Total>=Budget)return;
+            const FVector& A=WallPoint(Face.Start);
+            const FVector& B=WallPoint(Face.End);
+            const double Foot=FMath::Max(A.Z,B.Z),Len=FVector::Dist2D(A,B);
+            const FVector T=(B-A).GetSafeNormal2D(),N(-T.Y,T.X,0.),Mid=(A+B)*.5,Site=Mid+Origin;
+            const bool Front=Pass==0,RailFace=Face.Rail,AlleeSide=Face.Allee,Markt=Face.Market;
             const double Base=FMath::Max(Foot,Grade(Mid+N*121.));
             const double Eaves=FMath::Min(Corners.FindChecked(Key(A)),Corners.FindChecked(Key(B)));
             const double Height=Eaves-Base;

@@ -3798,6 +3798,13 @@ class Survey(unittest.TestCase):
     def entry_surface(self,x,y,place=None):
         """Use the physical landing, including decks above or below the survey."""
         h,n=self.floor(x,y)
+        if place=='Jugendherberge · Terrasse':
+            site=(SRC/'SLWeihergasse.inl').read_text()
+            self.assertIn('Frame(V(-51200,9250,0),V(-49200,9250,0))',site)
+            left,right,back,front,base,level=map(float,re.search(r'Box\(Slate,([-.\d,]+)\)',site)[1].split(','))
+            self.assertTrue(left<x+51200<right and back<y-9250<front)
+            self.assertTrue(base<h<level)
+            return level,1.
         if place in ('Kornhaus · Stadtmodell','Kornhaus · Vinoteca'):
             self.assertIn('SolidKH(HonedLimestone,112,5816,-1400,40,3860,3924)',(SRC/'SLKornhausFoyer.inl').read_text())
             dx,dy=x+33792,y+21827
@@ -4811,7 +4818,7 @@ class BernDetails(unittest.TestCase):
         field=(SRC/'SLField.cpp').read_text()
         runner=(SRC/'SLRunner.cpp').read_text()
         stops=field.split('static const FStop Stops[]={',1)[1].split('};',1)[0]
-        self.assertEqual(stops.count('TEXT('),197)
+        self.assertEqual(stops.count('TEXT('),201)
         for legacy in ('FKey Keys[]={','int Tour[]={','DisplayCode(', 'ShortcutBank','PagingOwner',
                        'if(Visit(World,PC,Player,I))','U   Tour','1–9   Fahrt','Latched('):
             self.assertNotIn(legacy,field)
@@ -6091,6 +6098,7 @@ class ReitDevelopmentWalk(unittest.TestCase):
                          'WelleKehre34','SulgenauBlumentuer','WanderBuskante','WandererEingang','WandererTheke',
                          'Neuengang','NeuengasseStufen','WerdtNord','Glashof',
                          'WalderRampe','WalderTheke','WerdtUhren','Panetteria','Stadtmodell',
+                         'Jugendherberge','Weihergasse','Florabrunnen','FloraTor',
                          'Parkbrunnen','Grillplatz','Nationalbibliothek','Velodach',
                          'Perron910','Perron1213','Perron56','Perron78','Seilerbrunnen','Schuetzenbrunnen'])
         for label,idx in re.findall(r'TEXT\("(\w+)"\).*?\.f,(\d+)\}',views):
@@ -6153,6 +6161,8 @@ class ReitDevelopmentWalk(unittest.TestCase):
                 **dict.fromkeys(('WalderRampe','WalderTheke'),'Chocolaterie Walder'),
                 **dict.fromkeys(('WerdtUhren','Panetteria'),'Spitalgasse · Backwaren'),
                 'Stadtmodell':'Kornhaus · Stadtmodell','Perron56':'Perron 5/6','Perron78':'Perron 7/8',
+                'Jugendherberge':'Jugendherberge · Terrasse','Weihergasse':'Weihergasse · Hof',
+                'Florabrunnen':'Florapark · Florabrunnen','FloraTor':'Florapark · Gittertor',
                 'Parkbrunnen':'Monbijoupark · Brunnen','Grillplatz':'Monbijoupark · Grillplatz',
                 'Velodach':'Velodach Hallwyl',
                 'Perron910':'Perron 9/10','Perron1213':'Perron 12/13',

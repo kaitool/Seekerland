@@ -1467,7 +1467,11 @@ namespace SLPlaces
         {{-13197.99,60559.32,2891.96},75.889,TEXT("Velodach Hallwyl"),-4.},
         {{-15100.41,61120.21,2900.06},-99.768,TEXT("Nationalbibliothek"),5.},
         {{-127900,49100,2175.33},21.5,TEXT("Monbijoupark · Grillplatz"),-5.5},
-        {{-129930,46250,2329.53},164.95,TEXT("Monbijoupark · Brunnen"),-6.}
+        {{-129930,46250,2329.53},164.95,TEXT("Monbijoupark · Brunnen"),-6.},
+        {{-115360,38200,2613.67},180.,TEXT("Florapark · Gittertor"),3.},
+        {{-111050,41250,2809.83},31.29,TEXT("Florapark · Florabrunnen"),5.},
+        {{-49000,10050,321.5},-158.4,TEXT("Weihergasse · Hof"),3.},
+        {{-50820,9910,349},-90.,TEXT("Jugendherberge · Terrasse"),4.}
     };
     int32 Nearby(const FVector& P)
     {
@@ -1615,7 +1619,11 @@ namespace SLPlaces
             {{{-129930,46250,2329.53},69.94,TEXT("Monbijoupark · Brunnen"),-7.},TEXT("Durch den Park zum Grillplatz"),EWalkPath::Monbijou},
             {{{-127900,49100,2175.33},-130.49,TEXT("Monbijoupark · Grillplatz"),-5.},TEXT("Zurück zum Parkbrunnen"),EWalkPath::Monbijou},
             {{{-13030.73,60941.49,2898.12},-137.199,TEXT("Velodach Hallwyl"),-5.},TEXT("Über den Vorplatz zur Bibliothek"),EWalkPath::Hallwyl},
-            {{{-15231.46,60005.28,2985},80.229,TEXT("Nationalbibliothek"),-8.},TEXT("Über die Freitreppe zum Velodach"),EWalkPath::Hallwyl}
+            {{{-15231.46,60005.28,2985},80.229,TEXT("Nationalbibliothek"),-8.},TEXT("Über die Freitreppe zum Velodach"),EWalkPath::Hallwyl},
+            {{{-115360,38200,2613.67},18.435,TEXT("Florapark · Gittertor"),-6.},TEXT("Durch den Park zum Florabrunnen"),EWalkPath::Flora},
+            {{{-111050,41250,2809.83},-116.02,TEXT("Florapark · Florabrunnen"),-5.},TEXT("Zum Gittertor im Westen"),EWalkPath::Flora},
+            {{{-49000,10050,321.5},-135.83,TEXT("Weihergasse · Hof"),-5.},TEXT("Über die Terrasse zum Vordach"),EWalkPath::Weiher},
+            {{{-50820,9620,349},1.364,TEXT("Jugendherberge · Terrasse"),-5.},TEXT("Zurück in den Hof"),EWalkPath::Weiher}
         };
         static_assert(UE_ARRAY_COUNT(Walks)%2==0 && Rows%2==0);
         const FWalk& Walk(int Row)const{return Walks[Offset+Row];}

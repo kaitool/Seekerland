@@ -17,6 +17,8 @@ struct FResponse
     double RecoilTime=-1., RecoilDone=0., RecoilLength=24.;
     double SearchYaw=0., SprintUntil=0., Speed=0.;
     double BypassUntil=0., CheckHandAt=0.;
+    double LastDetour=-1., DetourStart=0., BestGap=0.;
+    FVector DetourGoal=FVector::ZeroVector;
     double ClosestSighting=0., SearchUntil=0.;
     FVector RecoilDir=FVector::ZeroVector;
     float Position=0.f, Rate=1.f;
@@ -214,10 +216,11 @@ void Respond(USkeletalMeshComponent* Mesh,ASLRunner* Player,bool Group,bool Down
         R->Trail.Reserve(96);
         R->Lead=Responses.Num()&1;
     }else{
-        // A contact during the wind-up interrupts the counter, including its pose.
+        // A hit interrupts both a wind-up and the open arm after a parry.
         for(int32 I=Layers.Num()-1;I>=0;--I){
-            if(Layers[I].Move!=EMove::Swing || Layers[I].Subject.Get()!=Person)continue;
-            Mesh->UnregisterOnBoneTransformsFinalizedDelegate(Layers[I].Handle);
+            if(Layers[I].Subject.Get()!=Person ||
+               (Layers[I].Move!=EMove::Swing && Layers[I].Move!=EMove::Deflect))continue;
+            if(auto* Part=Layers[I].Mesh.Get())Part->UnregisterOnBoneTransformsFinalizedDelegate(Layers[I].Handle);
             Layers.RemoveAtSwap(I);
         }
     }
@@ -226,6 +229,7 @@ void Respond(USkeletalMeshComponent* Mesh,ASLRunner* Player,bool Group,bool Down
     R->LastSeen=Player->GetActorLocation();
     R->LastMotion=R->Bypass=FVector::ZeroVector;
     R->BypassUntil=R->CheckHandAt=0.;
+    R->LastDetour=-1.;
     R->SearchYaw=Person->GetActorRotation().Yaw;
     StopRunning(*R);
     R->RecoilLength=24.;R->Speed=0.;
@@ -556,9 +560,10 @@ void Encounter(UWorld* W,APlayerController* PC,ASLRunner* Player,FResidentMotion
                         continue;
                     }
                     ParryAt=-1.; R.AttackAt=Now+2.15;
-                    const FVector Deflect=(FVector::UpVector^Face)*(R.Lead?-1.:1.);
-                    Start(Body,EMove::Slip,Deflect,Now,Player);
-                    R.Stop=R.StepAt=Now+.42;
+                    // A buffered counter needs the guard cooldown, one swing
+                    // beat and frame rounding before the player's fist lands.
+                    Start(Body,EMove::Deflect,FVector::ZeroVector,Now,Player,R.Lead);
+                    R.Stop=R.StepAt=Now+DeflectSeconds;
                     R.RecoilLength=FMath::Clamp(123.-Range,0.,16.);
                     R.RecoilTime=Now; R.RecoilDone=0.; R.RecoilDir=-Face;
                     Next=FMath::Max(Next,Now+.29);
@@ -654,10 +659,11 @@ void Encounter(UWorld* W,APlayerController* PC,ASLRunner* Player,FResidentMotion
                 if(ClearSight(W,A,Player,Eyes) &&
                    ClearPunch(Crowd,A,Player,Chest,Player->GetActorLocation()+FVector(0,0,33))){
                     R.Lead=1-R.Lead;
+                    R.LastDetour=-1.;
                     const double WindUp=R.Lead?.33:.38;
                     Start(Body,EMove::Swing,Dir,Now,Player,R.Lead,WindUp);
                     Player->FrameMelee(1.35);
-                    R.Contact=Now+WindUp; R.Stop=R.StepAt=Now+.60;
+                    R.Contact=Now+WindUp; R.Stop=R.StepAt=Now+ResidentSwingSeconds;
                     NextCounter=Now+1.01; R.AttackAt=Now+1.72;
                 }else{
                     BehindCover=true;
@@ -704,6 +710,18 @@ void Encounter(UWorld* W,APlayerController* PC,ASLRunner* Player,FResidentMotion
             FVector Along=Dir;
             if(Try>=Direct){
                 if(Try==Direct && !Following){
+                    // A low fence can leave the target in sight indefinitely.
+                    // Count real progress, not footsteps along the same rail.
+                    if(Pursue && R.Visible && !Spreading){
+                        if(R.LastDetour<0. || Now-R.LastDetour>1.1 || Range+42.<R.BestGap ||
+                           FVector::DistSquared2D(R.LastSeen,R.DetourGoal)>150.*150.){
+                            R.DetourStart=Now; R.BestGap=Range; R.DetourGoal=R.LastSeen;
+                        }else if(Now-R.DetourStart>3.2){
+                            R.Mode=EResponse::Return;
+                            break;
+                        }
+                        R.LastDetour=Now;
+                    }
                     Tangent=(FVector::UpVector^Dir)*Side;
                     FCollisionQueryParams Query(NAME_None,false,A);
                     Query.AddIgnoredActor(Player);
@@ -720,6 +738,15 @@ void Encounter(UWorld* W,APlayerController* PC,ASLRunner* Player,FResidentMotion
                         }
                     }
                     if(Now<R.BypassUntil+.85 && (Tangent|R.Bypass)<0.)Tangent=-Tangent;
+                    // A clear first step can still lead straight into a post.
+                    // Probe only on a new detour, and the far side only if
+                    // blocked. Full foot, crowd and traffic checks follow.
+                    auto OpenSide=[&](const FVector& Axis){
+                        const FVector End=Feet+Lift+(Axis+Clearance).GetSafeNormal2D()*70.;
+                        return !W->SweepTestByChannel(Feet+Lift,End,FQuat::Identity,
+                            ECC_Pawn,FCollisionShape::MakeCapsule(32.f,79.f),Query);
+                    };
+                    if(!OpenSide(Tangent) && OpenSide(-Tangent))Tangent=-Tangent;
                 }
                 Along=((Try==Direct?Tangent:-Tangent)+Clearance).GetSafeNormal2D();
             }else if(Try && Spreading){

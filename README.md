@@ -10,7 +10,7 @@ Du startest in der freien Erkundung. Mit **WASD** gehst du, mit der Maus schaust
 
 ### Die Karte bedienen
 
-Die Karte umfasst 3 × 3 km und 197 Orte. **M** öffnet immer den Reiter **Neueste**. Mit **←** und **→** wechselst du im Kreis zwischen **Neueste**, **Nähe**, **A – Z**, **ÖV** und **Wege**.
+Die Karte umfasst 3 × 3 km und 201 Orte. **M** öffnet immer den Reiter **Neueste**. Mit **←** und **→** wechselst du im Kreis zwischen **Neueste**, **Nähe**, **A – Z**, **ÖV** und **Wege**.
 
 - **↑** und **↓** markieren die vorherige oder nächste Zeile, auch über die Seitengrenze hinweg. **Eingabe** bringt dich zum markierten Ziel.
 - **1–8** wählen sofort die entsprechende Zeile auf der sichtbaren Seite. Du kannst auch eine Zeile oder einen Kartenpunkt anklicken.
@@ -21,7 +21,7 @@ Für ein bestimmtes Ziel wie **M → A – Z → Bahnhofhalle** öffnest du mit 
 
 ### Zu Fuss mit Wegführung
 
-**M → Wege** zeigt für jede der 16 Strecken zwei Startpunkte und die ungefähre Weglänge. Die erste Ziffer in der Tabelle steht für den Hinweg, die zweite für den Rückweg. Der grüne Ring markiert das Ziel. Du gehst selbst und siehst unterwegs die Richtung und die verbleibenden Meter. **M** beendet die Wegführung und öffnet die Karte. Ab vier Metern Abstand zum Weg endet die Führung mit dem Hinweis «Weg verlassen».
+**M → Wege** zeigt für jede der 18 Strecken zwei Startpunkte und die ungefähre Weglänge. Die erste Ziffer in der Tabelle steht für den Hinweg, die zweite für den Rückweg. Der grüne Ring markiert das Ziel. Du gehst selbst und siehst unterwegs die Richtung und die verbleibenden Meter. **M** beendet die Wegführung und öffnet die Karte. Ab vier Metern Abstand zum Weg endet die Führung mit dem Hinweis «Weg verlassen».
 
 | Seite | Zeilen | Strecke | Länge im Modell |
 | --- | --- | --- | ---: |
@@ -41,6 +41,8 @@ Für ein bestimmtes Ziel wie **M → A – Z → Bahnhofhalle** öffnest du mit 
 | 4 | 3 / 4 | Perron 9/10 ↔ Perron 12/13 über die Hauptunterführung · 52 Stufen | 223 m |
 | 4 | 5 / 6 | Monbijoupark · Brunnen ↔ Grillplatz | 35 m |
 | 4 | 7 / 8 | Velodach Hallwyl ↔ Nationalbibliothek · 5 Stufen | 28 m |
+| 5 | 1 / 2 | Florapark · Gittertor ↔ Florabrunnen | 57 m |
+| 5 | 3 / 4 | Weihergasse · Hof ↔ Jugendherberge · Terrasse | 20 m |
 
 ### Tram und Bus
 
@@ -90,6 +92,8 @@ Auf der Schanzenbrücke und den Quartierstrecken prüfen Autos und Velos, ob jem
 
 Quartierbewohner berücksichtigen beim Bremsen auch einen Sprint quer über ihren Weg. Sie warten mit dem Weitergehen, bis wieder etwas mehr Platz frei ist. Im Nahkampf in der freien Erkundung schlägst du mit **Linksklick**. Richte den Blick zum Gegenüber. Drücke kurz vor dem Treffer **N** zum Parieren und nutze **Linksklick** für den Konter. Hältst du **N** weiter gedrückt, schützt die Deckung für insgesamt rund eine Sekunde gegen einen einzelnen frontalen Treffer.
 
+Bei einer gelungenen Parade schwingt der Schlagarm des Gegenübers zur Seite. Vom Abwehren bis zur nächsten Bewegung des Gegners bleiben dir 0,78 Sekunden. Kontere früh, damit deine Faust den Gegner noch in diesem Zeitfenster erreicht. Auch nach einem Fehlschlag bleibt der Gegner bis zum Ende seiner Bewegungspause angreifbar.
+
 Mit **U** oder der **mittleren Maustaste** weichst du aus. Mit **A** oder **D** gibst du die Seite vor. Ohne Richtung probiert die Figur bei einem Hindernis auch die andere Seite.
 
 In den letzten 0,12 Sekunden eines eigenen Schlags kannst du bereits **N** zum Parieren oder **U** zum Ausweichen drücken. Das Spiel merkt sich einen Tastendruck und die gewählte Seite. Die Abwehr beginnt nach dem Ausschwingen. Ein Treffer davor unterbricht die vorgemerkte Bewegung. Bei einem verzögerten Bild entscheidet der Zeitpunkt des Kontakts, ob du rechtzeitig pariert hast.
@@ -107,7 +111,11 @@ Verfolger können kurz sprinten und bis zu 18 Sekunden dranbleiben. Hinter einer
 - Mit **E** setzt du dich an eine freie Sitzstelle und stehst wieder auf. Im Stehen winkst du mit **Rückschritt** jemanden heran, mit **Punkt** stimmst du zu und mit **Komma** lehnst du ab. Bewegung beendet die Geste.
 - **C** wechselt die Kameradistanz, **R** richtet den Blick nach vorn, **H** blendet die Anzeigen ein oder aus und **L** wechselt zwischen Tag und Abend. **P** macht nach drei Sekunden ein Bildschirmfoto. In der Entwicklungsversion nimmt **F9** sofort ein Bild mit Oberfläche auf.
 
+Verfolger prüfen vor dem Ausweichen, ob der nächste Schritt an einem Hindernis vorbeiführt. Kommen sie an derselben Stelle trotz mehrerer Versuche gut drei Sekunden lang nicht näher, kehren sie um. Für einen K. o. muss die Figur auch zwischen Hüfte und Kopf sicher aufliegen. Das Spiel prüft den Boden an sechs Stellen und berücksichtigt die Aare.
+
 ### Die neue Karte prüfen
+
+**M → Wege → Seite 5 → 1** führt dich vom Gittertor im Florapark zum Florabrunnen. Der Weg steigt am Ende an. Mit **2** gehst du in Gegenrichtung. Wähle auf derselben Seite **3** für den Hof der Jugendherberge. Über die Holzdielen gelangst du zwischen Glasfront und Tischen bis zum Vordach. **4** führt in den Hof zurück.
 
 Für den **Monbijoupark** wählst du **M → Wege → Seite 4 → 5**. Geh vom Brunnen zum Grillplatz mit dem Picknicktisch. Die **6** führt zurück. Auf der Bank beim Brunnen kannst du mit **E** Platz nehmen und wieder aufstehen.
 
@@ -119,7 +127,7 @@ Für den **Perronwechsel von 5/6 nach 7/8** drückst du **M**, **←**, zweimal 
 
 Für die **Marktgasse** drückst du **M**, **←**, dreimal **Page Down** und **1**. Beim Käfigturm steht der Anna-Seiler-Brunnen. Folge der Südseite der Gasse in Richtung Zytglogge bis zum Schützenbrunnen. Mit **2** startest du dort in der Gegenrichtung.
 
-Für das **Kornhaus** drückst du **M**, **←**, zweimal **Page Down** und **5**. Vom Stadtmodell geht es durch die offene Tür über die markierten Stufen, am Pflanzkübel vorbei und in die Vinoteca. **6** führt zurück. Unter **M → Neueste → Seite 2 → 3** kannst du dir direkt die Vitrine ansehen. Die frei gestaltete Miniatur zeigt die Aareschlaufe, drei Brücken, die Bundeshauskuppel, den Zytglogge und das Münster.
+Für das **Kornhaus** drückst du **M**, **←**, zweimal **Page Down** und **5**. Vom Stadtmodell geht es durch die offene Tür über die markierten Stufen, am Pflanzkübel vorbei und in die Vinoteca. **6** führt zurück. Unter **M → Neueste → Seite 2 → 7** kannst du dir direkt die Vitrine ansehen. Die frei gestaltete Miniatur zeigt die Aareschlaufe, drei Brücken, die Bundeshauskuppel, den Zytglogge und das Münster.
 
 Für die **Von-Werdt-Passage** wählst du auf der dritten Wegeseite **1**. Du startest in der unteren Bahnhofhalle. Geh die 24 Stufen zur Neuengasse hinauf und folge dem Pfeil durch den Glashof bis zur Spitalgasse 36. Mit **2** gehst du zurück. Achte an den beiden Ausgängen auf die Höhe der Wegweiser und im niedrigen südlichen Durchgang auf die Kamera.
 
@@ -129,12 +137,12 @@ Unter **M → Neueste** gelangst du ohne Wegpfeil direkt zu den neuen Orten.
 
 | Taste | Ziel | Taste | Ziel |
 | --- | --- | --- | --- |
-| 1 | Monbijoupark · Brunnen | 5 | Perron 9/10 |
-| 2 | Monbijoupark · Grillplatz | 6 | Perron 12/13 |
-| 3 | Nationalbibliothek | 7 | Perron 5/6 |
-| 4 | Velodach Hallwyl | 8 | Perron 7/8 |
+| 1 | Jugendherberge · Terrasse | 5 | Monbijoupark · Brunnen |
+| 2 | Weihergasse · Hof | 6 | Monbijoupark · Grillplatz |
+| 3 | Florapark · Florabrunnen | 7 | Nationalbibliothek |
+| 4 | Florapark · Gittertor | 8 | Velodach Hallwyl |
 
-Die zweite Seite beginnt mit **Schützenbrunnen**, **Anna-Seiler-Brunnen**, **Kornhaus · Stadtmodell** und **Kornhaus · Vinoteca**.
+Auf Seite 2 findest du die Perrons **9/10**, **12/13**, **5/6** und **7/8**, dann den **Schützenbrunnen**, den **Anna-Seiler-Brunnen**, das **Stadtmodell** und die **Vinoteca** im Kornhaus.
 
 Mit **M → Wege → Seite 2 → 5** beginnt der Bahnhofweg. Die **6** führt von der Welle zurück.
 
@@ -176,6 +184,12 @@ Du hast fünf Herzen. Die Zone beginnt nach einer Minute zu schrumpfen. Alle 20 
 - **U** kostet CHF 25 und gibt eine grobe Himmelsrichtung und die Distanz in 25-Meter-Schritten. Die andere Person wird gewarnt. Wartezeit 60 Sekunden. Fahrten und Peilungen sind während der Schutzzeit gesperrt.
 
 ## Quartiere erkunden
+
+### Florapark und Weihergasse
+
+Der Weg im Florapark folgt dem Gelände über zwei Kartenabschnitte. Die [Lage des Florabrunnens](https://mapcarta.com/W636659489) und der [Bericht der Stadt Bern zur Sanierung](https://www.bern.ch/politik-und-verwaltung/stadtverwaltung/prd/hochbau-stadt-bern/news/sanierung-des-florabrunnens-abgeschlossen/) dienten als Vorlagen. Sechs Säulen tragen das Kupferdach über der Figur. Gittertor, Wegführung und Proportionen sind angenähert.
+
+An der Weihergasse 4 orientiert sich die Glasfront am vermessenen Gebäude und am [Hofpanorama vom April 2018 in Google Street View](https://www.google.com/maps/@?api=1&map_action=pano&pano=CIHM0ogKEICAgIDEpMKb7gE&viewpoint=46.945665,7.445201&heading=295&pitch=4&fov=92). Der [Projektbeschrieb der Jugendherberge](https://www.swiss-arc.ch/de/projekt/jugendherberge-bern/13188871) zeigt die Anordnung von Altbau und Hof. Vordach, Tür und Sitzgruppen sind frei gestaltet. Begehbar ist die Aussenterrasse. Die Dielen liegen auf einer einzigen Kollisionsfläche, damit Räder an den Fugen nicht hängen bleiben.
 
 ### Monbijoupark und Hallwylstrasse
 
@@ -469,6 +483,8 @@ Für die Strecken und die neuen Details gibt es weitere Prüfungen ohne Unreal. 
 | --- | --- |
 | `python3 -B Tests/walks_test.py` | Startpunkte, Wegführung, Durchgänge und Kartenbedienung |
 | `python3 -B Tests/station_walk_test.py` | Bahnhofweg in beiden Richtungen, Kamerahöhe, zwei neue Landepunkte und beide Türen in Sulgenau |
+| `python3 -B Tests/flora_test.py` | Übergang zwischen Geländekacheln, Toreinfahrt, Baumabstände und Blick zum Brunnen |
+| `python3 -B Tests/weihergasse_test.py` | Höhe der Terrasse, Abstand zu den Tischen, Passant und Blick auf den Eingang |
 | `python3 -B Tests/quartier_park_test.py` | Belag, Sitzplatz, Weg in beiden Richtungen, Kamera und Passant im Monbijoupark |
 | `python3 -B Tests/nationalbibliothek_test.py` | Fassadenanker, Treppe, Vordach, Veloständer und Weg über den Vorplatz |
 | `python3 -B Tests/station_north_test.py` | Weg zwischen Perron 9/10 und 12/13, Kanten, Durchgänge und Sicht auf die Wartebereiche |
@@ -497,6 +513,8 @@ Für die Strecken und die neuen Details gibt es weitere Prüfungen ohne Unreal. 
 | `python3 -B Tests/runtime_test.py` | Startoptionen, Kartenbild, Bodenabfragen der Passanten, ÖV-Einstieg und Auswertung des Geländetests |
 
 Beim Auftragen der Strassenbeläge werden Gruppen von Geländedreiecken ausserhalb des Strassenabschnitts übersprungen. Flache Dachflächen erhalten eigene Geometrie. Punkte, die ausschliesslich zu ihnen gehören, werden aus dem geneigten Dach entfernt. Für die Fassaden übergibt der Spielthread nur die nötigen Höhen, Punkte und Indizes an die Hintergrundberechnung. Für die Suche nach parkierten Fahrzeugen sind die Strassen in 54 m grosse Rasterzellen unterteilt. Bewegte Fahrzeuge bleiben bei der Einstiegssuche einzeln berücksichtigt.
+
+Beim Aufbau der Fassaden wird jede geeignete Wandunterkante einmal eingeteilt. Strassenfronten kommen zuerst, dann die längeren und schliesslich die kürzeren Hoffassaden. Das bisherige Limit für Details pro Kartenabschnitt bleibt bestehen. Der Test mit den lokalen Vermessungsdaten zählt die nötigen Prüfungen bei vollständigen Durchläufen vor den örtlichen Aussparungen.
 
 Das Kartenbild wird im Hintergrund entpackt. Beim Nachladen der Stadt kommen Strassenmarkierungen in der Nähe zuerst. Passanten teilen sich pro Bild die Liste der Spielerfiguren für die Bodenprüfung. Um die Wirkung zu messen, vergleiche beim nächsten Spieltest das erste Öffnen der Karte, denselben Fussweg und dieselben Ortswechsel bei gleicher Auflösung. Die Prüfungen ohne Unreal liefern keine Bildzeiten.
 
@@ -530,7 +548,7 @@ Die Schlagbewegungen verwenden die vorhandenen RamsterZ-Clips. Für den Sturz li
 Die folgenden Startoptionen gelten für die Bern-Karte im Einzelspiel. Für diesen Quellstand steht die Prüfung in der App noch aus.
 
 - `-SLReitWalkOnly` startet den automatischen Fussweg vom Bahnhofplatz über das Bollwerk zur Reitschule.
-- `-SLReitTest` nimmt zuerst die Fototour mit 182 Ansichten auf und startet anschliessend denselben Wegtest. Die letzten vier Ansichten zeigen die beiden neuen Wartebereiche und die beiden Brunnen in der Marktgasse. **WASD** beendet den Test und gibt dir die Steuerung zurück. Mit **Z + Rückschritt** lässt sich ein beendeter Test erneut starten.
+- `-SLReitTest` nimmt zuerst die Fototour mit 192 Ansichten auf und startet anschliessend denselben Wegtest. Die Aufnahmen 179 bis 182 zeigen die Terrasse der Jugendherberge, den Hof an der Weihergasse, den Florabrunnen und das Gittertor. **WASD** beendet den Test und gibt dir die Steuerung zurück. Mit **Z + Rückschritt** lässt sich ein beendeter Test erneut starten.
 
 Im Log meldet `SL_REIT_ROUTE result=PASS` einen erfolgreichen Wegtest. `SL_WALK_TIME` enthält die gemessenen Bildzeiten. Bei der Fototour nennt `SL_REIT_DIR` den Speicherort. `SL_REIT_FILES` vergleicht die Zahl der geschriebenen Bilder mit der erwarteten Anzahl. Bildausschnitt, Sichtlinien und Beleuchtung müssen im Bild geprüft werden.
 

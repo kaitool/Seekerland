@@ -272,6 +272,85 @@ class Encounter(unittest.TestCase):
                 self.assertGreater(sign * p.imag, 55.)
                 self.assertLess(abs(p), 105.)
 
+    def test_parried_arm_stays_open_until_buffered_counter_lands(self):
+        pose = TOWN.split("else if(Move==EMove::Deflect)", 1)[1].split("else if(Move==EMove::Slip)", 1)[0]
+        self.assertIn("K==Lead?Open:0.", pose)
+        self.assertIn("Start(Body,EMove::Deflect,FVector::ZeroVector,Now,Player,R.Lead)", AI)
+        self.assertIn("R.Stop=R.StepAt=Now+DeflectSeconds", AI)
+        self.assertIn("Move==EMove::Deflect?DeflectSeconds", TOWN)
+        self.assertIn("Layers[I].Move!=EMove::Deflect", AI)
+        self.assertIn("Ramp(.46,DeflectSeconds)", pose)
+        duration, = values(TOWN, r"DeflectSeconds=([\d.]+)")
+        guard, = values(AI, r"NextParry=Now\+[\d.]+; Next=Now\+([\d.]+)")
+        parry = AI.split("Start(Body,EMove::Deflect", 1)[1]
+        delay, = values(parry, r"Next=FMath::Max\(Next,Now\+([\d.]+)")
+        buffer, = values(parry, r"RiposteOpen=Next\+([\d.]+)")
+        beat, = values(TOWN, r"Beat=Hand\?([\d.]+)")
+        self.assertLess(duration, 1.)
+        for hz in range(15, 166):
+            for age in (.065, .10, .2, .30):
+                unlock = max(guard-age, delay)
+                # A queued swing, or a click on the very last valid frame.
+                for start in (math.ceil(unlock*hz)/hz, unlock+buffer):
+                    self.assertLess(start+math.ceil(beat*hz)/hz, duration)
+
+    def test_rail_detours_avoid_dead_ends_and_bound_repeated_attempts(self):
+        probe = AI.split("if(Try==Direct && !Following)", 1)[1].split("Along=((Try==Direct", 1)[0]
+        self.assertIn("!OpenSide(Tangent) && OpenSide(-Tangent)", probe)
+        reach, = values(probe, r"GetSafeNormal2D\(\)\*([\d.]+)")
+        self.assertIn("if(Pursue && R.Visible && !Spreading)", probe)
+        self.assertIn("R.Mode=EResponse::Return;", probe)
+        timeout, = values(probe, r"Now-R.DetourStart>([\d.]+)")
+        reset, = values(probe, r"Now-R.LastDetour>([\d.]+)")
+        progress, = values(probe, r"Range\+([\d.]+)<R.BestGap")
+        duration, = values(AI, r"R.BypassUntil=Now\+([\d.]+)")
+        self.assertTrue(duration < reset < timeout <= 4.)
+        for left, right, want in ((35, 150, -1), (150, 35, 1), (150, 150, 1)):
+            self.assertEqual(-1 if left < reach <= right else 1, want)
+        # Repeated side steps do not reset the timer. Approaching a real
+        # opening or a long stretch of unobstructed movement does.
+        for gaps, interval, give_up in (([130, 163]*8, duration, True),
+                                        (range(730, 120, -48), duration, False),
+                                        ([150]*5, reset+.1, False)):
+            start = best = last = -1.
+            for i, gap in enumerate(gaps):
+                now = i*interval
+                if last < 0 or now-last > reset or gap+progress < best:
+                    start, best = now, gap
+                elif now-start > timeout:
+                    break
+                last = now
+            self.assertEqual(now-start > timeout, give_up)
+
+    def test_knockout_cannot_bridge_a_gap_along_the_quay(self):
+        landing = TOWN.split("const FVector End=Centre+Direction*", 1)[1].split("for(auto It=Recent", 1)[0]
+        distance = float(landing.split(";", 1)[0])
+        n, = values(landing, r"Down && K<=([0-9]+)")
+        self.assertIn("FMath::Lerp(Centre,End,K/%d.)" % n, landing)
+        self.assertIn("!SLRegion::Aare::Surface(Floor.ImpactPoint,false,Water)", landing)
+        samples = [distance*k/n for k in range(1, int(n)+1)]
+        for edge in range(0, int(distance)-30):
+            self.assertTrue(any(edge < p < edge+30 for p in samples))
+
+    def test_missed_counter_remains_punishable_through_pose_fade(self):
+        pose, = values(TOWN, r"PoseDuration=Swing\?([\d.]+)")
+        times = {"PoseDuration": pose, "ResidentSwingSeconds": values(TOWN, r"ResidentSwingSeconds=([\d.]+)")[0]}
+        stop = times[re.search(r"R.Contact=Now\+WindUp; R.Stop=R.StepAt=Now\+(\w+);", AI)[1]]
+        end = times[re.search(r"LayerDuration=Swing && Mesh->GetOwner\(\)!=Source\?(\w+):PoseDuration", TOWN)[1]]
+        self.assertIn("Now+LayerDuration,HoldsRoute", TOWN)
+        self.assertIn("if(Move==EMove::Swing && T>=PoseDuration)return;", TOWN)
+        self.assertIn("if(Now<Layer.End && Layer.Mesh.IsValid()) continue;", TOWN)
+        self.assertIn("if(Now<R->Stop && R->Contact<0. && !Layers.ContainsByPredicate", TOWN)
+        # The 35th frame at 60 Hz used to discard the layer before testing
+        # contact, even though movement was still locked for one more frame.
+        self.assertLess(pose, 35/60)
+        self.assertGreater(stop, 35/60)
+        for hz in (30, 60, 90, 120, 144, 165):
+            for now in [pose, stop, *(i/hz for i in range(math.ceil(pose*hz), math.ceil(stop*hz)))]:
+                layer_active = now < end
+                movement_locked = now < stop
+                self.assertFalse(movement_locked and not layer_active)
+
     def test_combo_fits_recovery_and_failed_windup_is_punishable(self):
         for code, actor, seconds in ((AI, "Body", "1.35"), (TOWN, "Player->GetMesh()", "1.45,true")):
             self.assertEqual(code.count("Player->FrameMelee("), 1)
@@ -283,7 +362,7 @@ class Encounter(unittest.TestCase):
         swing, stun = values(TOWN, r"Swing\?([\d.]+):Move==EMove::Stagger\?([\d.]+)")
         self.assertEqual(stun, values(TOWN, r"Respond\(Body,Player,Group,Down,Now,Down\?5.3:([\d.]+)")[0])
         self.assertTrue(swing < min(waits) <= max(waits) < .68)
-        self.assertIn("L.Subject.Get()==Person && L.Move==EMove::Swing", TOWN)
+        self.assertIn("L.Subject.Get()==Person && (L.Move==EMove::Swing || L.Move==EMove::Deflect)", TOWN)
         windups = values(AI, r"WindUp=R.Lead\?([\d.]+):([\d.]+)")
         shared, repeat = values(AI, r"NextCounter=Now\+([\d.]+); R.AttackAt=Now\+([\d.]+)")
         self.assertTrue(min(windups) > .30 and max(windups) < swing < shared < repeat)

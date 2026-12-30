@@ -1,7 +1,15 @@
 // Local, opt-in directions. The guide only observes the player after atlas travel.
-enum class EWalkPath : uint8 { Direct, Matte, Welle, Sulgenau, Reitschule, Station, Shops, Passage, Walder, Kornhaus, Transfer, Markt, NorthPlatform, Monbijou, Hallwyl };
+enum class EWalkPath : uint8 { Direct, Matte, Welle, Sulgenau, Reitschule, Station, Shops, Passage, Walder, Kornhaus, Transfer, Markt, NorthPlatform, Monbijou, Hallwyl, Flora, Weiher };
 
-// Paths in the two courtyards are independent of the ordering of atlas stops.
+// Keep each path independent of the ordering of atlas stops.
+inline const FVector FloraTurns[]={
+    {-115060,38300,2584.85},{-114450,38500,2582.58},{-113620,39200,2542.2},
+    {-112200,39360,2540},{-111660,39900,2558.6},{-111400,40530,2600.45},
+    {-111270,40800,2673.35},{-111133,41080,2770.18}
+};
+inline const FVector WeiherTurns[]={
+    {-49350,9710,349},{-49840,9650,349},{-50400,9630,349}
+};
 inline const FVector MonbijouTurns[]={
     {-129700,46880,2316.70},{-129050,47560,2243.10},{-128600,48280,2201.67}
 };
@@ -86,7 +94,8 @@ struct FWalkRoute
         const bool Up=(Route==EWalkPath::Sulgenau || Route==EWalkPath::Shops || Passage) ? From.Ground.Y>To.Ground.Y :
             Route==EWalkPath::Kornhaus ? From.Ground.Y<To.Ground.Y :
             (Route==EWalkPath::Transfer || Route==EWalkPath::NorthPlatform) ? From.Ground.Y<To.Ground.Y :
-            Route==EWalkPath::Hallwyl ? From.Ground.X<To.Ground.X :
+            Route==EWalkPath::Flora ? From.Ground.X>To.Ground.X :
+            (Route==EWalkPath::Hallwyl || Route==EWalkPath::Weiher) ? From.Ground.X<To.Ground.X :
             (Route==EWalkPath::Markt || Route==EWalkPath::Monbijou) ? From.Ground.X>To.Ground.X :
             Route==EWalkPath::Station ? From.Ground.X<To.Ground.X : From.Ground.Z<To.Ground.Z;
         // Keep the entire bus arrival circle at least two metres off the
@@ -130,6 +139,10 @@ struct FWalkRoute
             Points.Append(MonbijouTurns);
         }else if(Route==EWalkPath::Hallwyl){
             Points.Append(HallwylTurns);
+        }else if(Route==EWalkPath::Flora){
+            Points.Append(FloraTurns);
+        }else if(Route==EWalkPath::Weiher){
+            Points.Append(WeiherTurns);
         }else if(Route==EWalkPath::Station){
             SLBernStreet::FBuilder::StationPath(Points);
         }else if(Route==EWalkPath::Reitschule){

@@ -191,6 +191,69 @@ class SurfaceStreaming(unittest.TestCase):
 
 
 class FacadeStreaming(unittest.TestCase):
+    def test_panel_classification_precedes_ordered_trim(self):
+        start = SNAPSHOT.index('TArray<FPanelEdge> Edges[3]')
+        queue = SNAPSHOT.index('Edges[Front?0:Len>=680.?1:2].Add(')
+        draw = SNAPSHOT.index('for(const FPanelEdge& Face:Edges[Pass])')
+        for token in ('Z[Tip]<Foot+65.', '#define SL_QUARTIER_TRIM', 'Road.Near(Site.X,Site.Y,890.)'):
+            self.assertIn(token, SNAPSHOT[start:queue])
+        self.assertIn('FPanelEdge{Tri[J],Tri[L],RailFace,AlleeSide,Markt}', SNAPSHOT[queue:draw])
+        self.assertIn('for(int Pass=0;Pass<3;++Pass)', SNAPSHOT[queue:draw])
+        for token in ('if(Total>=Budget)return;', 'WallPoint(Face.Start)', 'WallPoint(Face.End)',
+                      'Front=Pass==0', 'Done.Add(Tag)', 'Ornament+=Total'):
+            self.assertIn(token, SNAPSHOT[draw:])
+        # Include tied heights, all windings and both exact cutoffs.
+        from itertools import product
+        for z in product((-65., 0., 12., 13., 64., 65., 77., 78.), repeat=3):
+            self.assertEqual(*self.bottom_edges(z))
+
+    @staticmethod
+    def bottom_edges(z):
+        def valid(j):
+            a, b, tip = z[j], z[(j+1)%3], z[(j+2)%3]
+            return abs(a-b) <= 12 and tip >= max(a,b)+65
+
+        old = [j for j in range(3) if valid(j)]
+        tip = 0 if z[0] >= z[1] and z[0] >= z[2] else 1 if z[1] >= z[2] else 2
+        j = (tip+1)%3
+        return old, [j] if valid(j) else []
+
+    @unittest.skipUnless(REGION.is_file(), 'region.bin unavailable')
+    def test_survey_bottom_edges_and_stable_trim_order(self):
+        triangles = candidates = largest = 0
+        for cell, (_, _, (raw, ix)) in survey_cells():
+            if all(abs(v+6300) < 25200 for v in cell) or not ix:
+                continue
+            vertices = list(struct.iter_unpack('<fff20x', raw))
+            faces, queues = [], [[], [], []]
+            triangles += len(ix)//3
+            for k in range(0, len(ix), 3):
+                tri = ix[k:k+3]
+                old, new = self.bottom_edges([vertices[i][2] for i in tri])
+                if old != new:
+                    self.fail((cell, tri, old, new))
+                if not old:
+                    continue
+                j = old[0]
+                a, b = tri[j], tri[(j+1)%3]
+                length = math.dist(vertices[a][:2], vertices[b][:2])
+                if not 188 <= length <= 7350:
+                    continue
+                # Stress the scheduling independently of local artwork by
+                # alternating front and court flags on real ordered edges.
+                front = (k//3)%5 < 2
+                faces.append((a, b, front, length))
+                queues[0 if front else 1 if length >= 680 else 2].append((a, b))
+            expected = [(a,b) for p in range(3) for a,b,front,length in faces
+                        if p == (0 if front else 1 if length >= 680 else 2)]
+            self.assertEqual(expected, queues[0]+queues[1]+queues[2], cell)
+            candidates += len(faces)
+            largest = max(largest, len(faces))
+        self.assertGreater(candidates, 0)
+        print(f'Uncut non-core walls, full passes before local exclusions, '
+              f'{9*triangles} -> {triangles} edge checks, {3*candidates} -> {candidates} '
+              f'trim classifications, max {largest} candidates per cell')
+
     def test_worker_owns_geometry_without_material_or_actor_references(self):
         self.assertIn('Data=FPanelSnapshot(*Ground,*Wall,Roof)', JOB)
         self.assertIn('Origin,nullptr,nullptr,nullptr,&Data', JOB)

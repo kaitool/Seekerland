@@ -70,6 +70,8 @@ struct FBuilder
 #include "SLWaldbrunnen.inl"
 #include "SLQuartierPark.inl"
 #include "SLNationalbibliothek.inl"
+#include "SLFlora.inl"
+#include "SLWeihergasse.inl"
 #include "SLEigerPassage.inl"
 #include "SLSulgenbach.inl"
 #include "SLPeleMele.inl"
@@ -14489,6 +14491,8 @@ inline void Build(AGameStateBase* Clock, UMaterialInterface* Paving)
         { FBuilder Zone; Zone.Share(B); Zone.Waldbrunnen(); Zone.Commit(StoneMat,Master,19500.f); }
         { FBuilder Zone; Zone.Share(B); Zone.QuartierPark(); Zone.Commit(StoneMat,Master,17800.f); }
         { FBuilder Zone; Zone.Share(B); Zone.Nationalbibliothek(); Zone.Commit(StoneMat,Master,21400.f); }
+        { FBuilder Zone; Zone.Share(B); Zone.Flora(); Zone.Commit(StoneMat,Master,21400.f); }
+        { FBuilder Zone; Zone.Share(B); Zone.Weihergasse(); Zone.Commit(StoneMat,Master,21400.f); }
         { FBuilder Zone; Zone.Share(B); Zone.EigerPassage(); Zone.Commit(StoneMat,Master,41000.f); }
         { FBuilder Zone; Zone.Share(B); Zone.Sulgenbach(); Zone.Commit(StoneMat,Master,24400.f); }
         { FBuilder Zone; Zone.Share(B); Zone.PeleMele(); Zone.Commit(StoneMat,Master,22100.f); }

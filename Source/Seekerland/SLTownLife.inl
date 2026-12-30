@@ -56,7 +56,8 @@ struct FTownClock
 
 struct FTownAction
 {
-    enum class EMove : uint8 { Swing, Slip, Parry, Brace, Stagger, Fold, Down, Flinch, Watch, Monitor, CheckTime, Hail, Browse, Shade, Cover, Stock, Survey, Sprint, Hurt };
+    enum class EMove : uint8 { Swing, Slip, Parry, Brace, Stagger, Fold, Down, Flinch, Watch, Monitor, CheckTime, Hail, Browse, Shade, Cover, Stock, Survey, Sprint, Hurt, Deflect };
+    static constexpr double ResidentSwingSeconds=.60, DeflectSeconds=.78;
     struct FLayer {
         TWeakObjectPtr<USkeletalMeshComponent> Mesh;
         TWeakObjectPtr<AActor> Subject;
@@ -156,6 +157,24 @@ struct FTownAction
                 const int32 Elbow=Joint(K?TEXT("lowerarm_r"):TEXT("lowerarm_l"));
                 Aim(Joint(K?TEXT("upperarm_r"):TEXT("upperarm_l")),Elbow,Front*.81+Out*.21-Up*.63,Raise);
                 Aim(Elbow,Joint(K?TEXT("hand_r"):TEXT("hand_l")),Front*.19-Out*.36+Up,Raise);
+            }
+        }else if(Move==EMove::Deflect){
+            // Start at punch extension, carry the striking wrist outwards,
+            // then draw it back as the shoulder recovers. Keep both feet planted.
+            const double Sign=Lead?1.:-1.;
+            const double Open=Ramp(0.,.14)*(1.-Ramp(.31,.61));
+            const double Reach=1.-Ramp(.14,.49);
+            const double Hold=1.-Ramp(.46,DeflectSeconds);
+            Turn(Joint(TEXT("spine_01")),FQuat(Up,Sign*(.41*Open-.46*Reach))*FQuat(Side,-.19*Open),Hold);
+            Turn(Joint(TEXT("neck_01")),FQuat(Up,-Sign*.22*Open),Hold);
+            for(int32 K=0;K<2;++K){
+                const FVector Out=Side*(K?1.:-1.);
+                const int32 Elbow=Joint(K?TEXT("lowerarm_r"):TEXT("lowerarm_l"));
+                const double Extend=K==Lead?Reach:0., Sweep=K==Lead?Open:0.;
+                const FVector Upper=FMath::Lerp(Front*.48+Out*.21-Up*.76,Front+Out*.09-Up*.08,Extend);
+                const FVector Lower=FMath::Lerp(Front*.28-Out*.33+Up,Front-Out*.27+Up*.13,Extend);
+                Aim(Joint(K?TEXT("upperarm_r"):TEXT("upperarm_l")),Elbow,Upper+Out*(.93*Sweep),Hold);
+                Aim(Elbow,Joint(K?TEXT("hand_r"):TEXT("hand_l")),Lower+(Out*1.24+Up*.27)*Sweep,Hold);
             }
         }else if(Move==EMove::Slip){
             const double Dip=Ramp(0.,.11)*(1.-Ramp(.19,.42));
@@ -424,7 +443,7 @@ struct FTownAction
     {
         if(!Mesh || !Mesh->GetSkeletalMeshAsset()) return;
         const bool Swing=Move==EMove::Swing;
-        const bool HoldsRoute=!Swing && Move!=EMove::Slip && Mesh->GetOwner()!=Source;
+        const bool HoldsRoute=!Swing && Move!=EMove::Slip && Move!=EMove::Deflect && Mesh->GetOwner()!=Source;
         if(HoldsRoute){
             Mesh->GetOwner()->Tags.AddUnique(FTownClock::Tag());
             if(auto* Clip=Mesh->GetSingleNodeInstance()) Clip->SetPlaying(false);
@@ -440,18 +459,23 @@ struct FTownAction
         }
         else if(Swing && FinishCombo && Source && Source->ContactPose(3,0.,Lead,Probe))TakeId=3;
         else if(!Source || TakeId<0 || !Source->ContactPose(TakeId,0.,Lead,Probe))TakeId=INDEX_NONE;
-        const auto Call=FOnBoneTransformsFinalizedMultiCast::FDelegate::CreateWeakLambda(Mesh,[Mesh,Move,Push,Now,Driver,TakeId,Lead,Beat](){
+        const double PoseDuration=Swing?.58:Move==EMove::Stagger?.54:Move==EMove::Flinch?.94:Move==EMove::Hurt?3.25:
+            Move==EMove::Deflect?DeflectSeconds:Move==EMove::Parry?.46:Move==EMove::Brace?.8:Move==EMove::Slip?.42:HoldsRoute?5.3:2.;
+        const auto Call=FOnBoneTransformsFinalizedMultiCast::FDelegate::CreateWeakLambda(Mesh,[Mesh,Move,Push,Now,Driver,TakeId,Lead,Beat,PoseDuration](){
             if(!Mesh->GetOwner() || !Mesh->GetWorld())return;
             const double T=Mesh->GetWorld()->GetTimeSeconds()-Now;
+            if(Move==EMove::Swing && T>=PoseDuration)return;
             const double Offset=Move==EMove::Swing?FMath::Clamp(T-Beat,-.21,.22):T-.13;
             FSLContactPose Sample;
             const auto* Pawn=Driver.Get();
             const bool Sampled=TakeId>=0 && Pawn && Pawn->ContactPose(TakeId,Offset,Lead,Sample);
             Pose(Mesh,Move,Push,T,Sampled?&Sample:nullptr,Beat,Lead);
         });
+        // A missed counter stays punishable until movement resumes, even
+        // after the final pose has faded. Keep the player's combo timing.
+        const double LayerDuration=Swing && Mesh->GetOwner()!=Source?ResidentSwingSeconds:PoseDuration;
         Layers.Add({Mesh,Mesh->GetOwner(),Mesh->RegisterOnBoneTransformsFinalizedDelegate(Call),Move,
-                    Now+(Swing?.58:Move==EMove::Stagger?.54:Move==EMove::Flinch?.94:Move==EMove::Hurt?3.25:
-                         Move==EMove::Parry?.46:Move==EMove::Brace?.8:Move==EMove::Slip?.42:HoldsRoute?5.3:2.),HoldsRoute});
+                    Now+LayerDuration,HoldsRoute});
     }
 
 #include "SLStreetEncounter.inl"
@@ -553,10 +577,10 @@ struct FTownAction
             if(Person->ActorHasTag(FTownClock::Tag())){
                 const auto* R=FindResponse(Person);
                 if(!R)continue;
-                // A sidestepped punch still has a follow-through. Its movement
-                // pause must not grant immunity to the player's counter.
+                // Both missed and deflected punches leave a counter opening.
+                // A movement pause alone must not make these actors invulnerable.
                 if(Now<R->Stop && R->Contact<0. && !Layers.ContainsByPredicate([Person](const FLayer& L){
-                    return L.Subject.Get()==Person && L.Move==EMove::Swing;
+                    return L.Subject.Get()==Person && (L.Move==EMove::Swing || L.Move==EMove::Deflect);
                 }))continue;
             }
             const FVector Offset=Person->GetActorLocation()-From;
@@ -580,21 +604,25 @@ struct FTownAction
         // Leave space for the recovery. At walls, rails and drops use a shorter stagger.
         const FVector End=Centre+Direction*159.;
         const bool Repeated=Recent.FindRef(Person)>Now;
-        FHitResult Floor;
         const FVector Low(0,0,53);
         const FVector Mid=(Centre+End)*.5;
-        FHitResult Support;
-        const bool Down=Repeated &&
+        bool Down=Repeated &&
             !W->SweepTestByChannel(Centre-Low,End-Low,FQuat::Identity,ECC_Visibility,
                 FCollisionShape::MakeSphere(24.f),Trace) &&
-            W->LineTraceSingleByChannel(Support,Mid,Mid-FVector(0,0,134),ECC_Visibility,Trace) &&
-            Support.ImpactNormal.Z>.82 && FMath::Abs(Centre.Z-Support.ImpactPoint.Z-90.)<19. &&
             !W->SweepTestByChannel(Centre,End,FQuat::Identity,ECC_Visibility,
                 FCollisionShape::MakeSphere(34.f),Trace) &&
-            W->LineTraceSingleByChannel(Floor,End,End-FVector(0,0,135),ECC_Visibility,Trace) &&
-            Floor.ImpactNormal.Z>.82 && FMath::Abs(Centre.Z-Floor.ImpactPoint.Z-90.)<23. &&
             LaneFree(Crowd,Person,Player,Centre-FVector(0,0,90),Mid-FVector(0,0,90),36.) &&
             LaneFree(Crowd,Person,Player,Mid-FVector(0,0,90),End-FVector(0,0,90),36.);
+        // Support at hips and head alone can bridge a gap in the quay.
+        // Only a possible knockout pays for the full landing check.
+        for(int32 K=1;Down && K<=6;++K){
+            const FVector Sample=FMath::Lerp(Centre,End,K/6.);
+            FHitResult Floor;
+            double Water=0.;
+            Down=W->LineTraceSingleByChannel(Floor,Sample,Sample-FVector(0,0,135),ECC_Visibility,Trace) &&
+                Floor.ImpactNormal.Z>.82 && FMath::Abs(Centre.Z-Floor.ImpactPoint.Z-90.)<19. &&
+                !SLRegion::Aare::Surface(Floor.ImpactPoint,false,Water);
+        }
         for(auto It=Recent.CreateIterator();It;++It)
             if(!It.Key().IsValid() || It.Value()<=Now) It.RemoveCurrent();
         Recent.Add(Person,Down?0.:Now+2.6);
@@ -1035,6 +1063,10 @@ struct FTownLife
         Job(TEXT("SL.ParkWalk"),{-128360,48180,2210.93},{-127760,48740,2195.73},140.,-160.,8,11,ECue::Watch);
         Diary.Last().Outdoors=true;
         Job(TEXT("SL.LibraryReader"),{-16768.36,60757.94,2903.61},{-16135.7,60647,2895.66},-100.,163.,9,7,ECue::Browse);
+        Diary.Last().Outdoors=true;
+        Job(TEXT("SL.FloraWalk"),{-113540,39330,2535.55},{-112400,39460,2538.83},172.,54.,9,8,ECue::Watch);
+        Diary.Last().Outdoors=true;
+        Job(TEXT("SL.HostelGuest"),{-50480,9446,349},{-49710,9446,349},174.,74.,11,9,ECue::Watch);
         Diary.Last().Outdoors=true;
         // Keep adjacent speakers distinct.
         for(int32 I=0;I<7;++I) Swap(Style[I],Style[Rng.RandRange(I,6)]);
