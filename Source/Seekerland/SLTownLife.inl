@@ -458,7 +458,14 @@ struct FTownLife
             Job(TEXT("SL.LoadCrew"),Hall(-2380,5445),Hall(-2376,4757),H+177,H+221,14,9);
             Job(TEXT("SL.EventDriver"),Hall(-2305,6750),Hall(-2220,6095),H+181,H+241,12,17);
         }
+        // Service aisles use the constructed floors. Reuse the same actor pool
+        // and the existing sightline check rather than spawning permanent staff.
+        Job(TEXT("SL.ForumDesk"),{-34805.09,-22957.77,3924.3},{-34725.5,-23324.23,3924.3},12.25,12.25,15,11,ECue::Service);
+        Job(TEXT("SL.Vinoteca"),{-34430.34,-24513.68,3924.3},{-34266.92,-25266.14,3924.3},12.25,12.25,8,13,ECue::Service);
+        Job(TEXT("SL.AarbergerService"),{-70674.45,-37786.32,4000},{-70619.29,-37956.61,4000},17.946,-72.054,13,10,ECue::Service);
+        Job(TEXT("SL.MatteGrocer"),{40634,-10894,-22.8},{40826,-10750,-22.8},-53.13,-53.13,11,8,ECue::Browse);
         // Use the same twelve nearby actors. Every walk stays on its own pavement.
+        Job(TEXT("SL.WabernReader"),{-15701,199726,5365.46},{-15900,199592,5365.98},137.6,109.9,12,9,ECue::Browse);
         Job(TEXT("SL.ChoirArrival"),{-43883,-28348,3953},{-44347,-25922,4031},8,-21,8,13,ECue::CheckTime);
         Job(TEXT("SL.CampusReader"),{-106179,-39900,6093},{-104302,-40471,6089},-106,74,11,14,ECue::CheckTime);
         Pair(TEXT("SL.Scholar"),TEXT("SL.Tutor"),{-105380,-39300,6070},{-105236,-39340,6070});

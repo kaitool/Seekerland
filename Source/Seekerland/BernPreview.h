@@ -1970,6 +1970,11 @@ struct FGrid
         // Author these once in survey coordinates. Each shoe-sized receiver
         // follows its own triangle, never a passing car, pedestrian or kerb.
         static constexpr FPavementSite Sites[]={
+            // Kornhaus apron, Gerberngasse patch and the covered arcade approach.
+            {-32772,-22468,3848.32,12,TEXT("PaverCracked_02"),65,56},
+            {-32144,-26739,3877.38,-62,TEXT("CoffeeStain_03"),58,43},
+            {40950,-9111,-33.945,44,TEXT("SeamRepair_01"),76,44},
+            {-71168,-34141,4045.36,13,TEXT("GumStains_03"),57,42},
             // Eigerstrasse and western bridge approach
             {-136629,68140,2134,25,TEXT("SeamRepair_01"),104,72},
             {-132985,70262,2114.7,25,TEXT("GrimeCurbLine_01"),145,26},
@@ -2145,6 +2150,8 @@ struct FGrid
         // Short traces are restricted to the original terrain section in the owning tile.
         struct FSurfaceMark { double E,S,H,Yaw; int Kind; };
         static const FSurfaceMark Marks[]={
+            // Kornhausplatz, service covers on the footway and between the rails.
+            {-32036,-24823,3862.565,12,1},{-31180,-24289,3821.945,12,0},
             // Schwarztor
             {-184051,21281,2817.5,0,1},{-176711,21703,2743.66,1,3},{-168644,21517,2664.68,-4,0},{-162435,22334,2630.99,10,0},{-152295,23906,2564.84,10,2},
             // Ziegler
@@ -2281,7 +2288,7 @@ struct FGrid
                 // Side streets pass underneath the continuous tram surface at a junction.
                 // Keep asphalt patches over the existing paving at the west entrance.
                 // The narrow stone quoin and drainage strips need a positive reveal.
-                const double Bias=Mode==741?.09:Mode==720?.11:Mode==719?.21:Mode==718?.27:Mode==717?.16:
+                const double Bias=Mode==742?(Ink==12?.53:.14):Mode==741?.09:Mode==720?.11:Mode==719?.21:Mode==718?.27:Mode==717?.16:
                     Mode==716?.17:Mode==715?.12:Mode==714?.25:Mode==713?.05:
                     Mode==712?.08:Mode==711?.22:Mode==710?.36:Mode==709?.12:Mode==707?(Ink==3?.42:.02):Mode==708?.16:
                     (Mode==690 || Mode==691 || Mode==692) && Ink==8?.49:
@@ -2942,6 +2949,9 @@ struct FGrid
 #define SL_MATTE_GASSE_BELAG
 #include "SLMatteGasse.inl"
 #undef SL_MATTE_GASSE_BELAG
+#define SL_KORNHAUS_PAVE
+#include "SLKornhausFoyer.inl"
+#undef SL_KORNHAUS_PAVE
             if(Mode==604){
                 // Freiburgstrasse forecourt, cycle lane and tactile guidance under the arcade.
                 Paint(8,0,2320,-350,1360);
@@ -3340,6 +3350,9 @@ struct FGrid
 #define SL_MATTE_GASSE_WEGE
 #include "SLMatteGasse.inl"
 #undef SL_MATTE_GASSE_WEGE
+#define SL_KORNHAUS_PATH
+#include "SLKornhausFoyer.inl"
+#undef SL_KORNHAUS_PATH
             Segment(FVector(-180087,-14732,0),FVector(-187629,-11328,0),604);
             if(Y==-12600 && (X==-201600 || X==-189000)){
                 Segment(FVector(-188385,-10980,0),FVector(-193304,-8752,0),707);

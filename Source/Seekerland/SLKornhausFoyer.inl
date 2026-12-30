@@ -1,7 +1,27 @@
 // Kornhausplatz 18. East arcade, two public foyers and street terrace.
 // The nine offsets follow the survey mesh. The gallery and dining arrangement
 // behind the glazing are an interpretation, not an interior survey.
-#if defined(SL_QUARTIER_PORTAL)
+#if defined(SL_KORNHAUS_PATH)
+            if(X==-37800 && (Y==-25200 || Y==-37800))
+                Segment(FVector(-33792,-21827,0),FVector(-32533,-27624,0),742);
+#elif defined(SL_KORNHAUS_PAVE)
+            if(Mode==742){
+                // Light pedestrian apron, dense dark terrace, inset sett course.
+                // Overlap the mode-33 footway from below, well short of the tracks.
+                Paint(8,0,Len,23,806);
+                Paint(12,1986,5521,75,578);
+                Paint(6,1986,5521,578,634);
+                Paint(6,1930,1986,75,634);
+                Paint(6,5521,5577,75,634);
+                Paint(1,1930,5577,631,634);
+                for(double U:{1120.,2815.,4419.,5690.}){
+                    if(L>U+64 || R<U-64)continue;
+                    Paint(1,U-34,U+34,642,670);
+                    for(int J=0;J<10;++J)Paint(2,U-32+J*6.5,U-29+J*6.5,644,668);
+                }
+                continue;
+            }
+#elif defined(SL_QUARTIER_PORTAL)
             if(S==2 && X==-37800 && Y==-25200){
                 // Each recessed plane has its own pair of triangles. Do not cut
                 // the flanking reveals, short returns, high gable or roof.

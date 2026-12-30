@@ -1114,8 +1114,11 @@ class Survey(unittest.TestCase):
         def height(u,d):
             return self.floor(-33792+c*u+s*d,-21827-s*u+c*d)[0]
         walls=[list(map(local,tri)) for tri in survey_section((-37800,-25200),2)]
-        tables=list(map(float,site.split('for(double U:{2303.')[1].split('})')[0].lstrip(',').split(',')))
-        tables.insert(0,2303.)
+        self.assertIn('Segment(FVector(-33792,-21827,0),FVector(-32533,-27624,0),742)',site)
+        self.assertIn('Paint(12,1986,5521,75,578)',site)
+        terrace=site.split('void KornhausTerrasse()')[1]
+        tables=list(map(float,terrace.split('for(double U:{')[1].split('})')[0].split(',')))
+        self.assertEqual(len(tables),5)
         for k in range(9):
             centre=444+631*k
             hits=[a for a in walls if all(abs(u-centre)<235 and -55<d<-16 for u,d,z in a)
@@ -1231,7 +1234,7 @@ class Survey(unittest.TestCase):
         code=(SRC/'BernPreview.h').read_text()
         card=code.split('static constexpr FPavementSite Sites[]={')[1].split('};')[0]
         items=re.findall(r'\{(-?\d+),(-?\d+),(-?[\d.]+),-?\d+,TEXT\("(\w+)"\),(\d+),(\d+)\}',card)
-        self.assertEqual(len(items),80)
+        self.assertEqual(len(items),84)
         self.assertIn('Path.ResolveObject()',code)
         self.assertIn('Hit.ImpactNormal.Z<.992',code)
         self.assertIn('Film->GetMaterial()->MaterialDomain!=MD_DeferredDecal',code)
@@ -3304,12 +3307,42 @@ class Survey(unittest.TestCase):
                 self.assertAlmostEqual(heights[i*5+j],z,delta=2.,msg=(i,j))
                 self.assertGreater(h-z-21,300.)
 
+    def test_interior_jobs_fit_their_aisles(self):
+        jobs=(SRC/'SLTownLife.inl').read_text().splitlines()
+        def route(name):
+            job=next(row for row in jobs if 'TEXT("SL.'+name+'")' in row)
+            spots=[tuple(map(float,p.split(','))) for p in re.findall(r'\{([-\d.,]+)\}',job)]
+            self.assertEqual(len(spots),2)
+            self.assertGreater(math.dist(*spots),160.)
+            return samples(spots,7.)
+        def frame(x,y,dx,dy):
+            dist=math.hypot(dx,dy)
+            return (x*dx+y*dy)/dist,(y*dx-x*dy)/dist
+        # Include the projecting tops, not only the base of each counter.
+        for name,left,right,back,front in [('ForumDesk',775,1374,-1347,-1138),
+                                          ('Vinoteca',2381,3396,-1293,-1103)]:
+            for x,y,z in route(name):
+                u,d=frame(x+33792,y+21827,1259,-5797)
+                self.assertGreater(min(u-left,right-u,d-back,front-d),72.)
+                self.assertAlmostEqual(z,3924.,delta=.5)
+                self.assertLess(self.floor(x,y)[0],3924.)
+        for x,y,z in route('AarbergerService'):
+            u,d=frame(x+70274.5,y+37538,247,80)
+            self.assertGreater(min(u+636,-363-u,d+384,-20-d),80.)
+            self.assertAlmostEqual(z,3999.,delta=1.1)
+            self.assertLess(self.floor(x,y)[0],3999.)
+        for x,y,z in route('MatteGrocer'):
+            u,d=frame(x-40510,y+11332,-411,548)
+            self.assertGreater(min(u-216,427-u,-266-d,d+691),59.)
+            self.assertAlmostEqual(z,-24.,delta=1.3)
+            self.assertLess(self.floor(x,y)[0],-24.)
+
     def test_pavement_jobs_and_bench_clearance(self):
         # These walks must fit within the actor's floor probe even before foot IK.
         code=(SRC/'SLTownLife.inl').read_text().split('// Use the same twelve nearby actors.')[1].split('// Keep adjacent speakers')[0]
         routes=re.findall(r'(?:Pair|Job)\((.*)\);',code)
-        self.assertEqual(len(routes),6)
-        self.assertEqual(len(set(re.findall(r'TEXT\("(SL\.\w+)"\)',code))),8)
+        self.assertEqual(len(routes),7)
+        self.assertEqual(len(set(re.findall(r'TEXT\("(SL\.\w+)"\)',code))),9)
         seat=points('BernPreview.h','Seats')[35]
         for job in routes:
             coords=[tuple(map(float,row.split(','))) for row in re.findall(r'\{([-\d.,]+)\}',job)]
@@ -3882,7 +3915,7 @@ class Survey(unittest.TestCase):
         code=(SRC/'BernPreview.h').read_text()
         block=code.split('static const FSurfaceMark Marks[]={')[1].split('};')[0]
         data=re.findall(r'\{([-\d.,]+)\}',block)
-        self.assertEqual(len(data),68)
+        self.assertEqual(len(data),70)
         seen=set()
         for row in data:
             x,y,z,yaw,kind=map(float,row.split(','))
