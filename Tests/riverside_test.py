@@ -1070,7 +1070,7 @@ class Survey(unittest.TestCase):
         self.assertIn('W->GetNetMode()!=NM_Standalone',field.split('bool Handle(ASLRunner*')[1])
         self.assertIn('if(Go(W,PC,P,Target))',field)
         self.assertIn('return Visit(W,PC,P,Target);',field)
-        self.assertIn('if(Visit(W,PC,P,Target,&Near))',field)
+        self.assertEqual(field.count('if(Visit(W,PC,P,Target,&Near,&ReadyPlatform))'),2)
         stops=field.split('static const FStop Stops[]={')[1].split('};',1)[0]
         items=[(name,float(x),float(y)) for x,y,name in re.findall(r'\{\{([-\d.]+),([-\d.]+),[^"]+"([^"]+)"',stops)]
         self.assertGreaterEqual(len(items),175)
@@ -1279,7 +1279,8 @@ class Survey(unittest.TestCase):
                        for name in ('BusShifts','BusOffsets')]
         self.assertIn('for(double Shift:Service->BusShifts)',go)
         self.assertIn('Destination(W,Row,Service->BusOffsets[K],Shift)',go)
-        self.assertIn('Along*(63.5+Shift)+Normal*Service->Side()*Side',field)
+        self.assertIn('Frame.Base+Frame.Along*(63.5+Shift)+Frame.Out*Side',field)
+        self.assertIn('const V Out=V(-Along.Y,Along.X,0.)*Side()',service)
         self.assertEqual(len(shifts)*len(sides),6)
         for i in (1,len(route)-2):
             x,y,z=route[i]
@@ -3780,6 +3781,20 @@ class Survey(unittest.TestCase):
     def entry_surface(self,x,y,place=None):
         """Use the physical landing, including decks above or below the survey."""
         h,n=self.floor(x,y)
+        if place in ('Chocolaterie Walder','Spitalgasse · Backwaren'):
+            walder=place=='Chocolaterie Walder'
+            if walder:
+                self.assertIn('Box(Stone,1000,1550,-438,12,4086,4141)',(SRC/'SLWerdt.inl').read_text())
+                dx,dy,tx,ty=x+77444,y+20667,-669,-2772
+                z=4141.
+            else:
+                self.assertIn('Box(Slate,-229,1043,-1548,-322,4110,4188)',(SRC/'SLSpital34.inl').read_text())
+                dx,dy,tx,ty=x+75724,y+16144,1015,-239
+                z=4188.
+            u,d=(dx*tx+dy*ty)/math.hypot(tx,ty),(dy*tx-dx*ty)/math.hypot(tx,ty)
+            self.assertTrue((1225<u<1415 and -215<d<12) if walder else (319<u<699 and -1413<d<-773))
+            self.assertLess(h,z)
+            return z,1.
         if place=='Hauptunterführung':
             src=(SRC/'SLBernStreet.h').read_text()
             self.assertIn('Origin.Z-=443.',src.split('void Concourse(){')[1].split('Atrium();')[0])
@@ -4765,7 +4780,7 @@ class BernDetails(unittest.TestCase):
         field=(SRC/'SLField.cpp').read_text()
         runner=(SRC/'SLRunner.cpp').read_text()
         stops=field.split('static const FStop Stops[]={',1)[1].split('};',1)[0]
-        self.assertEqual(stops.count('TEXT('),183)
+        self.assertEqual(stops.count('TEXT('),185)
         for legacy in ('FKey Keys[]={','int Tour[]={','DisplayCode(', 'ShortcutBank','PagingOwner',
                        'if(Visit(World,PC,Player,I))','U   Tour','1–9   Fahrt','Latched('):
             self.assertNotIn(legacy,field)
@@ -6040,7 +6055,9 @@ class ReitDevelopmentWalk(unittest.TestCase):
                          'GerechtigkeitWest','GerechtigkeitOst','GerechtigkeitVitrine',
                          'WelleOben34','WelleTreppe34','WellePerron34','ReitStart','ReitBollwerk',
                          'HallenAbzweig','TunnelPortal','TunnelMitte','TunnelTreppe34','PerronMitte34',
-                         'WelleKehre34','SulgenauBlumentuer','WanderBuskante','WandererEingang','WandererTheke'])
+                         'WelleKehre34','SulgenauBlumentuer','WanderBuskante','WandererEingang','WandererTheke',
+                         'Neuengang','NeuengasseStufen','WerdtNord','Glashof',
+                         'WalderRampe','WalderTheke','WerdtUhren','Panetteria'])
         for label,idx in re.findall(r'TEXT\("(\w+)"\).*?\.f,(\d+)\}',views):
             shown={'Hotelhalle':'Schweizerhof','Landoltstrasse24':'Landoltstrasse 24',
                 'Aare':'Bärenpark','Baerenlift':'Bärenpark','Baerengraben':'Bärengraben',
@@ -6096,6 +6113,10 @@ class ReitDevelopmentWalk(unittest.TestCase):
                 'SulgenauBlumentuer':'Sulgenau','WanderBuskante':'Wander',
                 **dict.fromkeys(('TunnelPortal','TunnelMitte','TunnelTreppe34'),'Hauptunterführung'),
                 **dict.fromkeys(('WandererEingang','WandererTheke'),'Blumenkaffee Wanderer'),
+                **dict.fromkeys(('Neuengang','NeuengasseStufen'),'Bahnhofhalle'),
+                **dict.fromkeys(('WerdtNord','Glashof'),'Von-Werdt-Passage'),
+                **dict.fromkeys(('WalderRampe','WalderTheke'),'Chocolaterie Walder'),
+                **dict.fromkeys(('WerdtUhren','Panetteria'),'Spitalgasse · Backwaren'),
                 **dict.fromkeys(('MatteOben','MattePodest','MatteUnten'),'Mattentreppe'),
                 **dict.fromkeys(('KramWest','KramOst','KramVitrine'),'Kramgasse'),
                 **dict.fromkeys(('GerechtigkeitWest','GerechtigkeitOst','GerechtigkeitVitrine'),'Gerechtigkeitsgasse'),

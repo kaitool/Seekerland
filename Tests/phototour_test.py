@@ -123,6 +123,24 @@ class Tour(unittest.TestCase):
             x,y,z = vector(re.search(r'\{\{([-\d.,]+)\},[-\d.]+,TEXT\("'+place+r'"\)',field)[1])
             self.assertLess(math.dist(views[name][0],(x,y,z+160)),1,name)
 
+    def test_passage_eye_positions_and_targets(self):
+        east=frame(-92110,-21346,-86451,-22739)
+        court=frame(-77444,-20667,-78113,-23439)
+        gallery=frame(-76553,-15949,-77494,-20033)
+        shop=frame(-75724,-16144,-74709,-16383)
+        for name,entry in (('Neuengang','Bahnhofhalle · Ost'),('WalderTheke','Walder · Theke'),
+                           ('Panetteria','Spitalgasse 34 · Laden')):
+            x,y,z=walks[entry]
+            self.assertLess(math.dist(views[name][0],(x,y,z+160)),1,name)
+        for name,point in [('Neuengang',east(4911,-5200,3914.5)),
+                           ('NeuengasseStufen',east(10095,-5200,4030)),
+                           ('WerdtNord',(-77561,-27265,4476)),('Glashof',court(1000,190,4644)),
+                           ('WalderRampe',court(1320,42,4135)),('WalderTheke',court(1270,-413,4324)),
+                           ('Panetteria',shop(505,-1428,4381))]:
+            self.assertTrue(in_frame(name,point),name)
+        for offset in (-90,0,90):
+            self.assertTrue(in_frame('WerdtUhren',gallery(167+offset,-141,4291)))
+
     def test_kante_d_front_facing_and_fully_in_view(self):
         plaza = frame(-92110,-21346,-86451,-22739)
         x,y,z = plaza(1410,9650-.0859652*1410,4090+142)

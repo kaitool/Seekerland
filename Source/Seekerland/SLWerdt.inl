@@ -72,11 +72,51 @@
                 Indices=MoveTemp(Passage);
             }
 #else
+    // The court is 21 cm below the shop. Carry the sill down to the
+    // survey instead of leaving a vertical ledge between the folded doors.
+    void WerdtSill(bool Draw){
+        auto P=[](double X,double D,double H){
+            return V(X,D,4141.-(D-12.)*24./104.+H);
+        };
+        constexpr double L=1225.,R=1415.;
+        if(!Draw){
+            Face(Stone,P(L,12,0),P(R,12,0),P(R,116,0),P(L,116,0),V::UpVector);
+            for(double U:{L,R})
+                Face(Stone,P(U,12,0),P(U,116,0),V(U,116,4112),V(U,12,4112),
+                     U==L?-V::ForwardVector:V::ForwardVector);
+            return;
+        }
+        // Adjacent paving is drawn above the terrain collision surface.
+        Face(HonedLimestone,P(L,12,.7),P(R,12,.7),P(R,116,1.9),P(L,116,1.9),V::UpVector);
+        for(int I=0;I<7;++I){
+            const double D=22.+11.*I,H=.98+.012*(D-12.);
+            Face(Brass,P(L+4,D,H),P(R-4,D,H),P(R-4,D+2,H),P(L+4,D+2,H),V::UpVector);
+        }
+    }
+
+    // Repeated motifs are part of the existing passage mesh. Each poster
+    // faces into its arcade, without new textures, lights or text actors.
+    void WerdtPrint(double X,double Y,double Z,double W,double H,int Seed,double Side=1.){
+        auto Q=[&](double U,double T,double Layer){return V(X+W*U,Y+Side*Layer,Z+H*T);};
+        auto Print=[&](int Id,double L,double R,double A,double B,double D,double Layer){
+            Face(Id,Q(L,D,Layer),Q(R,D,Layer),Q(R,B,Layer),Q(L,A,Layer),V(0,Side,0));
+        };
+        const double U=Seed%2?.18:-.18;
+        Rod(Seed%3?Linen:TrafficYellow,Q(U,.68,.1),Q(U,.68,.7),FMath::Min(W,H)*.16,16);
+        Print(Seed%2?Myrtle:Oxblood,-.46,-U,.30,.70,.08,1.);
+        Print(Seed%2?Myrtle:Oxblood,-U,.46,.70,.36,.08,1.);
+        Print(DeepGlass,-.46,.46,.13,.42,.06,1.4);
+        Print(Linen,-.46,.46,.11,.16,.08,1.7);
+        Print(Linen,-.42,.21,.92,.92,.89,.4);
+        Print(Linen,-.42,.04,.86,.86,.845,.4);
+    }
+
     void WerdtPassage(){
         Frame(V(-77444,-20667,0),V(-78113,-23439,0));
-        // Ground rises 11 cm into the shop. Put the entire shell, sill and glass
+        // Put the entire shell, sill and glass
         // collision in the shared server/client pass. The clear door is 194 cm.
         Box(Stone,1000,1550,-438,12,4086,4141);
+        WerdtSill(false);
         Box(Slate,1000,1550,-438,12,4406,4421);
         Box(Stone,1000,1550,-438,-422,4141,4406);
         for(double X:{1000.,1531.})Box(Stone,X,X+19,-423,11,4141,4406);
@@ -99,6 +139,7 @@
         Box(Slate,0,2008,-133,135,4395,4407);
         Frame(V(-77444,-20667,0),V(-78113,-23439,0));
         if(!FApp::CanEverRender() || Host->GetNetMode()==NM_DedicatedServer)return;
+        WerdtSill(true);
         // Narrow asymmetric iron truss. The projecting eastern gallery owns
         // the last 145 cm. Pendant bottoms stay above raised flooring.
         for(double Y:{22.,358.}){
@@ -129,6 +170,21 @@
         Box(HonedLimestone,1019,1531,-421,10,4141,4141.7);
         Box(WalnutSeat,1018,1532,-422,-415,4141,4406);
         Letter(TEXT("Walder"),V(1270,-413,4324),44.,GoldInk);
+        // Stepped stock racks flank the lettering, clear of the display case.
+        for(double X:{1089.,1459.}){
+            Box(Oak,X-57,X+57,-415,-409,4230,4377);
+            for(int I=0;I<3;++I){
+                const double H=4231.+46.*I;
+                Box(WalnutSeat,X-57,X+57,-412,-383,H,H+4);
+                Box(Brass,X-57,X+57,-383,-382,H+1,H+4);
+                for(int K=-1;K<=1;++K){
+                    const double U=X+K*30.,Top=H+22.+((K+2*I+1)%3)*5.;
+                    Box(K==I%2?Linen:Oxblood,U-12,U+12,-406,-388,H+4,Top);
+                    Box(Brass,U-2,U+2,-388,-387,H+4,Top);
+                    Box(Linen,U-8,U+8,-387,-386,H+11,H+16);
+                }
+            }
+        }
         for(int J=0;J<26;++J)Box(Oak,1019+J*20,1032+J*20,-420,-7,4401,4406);
         for(double X:{1090.,1230.,1370.,1495.})
             for(double Y:{-60.,-260.})Rod(LitShade,V(X,Y,4403),V(X,Y,4399),8,14);
@@ -142,6 +198,7 @@
             const double X=1079.+32.*J;
             Box(J%3?Oxblood:Linen,X-13,X+13,-270,-237,4229,4239);
             Box(Brass,X-2,X+2,-271,-236,4229,4240);
+            Box(Brass,X-13,X+13,-257,-252,4239,4240);
         }
         QuartierProp(TEXT("/Game/RestaurantScene/Meshes/SM_NapkinDispenser.SM_NapkinDispenser"),V(1462,-293,4229),14.,15.,18.);
         for(double X:{1018.,1119.,1220.,1420.,1531.})Box(Thyme,X-4,X+4,-7,17,4141,4393);
@@ -150,6 +207,7 @@
             Box(Thyme,X-3,X+3,-94,-88,4142,4367);
             for(double Z:{4143.,4362.})Box(Thyme,X-3,X+3,-94,13,Z,Z+5);
             Rod(Brass,V(X,-83,4234),V(X,-83,4274),2.3);
+            for(double H:{4237.,4271.})Rod(Brass,V(X,-83,H),V(X,-72,H),1.4,6);
         }
         for(double X:{1019.,1421.}){
             const double R=X<1200?1219.:1531.;
@@ -248,6 +306,7 @@
                     Box(Brass,X+D-48,X+D+48,6,22,Z+34,Z+184);
                     Box(LitShade,X+D-44,X+D+44,22,24,Z+39,Z+180);
                     Box((J==1 || D>0)?Oxblood:Thyme,X+D-38,X+D+38,24,25,Z+63,Z+173);
+                    WerdtPrint(X+D,25,Z+63,76,110,2*J+int(D>0));
                     for(int I=0;I<3;++I)Box(Linen,X+D-31,X+D+26-8*I,25,26,Z+47+I*5,Z+49+I*5);
                 }
             }
@@ -274,6 +333,7 @@
                     Strip(PowderSteel,X-117,X+117,132,156,Base+7,4376);
                     Strip(LitShade,X-111,X+111,131,134,Base+13,4371);
                     Strip(J%2?Oxblood:Myrtle,X-100,X+100,130,132,Base+38,4363);
+                    WerdtPrint(X,Side>0?130.:-130.-D,Base+38,150,4363.-Base-38.,J,-Side);
                     for(int I=0;I<3;++I)Strip(Lead,X-95,X+76-15*I,129,131,Base+18+I*5,Base+20+I*5);
                     continue;
                 }
@@ -292,7 +352,16 @@
                     Strip(Linen,X-159,X+159,133,155,Base,Base+16);
                     for(double D0:{-90.,0.,90.}){
                         Strip(Oxblood,X+D0-21,X+D0+21,134,153,Base+16,Base+25);
-                        Rod(Brass,V(X+D0,-141-D,Base+25),V(X+D0,-141-D,Base+54),6,8);
+                        // Dial, winding crown and two straps inside the shallow case.
+                        const V Dial(X+D0,-141-D,Base+59);
+                        Strip(D0!=0.?Oak:Oxblood,X+D0-6,X+D0+6,140,146,Base+25,Base+93);
+                        Rod(Brass,Dial-V(0,4,0),Dial+V(0,3,0),16,18);
+                        Rod(Linen,Dial+V(0,3,0),Dial+V(0,4,0),13,16);
+                        Rod(Brass,Dial+V(15,0,0),Dial+V(18,0,0),2.3,6);
+                        for(double A:{-.92,.98}){
+                            const V Centre=Dial+V(0,5,0);
+                            Rod(Forged,Centre,Centre+V(10.*FMath::Sin(A),0,10.*FMath::Cos(A)),.8,5);
+                        }
                         Rod(LitShade,V(X+D0,-141-D,4383),V(X+D0,-141-D,4378),6,14);
                     }
                 }
@@ -322,6 +391,11 @@
             else Frame(V(-77430,-27243,0),V(-77692,-27286,0));
             const double X=South?154.:132.,Z=South?4171.:4055.,Rise=South?54.:90.;
             const double Radius=South?157.:134.,Spring=South?4376.:4300.;
+            // The southern ceiling ends 4 cm below the survey lintel. Close
+            // the slit and tie both arcs to the underside of the flat soffits.
+            const double Beam=South?4404.:4394.;
+            Box(WalnutSeat,X-Radius,X+Radius,-10,4,Beam,Beam+35);
+            Box(Brass,X-Radius,X+Radius,4,6,Beam,Beam+3);
             for(int I=0;I<20;++I){
                 auto P=[&](int J,double Rim){
                     const double T=J*PI/20.;
@@ -330,6 +404,9 @@
                 Face(HonedLimestone,P(I,0),P(I+1,0),P(I+1,22),P(I,22),V::RightVector);
                 Face(Linen,P(I,0),P(I+1,0),P(I+1,0)-V(0,28,0),P(I,0)-V(0,28,0),-V::UpVector);
                 Face(AgedLime,P(I,22),P(I+1,22),V(P(I+1,22).X,21,4467),V(P(I,22).X,21,4467),V::RightVector);
+                // Radial joints and a brass bead over the arch.
+                Rod(Brass,P(I,3)+V(0,2,0),P(I+1,3)+V(0,2,0),1.7,5);
+                if(I && !(I%2))Rod(Lead,P(I,5)+V(0,1,0),P(I,22)+V(0,1,0),.75,4);
             }
             for(double Side:{-1.,1.}){
                 const double Jamb=X+Side*(Radius+30.);
@@ -338,11 +415,16 @@
                 Box(Forged,Jamb-25,Jamb+25,20,25,Z+75,Z+182);
                 Box(Linen,Jamb-23,Jamb+23,25,26,Z+77,Z+163);
                 for(int K=0;K<5;++K)Box(Lead,Jamb-19,Jamb+15-K,26,27,Z+86+15*K,Z+89+15*K);
-                Letter(TEXT("VON WERDT"),V(Jamb,26,Z+173),6.5,CreamInk);
+                Box(Brass,Jamb-23,Jamb+23,26,28,Z+166,Z+169);
+                Box(CutStone,Jamb-33,Jamb+33,17,29,Spring-5,Spring+3);
+                Box(HonedLimestone,Jamb-32,Jamb+32,19,26,Z+28,Z+35);
+                for(double U:{Jamb-22,Jamb+22})
+                    Rod(Brass,V(U,28,Z+80),V(U,28,Z+158),1.4,5);
                 Patina(TEXT("WaterStain_01"),V(Jamb-3,20,Z+52),34,44,1,.27);
             }
             Box(Myrtle,X-154,X+154,10,29,4459,4495);
             Letter(TEXT("VON-WERDT-PASSAGE"),V(X,30,4476),21.,CreamInk);
+            for(double H:{4462.,4491.})Box(Brass,X-151,X+151,29,30,H,H+1.5);
             if(South){
                 // The flower window ends before the neighbouring No. 34 reveal.
                 Box(DeepGlass,384,741,-4,5,4190,4382);
@@ -369,6 +451,15 @@
                 Box(Lead,X+104,X+141,21,26,4417,4445);
                 Letter(TEXT("36"),V(X+122,27,4431),17.,CreamInk);
             }
+            // Signs read from inside the arcade. Their centres meet the
+            // higher entrance ceilings, not the low part of the Spitalgasse.
+            const V Left=At(V(X+116,-30,0)),Right=At(V(X-116,-30,0));
+            Frame(Left,Right);
+            Box(Myrtle,0,232,-4,4,Beam-28,Beam);
+            Box(Brass,0,232,-5,5,Beam-29,Beam-27);
+            Letter(South?TEXT("SPITALGASSE"):TEXT("NEUENGASSE"),V(116,5,Beam-13),18.,CreamInk);
+            Frame(Right,Left);
+            Letter(South?TEXT("ZUR NEUENGASSE"):TEXT("ZUR SPITALGASSE"),V(116,5,Beam-13),16.,CreamInk);
         };
         StreetFront(true);
         StreetFront(false);
@@ -378,9 +469,33 @@
             const double X=144.+286.*J;
             Rod(LitShade,V(X,0,4395),V(X,0,4389),14,16);
             for(double D:{-1.,1.}){
-                const double Y=D*127.;
+                // The west party wall comes within 129.08 cm of the axis.
+                const double Y=D*123.;
                 Box(GraniteBase,X-141,X+141,Y-10,Y+10,4030,4104);
                 Box(ShopPane,X-139,X+139,Y-3,Y+3,4104,4344);
+                // Low relief behind the Neuengasse panes keeps the survey
+                // walls intact. Dark backing hides the generic wall texture.
+                auto Inset=[&](int Id,double L,double R,double Depth,double Z,double H){
+                    const double W=Y+D*Depth;
+                    Face(Id,V(L,W,Z),V(R,W,Z),V(R,W,H),V(L,W,H),V(0,-D,0));
+                };
+                for(double U:{X-69.,X+69.}){
+                    Inset(DeepGlass,U-65,U+65,4,4104,4344);
+                    const int Seed=2*J+int(U>X)+int(D>0);
+                    if(Seed%3==0){
+                        Inset(Seed%2?Oxblood:Myrtle,U-53,U+53,2,4156,4306);
+                        WerdtPrint(U,Y+D*2.,4156,106,150,Seed,-D);
+                    }else{
+                        for(double H:{4164.,4220.,4276.}){
+                            Inset(Oak,U-63,U+63,1,H,H+4);
+                            for(int K=-1;K<=1;++K){
+                                const double B=U+39.*K,T=H+24.+(Seed+K+1)%3*8.;
+                                Inset(K%2?Linen:Terracotta,B-14,B+14,2,H+4,T);
+                                Inset(Brass,B-2,B+2,1,H+4,T);
+                            }
+                        }
+                    }
+                }
                 Box(Thyme,X-142,X+142,Y-9,Y+9,4344,4395);
                 for(double K:{-139.,0.,139.})Box(CopperShade,X+K-3,X+K+3,Y-9,Y+9,4104,4344);
                 Box(Brass,X-140,X+140,Y-10,Y+10,4337,4344);
@@ -406,6 +521,7 @@
             Box(Forged,X-72,X+72,7,23,4148,4345);
             Box(LitShade,X-66,X+66,23,24,4155,4338);
             Box(X>400?Myrtle:Oxblood,X-54,X+54,24,25,4190,4329);
+            WerdtPrint(X,25,4190,108,139,int(X/219.));
             for(int I=0;I<3;++I)Box(Lead,X-53,X+41-15*I,25,26,4164+7*I,4167+7*I);
         }
         Box(CopperShade,0,Span,8,19,4368,4374);

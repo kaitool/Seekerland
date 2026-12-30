@@ -120,11 +120,17 @@ bool WalkerLevel(double FloorZ,double TopZ,double RootZ)
 bool PedestrianCrossing(const FSession& S,const FVector& From,const FVector& To,double Radius,double Half)
 {
     const double Gap=FMath::Square(Radius+WalkerRadius+5.);
+    // Enclose both sweeps, including a walker approaching at full speed
+    // during the longer check at the landing.
+    const double Margin=185.*.85+(Radius+WalkerRadius+5.);
+    const double X0=FMath::Min(From.X,To.X)-Margin,X1=FMath::Max(From.X,To.X)+Margin;
+    const double Y0=FMath::Min(From.Y,To.Y)-Margin,Y1=FMath::Max(From.Y,To.Y)+Margin;
+    const double FloorZ=FMath::Min(From.Z,To.Z),TopZ=FMath::Max(From.Z,To.Z)+2.*Half;
     for(const auto& Item:S.Walkers){
         const auto* A=Item.Body.Get();
         if(!A || A->IsHidden())continue;
         const FVector Root=A->GetActorLocation();
-        if(!WalkerLevel(FMath::Min(From.Z,To.Z),FMath::Max(From.Z,To.Z)+2.*Half,Root.Z))continue;
+        if(Root.X<X0 || Root.X>X1 || Root.Y<Y0 || Root.Y>Y1 || !WalkerLevel(FloorZ,TopZ,Root.Z))continue;
         auto Crosses=[&](FVector GapAtStart,FVector Change,bool CanLeave){
             GapAtStart.Z=Change.Z=0.;
             const double Approach=-(GapAtStart|Change);

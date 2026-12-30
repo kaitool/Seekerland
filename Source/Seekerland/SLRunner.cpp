@@ -1193,11 +1193,31 @@ void ASLRunner::UpdateCameraRig(float Dt)
             Underpass=Lane*Tunnel*(1.-FMath::SmoothStep(3780.,4050.,PawnBase.Z));
         }
     }
+    // The south arcade has only about 210 cm of headroom. Shorten the
+    // boom before either portal and ease out again in the open court.
+    double Passage=0.;
+    if(!bCloseView && !bInRiver && PawnBase.X>-78700. && PawnBase.X< -74400. &&
+       PawnBase.Y>-28200. && PawnBase.Y< -14800. && PawnBase.Z>3900. && PawnBase.Z<4400.){
+        auto Corridor=[&](double X,double Y,double DX,double DY,double Half){
+            const FVector Axis=FVector(DX,DY,0).GetSafeNormal2D();
+            const double A=PawnBase.X-X,B=PawnBase.Y-Y;
+            const double Along=A*Axis.X+B*Axis.Y,Side=FMath::Abs(B*Axis.X-A*Axis.Y);
+            const double Beyond=FMath::Max(-Along,Along-FMath::Sqrt(DX*DX+DY*DY));
+            return (1.-FMath::SmoothStep(Half,Half+112.,Side))*(1.-FMath::SmoothStep(65.,495.,Beyond));
+        };
+        Passage=FMath::Max(
+            Corridor(-76553,-15949,-941,-4084,155.),
+            Corridor(-77563,-27265,-271,1986,135.));
+        Passage=FMath::Max(Passage,Corridor(-77876,-21921,359,-86,116.));
+        Passage=FMath::Max(Passage,Corridor(-75220,-16205,-253,-1077,167.));
+        Passage*=FMath::SmoothStep(3900.,4020.,PawnBase.Z)*(1.-FMath::SmoothStep(4210.,4400.,PawnBase.Z));
+    }
     const double Stairs=(bCloseView || bInRiver)?0.:SLRegion::FMatteStairs::CameraCover(PawnBase);
     const double ArcadeLength=FMath::Lerp(Rig.length,FMath::Min(212.,Rig.length),Enclosure);
     const double StationLength=FMath::Lerp(ArcadeLength,FMath::Min(185.,ArcadeLength),Underpass);
-    Arm->TargetArmLength = float(FMath::Lerp(StationLength,FMath::Min(142.,StationLength),Stairs));
-    Enclosure=FMath::Max3(Enclosure,Stairs,Underpass);
+    const double StairLength=FMath::Lerp(StationLength,FMath::Min(142.,StationLength),Stairs);
+    Arm->TargetArmLength = float(FMath::Lerp(StairLength,FMath::Min(118.,StairLength),Passage));
+    Enclosure=FMath::Max(Passage,FMath::Max3(Enclosure,Stairs,Underpass));
     Arm->SocketOffset.Y = (bCloseView ? 0. : Rig.shoulder*(1.-.57*Enclosure))+Sway;
     // Do not drag the previous camera origin across a survey jump.
     Arm->bEnableCameraLag = Rig.damped && !GetCharacterMovement()->bJustTeleported;

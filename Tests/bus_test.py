@@ -141,7 +141,7 @@ class Bus(unittest.TestCase):
     def test_input_diagnostics_and_cancellation(self):
         ride=(SRC/'SLTramRide.inl').read_text()
         self.assertEqual(ride.count('SL_BOARD input '),1)
-        self.assertLess(ride.index('SL_BOARD input '),ride.index('Use=Use || Pending'))
+        self.assertLess(ride.index('SL_BOARD input '),ride.index('Use=(Use!=Pending)'))
         self.assertIn('SL_BOARD blocked line=%d stop=%d reason=%s',ride)
         self.assertIn('WalkerBlocked?TEXT("npc")',ride)
         self.assertIn('Zum Einsteigen Karte schliessen',ride)
@@ -157,6 +157,91 @@ class Bus(unittest.TestCase):
         self.assertLess(reset,ride.index('if(!Close)'))
         self.assertLess(ride.index('if(Open && J.Queue==Ticket)'),ride.index('Choice->BoardingBlocked=J.BoardingBlocked'))
         self.assertLess(ride.index('if(Enter(J,W,P,PC,Choice'),ride.index('Choice->BoardingBlocked=J.BoardingBlocked'))
+
+    def test_curb_input_cancels_before_and_on_landing(self):
+        ride=(SRC/'SLTramRide.inl').read_text()
+        air=ride.split('if(!P->GetCharacterMovement()->IsMovingOnGround()){',1)[1].split('Use=(Use!=Pending);',1)[0]
+        cancel=air.split('if(Use && (Pending || Previous!=INDEX_NONE)){',1)[1].split('}',1)[0]
+        self.assertIn('J.LandingPawn.Reset(); J.BufferedUntil=-1.;',cancel)
+        self.assertIn('return false;',cancel)
+        self.assertLess(air.index(cancel),air.index('J.LandingPawn=P;'))
+        hold=float(re.search(r'J.LandingPawn=P;J.BufferedUntil=Clock\+([\d.]+)',air)[1])
+        # At a clear, open door every odd number of presses should board.
+        # A queued passenger must also be able to cancel during the drop.
+        for queued in (False,True):
+            for fps in (15,30,60,120):
+                for presses in range(8):
+                    prior=queued
+                    deadline=-1.
+                    for frame in range(2):
+                        if presses & (1<<frame):
+                            if prior or frame/fps<=deadline:
+                                prior,deadline=False,-1.
+                            else:
+                                deadline=frame/fps+hold
+                    landing=bool(presses & 4)!=(2/fps<=deadline)
+                    self.assertEqual(prior!=landing,queued ^ (bin(presses).count('1')%2==1))
+        self.assertLess(hold,.5)
+
+    def test_stop_frame_cache_keeps_selection_live(self):
+        ride=(SRC/'SLTramRide.inl').read_text()
+        layout=SERVICE.split('void PreparePlatforms()',1)[1].split('int NextStop(',1)[0]
+        update=ride.split('bool Update(',1)[1]
+        self.assertIn('Platforms.Reset();',layout)
+        self.assertIn('Stop<=End()',layout)
+        self.assertIn('Path->At(D-Axle)-Path->At(D+Axle)',layout)
+        self.assertIn('Bus?334.:269.',layout)
+        self.assertIn('V(-Along.Y,Along.X,0.)*Side()',layout)
+        self.assertIn('Base+Along*63.5+Out*265.',layout)
+        self.assertLess(update.index('!Line->Car.IsValid()'),update.index('Line->Platforms[Stop]'))
+        self.assertNotIn('Path->At(',update)
+        for dynamic in ('Here-Frame.Base','Delta|Frame.Out','Dist2D(Here,Pad)',
+                        'Previous==Ticket','Choice->Here==StopId && Choice->AtDoor()'):
+            self.assertIn(dynamic,update)
+
+    def test_all_stops_ready_before_service_is_visible_on_map(self):
+        street=(SRC/'SLBernStreet.h').read_text()
+        field=(SRC/'SLField.cpp').read_text()
+        for code,route,assign in ((BUS,'Service->Path=&MonbijouBusPath()','Run[2]=Service'),
+                                  (street,'Service->South=South','Run[South?1:0]=Service')):
+            self.assertLess(code.index(route),code.index('Service->PreparePlatforms()'))
+            self.assertLess(code.index('Service->PreparePlatforms()'),code.index(assign))
+        self.assertIn('int End() const {return South?4:1;}',SERVICE)
+        self.assertIn('Service->Platforms[Stop]',street)
+        dest=field.split('FStop Destination(',1)[1].split('bool Go(',1)[0]
+        self.assertNotIn('Path->At(',dest)
+        self.assertIn('Service->Platforms[Stop]',dest)
+        self.assertIn('const int Stop=Row<5?Row:Row-5;',dest)
+        for shared in (3,9):
+            for row in range(7):
+                line=19 if row>=5 else shared if row<2 else 3
+                stop=row if row<5 else row-5
+                self.assertIn(stop,range(5 if line==3 else 2))
+
+    def test_walker_bounds_cover_the_sweeps_and_landing(self):
+        source=(SRC/'SLRide.inl').read_text()
+        probe=source.split('bool PedestrianCrossing(',1)[1].split('\n}',1)[0]
+        speed=float(re.search(r'Delta\.GetClampedToMaxSize2D\(([\d.]+)\*Elapsed',source)[1])
+        travel,hold=map(float,re.findall(r'Item.Velocity\*([\d.]+)',probe))
+        max_speed,horizon=map(float,re.search(r'Margin=([\d.]+)\*([\d.]+)\+\(Radius\+WalkerRadius\+5\.\)',probe).groups())
+        self.assertGreaterEqual(max_speed*horizon,speed*max(travel,hold))
+        self.assertIn('Root.X<X0 || Root.X>X1 || Root.Y<Y0 || Root.Y>Y1',probe)
+        self.assertLess(probe.index('Root.X<X0'),probe.index('auto Crosses='))
+        radius=float(re.search(r'InitCapsuleSize\(([\d.]+),',(SRC/'SLRunner.cpp').read_text())[1])
+        gap=radius+float(re.search(r'WalkerRadius=([\d.]+)',source)[1])+float(
+            re.search(r'Radius\+WalkerRadius\+([\d.]+)',probe)[1])
+        margin=max_speed*horizon+gap
+        # Work backwards from contacts just inside the collision radius,
+        # including a full-speed approach at the last instant of the hold.
+        for dx,dy in ((0.,0.),(-76.,102.),(76.,-102.),(415.,-75.)):
+            for t in (0.,.5,1.):
+                for x,y,elapsed in ((dx*t,dy*t,t*travel),(dx,dy,t*hold)):
+                    for i in range(16):
+                        angle=math.pi*i/8.
+                        reach=speed*elapsed+gap-.0001
+                        for origin,delta in ((x+reach*math.cos(angle),dx),(y+reach*math.sin(angle),dy)):
+                            self.assertLessEqual(min(0.,delta)-margin,origin)
+                            self.assertGreaterEqual(max(0.,delta)+margin,origin)
 
     def test_retry_before_doors_close(self):
         ride = (SRC/'SLTramRide.inl').read_text(encoding='utf-8')
@@ -297,6 +382,9 @@ class Bus(unittest.TestCase):
         self.assertLess(enter.index('PC->SetViewTarget(Eye)'),enter.index('Eingestiegen'))
         self.assertIn('P->ClientNotice(',enter)
         self.assertIn('Einstieg verpasst',ride)
+        lost=ride.index('if(!Close && Previous!=INDEX_NONE && !Use)')
+        self.assertLess(ride.index('if(Rank>=Best)'),lost)
+        self.assertIn('Einstiegsbereich verlassen',ride[lost:ride.index('if(!Choice){')])
         self.assertIn('Durchgang belegt  ·  Einstieg vorgemerkt',ride)
         self.assertIn('T  Nächste Fahrt',ride)
         self.assertIn('Ausstieg vorgemerkt  ·  T  Abbrechen',ride)

@@ -75,5 +75,8 @@ public:
     virtual void DrawHUD() override;
 private:
     UPROPERTY(Transient) TObjectPtr<UTexture2D> PhoneMap;
+    void PrepareMap();
     bool bTriedMap = false;
+    bool bLoadingMap = false;
+    bool bRegionalMap = false;
 };

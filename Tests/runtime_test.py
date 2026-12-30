@@ -1,5 +1,7 @@
 """Offline regression checks for launch defaults and the Bern automation log."""
 import importlib.util
+import math
+import re
 from pathlib import Path
 import sys
 import unittest
@@ -99,6 +101,86 @@ class Launch(unittest.TestCase):
         self.assertIn('SL_BOARD outside', vicinity)
         self.assertIn('SL_BOARD approach line=%d stop=%d metres=%d', vicinity)
         self.assertEqual(vicinity.count('if(Use){'), 2)
+
+
+class FrameCosts(unittest.TestCase):
+    def test_decode_before_open_and_only_touch_hud_on_game_thread(self):
+        prep,draw=FIELD.split('void ASLHud::PrepareMap()',1)[1].split('void ASLHud::DrawHUD()',1)
+        start,task=prep.split('UE::Tasks::Launch',1)
+        worker,finish=task.split('AsyncTask(ENamedThreads::GameThread',1)
+        self.assertIn('LoadModule(TEXT("ImageWrapper"))',start)
+        self.assertIn('TWeakObjectPtr<ASLHud>',start)
+        self.assertIn('FImageUtils::LoadImage(*Path,Image)',worker)
+        self.assertNotIn('Weak.Get()',worker)
+        self.assertNotIn('this',worker)
+        self.assertLess(finish.index('bIsTearingDown'),finish.index('CreateTexture2DFromImage(Image)'))
+        self.assertIn('Hud->bLoadingMap=false',finish)
+        self.assertIn('if(!bTriedMap && (Field->bSurveyLoaded || P->bMap))PrepareMap()',draw)
+        for call in ('ImportBufferAsTexture2D','LoadFileToArray','FPaths::FileExists','WaitUntilComplete'):
+            self.assertNotIn(call,draw)
+
+    def test_platform_retry_only_reuses_the_loaded_area(self):
+        visit=FIELD.split('bool Visit(UWorld*',1)[1].split('struct FAtlas',1)[0]
+        go=FIELD.split('bool Go(UWorld*',1)[1].split('void Filter(',1)[0]
+        service=(SOURCE/'SLTramService.inl').read_text()
+        radius=float(re.search(r'ReadyPlatform->GetValue\(\),D\)>FMath::Square\(([\d.]+)\)',visit)[1])
+        self.assertIn('TOptional<FVector> ReadyPlatform;',go)
+        self.assertIn('if(ReadyPlatform && SLRegion::GridFor(W))*ReadyPlatform=D;',visit)
+        self.assertLess(visit.index('*ReadyPlatform=D;'),visit.index('DoorCrossing('))
+        self.assertLess(visit.index('DoorCrossing('),visit.index('OverlapBlockingTestByChannel('))
+        offsets,shifts=[list(map(float,service.split(k+'[]={',1)[1].split('}',1)[0].split(',')))
+                        for k in ('BusOffsets','BusShifts')]
+        places=[(x,y) for x in offsets for y in shifts]
+        self.assertEqual(len(places),6)
+        self.assertLess(max(math.dist(a,b) for a in places for b in places),radius)
+        self.assertLess(radius,9100-6300)
+
+    def test_static_map_pins_refresh_after_sort_and_page(self):
+        for token in ('void Filter(int Kind','void Move(int Step)'):
+            self.assertIn('PinsDirty=true',FIELD.split(token,1)[1].split('}',1)[0])
+        self.assertIn('if(PinsDirty || Transit())',FIELD)
+        self.assertLess(FIELD.index('PinsDirty=false'),FIELD.index('PC->GetMousePosition(MX,MY)'))
+        self.assertIn('Project(Service->Platforms[0].Base)',FIELD)
+        self.assertIn('Rail->Dist[K]<=Rail->Hirsch?Rail->Points[K]:Service->Platforms.Last().Base',FIELD)
+        self.assertNotIn('Rail->At(',FIELD)
+
+    def test_floor_query_per_world_and_frame(self):
+        town=(SOURCE/'SLTownLife.inl').read_text()
+        shared=FIELD.split('struct FResidentMotion',1)[1].split('void QueueGestures',1)[0]
+        self.assertIn('if(QueryFrame!=GFrameCounter)',shared)
+        self.assertLess(shared.index('ClearIgnoredSourceObjects()'),shared.index('TActorIterator<ASLRunner>'))
+        self.assertIn('FCollisionQueryParams Params=Clips->FloorQuery(W)',town)
+        self.assertIn('Params.AddIgnoredActor(A)',town)
+        self.assertNotIn('TActorIterator<ASLRunner>',town)
+        self.assertIn('Motion.FloorQuery(W)',FIELD)
+        self.assertIn('if(Sleeping)return;',FIELD)
+        self.assertIn('Suspend();RetryFloor=Age+.12;',FIELD)
+        self.assertIn('Body.IsValid() && !Sleeping',town)
+        self.assertIn('if(A->IsHidden() || S.Sleeping)',town)
+
+    def test_distant_floor_reuse_is_short_and_never_used_on_stairs_near_player(self):
+        floor=FIELD.split('struct FStreetFloor',1)[1].split('struct FFootCourtesy',1)[0]
+        self.assertIn('Tile->IsRegistered() && Tile->IsQueryCollisionEnabled()',floor)
+        self.assertIn('Hit.ImpactNormal.Z>.999 && Cast<USLBernMesh>',floor)
+        self.assertIn('!Sleeping && LastTime>=0. && FrameDt<.15',FIELD)
+        self.assertIn('A->GetActorLocation())>FMath::Square(3000.)',FIELD)
+        gap=math.sqrt(float(re.search(r'DistSquared2D\(Feet,Point\)<([\d.]+)',floor)[1]))
+        life=float(re.search(r'Until=Now\+([\d.]+)',floor)[1])
+        self.assertLessEqual(gap,8)
+        self.assertLess(life,.07)
+        # Compare repeat probes along a level street, including a teleport.
+        for fps in (30,60,120):
+            last=when=-1000
+            probes=[]
+            for tick in range(fps):
+                t=tick/fps
+                pos=123*t+(2000 if tick>=fps//2 else 0)
+                if abs(pos-last)>=gap or t>=when+life:
+                    probes.append(tick)
+                    last,when=pos,t
+                self.assertLess(abs(pos-last),gap)
+            self.assertIn(fps//2,probes)
+            self.assertLess(len(probes),fps*.65)
 
 
 if __name__ == '__main__':

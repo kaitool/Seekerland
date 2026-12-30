@@ -10,7 +10,7 @@ Du startest in der freien Erkundung. Mit **WASD** gehst du, mit der Maus schaust
 
 ### Die Karte bedienen
 
-Die Karte umfasst 3 × 3 km und 183 Orte. **M** öffnet immer den Reiter **Neueste**. Mit **←** und **→** wechselst du im Kreis zwischen **Neueste**, **Nähe**, **A – Z**, **ÖV** und **Wege**.
+Die Karte umfasst 3 × 3 km und 185 Orte. **M** öffnet immer den Reiter **Neueste**. Mit **←** und **→** wechselst du im Kreis zwischen **Neueste**, **Nähe**, **A – Z**, **ÖV** und **Wege**.
 
 - **↑** und **↓** markieren die vorherige oder nächste Zeile, auch über die Seitengrenze hinweg. **Eingabe** bringt dich zum markierten Ziel.
 - **1–8** wählen sofort die entsprechende Zeile auf der sichtbaren Seite. Du kannst auch eine Zeile oder einen Kartenpunkt anklicken.
@@ -33,6 +33,8 @@ Für ein bestimmtes Ziel wie **M → A – Z → Bahnhofhalle** öffnest du mit 
 | 2 | 3 / 4 | Bahnhofplatz ↔ Reitschule über das Bollwerk | 545 m |
 | 2 | 5 / 6 | Bahnhofplatz · Haupteingang ↔ Welle · Bahnhofweg über Gleis 3/4 | 511 m |
 | 2 | 7 / 8 | Sulgenau · Cafétheke ↔ Sulgenau · Blumenladen über das Trottoir | 24 m |
+| 3 | 1 / 2 | Bahnhofhalle · Ost ↔ Spitalgasse 36 über die Neuengasse und die Von-Werdt-Passage | 244 m |
+| 3 | 3 / 4 | Walder · Theke ↔ Spitalgasse 34 · Laden | 96 m |
 
 ### Tram und Bus
 
@@ -57,7 +59,13 @@ Bleibt die Tür blockiert, versucht die Figur es während des Halts erneut. Schl
 
 ### Die neue Karte prüfen
 
-Mit **M → Wege → Seite 2 → 5** beginnt der Bahnhofweg. Die **6** führt von der Welle zurück. Einen kürzeren Einstieg bieten **M → Neueste → 1** für den Perron und **2** für die Unterführung. Die direkten Ortswechsel starten ohne Wegpfeil.
+Für die **Von-Werdt-Passage** drückst du **M**, **←** und zweimal **Page Down**. Mit **1** startest du in der unteren Bahnhofhalle. Geh die 24 Stufen zur Neuengasse hinauf und folge dem Pfeil durch den Glashof bis zur Spitalgasse 36. Mit **2** gehst du zurück. Achte an den beiden Ausgängen auf die Höhe der Wegweiser und im niedrigen südlichen Durchgang auf die Kamera.
+
+Auf derselben Seite führt **3** von der Theke der Chocolaterie Walder über die flache Türschwelle und an den Uhrenvitrinen vorbei zur Backwarenabteilung an der Spitalgasse 34. **4** führt zurück. Die Rampe überbrückt rund 20 cm Höhenunterschied. Die Vitrinen, Kinoplakate und Details am Glasdach sind für das Spiel gestaltet.
+
+Für einen direkten Ortswechsel ohne Wegpfeil wählst du unter **M → Neueste** die **1** für die Backwarenabteilung, **2** für die Chocolaterie, **3** für Perron 3/4 oder **4** für die Hauptunterführung.
+
+Mit **M → Wege → Seite 2 → 5** beginnt der Bahnhofweg. Die **6** führt von der Welle zurück.
 
 Auf derselben Wegeseite führt **7** von der Cafétheke in Sulgenau zum Blumenladen. Tritt vor die Tür und geh auf dem Trottoir zum nächsten Eingang. Mit **8** startest du im Blumenladen. Die Trennwand zwischen beiden Läden ist geschlossen.
 
@@ -372,13 +380,17 @@ Für die Strecken und die neuen Details gibt es weitere Prüfungen ohne Unreal. 
 | `python3 -B Tests/walks_test.py` | Startpunkte, Wegführung, Durchgänge und Kartenbedienung |
 | `python3 -B Tests/station_walk_test.py` | Bahnhofweg in beiden Richtungen, Kamerahöhe, zwei neue Landepunkte und beide Türen in Sulgenau |
 | `python3 -B Tests/station_shell_test.py` | Vermessungswände im Tunnel, Treppen, Geländer und Sitzbereiche auf Perron 3/4 |
+| `python3 -B Tests/passage_walk_test.py` | Beide Wege durch die Von-Werdt-Passage in beiden Richtungen, Türöffnungen, Gehhöhe und Kamera |
+| `python3 -B Tests/werdt_detail_test.py` | Anschluss der Rampe an das Gelände, Vitrinen, Wegweiser und freie Breite im Glashof |
 | `python3 -B Tests/wander_detail_test.py` | Bodenplatten, Eingang, Ladeneinrichtung und Sicht zum Blumenschild in Wander |
 | `python3 -B Tests/bus_test.py` | Einstieg, Haltewunsch, erneuter Versuch und Abbruch bei belegten Türen |
 | `python3 -B Tests/sulgenau_test.py` | Weg vom Café zur Haltestelle, Türbreite und Gänge |
 | `python3 -B Tests/street_detail_test.py` | Fassaden in Sulgenau, Cafétheke und Dachuntersichten am Wildhainweg |
 | `python3 -B Tests/phototour_test.py` | Kamerapositionen und Bildausschnitte der Fototour |
 | `python3 -B Tests/region_stream_test.py` | Index, Startbereich und Nachladen der Geländezellen |
-| `python3 -B Tests/runtime_test.py` | Startoptionen, ÖV-Hinweise und Auswertung des Geländetests |
+| `python3 -B Tests/runtime_test.py` | Startoptionen, Kartenbild, Bodenabfragen der Passanten, ÖV-Einstieg und Auswertung des Geländetests |
+
+Das Kartenbild wird im Hintergrund entpackt. Beim Nachladen der Stadt kommen Strassenmarkierungen in der Nähe zuerst. Passanten teilen sich pro Bild die Liste der Spielerfiguren für die Bodenprüfung. Um die Wirkung zu messen, vergleiche beim nächsten Spieltest das erste Öffnen der Karte, denselben Fussweg und dieselben Ortswechsel bei gleicher Auflösung. Die Prüfungen ohne Unreal liefern keine Bildzeiten.
 
 Ein vorhandenes Unreal-Protokoll lässt sich mit `python3 -B Tools/studio.py check-survey-log --log Survey.log` prüfen. Ersetze `Survey.log` durch den Pfad zum Protokoll. Der Befehl startet kein Spiel. Er erwartet genau einen erfolgreichen Lauf von `Seekerland.Bern.Survey` und die Zähler aus `SL_SURVEY`. Von den 576 Zellen der Stadtkarte müssen am Start 46 bereit sein. Weitere Zellen können schon geladen sein. Bei langen Bildzeiten zeigt `SL_CELL_COST`, wie lange Geometrie, Kollision und Registrierung einer Zelle gedauert haben.
 
@@ -387,7 +399,7 @@ Ein vorhandenes Unreal-Protokoll lässt sich mit `python3 -B Tools/studio.py che
 Die folgenden Startoptionen gelten für die Bern-Karte im Einzelspiel. Für diesen Quellstand steht die Prüfung in der App noch aus.
 
 - `-SLReitWalkOnly` startet den automatischen Fussweg vom Bahnhofplatz über das Bollwerk zur Reitschule.
-- `-SLReitTest` nimmt zuerst die Fototour mit 169 Ansichten auf und startet anschliessend denselben Wegtest. Zehn neue Ansichten zeigen den Bahnhofweg, die Tür zum Blumenladen in Sulgenau und das Blumenkaffee Wanderer. **WASD** beendet den Test und gibt dir die Steuerung zurück. Mit **Z + Rückschritt** lässt sich ein beendeter Test erneut starten.
+- `-SLReitTest` nimmt zuerst die Fototour mit 177 Ansichten auf und startet anschliessend denselben Wegtest. Acht neue Ansichten zeigen den Weg zur Neuengasse, die Von-Werdt-Passage und die beiden Läden. **WASD** beendet den Test und gibt dir die Steuerung zurück. Mit **Z + Rückschritt** lässt sich ein beendeter Test erneut starten.
 
 Im Log meldet `SL_REIT_ROUTE result=PASS` einen erfolgreichen Wegtest. `SL_WALK_TIME` enthält die gemessenen Bildzeiten. Bei der Fototour nennt `SL_REIT_DIR` den Speicherort. `SL_REIT_FILES` vergleicht die Zahl der geschriebenen Bilder mit der erwarteten Anzahl. Bildausschnitt, Sichtlinien und Beleuchtung müssen im Bild geprüft werden.
 

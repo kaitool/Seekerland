@@ -595,7 +595,7 @@ struct FTownLife
         int32 Route=INDEX_NONE, Buddy=INDEX_NONE, Attempts=0;
         double Created=0., ProbeAt=0., RetryAt=0., Height=90., Last=-1., TraceAt=-1., Floor=0.;
         double AmbientStart=-100., GlanceUntil=-1., GlanceYaw=0.;
-        bool Grounded=false;
+        bool Grounded=false,Sleeping=false;
         FDelegateHandle Ambient;
         void StopAmbient(){
             if(!Ambient.IsValid()) return;
@@ -605,10 +605,13 @@ struct FTownLife
         void Park()
         {
             StopAmbient();
-            if(AActor* A=Person.Get(); A && !A->IsHidden()){
+            // A newly dressed actor may never have found a floor. Its
+            // factory hides it, but its animation components still tick.
+            if(AActor* A=Person.Get(); A && Body.IsValid() && !Sleeping){
                 A->SetActorHiddenInGame(true);
                 TInlineComponentArray<USkeletalMeshComponent*> Parts(A);
                 for(auto* M:Parts) M->SetComponentTickEnabled(false);
+                Sleeping=true;
             }
             Last=-1.; Playing.Reset();
         }
@@ -932,7 +935,7 @@ struct FTownLife
             if(AActor* A=MakeResident(Field,Class.Get(),Choice,Site,Holder,*Clips)){
                 S.Owner=Holder; S.Person=A; S.Created=Now; S.ProbeAt=Now+.32;
                 S.Clock=FTownClock(); S.Clock.Paused=Diary[S.Route].Paused;
-                S.Playing.Reset(); S.Last=-1.; S.TraceAt=-1.; S.Grounded=false;
+                S.Playing.Reset(); S.Last=-1.; S.TraceAt=-1.; S.Grounded=false; S.Sleeping=false;
             }
             return nullptr;
         }
@@ -1124,8 +1127,8 @@ struct FTownLife
             }
             if(Now>=S.TraceAt){
                 S.TraceAt=Now+(Rate>.01?.09:.36);
-                FCollisionQueryParams Params(NAME_None,false,A);
-                for(TActorIterator<ASLRunner> It(W);It;++It) Params.AddIgnoredActor(*It);
+                FCollisionQueryParams Params=Clips->FloorQuery(W);
+                Params.AddIgnoredActor(A);
                 FHitResult Hit;
                 const FVector Lift(0,0,58);
                 S.Grounded=W->LineTraceSingleByChannel(Hit,Feet+Lift,Feet-Lift,ECC_Visibility,Params) &&
@@ -1155,9 +1158,10 @@ struct FTownLife
                 if(Now<S.GlanceUntil) Yaw=S.GlanceYaw;
                 if(Now-Routine.Welcome<7.) Cue=Now-Routine.Welcome;
             }
-            if(A->IsHidden()){
+            if(A->IsHidden() || S.Sleeping){
                 TInlineComponentArray<USkeletalMeshComponent*> Parts(A);
                 for(auto* M:Parts) if(M->GetSkeletalMeshAsset()) M->SetComponentTickEnabled(true);
+                S.Sleeping=false;
                 A->Tags.AddUnique(R.Job);
                 if(S.Last<0.) UE_LOG(LogTemp,Verbose,TEXT("SL_ROLE job=%s slot=%d"),*R.Job.ToString(),Id);
             }

@@ -22,7 +22,7 @@ def local(p, origin, axis):
     return a*dx+b*dy,a*dy-b*dx,p[2]
 
 
-def follow(i, step):
+def follow(i, step, arrival=90):
     """Model following the displayed direction, including corner cutting."""
     line=w.path(i)
     lengths=list(accumulate([0]+[math.dist(a,b) for a,b in w.bern.segments(line)]))
@@ -30,7 +30,7 @@ def follow(i, step):
     pos=line[0]
     for _ in range(math.ceil(lengths[-1]/step)+100):
         yield pos
-        if math.dist(pos[:2],line[-1][:2])<90 and abs(pos[2]-line[-1][2])<45:
+        if math.dist(pos[:2],line[-1][:2])<arrival and abs(pos[2]-line[-1][2])<45:
             return
         gap,along=w.project(pos,line,lengths)
         if gap>40:

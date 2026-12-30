@@ -1,6 +1,9 @@
 #include "SLField.h"
 
 #include "Algo/Reverse.h"
+#include "Async/Async.h"
+#include "Tasks/Task.h"
+#include "Modules/ModuleManager.h"
 #include "SLWeather.h"
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
@@ -27,8 +30,8 @@
 #include "Components/LODSyncComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Engine/SkeletalMesh.h"
+#include "ImageCore.h"
 #include "ImageUtils.h"
-#include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "Misc/PackageName.h"
 #include "Components/CapsuleComponent.h"
@@ -418,6 +421,20 @@ namespace SLLanes
         TSharedPtr<FStreamableHandle> Open, Thumbs;
         TWeakObjectPtr<UAnimSequence> OpenSequence, ThumbSequence;
 
+        // The timers run on the game thread and share one crowd per world.
+        // Keep other players out of ground probes without enumerating every
+        // runner for every street and neighbourhood resident.
+        uint64 QueryFrame=MAX_uint64;
+        FCollisionQueryParams GroundParams;
+        const FCollisionQueryParams& FloorQuery(UWorld* W){
+            if(QueryFrame!=GFrameCounter){
+                GroundParams.ClearIgnoredSourceObjects();
+                for(TActorIterator<ASLRunner> It(W);It;++It)GroundParams.AddIgnoredActor(*It);
+                QueryFrame=GFrameCounter;
+            }
+            return GroundParams;
+        }
+
         void QueueGestures()
         {
             if(!UAssetManager::IsInitialized()) return;
@@ -440,6 +457,36 @@ namespace SLLanes
 
 #include "SLRecovery.inl"
 #include "SLTownLife.inl"
+
+    struct FStreetFloor {
+        TWeakObjectPtr<UPrimitiveComponent> Surface;
+        FVector Point=FVector::ZeroVector;
+        double Until=0.;
+
+        bool Project(UWorld* W,FResidentMotion& Motion,FVector& Feet,bool Far){
+            const double Now=W->GetTimeSeconds();
+            // A distant walker may take a few centimetres on a level static
+            // street before the next probe. Never extend a hit across a warp,
+            // a moving vehicle, a slope or the edge of a streamed-out cell.
+            if(Far && Now<Until && FVector::DistSquared2D(Feet,Point)<64. &&
+               FMath::Abs(Feet.Z-Point.Z)<45.){
+                auto* Tile=Surface.Get();
+                if(Tile && Tile->IsRegistered() && Tile->IsQueryCollisionEnabled()){
+                    Feet.Z=Point.Z;return true;
+                }
+            }
+            Until=0.;
+            FHitResult Hit;
+            const FVector Lift(0,0,170);
+            if(!W->LineTraceSingleByChannel(Hit,Feet+Lift,Feet-Lift,ECC_Visibility,Motion.FloorQuery(W)) ||
+               Hit.bStartPenetrating || Hit.ImpactNormal.Z<=.78)return false;
+            Feet=Hit.ImpactPoint;
+            if(Far && Hit.ImpactNormal.Z>.999 && Cast<USLBernMesh>(Hit.GetComponent())){
+                Surface=Hit.GetComponent();Point=Feet;Until=Now+.065;
+            }
+            return true;
+        }
+    };
 
     // Time spent giving way is deducted from the route, even after leaving the area.
     struct FFootCourtesy
@@ -577,7 +624,7 @@ namespace SLLanes
             const double Speed=Platform?117.:Hall?123.:Avenue?128.:Riverside?122.:I<4?(I%2?133.:116.):111.+((I*7)%35);
             const bool AtCanopy=I==41 || I==8;
             const FVector Centre=AtCanopy?FVector(-86739,-11380,4223):I>=47?FVector(-115764,-21138,4748):I>=41?FVector(-92240,-34600,3654):Hall?FVector(-90100,-25200,3654):Platform?FVector(-115764,-21138,4090):Avenue?FVector(-107061,1426,3986):Riverside?FVector(-27950,14650,170):Bridge?FVector(49500,-21050,1995):WestEnd?FVector(-11930,-9880,3620):AtRail?FVector(-88845,-20269,4106):Palace?FVector(-57500,-5600,4250):FVector(0,I<4?-10100.:I>=13?-4170.:-2050.,3390);
-            auto Road=[W,Speed,I,AtRail,Palace,Social,Bridge,WestEnd,Riverside,Avenue,StartOffset,Scatter,GroupRail,GroupSquare,Platform,Hall,AtCanopy](double Time, FVector& Pos,FRotator& Rotation)
+            auto Road=[W,Speed,I,AtRail,Palace,Social,Bridge,WestEnd,Riverside,Avenue,StartOffset,Scatter,GroupRail,GroupSquare,Platform,Hall,AtCanopy,CrowdClips,Ground=FStreetFloor()](double Time,FVector& Pos,FRotator& Rotation,bool Far=false) mutable
             {
                 // Rounded ends keep the torso facing into each turn.
                 const double Run=AtCanopy?3600.:I>=47?7160.:I>=41?13600.:I>=39?2250.:Hall?(I>=37?3750.:1200.):Platform?5360.:Avenue?9600.:Riverside?Walk.D[FFootway::Count-1]:Bridge?7860.:WestEnd?4010.:I==7?3320.:AtRail?4790.:Palace?3460.:I>=4?5200.:6420.;
@@ -674,15 +721,11 @@ namespace SLLanes
                 const double Yaw=Social?(I%2?23.:203.)+6.*FMath::Sin(Time*.93+I):
                     (Forward<0.?180.:0.)+(1.-Ease)*90.*(Along<Run*.5?Forward:-Forward);
                 Rotation=FRotator(0,Heading+Yaw,0);
-                FHitResult Hit;
-                FCollisionQueryParams Params(NAME_None,false);
-                for(TActorIterator<ASLRunner> It(W);It;++It) Params.AddIgnoredActor(*It);
-                if(W->LineTraceSingleByChannel(Hit,FVector(X,Y,Z+170),FVector(X,Y,Z-170),ECC_Visibility,Params) && Hit.ImpactNormal.Z>.78){Pos=Hit.ImpactPoint;
-                    if(Riverside) Pos.Z+=1.85;
-                    if(Avenue) Pos.Z+=1.05;
-                    return true;}
                 Pos=FVector(X,Y,Z);
-                return false;
+                if(!Ground.Project(W,*CrowdClips,Pos,Far))return false;
+                if(Riverside) Pos.Z+=1.85;
+                if(Avenue) Pos.Z+=1.05;
+                return true;
             };
             FVector P; FRotator R;
             Road(W->GetTimeSeconds()-Epoch,P,R);
@@ -693,7 +736,7 @@ namespace SLLanes
             if(Social)CrowdClips->StreetPairs[I<11?I-9:I-11]=A;
             const double Start=W->GetTimeSeconds();
             FTimerHandle Timer;
-            FTimerDelegate Move=FTimerDelegate::CreateWeakLambda(A,[A,HolderWeak=TWeakObjectPtr<AActor>(Holder),AliveWorld,CrowdClips,Road,Speed,Start,Epoch,W,I,Centre,Social,StartOffset,Visual=TWeakObjectPtr<USkeletalMeshComponent>(),Ready=false,Reported=false,Gesturing=false,ProbeAt=.3,Height=90.,LastTime=-1.,WalkClock=FTownClock(),Courtesy=FFootCourtesy()]() mutable
+            FTimerDelegate Move=FTimerDelegate::CreateWeakLambda(A,[A,HolderWeak=TWeakObjectPtr<AActor>(Holder),AliveWorld,CrowdClips,Road,Speed,Start,Epoch,W,I,Centre,Social,StartOffset,Visual=TWeakObjectPtr<USkeletalMeshComponent>(),Ready=false,Reported=false,Gesturing=false,Sleeping=false,RetryFloor=0.,ProbeAt=.3,Height=90.,LastTime=-1.,WalkClock=FTownClock(),Courtesy=FFootCourtesy()]() mutable
             {
                 if(!AliveWorld.IsValid() || !HolderWeak.IsValid()) return;
                 if(WalkClock.Held(A,W->GetTimeSeconds())) return;
@@ -739,13 +782,20 @@ namespace SLLanes
                 }
                 const auto* PC=W->GetFirstPlayerController();
                 const APawn* Local=PC?PC->GetPawn():nullptr;
+                auto Suspend=[&](){
+                    if(Sleeping)return;
+                    Sleeping=true;
+                    A->SetActorHiddenInGame(true);
+                    TInlineComponentArray<USkeletalMeshComponent*> Parts(A);
+                    for(auto* Part:Parts)Part->SetComponentTickEnabled(false);
+                };
                 if(Local && FVector::DistSquared2D(Local->GetActorLocation(),Centre)>FMath::Square(I>=21 && I<27?19700.:11400.))
                 {
-                    if(!A->IsHidden() || LastTime<0.) { A->SetActorHiddenInGame(true); LastTime=Age; TInlineComponentArray<USkeletalMeshComponent*> Parts(A); for(auto* Part:Parts) Part->SetComponentTickEnabled(false); }
+                    Suspend();RetryFloor=0.;
                     return;
                 }
-                if(A->IsHidden()) { TInlineComponentArray<USkeletalMeshComponent*> Parts(A); for(auto* Part:Parts) Part->SetComponentTickEnabled(true); }
-                if(Social){
+                if(Age<RetryFloor)return;
+                auto SocialPose=[&](){
                     // Take turns. Leave a pause after each gesture rather than looping it.
                     const double Beat=FMath::Fmod(Age+(I<11?4.8:1.6),I<11?21.:22.7);
                     const double Cue=I%2?0.:10.;
@@ -767,7 +817,7 @@ namespace SLLanes
                             Gesturing=Signalling;
                         }
                     }
-                }
+                };
                 // Pause the path clock with the feet. Integrate two 0.5 s braking ramps
                 // analytically so returning from distance culling never skips a stop.
                 const double FrameDt=Age-LastTime;
@@ -806,11 +856,21 @@ namespace SLLanes
                     Glance=Weight*((I%2?1.:-1.)*(31.+22.*Seed)+7.*FMath::Sin(T*2.4));
                 }
                 FVector Feet; FRotator Facing;
-                if(!Road(Journey,Feet,Facing)) {
+                const bool Far=Local && !Sleeping && LastTime>=0. && FrameDt<.15 &&
+                    FVector::DistSquared2D(Local->GetActorLocation(),A->GetActorLocation())>FMath::Square(3000.);
+                if(!Road(Journey,Feet,Facing,Far)) {
                     Courtesy.Valid=false;
-                    if(LastTime<0. || Age-LastTime>.35)A->SetActorHiddenInGame(true);
+                    if(Sleeping || LastTime<0. || FrameDt>.35){
+                        Suspend();RetryFloor=Age+.12;
+                    }
                     return;
                 }
+                if(Sleeping){
+                    TInlineComponentArray<USkeletalMeshComponent*> Parts(A);
+                    for(auto* Part:Parts) if(Part->GetSkeletalMeshAsset())Part->SetComponentTickEnabled(true);
+                    Sleeping=false;LastTime=-1.;
+                }
+                if(Social)SocialPose();
                 if(NearbyWalker && FrameDt>0. && FrameDt<=.25)
                     Courtesy.Guide(A,Guest,*CrowdClips,Age,FrameDt,Speed,Feet,Facing,Rate);
                 if(Rate<.12 && Courtesy.Shift.IsNearlyZero())Facing.Yaw+=Glance;
@@ -848,7 +908,7 @@ namespace SLLanes
                 }
                 LastTime=Age;
                 A->SetActorLocationAndRotation(Next,Facing,false);
-                A->SetActorHiddenInGame(false);
+                if(A->IsHidden())A->SetActorHiddenInGame(false);
             });
             W->GetTimerManager().SetTimer(Timer,Move,1.f/120.f,FTimerManagerTimerParameters{true,true,.35f});
         }),.045f,FTimerManagerTimerParameters{true,true,.12f});
@@ -1044,7 +1104,7 @@ void ASLGameMode::Logout(AController* Exiting)
 // Free survey travel in exploration, paid and authority-checked travel during a hunt.
 namespace SLPlaces
 {
-    struct FStop { FVector Ground; double Yaw; const TCHAR* Name; double Pitch=0.; bool bStationFloor=false; };
+    struct FStop { FVector Ground; double Yaw; const TCHAR* Name; double Pitch=0.; bool bStationFloor=false,bShopFloor=false; };
     static const FStop Stops[]={
         {{2500,-10000,3389},-179.,TEXT("Münstergasse"),-6},
         {{574,-2594,3383},-82.,TEXT("Münsterplattform"),5},
@@ -1228,7 +1288,9 @@ namespace SLPlaces
         {{-17265,199185,5430},123.75,TEXT("Kirchplatz Wabern"),8.},
         {{-142709,124182,4192.67},135.19,TEXT("Tramremise Weissenbühl"),6.},
         {{-91121.98,-30301.75,3654},-103.83,TEXT("Hauptunterführung"),0.,true},
-        {{-106272.21,-22090.17,4076.5},159.23,TEXT("Perron 3/4"),0.,true}
+        {{-106272.21,-22090.17,4076.5},159.23,TEXT("Perron 3/4"),0.,true},
+        {{-77876.16,-21920.6,4141},166.43,TEXT("Chocolaterie Walder"),-6.,false,true},
+        {{-75473.1,-17281.79,4188},-103.25,TEXT("Spitalgasse · Backwaren"),-4.,false,true}
     };
     int32 Nearby(const FVector& P)
     {
@@ -1240,16 +1302,25 @@ namespace SLPlaces
         }
         return Index;
     }
-    bool Visit(UWorld* W,APlayerController* PC,ASLRunner* P,int I,const FStop* LocalStart=nullptr)
+    bool Visit(UWorld* W,APlayerController* PC,ASLRunner* P,int I,const FStop* LocalStart=nullptr,
+               TOptional<FVector>* ReadyPlatform=nullptr)
     {
         if(!W || !PC || !P || I<0 || (!LocalStart && I>=int32(UE_ARRAY_COUNT(Stops)))) return false;
         if(LocalStart && (W->GetNetMode()!=NM_Standalone || !PC->IsLocalController()))return false;
         const auto& Stop=LocalStart?*LocalStart:Stops[I];
         const FVector D=Stop.Ground;
-        if(!SLRegion::Focus(W,D)) return false;
+        // Only the alternative landings for this one platform share a focus.
+        // The 28 m streaming apron covers all candidates. Still trace and
+        // check the player, pedestrians and door separately for every one.
+        if(!ReadyPlatform || !ReadyPlatform->IsSet() ||
+           FVector::DistSquared2D(ReadyPlatform->GetValue(),D)>FMath::Square(250.)){
+            if(!SLRegion::Focus(W,D))return false;
+            if(ReadyPlatform && SLRegion::GridFor(W))*ReadyPlatform=D;
+        }
         FHitResult Hit;
         FCollisionQueryParams Params(NAME_None,false,P);
-        if(LocalStart){
+        const bool Exact=LocalStart || Stop.bShopFloor;
+        if(Exact){
             // Probe only the chosen level, even with a roof or another route directly above.
             if(!W->LineTraceSingleByChannel(Hit,D+FVector(0,0,64),D-FVector(0,0,64),ECC_Pawn,Params) ||
                Hit.bStartPenetrating || Hit.ImpactNormal.Z<.87 || FMath::Abs(Hit.ImpactPoint.Z-D.Z)>40.)return false;
@@ -1286,13 +1357,13 @@ namespace SLPlaces
         const double Slope=Cap->GetScaledCapsuleRadius()*(1./FMath::Min(1.,Hit.ImpactNormal.Z)-1.);
         const double Lift=Cap->GetScaledCapsuleHalfHeight()+Gap+Slope;
         const FVector Landing=Hit.ImpactPoint+FVector(0,0,Lift);
-        if(LocalStart || Stop.bStationFloor){
+        if(Exact || Stop.bStationFloor){
             const FCollisionResponseParams Responses(Cap->GetCollisionResponseToChannels());
             if(W->OverlapBlockingTestByChannel(Landing,FQuat::Identity,Cap->GetCollisionObjectType(),
                 Cap->GetCollisionShape(),Params,Responses)) return false;
         }
         if(!P->TeleportTo(Landing,R) &&
-           (LocalStart || Stop.bStationFloor || !P->TeleportTo(Landing+FVector(0,0,10),R)))return false;
+           (Exact || Stop.bStationFloor || !P->TeleportTo(Landing+FVector(0,0,10),R)))return false;
         if(P->bSeated) P->ServerBench(true);
         const FRotator Look(Stop.Pitch,Stop.Yaw,0);
         FinishBernTravel(P,PC,Look);
@@ -1317,7 +1388,7 @@ namespace SLPlaces
         int Sort=0,Offset=0,Hovered=INDEX_NONE,TabHit=INDEX_NONE,ArrowHit=0;
         int KeyRow=INDEX_NONE;
         FVector2D LastMouse=FVector2D(-1.,-1.);
-        bool CloseHit=false,BusHit=false,WasVisible=false;
+        bool CloseHit=false,BusHit=false,WasVisible=false,PinsDirty=true;
         int SharedLine=3,LineHit=INDEX_NONE;
         double RetryUntil=0.,NextProbe=0.;
         int Pending=INDEX_NONE;
@@ -1351,7 +1422,11 @@ namespace SLPlaces
             {{{-88013,-17978,4158.2},-103.26,TEXT("Bahnhofplatz · Haupteingang"),-5.},TEXT("Durch die Halle und über Gleis 3/4 zur Welle"),EWalkPath::Station},
             {{{-115575.11,-18927.84,4748},164.46,TEXT("Welle · Bahnhofweg"),-18.},TEXT("Durch die Unterführung zum Bahnhofplatz"),EWalkPath::Station},
             {{{-120358.24,65808.33,2052},83.04,TEXT("Sulgenau · Cafétheke"),-5.},TEXT("Über das Trottoir zum Blumenladen"),EWalkPath::Shops},
-            {{{-120233.87,66826.76,2063},-96.96,TEXT("Sulgenau · Blumenladen"),-5.},TEXT("Durch beide Türen ins Café"),EWalkPath::Shops}
+            {{{-120233.87,66826.76,2063},-96.96,TEXT("Sulgenau · Blumenladen"),-5.},TEXT("Durch beide Türen ins Café"),EWalkPath::Shops},
+            {{{-89332.91,-27384.82,3654},-13.83,TEXT("Bahnhofhalle · Ost"),-5.},TEXT("Über die Neuengasse durch die Passage"),EWalkPath::Passage},
+            {{{-76495,-15710,4164.05},-102.98,TEXT("Spitalgasse 36"),-5.},TEXT("Durch den Glashof zur Bahnhofhalle"),EWalkPath::Passage},
+            {{{-77876.16,-21920.6,4141},-13.57,TEXT("Walder · Theke"),-6.},TEXT("Durch die Passage zur Backwarenabteilung"),EWalkPath::Walder},
+            {{{-75473.1,-17281.79,4188},76.75,TEXT("Spitalgasse 34 · Laden"),-4.},TEXT("An den Vitrinen vorbei zur Chocolaterie"),EWalkPath::Walder}
         };
         static_assert(UE_ARRAY_COUNT(Walks)%2==0 && Rows%2==0);
         const FWalk& Walk(int Row)const{return Walks[Offset+Row];}
@@ -1393,14 +1468,10 @@ namespace SLPlaces
             auto* Service=Line(W,Row);
             if(!Service)return Default;
             const int Stop=Row<5?Row:Row-5;
-            const double D=Service->Mark(Stop);
-            const auto* Path=Service->Path;
-            const double HalfAxle=Service->Bus?334.:269.;
-            const FVector Along=(Path->At(D-HalfAxle)-Path->At(D+HalfAxle)).GetSafeNormal2D();
-            const FVector Normal(-Along.Y,Along.X,0);
+            const auto& Frame=Service->Platforms[Stop];
             // At Eigerplatz the shelter bench almost meets a 35 cm capsule 292 cm from track centre.
             if(Row==4)Side=FMath::Min(280.,Side);
-            return {Path->At(D)+Along*(63.5+Shift)+Normal*Service->Side()*Side,(-Normal*Service->Side()).Rotation().Yaw,Service->Name(Stop),-3.};
+            return {Frame.Base+Frame.Along*(63.5+Shift)+Frame.Out*Side,(-Frame.Out).Rotation().Yaw,Service->Name(Stop),-3.};
         }
         bool Go(UWorld* W,APlayerController* PC,ASLRunner* P,int Target){
             const int Row=Order.IndexOfByKey(Target)-Offset;
@@ -1409,13 +1480,14 @@ namespace SLPlaces
             if(Transit() && Row>=0 && Row<7){
                 const auto* Service=Line(W,Row);
                 if(!Service)return false;
+                TOptional<FVector> ReadyPlatform;
                 if(Service->Bus){
                     // The deeper tram offsets intersect the shelter bench or rear glass.
                     // Move along the painted pad if a pedestrian occupies its centre.
                     for(double Shift:Service->BusShifts){
                         for(int K=UE_ARRAY_COUNT(Service->BusOffsets)-1;K>=0;--K){
                             const FStop Near=Destination(W,Row,Service->BusOffsets[K],Shift);
-                            if(Visit(W,PC,P,Target,&Near))return true;
+                            if(Visit(W,PC,P,Target,&Near,&ReadyPlatform))return true;
                         }
                     }
                     return false;
@@ -1423,13 +1495,14 @@ namespace SLPlaces
                 for(double Side:{292.,240.,364.,435.}){
                     if(Row==4 && Side>292.)break;
                     const FStop Near=Destination(W,Row,Side);
-                    if(Visit(W,PC,P,Target,&Near))return true;
+                    if(Visit(W,PC,P,Target,&Near,&ReadyPlatform))return true;
                 }
                 return false;
             }
             return Visit(W,PC,P,Target);
         }
         void Filter(int Kind,FVector Where){
+            PinsDirty=true;
             Pending=KeyRow=INDEX_NONE;Sort=Kind;Offset=0;Order.Reset(Total);
             if(Walking()){
                 for(int I=0;I<int(UE_ARRAY_COUNT(Walks));++I)Order.Add(Total+I);
@@ -1449,13 +1522,16 @@ namespace SLPlaces
             });
         }
         void Move(int Step){
+            PinsDirty=true;
             const int N=Pages();
             Pending=KeyRow=INDEX_NONE;
             if(N>0)Offset=Rows*((Offset/Rows+N+Step)%N);
         }
         void Layout(APlayerController* PC){
             const int N=Visible();
-            for(int J=0;J<N;++J){
+            // Static pins move only on a page or sort change. Platforms can
+            // become available after opening the atlas, so keep those live.
+            if(PinsDirty || Transit())for(int J=0;J<N;++J){
                 const FVector2D Home=Project(Destination(PC->GetWorld(),J).Ground);
                 Anchors[J]=Home;
                 // Spread only overlapping symbols, keeping a fine leader to each true position.
@@ -1470,6 +1546,7 @@ namespace SLPlaces
                     if(Free)break;
                 }
             }
+            PinsDirty=false;
             Hovered=TabHit=LineHit=INDEX_NONE;ArrowHit=0;CloseHit=BusHit=false;
             int32 Width=0,Height=0;float MX=0.f,MY=0.f;
             PC->GetViewportSize(Width,Height);
@@ -1978,12 +2055,38 @@ void ASLGameMode::Investigate(double Now)
     }
 }
 
+void ASLHud::PrepareMap()
+{
+    bTriedMap=true;
+    // ImageUtils can decode on a worker once the wrapper is loaded on the
+    // game thread. The worker owns its bytes, never the HUD or its world.
+    if(!FModuleManager::Get().LoadModule(TEXT("ImageWrapper")))return;
+    bLoadingMap=true;
+    const FString Folder=FPaths::ProjectContentDir()/TEXT("Geo/Bern");
+    const bool Atlas=GetWorld()->GetNetMode()==NM_Standalone;
+    const TWeakObjectPtr<ASLHud> Weak(this);
+    UE::Tasks::Launch(TEXT("Bern.AtlasImage"),[Weak,Folder,Atlas](){
+        const bool Regional=Atlas || FPaths::FileExists(Folder/TEXT("region.bin"));
+        const FString Path=Folder/(Regional?TEXT("region.png"):TEXT("field.png"));
+        FImage Image;
+        const bool Decoded=FImageUtils::LoadImage(*Path,Image);
+        AsyncTask(ENamedThreads::GameThread,[Weak,Regional,Decoded,Image=MoveTemp(Image)](){
+            ASLHud* Hud=Weak.Get();
+            if(!Hud || Hud->IsActorBeingDestroyed() || !Hud->GetWorld() || Hud->GetWorld()->bIsTearingDown)return;
+            Hud->bRegionalMap=Regional;
+            if(Decoded)Hud->PhoneMap=FImageUtils::CreateTexture2DFromImage(Image);
+            Hud->bLoadingMap=false;
+        });
+    },UE::Tasks::ETaskPriority::BackgroundNormal);
+}
+
 void ASLHud::DrawHUD()
 {
     Super::DrawHUD();
     const auto* P = PlayerOwner ? Cast<ASLRunner>(PlayerOwner->GetPawn()) : nullptr;
     const auto* Field = GetWorld()->GetGameState<ASLFieldState>();
     if (!Field || !P || !Canvas || Canvas->SizeX <= 0 || Canvas->SizeY <= 0) return;
+    if(!bTriedMap && (Field->bSurveyLoaded || P->bMap))PrepareMap();
     const float S = FMath::Min(Canvas->SizeX/1000.f, Canvas->SizeY/650.f);
     const float W = Canvas->SizeX/S;
     const FLinearColor Ink(.006f,.014f,.019f,.83f), White(.96f,.95f,.91f), Red(1.f,.17f,.085f);
@@ -2032,16 +2135,10 @@ void ASLHud::DrawHUD()
         Panel(826,30,128,42,Map.CloseHit?Focus:Sea);
         Print(TEXT("Schliessen   M"),844,44,Map.CloseHit?Accent:White,.96f);
         Panel(46,79,468,502,Sea);
-        if(!bTriedMap){
-            bTriedMap=true;
-            TArray<uint8> PNG;
-            const FString Path=FPaths::ProjectContentDir()/TEXT("Geo/Bern/region.png");
-            if(FFileHelper::LoadFileToArray(PNG,*Path))PhoneMap=FImageUtils::ImportBufferAsTexture2D(PNG);
-        }
         if(PhoneMap){
             DrawTextureSimple(PhoneMap.Get(),(OX+46)*S,(OY+113)*S,468*S/float(PhoneMap->GetSizeX()),false);
             Panel(46,113,468,468,FLinearColor(.01f,.03f,.04f,.17f));
-        }
+        }else Print(bLoadingMap?TEXT("Karte lädt …"):TEXT("Kartenbild fehlt"),122,92,Pale,.9f);
         auto Project=[](const FVector& Point){return SLPlaces::FAtlas::Project(Point);};
         using FNorth=SLBernStreet::FBuilder;
         auto Trace=[&](const auto& Route){
@@ -2055,10 +2152,10 @@ void ASLHud::DrawHUD()
             for(const auto& Service:SLBernStreet::TramLines(GetWorld()).Run)if(Service && Service->Car.IsValid()){
                 const auto* Rail=Service->Path;
                 const FLinearColor Route=Service->Bus?LineBus:Service->South?LineThree:LineNine;
-                FVector2D Prev=Project(Rail->At(Rail->Station));
+                FVector2D Prev=Project(Service->Platforms[0].Base);
                 for(int K=1;K<Rail->Points.Num();++K){
                     if(Rail->Dist[K]<=Rail->Station)continue;
-                    const auto End=Project(Rail->At(FMath::Min(Rail->Dist[K],Rail->Hirsch)));
+                    const auto End=Project(Rail->Dist[K]<=Rail->Hirsch?Rail->Points[K]:Service->Platforms.Last().Base);
                     Stroke(Prev,End,Base,5.3f);Stroke(Prev,End,Route,2.8f);
                     Prev=End;if(Rail->Dist[K]>=Rail->Hirsch)break;
                 }
@@ -2378,14 +2475,8 @@ void ASLHud::DrawHUD()
     DrawRect(Red,X*S,22*S,68*S,5*S);
     if (P->bMap)
     {
-        const bool Regional=FPaths::FileExists(FPaths::ProjectContentDir()/TEXT("Geo/Bern/region.bin"));
-        if (!bTriedMap)
-        {
-            bTriedMap = true;
-            TArray<uint8> PNG;
-            const FString Path = FPaths::ProjectContentDir() / (Regional?TEXT("Geo/Bern/region.png"):TEXT("Geo/Bern/field.png"));
-            if (FFileHelper::LoadFileToArray(PNG,*Path)) PhoneMap = FImageUtils::ImportBufferAsTexture2D(PNG);
-        }
+        const bool Regional=bRegionalMap;
+        if(bLoadingMap){Label(TEXT("Karte lädt …"),X+22,139,1,White);return;}
         Label(Regional?TEXT("Bern   /   Wabern"):TEXT("Bern    /    Nord oben"),X+22,45,1.6f,White);
         Label(SwissPosition(P->GetActorLocation()),X+22,92,1.1f,White);
         if (!PhoneMap) { Label(TEXT("Kartendaten fehlen"),X+22,139,1,Red); return; }

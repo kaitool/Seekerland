@@ -67,6 +67,14 @@ def path(i):
     if route == 'Shops':
         via = bern.points('SLWalkGuide.inl','SulgenauTurns')[:2]+bern.points('SLWalkGuide.inl','FloristTurns')
         return [a, *(via if a[1]<b[1] else reversed(via)), b]
+    if route in ('Passage','Walder'):
+        south=bern.points('SLWalkGuide.inl','PassageSouth')
+        if route=='Passage':
+            via=bern.points('SLWalkGuide.inl','NeuengasseTurns')+south[:-1]
+            assert south[-1]==max((a,b),key=lambda p:p[1])
+        else:
+            via=bern.points('SLWalkGuide.inl','WalderSill')+south+bern.points('SLWalkGuide.inl','SpitalAisle')
+        return [a, *(via if a[1]<b[1] else reversed(via)), b]
     if route == 'Reitschule':
         via = bern.points('SLWalkGuide.inl','ReitPath')
         assert via[-1] == min(a,b,key=lambda p:p[2])
@@ -96,8 +104,9 @@ class Walks(unittest.TestCase):
     def test_atlas_is_local_and_keeps_pairs_on_the_same_page(self):
         rows = int(re.search(r'int Rows=(\d+)', atlas)[1])
         self.assertEqual(rows,8)
-        self.assertEqual(len(set(p[2] for p in starts)), 16)
-        self.assertEqual([p[-1] for p in starts], ['Matte']*2+['Direct']*4+['Welle']*2+['Sulgenau']*2+['Reitschule']*2+['Station']*2+['Shops']*2)
+        self.assertEqual(len(set(p[2] for p in starts)), 20)
+        self.assertEqual([p[-1] for p in starts], ['Matte']*2+['Direct']*4+['Welle']*2+['Sulgenau']*2+
+                         ['Reitschule']*2+['Station']*2+['Shops']*2+['Passage']*2+['Walder']*2)
         for i in range(len(starts)):
             offset = i//rows*rows
             self.assertEqual(offset+((i-offset)^1),i^1)
@@ -147,7 +156,7 @@ class Walks(unittest.TestCase):
         self.assertIn('Map.RouteFor(J).Distance.Last()',field)
         self.assertIn('const auto& Points=Route->Points',guide)
         self.assertIn('const auto& Distance=Route->Distance',guide)
-        for i, expected in enumerate((83,10,11,24,31,545,511,24)):
+        for i, expected in enumerate((83,10,11,24,31,545,511,24,244,96)):
             for j in (2*i,2*i+1):
                 metres=sum(math.dist(a,b) for a,b in bern.segments(path(j)))*.01
                 self.assertEqual(round(metres),expected)
@@ -195,7 +204,7 @@ class Walks(unittest.TestCase):
         self.assertIn('Pending=KeyRow=INDEX_NONE',atlas.split('void Move(int Step)',1)[1])
         self.assertLess(controls.index('W->GetNetMode()!=NM_Standalone'),controls.index('const int TabStep'))
         self.assertNotIn('ServerAction',controls)
-        for places in (183,len(starts),8):
+        for places in (185,len(starts),8):
             for step in (-1,1):
                 order=[]
                 start=row=0

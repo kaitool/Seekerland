@@ -5420,12 +5420,13 @@ struct FBuilder
         for(int K=-1;K<=1;++K)Box(Canvas,4910,9105,Centre+K*9-2,Centre+K*9+2,.12,.72);
         for(int K=0;K<66;++K)Box(Lead,4906+66*K,4906.5+66*K,-5508,-4892,.04,.1);
         for(double X:{4911.,8692.}){
-            Box(SbbBlue,X-9,X+9,-5432,-4968,212,274);
+            Box(SbbBlue,X-9,X+9,-5432,-4968,243,278);
+            Block(X,Centre,260.5,12,232,17.5);
             const V O=Origin,A=Along,N=Out;
             Origin=At(V(X,Centre,0));Along=N;Out=-A;
-            Letter(TEXT("Neuengasse   ·   Bollwerk"),V(0,11,243),29,FColor::White);
+            Letter(TEXT("Neuengasse   ·   Bollwerk"),V(0,11,260.5),26,FColor::White);
             Along=-N;Out=A;
-            Letter(TEXT("Bahnhof   ·   Gleise"),V(0,11,243),29,FColor::White);
+            Letter(TEXT("Bahnhof   ·   Gleise"),V(0,11,260.5),26,FColor::White);
             Origin=O;Along=A;Out=N;
         }
     }
@@ -14305,6 +14306,7 @@ inline void CityTram(AGameStateBase* Clock,UMaterialInterface* StoneMat,UMateria
     TSharedPtr<FTramRun> Service;
     if(Clock->GetNetMode()==NM_Standalone){
         Service=MakeShared<FTramRun>();Service->Path=&Track;Service->South=South;
+        Service->PreparePlatforms();
     }
     TArray<TWeakObjectPtr<AActor>> Units;
     for(int K=0;K<7;++K){
@@ -14616,12 +14618,10 @@ inline void Build(AGameStateBase* Clock, UMaterialInterface* Paving)
         int PaintedStops=0;
         for(const auto& Service:TramLines(World).Run){
             if(!Service || !Service->Path || !Service->Car.IsValid())continue;
-            const auto& Path=*Service->Path;
-            for(int Stop=0;Stop<=Service->End();++Stop){
-                const double D=Service->Mark(Stop),Half=Service->Bus?334.:269.;
-                const V Along=(Path.At(D-Half)-Path.At(D+Half)).GetSafeNormal2D();
-                const V Right=Along*Service->Side(),Away(-Right.Y,Right.X,0);
-                const V Door=Path.At(D)+Along*63.5;
+            for(int Stop=0;Stop<Service->Platforms.Num();++Stop){
+                const auto& Frame=Service->Platforms[Stop];
+                const V Right=Frame.Along*Service->Side(),Away=Frame.Out;
+                const V Door=Frame.Base+Frame.Along*63.5;
                 const double Edge=Service->South && Stop==4?210.:250.;
                 // Local rail-relative heights in cm, including the raised
                 // Hirschengraben deck. Rows cover 3, 9 and 19 in service order.

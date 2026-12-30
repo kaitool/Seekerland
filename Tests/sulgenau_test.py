@@ -51,7 +51,8 @@ def route(door):
     ax, ay = [(p-q)/math.dist(a[:2], b[:2])+(q-r)/math.dist(b[:2], end[:2])
               for p, q, r in zip(a, b, end)][:2]
     length = math.hypot(ax, ay)
-    du, dd = numbers(r'Pad=Base\+Along\*([.\d]+)\+Out\*([.\d]+)', (bern.SRC/'SLTramRide.inl').read_text())
+    du, dd = numbers(r'FPlatform\{Base,Along,Out,Base\+Along\*([.\d]+)\+Out\*([.\d]+)\}',
+                     (bern.SRC/'SLTramService.inl').read_text())
     pad = local(b[0]+(du*ax+dd*ay)/length, b[1]+(du*ay-dd*ax)/length)[:2]
     aisle = 440 if door < split else 1466
     return [(aisle, -350), (door, -350), (door, 330), (1298, 330), (1298, 750), (pad[0]-200, 750), pad]

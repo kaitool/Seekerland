@@ -5,6 +5,7 @@ from pathlib import Path
 import re
 import struct
 import unittest
+from itertools import product
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -166,7 +167,10 @@ class Survey(unittest.TestCase):
 
     def test_approach_order_after_travel(self):
         self.assertIn('RoadQueue.StableSort(', GRID)
-        self.assertIn('Distance(A)<Distance(B)', GRID)
+        self.assertIn('A.Distance2<B.Distance2', GRID)
+        self.assertIn('PrioritiseRoads(MakeArrayView(&P,1))', GRID)
+        self.assertIn('PrioritiseRoads(Players)', STREAM)
+        self.assertIn('FMath::Min(Job.Distance2,FVector::DistSquared2D(P,Centre))', GRID)
         self.assertIn('MoveTemp(RoadQueue[0])', PUMP)
         self.assertNotIn('RoadQueue.Reset(', GRID)
         self.assertIn('PreferTrim=AllowTrim && (!Next || (TrimCell && TrimDist<Best) || (Grove && Near<Best))', STREAM)
@@ -179,6 +183,53 @@ class Survey(unittest.TestCase):
         self.assertEqual(ordered[0], (-126000, -25200))
         self.assertCountEqual(ordered, pending)
 
+    def test_remote_jobs_do_not_hold_up_new_collision_or_erase_return_trip(self):
+        radius = float(re.search(r'RoadQueue\[0\].Distance2<=FMath::Square\(([\d.]+)\)', GRID)[1])
+        eviction = float(re.search(r'else if\(D>FMath::Square\(([\d.]+)\)', STREAM)[1])
+        self.assertEqual(radius, eviction)
+        self.assertGreater(radius, PREFETCH)
+        self.assertLess(PUMP.index('if(!RoadReady())break;'), PUMP.index('MoveTemp(RoadQueue[0])'))
+        self.assertIn('if(Decor || !DelayedGroves.IsEmpty() || RoadReady())', STREAM)
+        self.assertNotIn('!RoadQueue.IsEmpty()){\n            if(Next', STREAM)
+        self.assertIn('return !Base || !Base->IsRegistered() || !IsValid(Base->GetOwner())', GRID)
+        west = (-115223, -18071)
+        south = (3000, 155400)
+        pending = [(-119700, -18900), (6300, 157500)]
+        def visible(*players):
+            return [cell for cell in pending if min(math.dist(cell, p) for p in players) <= radius]
+        self.assertEqual(visible(west), pending[:1])
+        self.assertEqual(visible(south), pending[1:])
+        self.assertEqual(visible(west, south), pending)
+        self.assertEqual(visible((0, 0)), [])
+        self.assertEqual(visible(west), pending[:1])
+
+    def test_painter_takes_original_buffers_after_collision_section_copy(self):
+        self.assertIn('Pending.Points=MoveTemp(Points); Pending.Indices=MoveTemp(Indices);', GRID)
+        self.assertNotIn('Pending.Points=Points;', GRID)
+        self.assertLess(LOAD.index('Mesh->CreateMeshSection(S,P,SplitGround?PlazaRemainder:Indices'),
+                        LOAD.index('QueueRoad(Mesh,P,Indices,X,Y)'))
+        self.assertEqual(LOAD.count('SplitGround=true;'), 2)
+        self.assertIn('if(J)PlazaRemainder.Append(Indices.GetData(),J);', LOAD)
+        self.assertIn('else if(!Square.IsEmpty())PlazaRemainder.Append(Indices.GetData()+J,3)', LOAD)
+        # A lazy remainder must preserve winding and triangle order on both
+        # sides of the plaza cut, including the uncut and fully paved cases.
+        for mask in product((False, True), repeat=7):
+            triangles = list(range(len(mask)*3))
+            plaza, remainder = [], []
+            for index, paved in enumerate(mask):
+                offset = index*3
+                if paved:
+                    if not plaza:
+                        remainder.extend(triangles[:offset])
+                    plaza.extend(triangles[offset:offset+3])
+                elif plaza:
+                    remainder.extend(triangles[offset:offset+3])
+            ground = remainder if plaza else triangles
+            self.assertEqual(ground, [i for i in triangles if not mask[i//3]])
+            self.assertEqual(plaza, [i for i in triangles if mask[i//3]])
+        self.assertLess(PUMP.index('if(Decor->Cursor==13){DecorBase.Reset();Decor.Reset();return;}'),
+                        PUMP.index('Layer=NewObject<UProceduralMeshComponent>'))
+
     def test_visual_assets_never_gate_collision(self):
         warm = GRID.split('void WarmDistrict()', 1)[1].split('void PlantCell(', 1)[0]
         plant = GRID.split('void PlantCell(', 1)[1].split('struct FInk {', 1)[0]
@@ -189,10 +240,13 @@ class Survey(unittest.TestCase):
         self.assertIn('if(bDistrictStreaming)return FindObject<T>(nullptr,Path)', warm)
         self.assertIn('if(TreesReady && C.Owner.IsValid()', STREAM)
         self.assertNotIn('DistrictReady()', LOAD)
-        self.assertIn('if(Slice)DelayedWear.Emplace(Mesh);', LOAD)
-        self.assertLess(LOAD.index('Mesh->RegisterComponent()'), LOAD.index('DelayedWear.Emplace'))
-        self.assertIn('if(!Decor && DistrictReady())', PUMP)
-        self.assertIn('DelayedWear.Pop(', PUMP)
+        self.assertIn('if(Slice)C.WearPending=true;', LOAD)
+        self.assertLess(LOAD.index('Mesh->RegisterComponent()'), LOAD.index('C.WearPending=true'))
+        self.assertIn('if(!Decor && NextWear!=INDEX_NONE && DistrictReady())', PUMP)
+        self.assertIn('C.WearPending && C.Owner.IsValid() && D<WearDist', STREAM)
+        self.assertIn('C.WearPending=false;', STREAM)
+        self.assertIn('Cell.WearPending=false;', PUMP)
+        self.assertNotIn('DelayedWear', GRID)
         self.assertLess(PUMP.index('Start<NextOptionalAt'), PUMP.index('RoadWear(Base,'))
         self.assertIn('EndTileWork(Start,End)', PUMP)
         for path in (plant, wear, PUMP):

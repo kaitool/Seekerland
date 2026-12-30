@@ -201,7 +201,7 @@ bool Update(ASLRunner* P,APlayerController* PC,UWorld* W)
         const bool Pending=J.LandingPawn.Get()==P && Clock<=J.BufferedUntil;
         if(P->bMap || P->bPhone || P->Pocket.bOut || P->IsHidden() || Fleet.Active!=INDEX_NONE ||
            P->ActorHasTag(TEXT("SLKnockedOut")) || P->bSeated || P->bInRiver || P->bIsCrouched || Clock<Fleet.NextHit){
-            J.LandingPawn.Reset();
+            J.LandingPawn.Reset(); J.BufferedUntil=-1.;
             if(Use && Fleet.Active==INDEX_NONE)
                 P->ClientNotice(P->bMap?TEXT("Zum Einsteigen Karte schliessen"):
                     P->bPhone?TEXT("Zum Einsteigen Handy schliessen"):TEXT("Zum Einsteigen auf dem Perron stehen"));
@@ -211,15 +211,22 @@ bool Update(ASLRunner* P,APlayerController* PC,UWorld* W)
         // the platform and the door on landing, never board in mid-air.
         if(!P->GetCharacterMovement()->IsMovingOnGround()){
             if(P->GetCharacterMovement()->IsFalling() && P->GetVelocity().Z<=0.){
+                // T toggles a request. Two presses before touching down
+                // must cancel just as they do on the platform.
+                if(Use && (Pending || Previous!=INDEX_NONE)){
+                    J.LandingPawn.Reset(); J.BufferedUntil=-1.;
+                    if(Previous!=INDEX_NONE)P->ClientNotice(TEXT("Vormerkung aufgehoben"));
+                    return false;
+                }
                 if(Use){J.LandingPawn=P;J.BufferedUntil=Clock+.30;}
                 if(Previous!=INDEX_NONE){
                     if(J.BufferedUntil<0.)J.BufferedUntil=Clock+.30;
                     if(Clock<=J.BufferedUntil){J.Queue=Previous;J.Waiting=P;}
                 }
-            }else J.LandingPawn.Reset();
+            }else {J.LandingPawn.Reset();J.BufferedUntil=-1.;}
             return false;
         }
-        Use=Use || Pending;
+        Use=(Use!=Pending);
         J.LandingPawn.Reset(); J.BufferedUntil=-1.;
 
         // Score every stop. Platform side, actual door centre and proximity
@@ -232,16 +239,13 @@ bool Update(ASLRunner* P,APlayerController* PC,UWorld* W)
         bool Close=false;
         for(const auto& Line:Lines.Run){
             if(!Line || !Line->Path || !Line->Car.IsValid())continue;
-            for(int Stop=0;Stop<=Line->End();++Stop){
-                const double D=Line->Mark(Stop);
-                const FVector Base=Line->Path->At(D), Delta=Here-Base;
+            for(int Stop=0;Stop<Line->Platforms.Num();++Stop){
+                const auto& Frame=Line->Platforms[Stop];
+                const FVector Delta=Here-Frame.Base;
                 if(Delta.SizeSquared2D()>FMath::Square(3400.) || FMath::Abs(Delta.Z)>230.)continue;
-                const double Axle=Line->Bus?334.:269.;
-                const FVector Along=(Line->Path->At(D-Axle)-Line->Path->At(D+Axle)).GetSafeNormal2D();
-                const FVector Out=FVector(-Along.Y,Along.X,0.)*Line->Side();
-                const double Across=Delta|Out;
+                const double Across=Delta|Frame.Out;
                 if(FMath::Abs(Across)>1500.)continue;
-                const FVector Pad=Base+Along*63.5+Out*265.;
+                const FVector& Pad=Frame.Pad;
                 const double Distance=FVector::Dist2D(Here,Pad);
                 const int Ticket=Line->Number()*10+Stop;
                 const bool Eligible=Across>=HullEdge && Across<=565. && Distance<=415.;
@@ -252,6 +256,10 @@ bool Update(ASLRunner* P,APlayerController* PC,UWorld* W)
                 Close=Eligible; J.Marker=Pad+FVector(0,0,115.);
             }
         }
+        // Replace the three-second "hier warten" notice as soon as walking
+        // away discards a ticket. An explicit T already gives a direction.
+        if(!Close && Previous!=INDEX_NONE && !Use)
+            P->ClientNotice(TEXT("Einstiegsbereich verlassen  ·  Vormerkung aufgehoben"));
         if(!Choice){
             if(Use){
                 P->ClientNotice(TEXT("Zum Halt   ·   M > ÖV   ·   6 Wander   7 Sulgenau"));

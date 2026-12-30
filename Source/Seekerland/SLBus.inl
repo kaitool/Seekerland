@@ -303,7 +303,10 @@ inline void CityBus(AGameStateBase* Clock,UMaterialInterface* StoneMat,UMaterial
     constexpr double Dwell=12.;
     Place(Road.Station);Signs.Towards(*Service,1);
     Service->Step(Road.Station,Dwell,1.,false,0.);
-    if(Local)TramLines(W).Run[2]=Service;
+    if(Local){
+        Service->PreparePlatforms();
+        TramLines(W).Run[2]=Service;
+    }
     FTimerHandle Timer;
     UE_LOG(LogTemp,Display,TEXT("SL_BUS line=19 stops=2 length=%.1f"),Road.Hirsch-Road.Station);
     W->GetTimerManager().SetTimer(Timer,FTimerDelegate::CreateWeakLambda(Car,

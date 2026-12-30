@@ -60,6 +60,21 @@ struct FTramRun
         if(Index==End())return Path->Hirsch;
         return Index==1?Path->City:Index==2?Path->Park:Path->Middle;
     }
+    // The atlas, street markings and boarding prompt all refer to the
+    // same door. Only the surveyed stop positions are fixed per service.
+    struct FPlatform { V Base,Along,Out,Pad; };
+    TArray<FPlatform,TInlineAllocator<5>> Platforms;
+    void PreparePlatforms(){
+        Platforms.Reset();
+        const double Axle=Bus?334.:269.;
+        for(int Stop=0;Stop<=End();++Stop){
+            const double D=Mark(Stop);
+            const V Base=Path->At(D);
+            const V Along=(Path->At(D-Axle)-Path->At(D+Axle)).GetSafeNormal2D();
+            const V Out=V(-Along.Y,Along.X,0.)*Side();
+            Platforms.Add(FPlatform{Base,Along,Out,Base+Along*63.5+Out*265.});
+        }
+    }
     int NextStop(double D,double Direction) const {
         const int StepIndex=Direction>0.?1:-1;
         for(int I=Direction>0.?0:End();I>=0 && I<=End();I+=StepIndex)

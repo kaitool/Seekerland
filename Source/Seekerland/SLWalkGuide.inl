@@ -1,5 +1,5 @@
 // Local, opt-in directions. The guide only observes the player after atlas travel.
-enum class EWalkPath : uint8 { Direct, Matte, Welle, Sulgenau, Reitschule, Station, Shops };
+enum class EWalkPath : uint8 { Direct, Matte, Welle, Sulgenau, Reitschule, Station, Shops, Passage, Walder };
 
 // From Bahnhofplatz to the gate. Z describes the walking surface, not the
 // centre of the character capsule. The opt-in movement test shares these XYs.
@@ -24,6 +24,32 @@ inline const FVector SulgenauTurns[]={
 inline const FVector FloristTurns[]={
     {-120959.32,66495.96,2058},{-120284.33,66413.52,2063}
 };
+// The two walks meet under the glass roof. Keep the local height changes
+// through the court and the dogleg in front of the old cinema.
+inline const FVector NeuengasseTurns[]={
+    {-84332.19,-28615.78,3654},{-83550.52,-28808.2,4030},
+    {-83401.96,-28844.77,4028.81},{-82865.96,-28976.71,4017.8},
+    {-80000,-28340,4024.1},{-78730,-27786,4033.96},
+    {-77530,-27531,4046.76},{-77547,-27405,4044.2},
+    {-77575,-27199,4063.6},{-77834,-25279,4081.98},
+    {-77908,-23627,4099.48},{-77521,-22023,4116.9}
+};
+inline const FVector PassageSouth[]={
+    {-77424,-21622,4115.6},{-77376,-21422,4123.4},
+    {-77323,-21203,4123.6},{-77279,-21021,4146.6},
+    {-77225,-20799,4183.4},{-77182,-20620,4183.36},
+    {-77494,-20033,4188.89},{-77399,-19621,4191.9},
+    {-76971,-17769,4194.6},{-76590,-16122,4173},
+    {-76495,-15710,4164.05}
+};
+inline const FVector WalderSill[]={
+    {-77742.02,-21952.97,4141},{-77640.92,-21977.37,4118.3},
+    {-77517.46,-22007.17,4117.07}
+};
+inline const FVector SpitalAisle[]={
+    {-75159.1,-15948.26,4160.48},{-75219.61,-16205.24,4176},
+    {-75249.63,-16332.75,4181},{-75305.79,-16571.23,4181}
+};
 // Each atlas entry owns one immutable route, shared by the list, map and arrow.
 struct FWalkRoute
 {
@@ -32,11 +58,13 @@ struct FWalkRoute
     double ArrivalRadius;
 
     FWalkRoute(const FStop& From,const FStop& To,EWalkPath Route){
-        const bool Up=(Route==EWalkPath::Sulgenau || Route==EWalkPath::Shops) ? From.Ground.Y>To.Ground.Y :
+        const bool Passage=Route==EWalkPath::Passage || Route==EWalkPath::Walder;
+        const bool Up=(Route==EWalkPath::Sulgenau || Route==EWalkPath::Shops || Passage) ? From.Ground.Y>To.Ground.Y :
             Route==EWalkPath::Station ? From.Ground.X<To.Ground.X : From.Ground.Z<To.Ground.Z;
         // Keep the entire bus arrival circle at least two metres off the
         // centreline. A player standing in the braking zone stops the bus.
         ArrivalRadius=Route==EWalkPath::Sulgenau && !Up ? 64. : 90.;
+        if(Route==EWalkPath::Walder && Up)ArrivalRadius=48.;
         const FVector Top=Up?To.Ground:From.Ground,Bottom=Up?From.Ground:To.Ground;
         Points.Add(Top);
         if(Route==EWalkPath::Matte){
@@ -55,6 +83,13 @@ struct FWalkRoute
         }else if(Route==EWalkPath::Shops){
             Points.Add(SulgenauTurns[0]);Points.Add(SulgenauTurns[1]);
             for(const auto& Turn:FloristTurns)Points.Add(Turn);
+        }else if(Passage){
+            if(Route==EWalkPath::Walder)Points.Append(WalderSill);
+            else Points.Append(NeuengasseTurns);
+            // The southern portal is the end of one walk and a bend in the other.
+            const int32 Count=int32(UE_ARRAY_COUNT(PassageSouth))-(Route==EWalkPath::Passage?1:0);
+            Points.Append(PassageSouth,Count);
+            if(Route==EWalkPath::Walder)Points.Append(SpitalAisle);
         }else if(Route==EWalkPath::Station){
             SLBernStreet::FBuilder::StationPath(Points);
         }else if(Route==EWalkPath::Reitschule){

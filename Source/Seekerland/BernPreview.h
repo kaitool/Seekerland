@@ -398,7 +398,7 @@ struct FCell
     int64 Offset=0;
     FVector Centre=FVector::ZeroVector;
     TWeakObjectPtr<AActor> Owner;
-    bool bCore=false,bLandmark=false,bStaticPreview=false,Planted=false,Detailed=false;
+    bool bCore=false,bLandmark=false,bStaticPreview=false,Planted=false,Detailed=false,WearPending=false;
 };
 #define SL_EIGER_PROFILE
 #include "SLEigerPassage.inl"
@@ -600,7 +600,9 @@ struct FGrid
         if(bDistrictStreaming)return FindObject<T>(nullptr,Path);
         return LoadObject<T>(nullptr,Path,nullptr,LOAD_NoWarn | LOAD_Quiet);
     }
-    TArray<TWeakObjectPtr<UProceduralMeshComponent>> DelayedWear;
+    // The immutable index owns the pending bit. Re-evaluate the closest
+    // eligible decal pass on each sweep instead of draining a stale stack.
+    int32 NextWear=INDEX_NONE;
     TArray<TWeakObjectPtr<UInstancedStaticMeshComponent>> DelayedGroves;
 #include "SLDampfGarten.inl"
     void PlantCell(FCell& C,bool Slice=false)
@@ -848,14 +850,33 @@ struct FGrid
         TArray<FVector> Points;
         TArray<int32> Indices;
         int32 X=0,Y=0;
+        double Distance2=0.;
     };
     TArray<FRoadWork> RoadQueue;
-    void QueueRoad(UProceduralMeshComponent* Base,const TArray<FVector>& Points,
-                   const TArray<int32>& Indices,int32 X,int32 Y){
-        RoadQueue.RemoveAll([](const FRoadWork& Pending){return !Pending.Base.IsValid();});
+    bool RoadReady() const {
+        return !RoadQueue.IsEmpty() && RoadQueue[0].Distance2<=FMath::Square(75000.);
+    }
+    void PrioritiseRoads(TConstArrayView<FVector> Players){
+        // Keep live snapshots for a quick return. Beyond the eviction radius
+        // they never delay a new street or prevent the terrain pass advancing.
+        RoadQueue.RemoveAll([](const FRoadWork& Job){
+            auto* Base=Job.Base.Get();
+            return !Base || !Base->IsRegistered() || !IsValid(Base->GetOwner());
+        });
+        for(auto& Job:RoadQueue){
+            Job.Distance2=1.e18;
+            const FVector Centre(Job.X+6300.,Job.Y+6300.,0.);
+            for(const FVector& P:Players)Job.Distance2=FMath::Min(Job.Distance2,FVector::DistSquared2D(P,Centre));
+        }
+        if(RoadQueue.Num()>1)RoadQueue.StableSort([](const FRoadWork& A,const FRoadWork& B){return A.Distance2<B.Distance2;});
+    }
+    void QueueRoad(UProceduralMeshComponent* Base,TArray<FVector>& Points,
+                   TArray<int32>& Indices,int32 X,int32 Y){
+        const bool First=!RoadReady();
         auto& Pending=RoadQueue.AddDefaulted_GetRef();
-        Pending.Base=Base; Pending.Points=Points; Pending.Indices=Indices;
+        Pending.Base=Base; Pending.Points=MoveTemp(Points); Pending.Indices=MoveTemp(Indices);
         Pending.X=X; Pending.Y=Y;
+        if(First && RoadQueue.Num()>1)RoadQueue.Swap(0,RoadQueue.Num()-1);
     }
     static void ShapePanels(FPanelSlots& Panels,const FVector& Origin,const FProcMeshSection* Ground,
                             const FProcMeshSection* Wall,const FProcMeshSection* Roof)
@@ -3605,7 +3626,7 @@ struct FGrid
     void PumpDecor(){
         if(LastWorkFrame==GFrameCounter)return;
         const double Start=FPlatformTime::Seconds();
-        if(!Decor && !DelayedGroves.IsEmpty() && RoadQueue.IsEmpty()){
+        if(!Decor && !DelayedGroves.IsEmpty() && !RoadReady()){
             if(Start<NextOptionalAt)return;
             LastWorkFrame=GFrameCounter;
             for(int N=0;N<2 && !DelayedGroves.IsEmpty();++N){
@@ -3624,6 +3645,7 @@ struct FGrid
         // Decode markings off-thread even if the previous cell still had work
         // outstanding when we teleported. Do not retain the world in the task.
         while(!Decor && !RoadQueue.IsEmpty()){
+            if(!RoadReady())break;
             FRoadWork Pending=MoveTemp(RoadQueue[0]);
             RoadQueue.RemoveAt(0,1,EAllowShrinking::No);
             auto* Base=Pending.Base.Get();
@@ -3641,11 +3663,14 @@ struct FGrid
         if(Start<NextOptionalAt)return;
         // Never perform decal traces, material lookups or component creation
         // in the collision pass on travel. Each tile owns its wear exactly once.
-        if(!Decor && DistrictReady()){
-            while(!DelayedWear.IsEmpty()){
-                auto* Base=DelayedWear.Pop(EAllowShrinking::No).Get();
-                if(!Base || !Base->IsRegistered() || !IsValid(Base->GetOwner()))continue;
-                const FVector O=Base->GetComponentLocation();
+        if(!Decor && NextWear!=INDEX_NONE && DistrictReady()){
+            auto& Cell=Cells[NextWear];
+            NextWear=INDEX_NONE;
+            auto* Owner=Cell.Owner.Get();
+            auto* Base=Owner ? Cast<USLBernMesh>(Owner->GetRootComponent()) : nullptr;
+            if(Cell.WearPending && Base && Base->IsRegistered() && !Owner->IsActorBeingDestroyed()){
+                Cell.WearPending=false;
+                const FVector O=Cell.Centre-FVector(6300.,6300.,0.);
                 RoadWear(Base,FMath::RoundToInt32(O.X),FMath::RoundToInt32(O.Y));
                 const double End=FPlatformTime::Seconds();
                 EndTileWork(Start,End);
@@ -3664,6 +3689,11 @@ struct FGrid
         }
         auto* Layer=DecorLayer.Get();
         if(!Layer){
+            // A road bounding box can overlap the tile without a single
+            // clipped face. Skip allocating and destroying an empty component.
+            while(Decor->Cursor<13 && (Decor->Street ? Decor->Marks[Decor->Cursor].Points.IsEmpty() :
+                   Decor->Panels[Decor->Cursor].ProcIndexBuffer.IsEmpty()))++Decor->Cursor;
+            if(Decor->Cursor==13){DecorBase.Reset();Decor.Reset();return;}
             Layer=NewObject<UProceduralMeshComponent>(Root->GetOwner());
             Root->GetOwner()->AddInstanceComponent(Layer);
             Layer->SetupAttachment(Root);
@@ -3718,7 +3748,7 @@ struct FGrid
         Mesh->SetCollisionProfileName(TEXT("BlockAll"));
         Mesh->bUseComplexAsSimpleCollision = true;
         Mesh->bUseAsyncCooking = false;
-        const bool bPaint=FApp::CanEverRender() && PaintCell(X,Y);
+        const bool bPaint=FApp::CanEverRender() && World->GetNetMode()!=NM_DedicatedServer && PaintCell(X,Y);
         for (int32 S = 0; S < 3; ++S)
         {
             int32 N = 0, M = 0;
@@ -4412,19 +4442,12 @@ struct FGrid
                 Indices=MoveTemp(Kept);
             }
             if(S==0 && X>=-50400 && X<=-25200 && Y>=0 && Y<=12600 && FApp::CanEverRender()) Riverside(Mesh,P,Indices,X,Y);
-            if(S==0 && bPaint){
-                if(Slice){
-                    QueueRoad(Mesh,P,Indices,X,Y);
-                }else{
-                    FInkSlots Marks;
-                    ShapeLines(Marks,P,Indices,X,Y);
-                    ApplyLines(Mesh,Marks,X,Y);
-                }
-            }
+            TArray<int32> PlazaRemainder;
+            bool SplitGround=false;
             if(S==0 && X>=-113400 && X<=-37800 && Y>=-50400 && Y<=0 && FApp::CanEverRender()){
                 // Reuse every surveyed vertex. The road skin never offsets or doubles the collision mesh.
 
-                TArray<int32> Square,Other;
+                TArray<int32> Square;
                 for(int32 J=0;J<Indices.Num();J+=3){
                     const FVector Q=(P[Indices[J]]+P[Indices[J+1]]+P[Indices[J+2]])/3.+FVector(X,Y,0);
                     const double A=Q.X+92110.,B=Q.Y+21346.,U=.971014*A-.239022*B,V=.239022*A+.971014*B;
@@ -4432,7 +4455,13 @@ struct FGrid
                         (U>40 && U<5590 && V>=7550 && V<13550) ||
                         (U>-3200 && U<8000 && FMath::Abs(V+.0859652*U-11058.)<475);
                     const bool Federal=Q.X>-60720 && Q.X<-54480 && Q.Y<-2130 && Q.Y>-9080;
-                    ((Rail||Federal)?Square:Other).Append(Indices.GetData()+J,3);
+                    if(Rail || Federal){
+                        if(Square.IsEmpty()){
+                            PlazaRemainder.Reserve(Indices.Num());
+                            if(J)PlazaRemainder.Append(Indices.GetData(),J);
+                        }
+                        Square.Append(Indices.GetData()+J,3);
+                    }else if(!Square.IsEmpty())PlazaRemainder.Append(Indices.GetData()+J,3);
                 }
                 if(!Square.IsEmpty() && Usable(SettsFinish.Get())){
                     // These broad plazas have no longitudinal kerb. Keep the
@@ -4444,11 +4473,11 @@ struct FGrid
                     for(const auto& Up:Normals)Drain.Add(RainRetention(Up));
                     Mesh->CreateMeshSection(7,P,Square,Normals,UV,Open,{},{},Drain,Tangents,false);
                     Mesh->SetMaterial(7,SettsFinish.Get());
-                    Indices=MoveTemp(Other);
+                    SplitGround=true;
                 }else if(!Square.IsEmpty()) if(auto* Finish=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Seekerland/Materials/M_BernSetts_V3.M_BernSetts_V3"))){
                     Mesh->CreateMeshSection(7,P,Square,Normals,UV,Canopy,{},{},{},Tangents,false);
                     Mesh->SetMaterial(7,Finish);
-                    Indices=MoveTemp(Other);
+                    SplitGround=true;
                 }
             }
             if(S==2 && X==50400 && (Y==63000 || Y==-12600)){
@@ -4887,8 +4916,19 @@ struct FGrid
                     if(Indices.IsEmpty())continue;
                 }
             }
-            Mesh->CreateMeshSection(S,P,Indices,Normals,UV,Canopy,Exposure,{},{},Tangents,false);
+            Mesh->CreateMeshSection(S,P,SplitGround?PlazaRemainder:Indices,Normals,UV,Canopy,Exposure,{},{},Tangents,false);
             if (Materials[S].IsValid()) Mesh->SetMaterial(S,Materials[S].Get());
+            // CreateMeshSection has copied its own collision vertices and
+            // indices. The painter can take both full source arrays intact.
+            if(S==0 && bPaint){
+                if(Slice){
+                    QueueRoad(Mesh,P,Indices,X,Y);
+                }else{
+                    FInkSlots Marks;
+                    ShapeLines(Marks,P,Indices,X,Y);
+                    ApplyLines(Mesh,Marks,X,Y);
+                }
+            }
         }
         // Finish one synchronous collision surface before terrain sampling,
         // player movement or a station teleport can query this cell.
@@ -4902,7 +4942,7 @@ struct FGrid
         Mesh->SetCanEverAffectNavigation(false);
         Mesh->RegisterComponent();
         if(FApp::CanEverRender() && World->GetNetMode()!=NM_DedicatedServer && (bPaint || HasPatina(X,Y))){
-            if(Slice)DelayedWear.Emplace(Mesh);
+            if(Slice)C.WearPending=true;
             else RoadWear(Mesh,X,Y);
         }
         if(C.bCore || C.bLandmark || C.bStaticPreview) DetailCell(C);
@@ -4945,13 +4985,9 @@ struct FGrid
             if(Boot && !C.Planted && FVector::DistSquared2D(P,C.Centre)<FMath::Square(15800.)) PlantCell(C);
             ++Loaded;
         }
-        if(!Boot && RoadQueue.Num()>1){
-            // Finish the active worker, then paint the arrival street ahead
-            // of any previous travel backlog. Preserve every live snapshot.
-            auto Distance=[&P](const FRoadWork& Job){
-                return FMath::Square(Job.X+6300.-P.X)+FMath::Square(Job.Y+6300.-P.Y);
-            };
-            RoadQueue.StableSort([&Distance](const FRoadWork& A,const FRoadWork& B){return Distance(A)<Distance(B);});
+        if(!Boot){
+            NextWear=INDEX_NONE;
+            if(!RoadQueue.IsEmpty())PrioritiseRoads(MakeArrayView(&P,1));
         }
         const double FocusEnd=FPlatformTime::Seconds();
         if(!Boot)EndTileWork(FocusStart,FocusEnd);
@@ -4969,20 +5005,25 @@ struct FGrid
         // 302 m trim cull + 89 m cell diagonal radius + 29 m prefetch.
         double TrimDist=FMath::Square(42000.);
         double Best=FMath::Square(59600.), Near=FMath::Square(31400.);
+        double WearDist=FMath::Square(22600.);
+        NextWear=INDEX_NONE;
         const bool TreesReady=DistrictReady();
         bool Dropped=false;
         const double SweepStart=FPlatformTime::Seconds();
-        for(auto& C:Cells)
+        for(int32 I=0;I<Cells.Num();++I)
         {
+            auto& C=Cells[I];
             double D=1.e18;
             for(const auto& P:Players) D=FMath::Min(D,FVector::DistSquared2D(P,C.Centre));
+            if(C.WearPending && C.Owner.IsValid() && D<WearDist){NextWear=I;WearDist=D;}
             if(TreesReady && C.Owner.IsValid() && !C.Planted && D<Near){Grove=&C;Near=D;}
             if(C.Owner.IsValid() && !C.Detailed && D<TrimDist){TrimCell=&C;TrimDist=D;}
             if(C.bCore || C.bLandmark) continue;
             if(!C.Owner.IsValid()){ if(D<Best){Next=&C; Best=D;} }
             else if(D>FMath::Square(75000.) && !Dropped && LastWorkFrame!=GFrameCounter)
-            { C.Owner->Destroy(); C.Owner.Reset(); C.Planted=C.Detailed=false; Dropped=true; }
+            { C.Owner->Destroy(); C.Owner.Reset(); C.WearPending=false; C.Planted=C.Detailed=false; Dropped=true; }
         }
+        if(!RoadQueue.IsEmpty())PrioritiseRoads(Players);
         // Give preceding frames time to release stale physics bodies after teleport.
         const double SweepMs=1000.*(FPlatformTime::Seconds()-SweepStart);
 #if !UE_BUILD_SHIPPING
@@ -4993,7 +5034,7 @@ struct FGrid
         // A slow cell must not make the next timer callback immediately run
         // another remote build. Keep near collision and detail responsive.
         const double Before=FPlatformTime::Seconds();
-        if(Decor || !DelayedGroves.IsEmpty() || !RoadQueue.IsEmpty()){
+        if(Decor || !DelayedGroves.IsEmpty() || RoadReady()){
             if(Next && Best<FMath::Square(15000.))Load(*Next);
             else return;
             EndTileWork(Before,FPlatformTime::Seconds());
