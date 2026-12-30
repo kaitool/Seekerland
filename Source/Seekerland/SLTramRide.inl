@@ -10,6 +10,7 @@ struct FJourney
     TSharedPtr<FTramRun> Run;
     TWeakObjectPtr<ASLRunner> Waiting;
     int Queue=INDEX_NONE;
+    bool WaitingAtStop=false;
     FVector Return=FVector::ZeroVector;
     FRotator Facing=FRotator::ZeroRotator;
     bool Request=false,WasHidden=false,Sitting=false,BoardingBlocked=false;
@@ -166,6 +167,8 @@ bool Enter(FJourney& J,UWorld* W,ASLRunner* P,APlayerController* PC,const TShare
     P->DisableInput(PC);
     P->SetActorEnableCollision(false);
     PC->SetViewTarget(Eye);
+    // Replace the previous "hier warten" notice even on a fast retry.
+    P->ClientNotice(FString::Printf(TEXT("%d   %s  ·  Eingestiegen"),Run->Number(),Run->Name(Run->Here)));
     UE_LOG(LogTemp,Display,TEXT("SL_BOARD entered line=%d stop=%d"),Run->Number(),Run->Here);
     return true;
 }
@@ -272,10 +275,19 @@ bool Update(ASLRunner* P,APlayerController* PC,UWorld* W)
             }
             return false;
         }
-        if(Queued!=Use){
+        // The ticket identifies a platform, not a particular visit. Once the
+        // vehicle has served it, never carry a blocked entry into another lap.
+        // A new T press during closing may still reserve the next visit.
+        const bool Serving=Choice->Here==StopId && Choice->Wait>.85;
+        if(Queued && J.WaitingAtStop && !Serving){
+            Use=false;
+            P->ClientNotice(TEXT("Einstieg verpasst  ·  T für die nächste Fahrt"));
+            UE_LOG(LogTemp,Display,TEXT("SL_BOARD queue=0 line=%d stop=%d reason=missed"),Choice->Number(),StopId);
+        }else if(Queued!=Use){
             J.Queue=Ticket; J.Waiting=P;
-            if(!Queued)J.NextProbe=0.;
         }
+        J.WaitingAtStop=J.Queue==Ticket && Serving;
+        if(!Queued || J.Queue!=Ticket){J.NextProbe=0.;J.BoardingBlocked=false;}
         if(Open && J.Queue==Ticket){
             // A pedestrian walking past the door must not consume a T press.
             if(W->GetTimeSeconds()>=J.NextProbe){
@@ -293,10 +305,9 @@ bool Update(ASLRunner* P,APlayerController* PC,UWorld* W)
             J.Tip=FString::Printf(TEXT("%d   %s  ·  T  Einsteigen  ·  %d s"),Choice->Number(),
                 Choice->Name(Choice->Next),FMath::CeilToInt32(Choice->Wait-.85));
         }else if(Choice->Here==StopId){
-            const bool Opening=Choice->Wait>.85;
-            const TCHAR* Phase=Opening?TEXT("Tür öffnet"):TEXT("Tür schliesst");
+            const TCHAR* Phase=Serving?TEXT("Tür öffnet"):TEXT("Tür schliesst");
             const TCHAR* Action=J.Queue==Ticket?TEXT("Vorgemerkt · T  Abbrechen"):
-                Opening?TEXT("T  Einsteigen"):TEXT("T  Nächste Fahrt");
+                Serving?TEXT("T  Einsteigen"):TEXT("T  Nächste Fahrt");
             J.Tip=FString::Printf(TEXT("%d   %s  ·  %s  ·  %s"),Choice->Number(),Choice->Name(StopId),Phase,Action);
         }else if(Edge<190. && Choice->Here!=StopId){
             // At this distance an approaching driver has to brake for the player.
@@ -386,12 +397,14 @@ bool Update(ASLRunner* P,APlayerController* PC,UWorld* W)
     const bool Here=Run.Here!=INDEX_NONE && Run.Wait>.85;
     const int Target=Here?Run.Here:Run.Next;
     if(J.Request && J.ExitStop!=Target){
+        UE_LOG(LogTemp,Display,TEXT("SL_BOARD exit_missed line=%d stop=%d"),Run.Number(),J.ExitStop);
         J.Request=Run.Requested=Run.ExitBlocked=false;
         J.ExitStop=INDEX_NONE;
         P->ClientNotice(TEXT("Ausstieg blockiert  ·  T für den nächsten Halt"));
-    }
-    if(Use && Now>=J.UseAfter){
-        J.Request=(Here && !Run.ExitBlocked) || !J.Request;
+    }else if(Use && Now>=J.UseAfter){
+        // A press cancelling a blocked stop cannot select the next stop in
+        // the same frame. A request can also be cancelled while doors open.
+        J.Request=!J.Request;
         J.ExitStop=J.Request?Target:INDEX_NONE;
         Run.Requested=J.Request; Run.ExitBlocked=false;
         J.Retry=0.; J.UseAfter=Now+.28;
@@ -415,7 +428,10 @@ bool Update(ASLRunner* P,APlayerController* PC,UWorld* W)
         J.Tip=FString::Printf(TEXT("%d   %s  ·  Ausstieg belegt  ·  T  Abbrechen"),Run.Number(),Run.Name(Run.Here));
     }else if(Here && !Run.AtDoor()){
         J.Tip=FString::Printf(TEXT("%d   %s  ·  Tür öffnet  ·  %s"),Run.Number(),Run.Name(Run.Here),
-            J.Request?TEXT("Ausstieg vorgemerkt"):TEXT("T  Aussteigen"));
+            J.Request?TEXT("Ausstieg vorgemerkt  ·  T  Abbrechen"):TEXT("T  Aussteigen"));
+    }else if(Run.Here!=INDEX_NONE && !Here){
+        J.Tip=FString::Printf(TEXT("%d   Tür schliesst  ·  %s  ·  T  %s"),Run.Number(),Run.Name(Run.Next),
+            J.Request?TEXT("Halt abwählen"):TEXT("Haltewunsch"));
     }else if(Run.AtDoor()){
         J.Tip=FString::Printf(TEXT("%d   %s  ·  T  Aussteigen  ·  weiter nach %s in %d s"),
             Run.Number(),Run.Name(Run.Here),Run.Name(Run.Next),FMath::CeilToInt32(Run.Wait));

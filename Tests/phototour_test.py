@@ -103,6 +103,26 @@ class Tour(unittest.TestCase):
             x,y,z = bern.points('SLWalkGuide.inl','SulgenauTurns')[turn]
             self.assertLess(math.dist(views[label][0], (x,y,z+160)), 5)
 
+    def test_station_obstacles_and_shop_entrances_in_frame(self):
+        hall = frame(-92110,-21346,-86451,-22739)
+        west = frame(-115764,-21138,-114800,-21406)
+        # Both former intersections, stair transitions and the west turn.
+        for name, point in (
+                ('HallenAbzweig',hall(3677.5,-3500,3656)),
+                ('TunnelPortal',hall(3100,-6724,3712)),
+                ('TunnelMitte',hall(3100,-8943,3814)),
+                ('TunnelTreppe34',hall(1820,-11200,4073)),
+                ('PerronMitte34',west(8800,1680,4076.5)),
+                ('WelleKehre34',west(-2304,2180,4090)),
+                ('SulgenauBlumentuer',(-120632,66456,2063)),
+                ('WanderBuskante',(-117138,109966,3287)),
+                ('WandererEingang',(-117121,110330,3109)),
+                ('WandererTheke',(-117542,110242,3239))):
+            self.assertTrue(in_frame(name,point),name)
+        for name, place in (('TunnelMitte','Hauptunterführung'),('PerronMitte34','Perron 3/4')):
+            x,y,z = vector(re.search(r'\{\{([-\d.,]+)\},[-\d.]+,TEXT\("'+place+r'"\)',field)[1])
+            self.assertLess(math.dist(views[name][0],(x,y,z+160)),1,name)
+
     def test_kante_d_front_facing_and_fully_in_view(self):
         plaza = frame(-92110,-21346,-86451,-22739)
         x,y,z = plaza(1410,9650-.0859652*1410,4090+142)

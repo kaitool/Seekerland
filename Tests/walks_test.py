@@ -27,6 +27,32 @@ starts = [(tuple(map(float, xyz.split(','))), float(yaw), name, direction, route
 stairs = [matte.world(*point) for point in matte.stairs()]
 
 
+def from_axis(origin, axis, point):
+    x,y,z=point
+    c,s=(a/math.hypot(*axis) for a in axis)
+    return origin[0]+x*c-y*s, origin[1]+x*s+y*c, z
+
+
+def station_line():
+    """Use the painted Hall and Welle bypasses as an independent reference."""
+    def east(q):
+        return from_axis((-92110,-21346),(5659,-1393),q)
+    def west(q):
+        return from_axis((-115764,-21138),(964,-268),q)
+    z=station.ELEVATION+3.5
+    line=[east(p) for p in bern.points('SLBahnhofWeg.inl','HallRoute')]
+    for u,v in reversed(station.station_path()):
+        line.append(east((u,v,station.ELEVATION if u==1820 else z)))
+    rows=station.ROWS
+    line.extend([west((22000,rows[10][5]+station.OFFSET,z)),
+                 west((21000,rows[9][5]+station.OFFSET/3,z)),
+                 west((20500,(rows[8][5]+rows[9][5])/2,z))])
+    for j in range(8,-1,-1):
+        line.append(west((rows[j][0],rows[j][5],station.LEVEL+(z-station.LEVEL)*min(1,j*.5))))
+    line.extend(west(p) for p in bern.points('SLBahnhofWeg.inl','WestReturn'))
+    return line
+
+
 def path(i):
     a, _, _, _, route = starts[i]
     b = starts[i ^ 1][0]
@@ -35,6 +61,12 @@ def path(i):
     if route == 'Sulgenau':
         via = bern.points('SLWalkGuide.inl','SulgenauTurns')
         return [a, *(via if a[1] < b[1] else reversed(via)), b]
+    if route == 'Station':
+        via = station_line()
+        return [a, *(via if a[0]>b[0] else reversed(via)), b]
+    if route == 'Shops':
+        via = bern.points('SLWalkGuide.inl','SulgenauTurns')[:2]+bern.points('SLWalkGuide.inl','FloristTurns')
+        return [a, *(via if a[1]<b[1] else reversed(via)), b]
     if route == 'Reitschule':
         via = bern.points('SLWalkGuide.inl','ReitPath')
         assert via[-1] == min(a,b,key=lambda p:p[2])
@@ -64,8 +96,8 @@ class Walks(unittest.TestCase):
     def test_atlas_is_local_and_keeps_pairs_on_the_same_page(self):
         rows = int(re.search(r'int Rows=(\d+)', atlas)[1])
         self.assertEqual(rows,8)
-        self.assertEqual(len(set(p[2] for p in starts)), 12)
-        self.assertEqual([p[-1] for p in starts], ['Matte']*2+['Direct']*4+['Welle']*2+['Sulgenau']*2+['Reitschule']*2)
+        self.assertEqual(len(set(p[2] for p in starts)), 16)
+        self.assertEqual([p[-1] for p in starts], ['Matte']*2+['Direct']*4+['Welle']*2+['Sulgenau']*2+['Reitschule']*2+['Station']*2+['Shops']*2)
         for i in range(len(starts)):
             offset = i//rows*rows
             self.assertEqual(offset+((i-offset)^1),i^1)
@@ -115,7 +147,7 @@ class Walks(unittest.TestCase):
         self.assertIn('Map.RouteFor(J).Distance.Last()',field)
         self.assertIn('const auto& Points=Route->Points',guide)
         self.assertIn('const auto& Distance=Route->Distance',guide)
-        for i, expected in enumerate((83,10,11,24,31,545)):
+        for i, expected in enumerate((83,10,11,24,31,545,511,24)):
             for j in (2*i,2*i+1):
                 metres=sum(math.dist(a,b) for a,b in bern.segments(path(j)))*.01
                 self.assertEqual(round(metres),expected)
@@ -163,7 +195,7 @@ class Walks(unittest.TestCase):
         self.assertIn('Pending=KeyRow=INDEX_NONE',atlas.split('void Move(int Step)',1)[1])
         self.assertLess(controls.index('W->GetNetMode()!=NM_Standalone'),controls.index('const int TabStep'))
         self.assertNotIn('ServerAction',controls)
-        for places in (181,12,8):
+        for places in (183,len(starts),8):
             for step in (-1,1):
                 order=[]
                 start=row=0

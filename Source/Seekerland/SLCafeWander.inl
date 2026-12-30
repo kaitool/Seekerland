@@ -131,6 +131,33 @@
                 Rod(Alloy,Rail(X,12),Rail(X,102),.92,4);
             }
         }
+        if(Fine){
+            // Grilles over the light well, behind the existing rail. Leave
+            // the entire bypass between the rail and the bus shelter clear.
+            for(int J=0;J<24;++J){
+                const double A=FMath::Lerp(RailBegin,RailEnd,J/24.);
+                const double B=FMath::Lerp(RailBegin,RailEnd,(J+1)/24.);
+                auto Grate=[&](double U,double D,double H){return V(U,D,Grade(U,D)+H);};
+                Face(BridgeSteel,Grate(A,21,1.6),Grate(B,21,1.6),Grate(B,101,1.6),Grate(A,101,1.6),V::UpVector);
+                for(int K=0;K<8;++K){
+                    const double X=FMath::Lerp(A,B,K/8.),W=K?2.4:5.;
+                    Face(Alloy,Grate(X,21,2.1),Grate(X+W,21,2.1),Grate(X+W,101,2.1),Grate(X,101,2.1),V::UpVector);
+                }
+            }
+            // Keep tactile ribs behind the kerb and short of the line 19
+            // boarding symbol. +U runs uphill, positive depth points west.
+            const V Base(-116227,109000,0);
+            Frame(Base,Base+V(178,1000,0));
+            auto Band=[&](int Id,double L,double R,double B,double F,double H){
+                auto Point=[&](double U,double D){return V(U,D,Grade(U,D)+H);};
+                Face(Id,Point(L,B),Point(R,B),Point(R,F),Point(L,F),V::UpVector);
+            };
+            for(double U:{720.,1091.5,1463.}){
+                Band(BridgeSteel,U-63,U+63,-428,-365,1.6);
+                for(int K=-8;K<=8;++K)
+                    Band(Alloy,U+7*K-1.6,U+7*K+1.6,-424,-369,2.2);
+            }
+        }
     }
 
     // Keep the soil, edging and trunks on the same datum as the graded tram corridor.
@@ -194,6 +221,146 @@
             Bed(-115627,109005,2); Bed(-115276,110974,3);
         }else{
             Bed(-121177,66617,0); Bed(-120884,69019,1);
+        }
+    }
+
+    // Apron between the six-metre survey triangles and the west edge of
+    // the Monbijou footway. Only the two shop fronts share this finish.
+    void WanderPaving()
+    {
+        auto Point=[&](double U,double D){
+            const V Q=At(V(U,D,0));
+            // Residual heights relative to the sloping road plane. Both
+            // changes of diagonal at the 110400 row are visible here.
+            const double X=FMath::Max(0.,-117000.-Q.X),Y=Q.Y-110400.;
+            const double Rise=Y>0. ? .025*X-.01*Y+.031*FMath::Max(0.,X-Y)
+                                   : .056*X-.024*FMath::Max(0.,X-600.-Y);
+            return V(U,D,2996.+.046*(Q.Y-109000.)+Rise+1.35);
+        };
+        const V Road(-116227,109000,0),Normal=V(-1.,.178,0).GetSafeNormal();
+        auto Edge=[&](double U){
+            return (V::DotProduct(At(V(U,0,0))-Road,Normal)-840.)/(-V::DotProduct(Out,Normal));
+        };
+        auto Course=[&](double L,double R,double Back){
+            // Cut the last tile at the oblique boundary. The main pavement
+            // and cycle marking come from BernPreview and own everything beyond.
+            const double A=Edge(L),B=Edge(R);
+            for(double D=Back;D<FMath::Min(A,B);D+=39.){
+                const bool Last=D+47.>=FMath::Min(A,B);
+                const double H=Last?A:D+38.5,K=Last?B:D+38.5;
+                const int Id=(int(L/25.)+int(D/39.)*3)%11==3?Concrete:HonedLimestone;
+                Face(Id,Point(L,D),Point(R,D),Point(R,K),Point(L,H),V::UpVector);
+                if(Last)break;
+            }
+        };
+        for(int I=0;I<18;++I)Course(2.+30.5*I,32.+30.5*I,9.);
+        for(int I=0;I<11;++I)Course(557.+28.5*I,585.+28.5*I,-61.);
+    }
+
+    void WanderEntrance()
+    {
+        // Timber sliding leaves stacked over the fixed left light. Reuse
+        // the existing pane to avoid sorting a second translucent surface.
+        for(double X:{90.,182.,271.})
+            Box(Oak,X-3,X+3,2,12,3108,3313);
+        for(double Z:{3108.,3299.})Box(Oak,87,274,2,12,Z,Z+7);
+        Box(Brass,87,274,12,13,3110,3127);
+        for(double Z:{3190.,3234.})Rod(Brass,V(262,4,Z),V(262,22,Z),1.7,6);
+        Rod(Brass,V(262,22,3187),V(262,22,3237),2.1,8);
+        Box(Pine,274,475,8,13,3315,3333);
+        Box(Brass,274,475,13,15,3315,3318);
+        // Contrasting nosings follow the three existing stone treads.
+        for(int I=0;I<3;++I){
+            const double D=58.+40.*I,Z=3107.-16.*I;
+            Box(PolishedSill,274,474,D-7,D+.3,Z-3,Z+.5);
+            Box(Brass,277,471,D-11,D-9,Z,Z+.45);
+        }
+        Box(Graphite,299,449,-84,-9,3108,3108.55);
+        for(int I=0;I<9;++I)Box(Oak,302,446,-80+8*I,-75+8*I,3108.55,3109);
+
+        // Folded fabric scallops under the existing striped valance.
+        for(int I=0;I<20;++I){
+            const double X=11.+I*26.5;
+            const int Cloth=I%2?Linen:Canvas;
+            for(int J=0;J<4;++J){
+                auto Edge=[&](int K){return V(X+6.625*K,219,3289.-6.*FMath::Sin(PI*K/4.));};
+                const V A=Edge(J),B=Edge(J+1),P(A.X,219,3289.2),Q(B.X,219,3289.2);
+                Face(Cloth,P,Q,B,A,V::RightVector);
+                Face(Cloth,P,A,B,Q,-V::RightVector);
+            }
+        }
+
+        // Hanging enamel flower at the recessed second bay. The brackets
+        // reach the soffit above the display crates, clear of the entrance.
+        for(double U:{707.,769.})Rod(Brass,V(U,-39,3328),V(U,-39,3351),1.8,6);
+        Box(Brass,692,784,-42,-37,3244,3330);
+        Box(Pine,695,781,-37,-36,3247,3327);
+        const V Centre(738,-35,3287);
+        for(int I=0;I<8;++I){
+            const double A=I*PI/4.;
+            const V L(34.*FMath::Cos(A),0,34.*FMath::Sin(A)),W(-L.Z*.28,0,L.X*.28);
+            Face(Linen,Centre,Centre+L*.68+W,Centre+L,Centre+L*.68-W,V::RightVector);
+        }
+        Rod(Terracotta,Centre,Centre+V(0,2,0),10.,16);
+    }
+
+    void WanderWorkshop()
+    {
+        // Two pressed-flower studies, on the wall beside the newspaper stand.
+        for(double D:{-360.,-169.}){
+            Box(Oak,30,34,D-56,D+56,3218,3327);
+            Box(Chalk,34,34.6,D-52,D+52,3222,3323);
+            const double S=D< -250.?1.:-1.;
+            const V Bud(35.6,D+12*S,3293);
+            Rod(Myrtle,V(35.6,D-15*S,3232),Bud,.95,5);
+            for(double K:{-1.,1.}){
+                const V A(35.8,D-4*S,3257),B=A+V(0,27*K,11);
+                Face(Pine,A,A+V(0,13*K,12),B,A+V(0,15*K,1),V::ForwardVector);
+            }
+            for(int I=0;I<7;++I){
+                const double T=I*2.*PI/7.;
+                const V L(0,19.*FMath::Cos(T),19.*FMath::Sin(T)),W(0,-L.Z*.38,L.Y*.38);
+                Face(S>0?Vermilion:Terracotta,Bud,Bud+L*.58+W,Bud+L,Bud+L*.58-W,V::ForwardVector);
+            }
+            Rod(Brass,Bud,Bud+V(.6,0,0),5.,14);
+        }
+
+        // Leave the three plant pots and their shelf clear. Paper bags on
+        // the middle shelves have a pinched top and a folded paper closure.
+        for(double X:{100.,243.,741.}){
+            for(int I=-2;I<=2;++I){
+                const double U=X+20.*I,H=3218.+(int(X)+I*3)%8;
+                const int Paper=(I+int(X))%3?Linen:Oak;
+                Box(Paper,U-8,U+8,-542,-524,3194,H-5);
+                Face(Paper,V(U-8,-524,H-5),V(U+8,-524,H-5),V(U+8,-532,H),V(U-8,-532,H),V::RightVector);
+                Box(Pine,U-8,U+8,-534,-531,H,H+3);
+                Box(I%2?Terracotta:Pine,U-4,U+4,-524,-523.6,3200,3209);
+            }
+            for(int I=0;I<2;++I){
+                const double U=X-50.+I*52.;
+                Box(Oak,U,U+47,-547,-520,3152,3180);
+                for(double Z:{3161.,3170.})Box(WalnutSeat,U,U+47,-520,-519,Z,Z+1.);
+                Box(Brass,U+16,U+31,-520,-518,3174,3177);
+            }
+        }
+        // Walnut battens and a foot rail on the recessed counter face.
+        Box(Pine,374,768,-394,-392,3113,3197);
+        for(int I=0;I<26;++I)Box(WalnutSeat,379+15*I,385+15*I,-392,-390,3114,3196);
+        for(double U:{392.,572.,752.})Rod(Brass,V(U,-392,3124),V(U,-384,3124),1.7,6);
+        Rod(Brass,V(392,-384,3124),V(752,-384,3124),2.1,8);
+        // Wrapping station with rolls, a cutting edge and ribbon spools.
+        Box(Oak,632,747,-451,-396,3205,3209);
+        for(double U:{636.,743.})Box(Pine,U-3,U+3,-448,-438,3209,3258);
+        for(int I=0;I<2;++I){
+            const double H=3220.+25.*I;
+            Rod(Alloy,V(630,-443,H),V(750,-443,H),2.,6);
+            Rod(I?Linen:Terracotta,V(643,-443,H),V(736,-443,H),9.,12);
+        }
+        Box(Alloy,638,741,-410,-407,3209,3212);
+        for(int I=0;I<3;++I){
+            const V A(507+17*I,-407,3205);
+            Rod(I?Pine:Vermilion,A,A+V(0,0,11),6.,10);
+            Rod(Linen,A+V(0,0,11),A+V(0,0,12),7.,14);
         }
     }
 
@@ -334,6 +501,8 @@
             Box(Chalk,L,R,1,10,3336,3345);
         }
         Frame(Left[0],Right[0]);
+        WanderPaving();
+        WanderEntrance();
         for(int I=0;I<20;++I){
             const double X=11.+I*26.5;
             const V A(X,16,3345),B(X,218,3304),U(26.5,0,0);
@@ -390,7 +559,7 @@
         Box(AgedLime,838,846,-553,-73,3107,3347);
         Box(Chalk,22,840,-554,-72,3340,3351);
         Box(Chalk,22,552,-72,0,3340,3351);
-        Box(AgedLime,372,770,-458,-382,3108,3199);
+        Box(AgedLime,372,770,-458,-394,3108,3199);
         Box(WalnutSeat,371,771,-459,-381,3199,3205);
         Box(Chalk,72,162,-280,-201,3108,3183);
         Box(Chalk,396,596,-546,-542,3227,3328);
@@ -411,6 +580,7 @@
             for(double S:{-1.,1.})Box(Chalk,X+S*60-2,X+S*60+2,-550,-518,3108,3278);
             QuartierProp(TEXT("/Game/RestaurantScene/Meshes/SM_PlantPot.SM_PlantPot"),V(X,-534,3236),34.,X,27.);
         }
+        WanderWorkshop();
         QuartierProp(TEXT("/Game/RestaurantScene/Meshes/SM_NewsPaper.SM_NewsPaper"),V(117,-245,3183),4.,-12.,44.);
         QuartierProp(TEXT("/Game/RestaurantScene/Meshes/SM_CoffeMug.SM_CoffeMug"),V(581,-418,3205),11.,32.,14.);
         QuartierProp(TEXT("/Game/RestaurantScene/Meshes/SM_CeilingLamp.SM_CeilingLamp"),V(411,-218,3286),54.,0.,51.);

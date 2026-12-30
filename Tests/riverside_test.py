@@ -1839,7 +1839,7 @@ class Survey(unittest.TestCase):
         other, _ = self.floor(-88013 + 50400, -17978)
         self.assertGreater(abs(other-z), 24.)
         code = (SRC/'SLField.cpp').read_text()
-        for place in ('Bahnhofplatz','Bahnhofhalle'):
+        for place in ('Bahnhofplatz','Bahnhofhalle','Hauptunterführung','Perron 3/4'):
             self.assertRegex(code, r'TEXT\("' + place + r'"\),[0-9.]+,true\}')
         visit = code.split('if(Stop.bStationFloor)',1)[1].split('P->TeleportTo',1)[0]
         for check in ('IsWalkable(H)', 'Target.Z)<=24.', 'OverlapBlockingTestByChannel'):
@@ -3777,9 +3777,31 @@ class Survey(unittest.TestCase):
         self.assertGreater(checked,200)
         self.assertGreater(formerly_stretched,10)
 
-    def entry_surface(self,x,y):
-        """Compare the pawn with the physical floor where the survey lies under a new deck."""
+    def entry_surface(self,x,y,place=None):
+        """Use the physical landing, including decks above or below the survey."""
         h,n=self.floor(x,y)
+        if place=='Hauptunterführung':
+            src=(SRC/'SLBernStreet.h').read_text()
+            self.assertIn('Origin.Z-=443.',src.split('void Concourse(){')[1].split('Atrium();')[0])
+            self.assertIn('Box(Slate,2656,3544,-20748,-6065,-48,7)',src)
+            dx,dy=x+92110,y+21346
+            u=(5659*dx-1393*dy)/math.hypot(5659,1393)
+            d=(1393*dx+5659*dy)/math.hypot(5659,1393)
+            self.assertTrue(2670<u<3530 and -20700<d<-6065)
+            self.assertGreater(h,4090-443+322)
+            return 4090-443+7,1.
+        if place=='Perron 3/4':
+            src=(SRC/'SLBernStreet.h').read_text().split('void ThroughPerrons(){',1)[1]
+            self.assertIn('Band(Slate,-A,A,-B,B,0.)',src)
+            dx,dy=x+115764,y+21138
+            u=(964*dx-268*dy)/math.hypot(964,268)
+            d=(268*dx+964*dy)/math.hypot(964,268)
+            a,b=Station.through_rows()[2:4]
+            self.assertTrue(a[0]<u<b[0])
+            self.assertLess(abs(d-a[5]-(b[5]-a[5])*(u-a[0])/(b[0]-a[0])),290)
+            floor=points('BernPreview.h','PerronCuts')[1][2]+3.5
+            self.assertLess(h,floor)
+            return floor,1.
         if -18100<x<-16700 and 198800<y<199800:
             dx,dy=x+16792,y-199818
             u=(-1542*dx-1030*dy)/math.hypot(1542,1030)
@@ -3804,13 +3826,15 @@ class Survey(unittest.TestCase):
 
     def test_neighbourhood_camera_footing(self):
         data=(SRC/'SLField.cpp').read_text().split('static const FStop Stops[]={')[1].split('};',1)[0]
-        for row in re.findall(r'\{\{([-\d.,]+)\}',data)[115:]:
+        places=re.findall(r'\{\{([-\d.,]+)\},[-\d.]+,TEXT\("([^"]+)"\)',data)
+        self.assertEqual(len(places),data.count('TEXT('))
+        for row,name in places[115:]:
             x,y,z=map(float,row.split(','))
             for i in range(16):
                 theta=i*math.pi/8
-                h,nz=self.entry_surface(x+48*math.cos(theta),y+48*math.sin(theta))
-                self.assertGreater(nz,.90)
-                self.assertLess(abs(h-z),12)
+                h,nz=self.entry_surface(x+48*math.cos(theta),y+48*math.sin(theta),name)
+                self.assertGreater(nz,.90,name)
+                self.assertLess(abs(h-z),12,name)
 
     def test_wabern_bank_intercepts(self):
         """The four contours must follow actual terrain faces across cell seams."""
@@ -4370,7 +4394,7 @@ class Survey(unittest.TestCase):
 
     def test_eichholz_standup(self):
         seats=points('BernPreview.h','Seats')
-        self.assertEqual(len(seats),59)
+        self.assertEqual(len(seats),62)
         # Seat 25 sits on a purpose-built stage, whose floor is checked separately.
         for (x,y,z),angle in ((seats[23],-135),(seats[24],-80),(seats[26],-114.29152),(seats[35],-165.96375653),(seats[36],-87.28),
                              (seats[37],118.351),(seats[38],118.351),(seats[52],15.739),(seats[53],15.739),
@@ -4741,7 +4765,7 @@ class BernDetails(unittest.TestCase):
         field=(SRC/'SLField.cpp').read_text()
         runner=(SRC/'SLRunner.cpp').read_text()
         stops=field.split('static const FStop Stops[]={',1)[1].split('};',1)[0]
-        self.assertEqual(stops.count('TEXT('),181)
+        self.assertEqual(stops.count('TEXT('),183)
         for legacy in ('FKey Keys[]={','int Tour[]={','DisplayCode(', 'ShortcutBank','PagingOwner',
                        'if(Visit(World,PC,Player,I))','U   Tour','1–9   Fahrt','Latched('):
             self.assertNotIn(legacy,field)
@@ -6014,7 +6038,9 @@ class ReitDevelopmentWalk(unittest.TestCase):
                          'SulgenauFront','SulgenauAusgang','SulgenauEinstieg','WildhainGiebel',
                          'MatteOben','MattePodest','MatteUnten','KramWest','KramOst','KramVitrine',
                          'GerechtigkeitWest','GerechtigkeitOst','GerechtigkeitVitrine',
-                         'WelleOben34','WelleTreppe34','WellePerron34','ReitStart','ReitBollwerk'])
+                         'WelleOben34','WelleTreppe34','WellePerron34','ReitStart','ReitBollwerk',
+                         'HallenAbzweig','TunnelPortal','TunnelMitte','TunnelTreppe34','PerronMitte34',
+                         'WelleKehre34','SulgenauBlumentuer','WanderBuskante','WandererEingang','WandererTheke'])
         for label,idx in re.findall(r'TEXT\("(\w+)"\).*?\.f,(\d+)\}',views):
             shown={'Hotelhalle':'Schweizerhof','Landoltstrasse24':'Landoltstrasse 24',
                 'Aare':'Bärenpark','Baerenlift':'Bärenpark','Baerengraben':'Bärengraben',
@@ -6066,6 +6092,10 @@ class ReitDevelopmentWalk(unittest.TestCase):
                 'TramMuseum':'Tramremise Weissenbühl','TramRemise':'Tramremise Weissenbühl',
                 'SulgenauFront':'Sulgenau','SulgenauAusgang':'Sulgenau','SulgenauEinstieg':'Sulgenau',
                 'WildhainGiebel':'Wildhainweg 3','ReitStart':'Bahnhofplatz','ReitBollwerk':'Reitschule',
+                'HallenAbzweig':'Bahnhofhalle','PerronMitte34':'Perron 3/4','WelleKehre34':'Welle Bern',
+                'SulgenauBlumentuer':'Sulgenau','WanderBuskante':'Wander',
+                **dict.fromkeys(('TunnelPortal','TunnelMitte','TunnelTreppe34'),'Hauptunterführung'),
+                **dict.fromkeys(('WandererEingang','WandererTheke'),'Blumenkaffee Wanderer'),
                 **dict.fromkeys(('MatteOben','MattePodest','MatteUnten'),'Mattentreppe'),
                 **dict.fromkeys(('KramWest','KramOst','KramVitrine'),'Kramgasse'),
                 **dict.fromkeys(('GerechtigkeitWest','GerechtigkeitOst','GerechtigkeitVitrine'),'Gerechtigkeitsgasse'),

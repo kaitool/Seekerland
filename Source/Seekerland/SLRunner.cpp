@@ -1176,7 +1176,7 @@ void ASLRunner::UpdateCameraRig(float Dt)
     Arm->TargetOffset.Z = FMath::Clamp(Arm->TargetOffset.Z + (WantedZ+Lift-Arm->TargetOffset.Z)*Alpha, bInRiver?-72.:0., Top);
     // Pre-compress the boom on the stair approach. The roof trace alone reacts
     // only after crossing the lintel. Keep wheel zoom and shoulder choice intact.
-    double Enclosure=0.;
+    double Enclosure=0.,Underpass=0.;
     const FVector PawnBase=GetActorLocation()-FVector(0,0,GetCapsuleComponent()->GetScaledCapsuleHalfHeight());
     if(!bCloseView && !bInRiver && PawnBase.Z>=3600. && PawnBase.Z<4180.){
         const double X=PawnBase.X+92110.,Y=PawnBase.Y+21346.;
@@ -1185,11 +1185,19 @@ void ASLRunner::UpdateCameraRig(float Dt)
         const double HeightLimit=3835.+376.*FMath::Clamp((U-9290.)/805.,0.,1.);
         Enclosure=Lateral*FMath::SmoothStep(4480.,5080.,U)*(1.-FMath::SmoothStep(9670.,10480.,U))
             *(1.-FMath::SmoothStep(HeightLimit-65.,HeightLimit,PawnBase.Z));
+        // The lower concourse and the platforms overlap in plan. Blend in
+        // before the lintel, and release the boom as we climb out of a well.
+        if(U>1400. && U<4000. && D< -5100. && D> -21200.){
+            const double Lane=FMath::SmoothStep(1400.,1790.,U)*(1.-FMath::SmoothStep(3600.,4000.,U));
+            const double Tunnel=FMath::SmoothStep(5100.,5900.,-D)*(1.-FMath::SmoothStep(20700.,21200.,-D));
+            Underpass=Lane*Tunnel*(1.-FMath::SmoothStep(3780.,4050.,PawnBase.Z));
+        }
     }
     const double Stairs=(bCloseView || bInRiver)?0.:SLRegion::FMatteStairs::CameraCover(PawnBase);
-    const double StationLength=FMath::Lerp(Rig.length,FMath::Min(212.,Rig.length),Enclosure);
+    const double ArcadeLength=FMath::Lerp(Rig.length,FMath::Min(212.,Rig.length),Enclosure);
+    const double StationLength=FMath::Lerp(ArcadeLength,FMath::Min(185.,ArcadeLength),Underpass);
     Arm->TargetArmLength = float(FMath::Lerp(StationLength,FMath::Min(142.,StationLength),Stairs));
-    Enclosure=FMath::Max(Enclosure,Stairs);
+    Enclosure=FMath::Max3(Enclosure,Stairs,Underpass);
     Arm->SocketOffset.Y = (bCloseView ? 0. : Rig.shoulder*(1.-.57*Enclosure))+Sway;
     // Do not drag the previous camera origin across a survey jump.
     Arm->bEnableCameraLag = Rig.damped && !GetCharacterMovement()->bJustTeleported;

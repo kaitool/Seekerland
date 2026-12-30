@@ -250,6 +250,104 @@ class Bus(unittest.TestCase):
                 if cancel:self.assertTrue(0.<extra<.5)
                 else:self.assertAlmostEqual(extra,limit)
 
+    def test_blocked_entry_expires_with_one_visit_to_the_platform(self):
+        ride=(SRC/'SLTramRide.inl').read_text()
+        cutoff=float(re.search(r'Choice->Here==StopId && Choice->Wait>([\d.]+)',ride)[1])
+        self.assertEqual(cutoff,float(re.search(r'Wait>([\d.]+) && Open>',SERVICE)[1]))
+        clear=ride.index('J.Queue=INDEX_NONE; J.Waiting.Reset();')
+        expire=ride.index('if(Queued && J.WaitingAtStop && !Serving)')
+        toggle=ride.index('else if(Queued!=Use)')
+        retry=ride.index('if(Open && J.Queue==Ticket)')
+        self.assertTrue(clear<expire<toggle<retry)
+        self.assertIn('Use=false;',ride[expire:toggle])
+        self.assertIn('reason=missed',ride[expire:toggle])
+        self.assertIn('J.WaitingAtStop=J.Queue==Ticket && Serving;',ride[toggle:retry])
+        self.assertIn('J.NextProbe=0.;J.BoardingBlocked=false;',ride[toggle:retry])
+        # Follow a single platform at both ends. An intermediate stop of the
+        # same line must not expire the ticket before the bus reaches us.
+        for stop in (0,1):
+            for press_at_cutoff in (True,False):
+                for renew in (True,False):
+                    queued=seen=False
+                    def step(here, wait, opened=False, blocked=False, use=False):
+                        nonlocal queued,seen
+                        serving=here==stop and wait>cutoff
+                        missed=queued and seen and not serving
+                        queued=(queued!=use) and not missed
+                        seen=queued and serving
+                        return queued and seen and opened and not blocked
+                    self.assertFalse(step(None,0.,use=True))
+                    self.assertFalse(step(1-stop,9.,opened=True))
+                    self.assertTrue(queued)
+                    self.assertFalse(step(stop,12.))
+                    self.assertTrue(seen)
+                    for wait in (11.,1.35,1.35,1.35,cutoff+.01):
+                        self.assertFalse(step(stop,wait,opened=True,blocked=True))
+                        self.assertTrue(queued)
+                    self.assertFalse(step(stop,cutoff,use=press_at_cutoff))
+                    self.assertFalse(queued)
+                    self.assertFalse(step(stop,cutoff-.1,use=renew))
+                    self.assertFalse(step(None,0.))
+                    self.assertFalse(step(1-stop,8.,opened=True))
+                    self.assertEqual(step(stop,11.,opened=True),renew)
+
+    def test_waiting_and_boarding_notices(self):
+        ride=(SRC/'SLTramRide.inl').read_text()
+        enter=ride.split('bool Enter(',1)[1].split('bool Update(',1)[0]
+        self.assertLess(enter.index('PC->SetViewTarget(Eye)'),enter.index('Eingestiegen'))
+        self.assertIn('P->ClientNotice(',enter)
+        self.assertIn('Einstieg verpasst',ride)
+        self.assertIn('Durchgang belegt  ·  Einstieg vorgemerkt',ride)
+        self.assertIn('T  Nächste Fahrt',ride)
+        self.assertIn('Ausstieg vorgemerkt  ·  T  Abbrechen',ride)
+        self.assertIn('Tür schliesst',ride.split('const int Target=Here?Run.Here:Run.Next;',1)[1])
+
+    def test_exit_request_cancel_before_open_and_on_departure(self):
+        ride=(SRC/'SLTramRide.inl').read_text()
+        exit_code=ride.split('if(J.Request && J.ExitStop!=Target){',1)[1].split('if(J.Request && Run.AtDoor()',1)[0]
+        self.assertIn('}else if(Use && Now>=J.UseAfter){',exit_code)
+        self.assertIn('J.Request=!J.Request;',exit_code)
+        self.assertIn('J.ExitStop=J.Request?Target:INDEX_NONE;',exit_code)
+        self.assertIn('Run.Requested=J.Request; Run.ExitBlocked=false;',exit_code)
+        self.assertIn('SL_BOARD exit_missed line=%d stop=%d',exit_code)
+        for stop in (0,1):
+            request=stop
+            def step(target,use):
+                nonlocal request
+                if request is not None and request!=target:
+                    request=None
+                elif use:
+                    request=target if request is None else None
+            step(stop,True)  # cancel while doors are opening
+            self.assertIsNone(request)
+            step(stop,True)  # retry while a pedestrian blocks the door
+            self.assertEqual(request,stop)
+            step(1-stop,True)  # cancellation lands on the exact cutoff frame
+            self.assertIsNone(request)
+            step(1-stop,False)
+            self.assertIsNone(request)
+            step(1-stop,True)  # explicit new request
+            self.assertEqual(request,1-stop)
+
+    def test_window_and_seat_do_not_choose_the_side_of_the_exit(self):
+        ride=(SRC/'SLTramRide.inl').read_text()
+        self.assertIn('J.Window*=-1.',ride)
+        self.assertIn('P->GetMesh()->SetRelativeTransform(J.MeshHome)',ride)
+        exit_code=ride.split('if(Platform(W,P,Run,Landing)){',1)[1].split('return true;',1)[0]
+        self.assertNotIn('J.Window',exit_code)
+        self.assertIn('J.Facing=(Car->GetActorRightVector()*Run.Side()).Rotation()',exit_code)
+        self.assertIn('Leave(J,PC,Landing)',exit_code)
+        # The seat is fixed to the body even on the return trip, not tied to
+        # the sign of the current speed or the selected window.
+        self.assertIn('return South || Bus?-1.:1.',SERVICE)
+        seat=tuple(map(float,re.search(r'FVector Anchor=FVector\(([^)]+)\)',ride)[1].split(',')))
+        centres=tuple(map(float,re.search(r'for\(double X:\{(-184\.[^}]+)\}',BUS)[1].split(',')))
+        self.assertIn(seat[0],centres)
+        self.assertIn('Strip(Oxblood,X-23,X+23,81,21,83,89)',BUS)
+        self.assertEqual(seat[1],-81.)
+        self.assertEqual(seat[2]-89,12.)
+        self.assertIn('Car->GetActorTransform().TransformPosition(Anchor)',ride)
+
     def test_missed_stop_never_moves_to_the_next_one(self):
         ride=(SRC/'SLTramRide.inl').read_text()
         cutoff=float(re.search(r'Run.Here!=INDEX_NONE && Run.Wait>([\d.]+)',ride)[1])

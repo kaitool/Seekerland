@@ -10,7 +10,7 @@ Du startest in der freien Erkundung. Mit **WASD** gehst du, mit der Maus schaust
 
 ### Die Karte bedienen
 
-Die Karte umfasst 3 × 3 km und 181 Orte. **M** öffnet immer den Reiter **Neueste**. Mit **←** und **→** wechselst du im Kreis zwischen **Neueste**, **Nähe**, **A – Z**, **ÖV** und **Wege**.
+Die Karte umfasst 3 × 3 km und 183 Orte. **M** öffnet immer den Reiter **Neueste**. Mit **←** und **→** wechselst du im Kreis zwischen **Neueste**, **Nähe**, **A – Z**, **ÖV** und **Wege**.
 
 - **↑** und **↓** markieren die vorherige oder nächste Zeile, auch über die Seitengrenze hinweg. **Eingabe** bringt dich zum markierten Ziel.
 - **1–8** wählen sofort die entsprechende Zeile auf der sichtbaren Seite. Du kannst auch eine Zeile oder einen Kartenpunkt anklicken.
@@ -31,6 +31,8 @@ Für ein bestimmtes Ziel wie **M → A – Z → Bahnhofhalle** öffnest du mit 
 | 1 | 7 / 8 | Welle · Gleis 3/4 ↔ Gleis 3/4 · 38 Stufen | 24 m |
 | 2 | 1 / 2 | Café Sulgenau ↔ Sulgenau · Bus 19 | 31 m |
 | 2 | 3 / 4 | Bahnhofplatz ↔ Reitschule über das Bollwerk | 545 m |
+| 2 | 5 / 6 | Bahnhofplatz · Haupteingang ↔ Welle · Bahnhofweg über Gleis 3/4 | 511 m |
+| 2 | 7 / 8 | Sulgenau · Cafétheke ↔ Sulgenau · Blumenladen über das Trottoir | 24 m |
 
 ### Tram und Bus
 
@@ -44,6 +46,8 @@ Stell dich bei geschlossener Karte an die markierte Tür. Mit **T** steigst du e
 
 Im Fahrzeug wechselst du mit **E** zwischen Sitzen und Stehen und mit **C** zur Fensteransicht. Während der Fahrt setzt oder löschst du mit **T** den Haltewunsch. Mit Haltewunsch steigst du am nächsten Halt automatisch aus, sobald der Weg frei ist. Bei offener Tür kannst du auch direkt mit **T** aussteigen. Danach steht dir die Karte wieder zur Verfügung.
 
+Bleibt die Tür blockiert, versucht die Figur es während des Halts erneut. Schliesst die Tür vorher, erlischt die Vormerkung. Drücke **T** erneut, wenn du mit dem nächsten Fahrzeug mitfahren oder am nächsten Halt aussteigen möchtest.
+
 ### Bewegung und Kamera
 
 - Mit **Shift + W** oder **X** sprintest du. Mit **Z** gehst du langsam. Die **Leertaste** löst den Sprung aus, in der Luft einen zweiten Sprung.
@@ -52,6 +56,12 @@ Im Fahrzeug wechselst du mit **E** zwischen Sitzen und Stehen und mit **C** zur 
 - **C** wechselt die Kameradistanz, **R** richtet den Blick nach vorn, **H** blendet die Anzeigen ein oder aus und **L** wechselt zwischen Tag und Abend. **P** macht nach drei Sekunden ein Bildschirmfoto. In der Entwicklungsversion nimmt **F9** sofort ein Bild mit Oberfläche auf.
 
 ### Die neue Karte prüfen
+
+Mit **M → Wege → Seite 2 → 5** beginnt der Bahnhofweg. Die **6** führt von der Welle zurück. Einen kürzeren Einstieg bieten **M → Neueste → 1** für den Perron und **2** für die Unterführung. Die direkten Ortswechsel starten ohne Wegpfeil.
+
+Auf derselben Wegeseite führt **7** von der Cafétheke in Sulgenau zum Blumenladen. Tritt vor die Tür und geh auf dem Trottoir zum nächsten Eingang. Mit **8** startest du im Blumenladen. Die Trennwand zwischen beiden Läden ist geschlossen.
+
+Bei **M → A – Z → Blumenkaffee Wanderer** gehst du über die markierten Stufen durch die offene Schiebetür. Schau zum Bindetisch und zu den Regalen. Von der Haltestelle **Wander** aus kannst du das Blumenschild und die Bodenrippen an der Haltekante suchen. Die Einrichtung und das Plattenmuster vor dem Laden sind gestalterische Ergänzungen.
 
 Für den Weg durchs Café wählst du **M → Wege → Seite 2 → 1**. Geh durch die Tür, zwischen Baum und Menütafel hindurch und am Wartehaus vorbei zum Bus. Wähle für den Rückweg **M → Wege → Seite 2 → 2**. Schau über der Haltestelle zu den Fensterreihen, Storen und Geländern hinauf. Im Café steht eine Tasse unter dem Siebträger. Auf dem Tresen siehst du die Schale mit Münzen und die Gebäckvitrine. Zwei Bergbilder hängen über der grünen Wandverkleidung. Prüfe den Durchgang auch dann, wenn dir jemand entgegenkommt.
 
@@ -283,6 +293,8 @@ Vom Platz gelangst du durch die Glastüren ins Erdgeschoss. Auf beiden Seiten de
 
 Hinter den Läden führt die südliche Verbindung zum **Perron 1 / 2**. Treppen verbinden die Perrons mit der Welle. Über **M → A – Z → Welle Bern** gelangst du auf die Passerelle. Wähle **Schanzenbrücke** für den Blick vom Trottoir. Die Lenker und Velofahrer bewegen sich mit ihren Fahrzeugen.
 
+Auf dem Bahnhofweg weisen blaue Bodenmarkierungen zum **Perron 3/4**. In der niedrigen Unterführung rückt die Kamera näher an die Figur. Nimm den zweiten Aufgang links und folge dem Perron Richtung **Welle**. An den drei neuen Bänken kannst du mit **E** Platz nehmen und wieder aufstehen. Die Wegweiser zeigen je nach Blickrichtung **Welle** oder **Halle**. Am Westende gehst du zunächst am Geländer entlang und biegst am Treppenfuss um. Insgesamt liegen auf dem Weg 91 Stufen. Die Wegweiser und Wartebereiche sind für das Spiel gestaltet.
+
 Grundlage sind der [SBB-Bahnhofplan](https://cdnsource.sbb.ch/content/dam/infrastruktur/trafimage/bahnhofplaene/plan-bern-a4.pdf.sbbdownload.pdf), der [Bahnhofsbeschrieb](https://www.sbb.ch/de/reiseinformationen/bahnhoefe/bahnhof-finden/bahnhof-bern/bahnhofsbeschrieb.html) und die [Fassadenfotos von Atelier 5](https://atelier5.ch/arbeiten/2005-bahnhof-bern). Die Verglasung, die Verteilung der Treppen und der Treffpunkt orientieren sich am Vorbild. Geschosshöhen, Ladengrössen, die südliche Verbindung und die Anzeigen sind angenähert. An den sechs östlichen Treppenaustritten liegen gekrümmte Perronabschnitte mit Gleisen, Schwellen, Fahrdrähten, Lichtbändern, Stützen und Gleisnummern. Die Geländeausschnitte und die Mittellinien der Treppen haben gemeinsame Anschlusspunkte. Die Gleislage ist aus den Perronkanten angenähert. Bei Gleis 9 weicht das äussere Ende für den Gleisabstand von den Stützpunkten ab. Fünf Perrons verbinden die Ostseite mit der Welle. Sechs Fussgänger bewegen sich in der Unterführung, zwei auf der Welle. Zur Neuengasse, zur Christoffelpassage und zu Gleis 49/50 gibt es vereinfachte Zugänge. Die RBS-Ebene, betriebsfähige Lifte und der Zugverkehr fehlen.
 
 Als visuelle Referenz für Taxistand, PostParc, Velos und Fussgängerstreifen dienten Strassenansichten von Juni und Juli 2024 am Bahnhofplatz, an der Schanzenbrücke und beim Bubenbergplatz. Die Elemente sind nachmodelliert. Die Strassenansichten enthalten keinen verlässlichen aktuellen Baustellenstand. Am Hirschengraben sind die acht Laternen an die lokalen Geländedreiecke angepasst.
@@ -358,6 +370,10 @@ Für die Strecken und die neuen Details gibt es weitere Prüfungen ohne Unreal. 
 | Befehl | Prüfung |
 | --- | --- |
 | `python3 -B Tests/walks_test.py` | Startpunkte, Wegführung, Durchgänge und Kartenbedienung |
+| `python3 -B Tests/station_walk_test.py` | Bahnhofweg in beiden Richtungen, Kamerahöhe, zwei neue Landepunkte und beide Türen in Sulgenau |
+| `python3 -B Tests/station_shell_test.py` | Vermessungswände im Tunnel, Treppen, Geländer und Sitzbereiche auf Perron 3/4 |
+| `python3 -B Tests/wander_detail_test.py` | Bodenplatten, Eingang, Ladeneinrichtung und Sicht zum Blumenschild in Wander |
+| `python3 -B Tests/bus_test.py` | Einstieg, Haltewunsch, erneuter Versuch und Abbruch bei belegten Türen |
 | `python3 -B Tests/sulgenau_test.py` | Weg vom Café zur Haltestelle, Türbreite und Gänge |
 | `python3 -B Tests/street_detail_test.py` | Fassaden in Sulgenau, Cafétheke und Dachuntersichten am Wildhainweg |
 | `python3 -B Tests/phototour_test.py` | Kamerapositionen und Bildausschnitte der Fototour |
@@ -371,7 +387,7 @@ Ein vorhandenes Unreal-Protokoll lässt sich mit `python3 -B Tools/studio.py che
 Die folgenden Startoptionen gelten für die Bern-Karte im Einzelspiel. Für diesen Quellstand steht die Prüfung in der App noch aus.
 
 - `-SLReitWalkOnly` startet den automatischen Fussweg vom Bahnhofplatz über das Bollwerk zur Reitschule.
-- `-SLReitTest` nimmt zuerst die Fototour auf und startet anschliessend denselben Wegtest. **WASD** beendet den Test und gibt dir die Steuerung zurück. Mit **Z + Rückschritt** lässt sich ein beendeter Test erneut starten.
+- `-SLReitTest` nimmt zuerst die Fototour mit 169 Ansichten auf und startet anschliessend denselben Wegtest. Zehn neue Ansichten zeigen den Bahnhofweg, die Tür zum Blumenladen in Sulgenau und das Blumenkaffee Wanderer. **WASD** beendet den Test und gibt dir die Steuerung zurück. Mit **Z + Rückschritt** lässt sich ein beendeter Test erneut starten.
 
 Im Log meldet `SL_REIT_ROUTE result=PASS` einen erfolgreichen Wegtest. `SL_WALK_TIME` enthält die gemessenen Bildzeiten. Bei der Fototour nennt `SL_REIT_DIR` den Speicherort. `SL_REIT_FILES` vergleicht die Zahl der geschriebenen Bilder mit der erwarteten Anzahl. Bildausschnitt, Sichtlinien und Beleuchtung müssen im Bild geprüft werden.
 

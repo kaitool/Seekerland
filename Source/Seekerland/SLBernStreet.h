@@ -6254,6 +6254,7 @@ struct FBuilder
             const V Mark(0,45,.62);
             Face(Chalk,C+Mark,D+Mark,D+Mark+V(0,9,0),C+Mark+V(0,9,0),Up);
         }
+        PlatformWaiting();
     }
     void Platforms(){
         Frame(V(-115764,-21138,4090),V(-114800,-21406,4090));
@@ -7062,11 +7063,14 @@ struct FBuilder
             Origin=Base;Along=E;Out=F;
             for(double H:{Top+23.,Top+100.})Rod(Lead,V(2555,Y-151,H),V(2555,Y+151,H),4.);
             for(int J=-5;J<=5;++J)Rod(Alloy,V(2555,Y+J*29,Top),V(2555,Y+J*29,Top+102),2.6,6);
-            Box(SbbBlue,2690,3145,Y+238,Y+260,218,277);
+            // Overhead signs need a physical back on both approaches. Keep
+            // their underside above the eye and the standing capsule.
+            Box(SbbBlue,2690,3145,Y+238,Y+260,239,284);
+            Block(2917.5,Y+249,261.5,227.5,15,22.5);
             const FString Caption=FString::Printf(TEXT("<     Gleis    %d    %d"),I==5?12:1+2*I,I==5?13:2+2*I);
-            Letter(*Caption,V(2917,Y+264,247),36,FColor::White);
+            Letter(*Caption,V(2917,Y+264,261.5),32,FColor::White);
             Along=-E;Out=-F;
-            Letter(TEXT("Bahnhofplatz   /   Tram"),V(-2917,-Y-235,247),29,FColor::White);
+            Letter(TEXT("Bahnhofplatz   /   Tram"),V(-2917,-Y-235,261.5),29,FColor::White);
             Along=E;Out=F;
             for(int J=0;J<3;++J)Box(Chalk,2550,3420,Y+9*J,Y+9*J+3,7.8,8.15);
             Glow(V(2610,Y,236),12700.f,484.f,4050.f,2860.f);
@@ -7133,6 +7137,7 @@ struct FBuilder
         FTimerHandle Handle;
         W->GetTimerManager().SetTimer(Handle,FTimerDelegate::CreateWeakLambda(Host,MoveTemp(Refresh)),1.f,true);
     }
+#include "SLBahnhofWeg.inl"
     void Concourse(){
         Frame(V(-92110,-21346,4090),V(-86451,-22739,4090));
         // Bahnhofbeschrieb SBB. City and platforms share the 4097 datum. The hall is below.
@@ -7142,6 +7147,7 @@ struct FBuilder
         Atrium();
         PassengerTunnel();
         CityStairs();
+        HallDirections();
         for(int K=0;K<110;++K){
             const double Y=-1070.-45.*K;
             Box(Lead,1430,4900,Y-.29,Y+.17,7.1,7.23);

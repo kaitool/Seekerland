@@ -14,6 +14,8 @@ SMOKE = (ROOT / 'Source/Seekerland/SLAutomation.cpp').read_text()
 STREAM = GRID.split('void Stream()', 1)[1].split('inline TWeakPtr<FGrid> Active', 1)[0]
 LOAD = GRID.split('bool Load(FCell& C', 1)[1].split('void DetailCell(', 1)[0]
 REQUIRED = GRID.split('static bool Required(', 1)[1].split('bool Focus(', 1)[0]
+PUMP = GRID.split('void PumpDecor()', 1)[1].split('bool Load(FCell& C', 1)[0]
+FOCUS = GRID.split('inline bool Focus(UWorld*', 1)[1].split('inline bool BuildBern(', 1)[0]
 START = tuple(map(float, re.search(r'StartPoint\{([-\d]+),([-\d]+),0\}', GRID).groups()))
 BOOT = float(re.search(r'FMath::Square\(([\d.]+)\)', REQUIRED)[1])
 PREFETCH = float(re.search(r'Best=FMath::Square\(([\d.]+)\)', STREAM)[1])
@@ -43,7 +45,9 @@ def index(path):
     return locations
 
 
-def ring(origins, radius):
+def ring(origins, radius, static_preview=False):
+    if static_preview and 'C.bStaticPreview' in REQUIRED:
+        return set(origins)
     result = set()
     for x, y in origins:
         center = (x+6300, y+6300)
@@ -53,6 +57,19 @@ def ring(origins, radius):
 
 
 class Survey(unittest.TestCase):
+    def test_index_rejects_unpaired_geometry_before_travel(self):
+        indexer=GRID.split('bool Index(bool StaticPreview)',1)[1].split('R.Seek(R.Tell()+',1)[0]
+        self.assertIn('(S==0 && !M)',indexer)
+        self.assertIn('((N==0)!=(M==0))',indexer)
+
+    def test_recurring_grid_timers_expire_with_world_on_travel(self):
+        setup = GRID.split('inline bool BuildBern(', 1)[1]
+        self.assertNotIn('CreateLambda([Grid]', setup)
+        callbacks = re.findall(r'FTimerDelegate::CreateWeakLambda\(World,\[Grid\]\(\)\{\s*Grid->(\w+)\(', setup)
+        self.assertCountEqual(callbacks, ['Stream','PumpDecor'])
+        self.assertIn('inline TWeakPtr<FGrid> Active;', GRID)
+        self.assertIn('TWeakObjectPtr<UWorld>,TWeakPtr<FGrid>> EditorGrids', GRID)
+
     def test_owners_and_required_cells_are_independent_of_prefetch(self):
         self.assertNotIn('Expected survey cells', SMOKE)
         self.assertNotRegex(SMOKE, r'Cells\s*==\s*\d+')
@@ -85,11 +102,36 @@ class Survey(unittest.TestCase):
     @unittest.skipUnless((GEO/'preview.bin').is_file(), 'local Bern preview unavailable')
     def test_static_preview(self):
         preview = index(GEO/'preview.bin')
-        # Both stage and stage --full emit a preview. Only the central 16
-        # cells are guaranteed resident for the smaller of the two packages.
         self.assertIn(len(preview), (16, 128))
-        core = {(x, y) for x in range(-25200,25200,12600) for y in range(-25200,25200,12600)}
-        self.assertTrue(core <= ring(preview, BOOT))
+        self.assertEqual(ring(preview, BOOT, static_preview=True), preview)
+
+    def test_full_and_small_preview_without_stream_timer(self):
+        # Reproduce both export lattices even when the local preview is the small one.
+        self.assertIn('Grid->Index(!Regional)', GRID)
+        self.assertIn('C.bStaticPreview=StaticPreview', GRID)
+        self.assertIn('C.bCore || C.bLandmark || C.bStaticPreview', REQUIRED)
+        self.assertIn('C.bStaticPreview) DetailCell(C)', LOAD)
+        self.assertNotIn('WITH_DEV_AUTOMATION_TESTS', GRID.split('inline TWeakPtr<FGrid> Active', 1)[1])
+        self.assertIn('if(!Regional)SLRegion::PreviewCells.Add(', GRID)
+        self.assertIn('PreviewCells.Find(TWeakObjectPtr<UWorld>(W))', FOCUS)
+        for guard in ('Owner->GetWorld()!=W', 'Mesh->IsRegistered()', 'Mesh->IsPhysicsStateCreated()',
+                      'Mesh->IsQueryCollisionEnabled()', 'ECC_Pawn)==ECR_Block'):
+            self.assertIn(guard, FOCUS)
+        halves = list(map(float, re.findall(r'Abs\(P\.[XY]-C\.Centre\.[XY]\)>([\d.]+)', FOCUS)))
+        self.assertEqual(halves, [6300, 6300])
+        for w, d in ((2, 2), (8, 4)):
+            origins = {(x*12600, y*12600) for x in range(-w, w) for y in range(-d, d)}
+            loaded = ring(origins, BOOT, static_preview=True)
+            self.assertEqual(loaded, origins)
+            self.assertEqual(len(origins - ring(origins, BOOT)), 82 if w == 8 else 0)
+            def covered(east, south):
+                return any(abs(east-x-6300) <= halves[0] and abs(south-y-6300) <= halves[1] for x,y in loaded)
+            for x,y in origins:
+                self.assertTrue(covered(x+6300, y+6300))
+            self.assertFalse(covered(w*12600+1, 0))
+            self.assertFalse(covered(0, -d*12600-1))
+            loaded.remove((-w*12600, -d*12600))
+            self.assertFalse(covered(-w*12600+6300, -d*12600+6300))
 
     def test_collision_precedes_optional_work(self):
         apron = float(re.search(r'Abs\(P.X-C.Centre.X\)>([\d.]+)', REQUIRED)[1])
@@ -114,14 +156,48 @@ class Survey(unittest.TestCase):
         self.assertIn('LastWorkFrame==GFrameCounter || Before<NextOptionalAt', STREAM)
 
     def test_one_worker_and_no_road_fallback_on_travel(self):
-        pump = GRID.split('void PumpDecor()', 1)[1].split('bool Load(FCell& C', 1)[0]
-        self.assertIn('if(LastWorkFrame==GFrameCounter)return;', pump)
-        self.assertIn('while(!Decor && !RoadQueue.IsEmpty())', pump)
-        self.assertIn('!Base->IsRegistered() || !IsValid(Base->GetOwner())', pump)
+        self.assertIn('if(LastWorkFrame==GFrameCounter)return;', PUMP)
+        self.assertIn('while(!Decor && !RoadQueue.IsEmpty())', PUMP)
+        self.assertIn('!Base->IsRegistered() || !IsValid(Base->GetOwner())', PUMP)
         self.assertIn('QueueRoad(Mesh,P,Indices,X,Y)', LOAD)
-        self.assertIn('Vtx=MoveTemp(Pending.Points),Ix=MoveTemp(Pending.Indices)', pump)
+        self.assertIn('Vtx=MoveTemp(Pending.Points),Ix=MoveTemp(Pending.Indices)', PUMP)
         self.assertNotIn('DecorTask.Wait', GRID)
         self.assertNotIn('UMaterialInstanceDynamic::Create', GRID.split('void ApplyLines(', 1)[1].split('void PumpDecor()', 1)[0])
+
+    def test_approach_order_after_travel(self):
+        self.assertIn('RoadQueue.StableSort(', GRID)
+        self.assertIn('Distance(A)<Distance(B)', GRID)
+        self.assertIn('MoveTemp(RoadQueue[0])', PUMP)
+        self.assertNotIn('RoadQueue.Reset(', GRID)
+        self.assertIn('PreferTrim=AllowTrim && (!Next || (TrimCell && TrimDist<Best) || (Grove && Near<Best))', STREAM)
+        self.assertIn('Buildings=PreferTrim && TrimCell', STREAM)
+        self.assertIn('Trees=PreferTrim && !Buildings && Grove', STREAM)
+        # The landing tile comes first even if the last trip had two unpainted tiles.
+        arrival = (-115223, -18071)
+        pending = [(0, 63000), (-12600, 63000), (-113400, -25200), (-126000, -25200)]
+        ordered = sorted(pending, key=lambda xy: math.dist(arrival, (xy[0]+6300, xy[1]+6300)))
+        self.assertEqual(ordered[0], (-126000, -25200))
+        self.assertCountEqual(ordered, pending)
+
+    def test_visual_assets_never_gate_collision(self):
+        warm = GRID.split('void WarmDistrict()', 1)[1].split('void PlantCell(', 1)[0]
+        plant = GRID.split('void PlantCell(', 1)[1].split('struct FInk {', 1)[0]
+        wear = GRID.split('void RoadWear(', 1)[1].split('static void ShapeLines(', 1)[0]
+        self.assertIn('DistrictWarmup=UAssetManager::GetStreamableManager().RequestAsyncLoad(', warm)
+        self.assertIn('DistrictWarmup->HasLoadCompleted() || DistrictWarmup->WasCanceled()', warm)
+        self.assertLess(warm.index('bDistrictStreaming=true'),warm.index('return;'))
+        self.assertIn('if(bDistrictStreaming)return FindObject<T>(nullptr,Path)', warm)
+        self.assertIn('if(TreesReady && C.Owner.IsValid()', STREAM)
+        self.assertNotIn('DistrictReady()', LOAD)
+        self.assertIn('if(Slice)DelayedWear.Emplace(Mesh);', LOAD)
+        self.assertLess(LOAD.index('Mesh->RegisterComponent()'), LOAD.index('DelayedWear.Emplace'))
+        self.assertIn('if(!Decor && DistrictReady())', PUMP)
+        self.assertIn('DelayedWear.Pop(', PUMP)
+        self.assertLess(PUMP.index('Start<NextOptionalAt'), PUMP.index('RoadWear(Base,'))
+        self.assertIn('EndTileWork(Start,End)', PUMP)
+        for path in (plant, wear, PUMP):
+            self.assertNotIn('LoadObject<', path)
+            self.assertNotIn('WaitUntilComplete', path)
 
 
 if __name__ == '__main__':

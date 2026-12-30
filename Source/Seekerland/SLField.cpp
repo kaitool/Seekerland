@@ -1226,7 +1226,9 @@ namespace SLPlaces
         {{-70872,-35692,4037.3},-72.05,TEXT("Café Aarbergerhof"),5.},
         {{40046,-9825,-61.3},-53.7,TEXT("Matte-Lade"),11.2},
         {{-17265,199185,5430},123.75,TEXT("Kirchplatz Wabern"),8.},
-        {{-142709,124182,4192.67},135.19,TEXT("Tramremise Weissenbühl"),6.}
+        {{-142709,124182,4192.67},135.19,TEXT("Tramremise Weissenbühl"),6.},
+        {{-91121.98,-30301.75,3654},-103.83,TEXT("Hauptunterführung"),0.,true},
+        {{-106272.21,-22090.17,4076.5},159.23,TEXT("Perron 3/4"),0.,true}
     };
     int32 Nearby(const FVector& P)
     {
@@ -1269,7 +1271,8 @@ namespace SLPlaces
 #if !UE_BUILD_SHIPPING
             // The station and plaza share one streaming radius. Inspect the second
             // destination without moving the player or charging another trip.
-            for(const auto& Other : Stops) if(Other.bStationFloor && &Other != &Stop){
+            for(const auto& Other : Stops) if(Other.bStationFloor && &Other != &Stop &&
+                FVector::DistSquared2D(Other.Ground,D)<FMath::Square(8000.)){
                 FHitResult OtherHit;
                 Probe(Other,OtherHit);
             }
@@ -1344,7 +1347,11 @@ namespace SLPlaces
             {{{-120358.24,65808.33,2052},83.04,TEXT("Café Sulgenau"),-5.},TEXT("Durch die Tür zum Bus 19"),EWalkPath::Sulgenau},
             {{{-121153.26,67884.96,2056},-113.43,TEXT("Sulgenau · Bus 19"),-5.},TEXT("Am Wartehaus vorbei ins Café"),EWalkPath::Sulgenau},
             {{{-88013,-17978,4158.2},-106.28,TEXT("Bahnhofplatz"),-8.},TEXT("Über das Bollwerk zur Reitschule"),EWalkPath::Reitschule},
-            {{{-81997,-67590,3390},10.79,TEXT("Reitschule"),-8.},TEXT("Vom Tor zurück zum Bahnhofplatz"),EWalkPath::Reitschule}
+            {{{-81997,-67590,3390},10.79,TEXT("Reitschule"),-8.},TEXT("Vom Tor zurück zum Bahnhofplatz"),EWalkPath::Reitschule},
+            {{{-88013,-17978,4158.2},-103.26,TEXT("Bahnhofplatz · Haupteingang"),-5.},TEXT("Durch die Halle und über Gleis 3/4 zur Welle"),EWalkPath::Station},
+            {{{-115575.11,-18927.84,4748},164.46,TEXT("Welle · Bahnhofweg"),-18.},TEXT("Durch die Unterführung zum Bahnhofplatz"),EWalkPath::Station},
+            {{{-120358.24,65808.33,2052},83.04,TEXT("Sulgenau · Cafétheke"),-5.},TEXT("Über das Trottoir zum Blumenladen"),EWalkPath::Shops},
+            {{{-120233.87,66826.76,2063},-96.96,TEXT("Sulgenau · Blumenladen"),-5.},TEXT("Durch beide Türen ins Café"),EWalkPath::Shops}
         };
         static_assert(UE_ARRAY_COUNT(Walks)%2==0 && Rows%2==0);
         const FWalk& Walk(int Row)const{return Walks[Offset+Row];}

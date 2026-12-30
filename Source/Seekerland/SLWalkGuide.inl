@@ -1,5 +1,5 @@
 // Local, opt-in directions. The guide only observes the player after atlas travel.
-enum class EWalkPath : uint8 { Direct, Matte, Welle, Sulgenau, Reitschule };
+enum class EWalkPath : uint8 { Direct, Matte, Welle, Sulgenau, Reitschule, Station, Shops };
 
 // From Bahnhofplatz to the gate. Z describes the walking surface, not the
 // centre of the character capsule. The opt-in movement test shares these XYs.
@@ -19,6 +19,11 @@ inline const FVector SulgenauTurns[]={
     {-120929.22,66742.43,2062},{-121346.12,66793.35,2061},
     {-121236.17,67693.60,2057},
 };
+// Follow each door axis before turning. The partition between the two
+// shops is solid, and the open leaves extend into the rooms.
+inline const FVector FloristTurns[]={
+    {-120959.32,66495.96,2058},{-120284.33,66413.52,2063}
+};
 // Each atlas entry owns one immutable route, shared by the list, map and arrow.
 struct FWalkRoute
 {
@@ -27,7 +32,8 @@ struct FWalkRoute
     double ArrivalRadius;
 
     FWalkRoute(const FStop& From,const FStop& To,EWalkPath Route){
-        const bool Up=Route==EWalkPath::Sulgenau ? From.Ground.Y>To.Ground.Y : From.Ground.Z<To.Ground.Z;
+        const bool Up=(Route==EWalkPath::Sulgenau || Route==EWalkPath::Shops) ? From.Ground.Y>To.Ground.Y :
+            Route==EWalkPath::Station ? From.Ground.X<To.Ground.X : From.Ground.Z<To.Ground.Z;
         // Keep the entire bus arrival circle at least two metres off the
         // centreline. A player standing in the braking zone stops the bus.
         ArrivalRadius=Route==EWalkPath::Sulgenau && !Up ? 64. : 90.;
@@ -46,6 +52,11 @@ struct FWalkRoute
             Points.Add(Bottom-Axis*552.);
         }else if(Route==EWalkPath::Sulgenau){
             for(const auto& Turn:SulgenauTurns)Points.Add(Turn);
+        }else if(Route==EWalkPath::Shops){
+            Points.Add(SulgenauTurns[0]);Points.Add(SulgenauTurns[1]);
+            for(const auto& Turn:FloristTurns)Points.Add(Turn);
+        }else if(Route==EWalkPath::Station){
+            SLBernStreet::FBuilder::StationPath(Points);
         }else if(Route==EWalkPath::Reitschule){
             // The gate is the last travel target, added as Bottom below.
             for(int I=0;I<int(UE_ARRAY_COUNT(ReitPath))-1;++I)Points.Add(ReitPath[I]);
