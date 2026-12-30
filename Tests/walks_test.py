@@ -64,6 +64,9 @@ def path(i):
     if route == 'Station':
         via = station_line()
         return [a, *(via if a[0]>b[0] else reversed(via)), b]
+    if route == 'Kornhaus':
+        via=bern.points('SLWalkGuide.inl','KornhausTurns')
+        return [a, *(via if a[1]>b[1] else reversed(via)), b]
     if route == 'Shops':
         via = bern.points('SLWalkGuide.inl','SulgenauTurns')[:2]+bern.points('SLWalkGuide.inl','FloristTurns')
         return [a, *(via if a[1]<b[1] else reversed(via)), b]
@@ -104,9 +107,9 @@ class Walks(unittest.TestCase):
     def test_atlas_is_local_and_keeps_pairs_on_the_same_page(self):
         rows = int(re.search(r'int Rows=(\d+)', atlas)[1])
         self.assertEqual(rows,8)
-        self.assertEqual(len(set(p[2] for p in starts)), 20)
+        self.assertEqual(len(set(p[2] for p in starts)), 22)
         self.assertEqual([p[-1] for p in starts], ['Matte']*2+['Direct']*4+['Welle']*2+['Sulgenau']*2+
-                         ['Reitschule']*2+['Station']*2+['Shops']*2+['Passage']*2+['Walder']*2)
+                         ['Reitschule']*2+['Station']*2+['Shops']*2+['Passage']*2+['Walder']*2+['Kornhaus']*2)
         for i in range(len(starts)):
             offset = i//rows*rows
             self.assertEqual(offset+((i-offset)^1),i^1)
@@ -156,7 +159,7 @@ class Walks(unittest.TestCase):
         self.assertIn('Map.RouteFor(J).Distance.Last()',field)
         self.assertIn('const auto& Points=Route->Points',guide)
         self.assertIn('const auto& Distance=Route->Distance',guide)
-        for i, expected in enumerate((83,10,11,24,31,545,511,24,244,96)):
+        for i, expected in enumerate((83,10,11,24,31,545,511,24,244,96,31)):
             for j in (2*i,2*i+1):
                 metres=sum(math.dist(a,b) for a,b in bern.segments(path(j)))*.01
                 self.assertEqual(round(metres),expected)
@@ -204,7 +207,7 @@ class Walks(unittest.TestCase):
         self.assertIn('Pending=KeyRow=INDEX_NONE',atlas.split('void Move(int Step)',1)[1])
         self.assertLess(controls.index('W->GetNetMode()!=NM_Standalone'),controls.index('const int TabStep'))
         self.assertNotIn('ServerAction',controls)
-        for places in (185,len(starts),8):
+        for places in (187,len(starts),8):
             for step in (-1,1):
                 order=[]
                 start=row=0
@@ -229,7 +232,8 @@ class Walks(unittest.TestCase):
             heading = math.atan2(line[1][1]-origin[1], line[1][0]-origin[0])
             self.assertGreater(math.cos(heading-math.radians(yaw)), .9999, name)
             lengths = list(accumulate([0]+[math.dist(a,b) for a,b in bern.segments(line)]))
-            self.assertGreater(min(b-a for a,b in bern.segments(lengths)), 80)
+            # Kornhaus includes the two short granite entrance steps.
+            self.assertGreater(min(b-a for a,b in bern.segments(lengths)), 44 if kind=='Kornhaus' else 80)
             if kind == 'Matte':
                 self.assertIn(str(sum(run[2] for run in matte.flights)), hint)
                 self.assertGreater(lengths[-1], 1.2*math.dist(origin,line[-1]))
@@ -243,6 +247,18 @@ class Walks(unittest.TestCase):
                 self.assertGreaterEqual(progress+.001, previous)
                 previous = progress
             self.assertAlmostEqual(previous, lengths[-1], places=3)
+
+    def test_kornhaus_crosses_both_thresholds_in_order(self):
+        self.assertIn('Points.Append(KornhausTurns)',guide)
+        self.assertIn('Route==EWalkPath::Kornhaus ? From.Ground.Y<To.Ground.Y',guide)
+        for u,steps,other in ((1706,(3924,3908,3891),2968),(2968,(3924,3908,3898),1706)):
+            line=path(20 if u==1706 else 21)
+            for p,d,z in zip(line,(-700,40,98,164),(3924,*steps)):
+                self.assertLess(math.dist(p,from_axis((-33792,-21827),(1259,-5797),(u,d,z))),.02)
+            self.assertLess(math.dist(line[-1],from_axis((-33792,-21827),(1259,-5797),(other,-700,3924))),.02)
+            for x,y,z in line[4:-4]:
+                d=((x+33792)*5797+(y+21827)*1259)/math.hypot(5797,1259)
+                self.assertAlmostEqual(d,208,delta=.02)
 
     def test_camera_clearance_on_every_turn(self):
         self.assertIn('Stairs::Flights(Flight)', matte.code)

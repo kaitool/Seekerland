@@ -418,6 +418,16 @@ struct FGrid
     // After an expensive tile, postpone optional work, never the collision apron.
     uint64 LastWorkFrame=MAX_uint64;
     double NextOptionalAt=0.;
+    // Physics and render work from the previous tile may only surface on
+    // the following frame. Give a long frame a short recovery window, but
+    // always allow progress on a machine running persistently below 30 Hz.
+    double NextRecoveryAt=0.;
+    void PaceVisuals(const UWorld* W,double Now){
+        if(W && W->GetDeltaSeconds()>.034f && Now>=NextRecoveryAt){
+            NextOptionalAt=FMath::Max(NextOptionalAt,Now+.040);
+            NextRecoveryAt=Now+FMath::Max(.180,2.*W->GetDeltaSeconds());
+        }
+    }
     void EndTileWork(double Before,double After){
         LastWorkFrame=GFrameCounter;
         const double Cost=After-Before;
@@ -3626,6 +3636,7 @@ struct FGrid
     void PumpDecor(){
         if(LastWorkFrame==GFrameCounter)return;
         const double Start=FPlatformTime::Seconds();
+        PaceVisuals(WeakWorld.Get(),Start);
         if(!Decor && !DelayedGroves.IsEmpty() && !RoadReady()){
             if(Start<NextOptionalAt)return;
             LastWorkFrame=GFrameCounter;
@@ -3767,10 +3778,15 @@ struct FGrid
             UV.Reserve(N);
             if(S==0)Canopy.Reserve(N);
             Tangents.Reserve(N);
+            // The section bounds above cover the complete vertex block.
+            // Advance the archive once, then read each 32-byte record
+            // directly. Memcpy also works on an unaligned archive offset.
+            const uint8* VertexBytes=Bytes.GetData()+R.Tell();
+            R.Seek(R.Tell()+32LL*N);
             for (int32 I = 0; I < N; ++I)
             {
                 float V[8];
-                R.Serialize(V,sizeof(V));
+                FMemory::Memcpy(V,VertexBytes+I*sizeof(V),sizeof(V));
                 for (float A : V) if (!FMath::IsFinite(A)) return Abort();
                 P.Emplace(V[0],V[1],V[2]);
                 // The Lösch fountain terrace is lower than the lintel on the adjacent facade.
@@ -4073,6 +4089,7 @@ struct FGrid
             }
             Indices.SetNumUninitialized(M);
             R.Serialize(Indices.GetData(),4LL*M);
+            if(R.IsError())return Abort();
             for (int32 Index : Indices) if (!P.IsValidIndex(Index)) return Abort();
             if(S==1 && X==-189000 && Y==-25200){
                 // Decommissioned Laupenstrasse waiting shelter, now a line of street trees.
@@ -5010,6 +5027,7 @@ struct FGrid
         const bool TreesReady=DistrictReady();
         bool Dropped=false;
         const double SweepStart=FPlatformTime::Seconds();
+        PaceVisuals(W,SweepStart);
         for(int32 I=0;I<Cells.Num();++I)
         {
             auto& C=Cells[I];
@@ -5020,12 +5038,13 @@ struct FGrid
             if(C.Owner.IsValid() && !C.Detailed && D<TrimDist){TrimCell=&C;TrimDist=D;}
             if(C.bCore || C.bLandmark) continue;
             if(!C.Owner.IsValid()){ if(D<Best){Next=&C; Best=D;} }
-            else if(D>FMath::Square(75000.) && !Dropped && LastWorkFrame!=GFrameCounter)
+            else if(D>FMath::Square(75000.) && !Dropped && LastWorkFrame!=GFrameCounter && SweepStart>=NextOptionalAt)
             { C.Owner->Destroy(); C.Owner.Reset(); C.WearPending=false; C.Planted=C.Detailed=false; Dropped=true; }
         }
         if(!RoadQueue.IsEmpty())PrioritiseRoads(Players);
         // Give preceding frames time to release stale physics bodies after teleport.
         const double SweepMs=1000.*(FPlatformTime::Seconds()-SweepStart);
+        if(Dropped && SweepMs>=1.8)EndTileWork(SweepStart,FPlatformTime::Seconds());
 #if !UE_BUILD_SHIPPING
         if(SweepMs>4.)UE_LOG(LogTemp,Display,TEXT("SL_SWEEP dropped=%d ms=%.2f"),int(Dropped),SweepMs);
 #endif

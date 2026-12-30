@@ -488,6 +488,55 @@ class Bus(unittest.TestCase):
                                          (-130,570,123,26),(0,610,428,6),(-890,590,36,18)):
                             self.assertGreater(math.hypot(max(0,abs(u-bx)-w),max(0,abs(d-by)-h)),35)
 
+    def test_destination_is_armed_only_for_the_last_leg(self):
+        ride=(SRC/'SLTramRide.inl').read_text()
+        self.assertIn('Index+(Bus?6:1)',SERVICE)
+        self.assertIn('Outward?Index>=Next:Index<=Next',SERVICE)
+        self.assertIn('Keys[Run.StopKey(K)-1]',ride)
+        self.assertIn('!Run.Upcoming(Pick) && J.ExitStop!=Pick',ride)
+        self.assertIn('J.PlannedStop=Clear?INDEX_NONE:Pick',ride)
+        self.assertLess(ride.index('J.PlannedStop==Target'),ride.index('J.Request=Run.Requested=true'))
+        self.assertLess(ride.index('J.Request=Run.Requested=true'),ride.index('if(J.Request && J.ExitStop!=Target)'))
+        self.assertIn('J.ExitStop=Target; J.PlannedStop=INDEX_NONE',ride)
+        self.assertIn('else if(!Run.Upcoming(J.PlannedStop))',ride)
+        # Try every journey in each direction. On intermediate platforms,
+        # an open door must not turn the later destination into a local exit.
+        for line,last,first in ((3,4,1),(9,1,1),(19,1,6)):
+            for sign in (-1,1):
+                order=list(range(last+1))[::sign]
+                for j,origin in enumerate(order[:-1]):
+                    for dest in order[j+1:]:
+                        self.assertIn(dest+first,range(1,8))
+                        planned,exit_stop=dest,None
+                        exits=[]
+                        for k,stop in enumerate(order[j:],j):
+                            for here,doors in ((True,False),(True,True),(False,False)):
+                                target=stop if here else stop+sign
+                                if planned==target:
+                                    exit_stop,planned=target,None
+                                if doors and exit_stop==stop:
+                                    exits.append(stop)
+                            if exits: break
+                        self.assertEqual(exits,[dest],(line,origin,dest))
+
+    def test_return_trip_and_vehicle_numbers_on_the_map(self):
+        field=(SRC/'SLField.cpp').read_text()
+        for part in ('Arrived || Service->Upcoming(StopId)','Service->Outward:!Service->Outward',
+                     'Line.StopKey(K),Line.Name(K)','Line.Outward?K:Line.End()-K','Tram.PlannedStop==K'):
+            self.assertIn(part,field)
+        # The terminus shown is the one AFTER the selected platform, even
+        # if a passenger must wait for the vehicle to return along the route.
+        for last in (1,4):
+            for sign in (-1,1):
+                order=list(range(last+1))[::sign]
+                for i,now in enumerate(order[:-1]):
+                    upcoming=order[i:]+order[-2::-1]+order[1:]
+                    for k in order:
+                        j=upcoming.index(k)
+                        direction=1 if upcoming[j+1]>k else -1
+                        forward=False if k==last else True if k==0 else sign>0 if k in order[i:] else sign<0
+                        self.assertEqual(direction,1 if forward else -1)
+
     def test_shuttle_and_braking(self):
         cap, braking = map(float, re.search(
             r"Goal=FMath::Min\(([\d.]+),FMath::Sqrt\(2\.\*([\d.]+)\*Free", BUS).groups())

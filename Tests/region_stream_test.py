@@ -165,6 +165,40 @@ class Survey(unittest.TestCase):
         self.assertNotIn('DecorTask.Wait', GRID)
         self.assertNotIn('UMaterialInstanceDynamic::Create', GRID.split('void ApplyLines(', 1)[1].split('void PumpDecor()', 1)[0])
 
+    def test_recovery_allows_collision_and_makes_progress_at_low_fps(self):
+        self.assertIn('PaceVisuals(W,SweepStart)',STREAM)
+        self.assertIn('PaceVisuals(WeakWorld.Get(),Start)',PUMP)
+        self.assertIn('SweepStart>=NextOptionalAt',STREAM)
+        self.assertIn('if(Dropped && SweepMs>=1.8)EndTileWork',STREAM)
+        self.assertLess(STREAM.index('Load(*Next)'),STREAM.index('Before<NextOptionalAt'))
+        limit,delay,hold,scale=map(float,re.search(
+            r'GetDeltaSeconds\(\)>([\d.]+)f.*?NextOptionalAt,Now\+([\d.]+).*?NextRecoveryAt=Now\+FMath::Max\(([\d.]+),([\d.]+)\*',
+            GRID,re.S).groups())
+        for dt in (1/120,1/60,1/30,1/25,1/15,.12,.21,.3):
+            recovery=optional=0
+            frames=[]
+            for i in range(200):
+                now=i*dt
+                if dt>limit and now>=recovery:
+                    optional=max(optional,now+delay)
+                    recovery=now+max(hold,scale*dt)
+                frames.append(now>=optional)
+            self.assertEqual(frames[0],dt<=limit)
+            self.assertGreater(sum(frames),95)
+
+    def test_bulk_reader_preserves_vertex_and_index_boundaries(self):
+        self.assertLess(LOAD.index('R.TotalSize()-R.Tell() < 32LL*N + 4LL*M'),LOAD.index('VertexBytes=Bytes.GetData()'))
+        self.assertIn('R.Seek(R.Tell()+32LL*N)',LOAD)
+        self.assertIn('FMemory::Memcpy(V,VertexBytes+I*sizeof(V),sizeof(V))',LOAD)
+        self.assertIn('for (float A : V) if (!FMath::IsFinite(A))',LOAD)
+        self.assertIn('if (!P.IsValidIndex(Index)) return Abort()',LOAD)
+        self.assertNotIn('R.Serialize(V,sizeof(V))',LOAD)
+        # Simulate the unaligned offset of an embedded SL01 section.
+        records=[tuple(float(i+j) for j in range(8)) for i in range(73)]
+        raw=b'abc'+b''.join(struct.pack('<8f',*v) for v in records)+struct.pack('<3i',0,12,72)
+        self.assertEqual(records,[struct.unpack_from('<8f',raw,3+32*i) for i in range(len(records))])
+        self.assertEqual(struct.unpack_from('<3i',raw,3+32*len(records)),(0,12,72))
+
     def test_approach_order_after_travel(self):
         self.assertIn('RoadQueue.StableSort(', GRID)
         self.assertIn('A.Distance2<B.Distance2', GRID)

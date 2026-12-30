@@ -26,6 +26,7 @@ double NextCounter=0., NextSlip=0., Evading=-1., LastBlow=-20.;
 int32 SlipSide=1;
 double ChainUntil=-1., SwingEnd=-1., ParryAt=-1., NextParry=0.;
 double RiposteOpen=-1.;
+bool Braced=false;
 
 FResponse* FindResponse(const AActor* Person)
 {
@@ -150,9 +151,66 @@ static void Pace(FResponse& R,FResidentMotion& Crowd,double Speed)
     Node->SetPlaying(true);
 }
 
+// The tap has the original short riposte window. Holding N after that
+// window absorbs one frontal blow, then requires a fresh press and recovery.
+void ClearGuardPose()
+{
+    for(int32 I=Layers.Num()-1;I>=0;--I){
+        if(Layers[I].Move!=EMove::Brace && Layers[I].Move!=EMove::Parry)continue;
+        if(auto* M=Layers[I].Mesh.Get())M->UnregisterOnBoneTransformsFinalizedDelegate(Layers[I].Handle);
+        Layers.RemoveAtSwap(I);
+    }
+}
+
+void LowerGuard()
+{
+    ParryAt=-1.;
+    if(Braced)ClearGuardPose();
+    Braced=false;
+}
+
+void ReleaseGuard(ASLRunner* Player,double Now)
+{
+    const bool Held=Braced;
+    LowerGuard();
+    if(!Held)return;
+    // Reuse the final 160 ms of the parry pose to lower both forearms.
+    Start(Player->GetMesh(),EMove::Parry,FVector::ZeroVector,Now-.30,Player);
+    Next=FMath::Max(Next,Now+.16);
+}
+
+void UpdateGuard(APlayerController* PC,ASLRunner* Player,double Now,bool Active)
+{
+    if(ParryAt<0.)return;
+    const double Age=Now-ParryAt;
+    if(!Active || !PC || Player->bMap || Player->bPhone || Player->bJoinAddress || Player->Pocket.bOut ||
+       Player->bIsCrouched || !Player->GetCharacterMovement()->IsMovingOnGround() ||
+       Player->GetVelocity().Size2D()>385.){
+        LowerGuard();return;
+    }
+    if(Age>1.04 || (Age>.30 && !PC->IsInputKeyDown(EKeys::N))){
+        ReleaseGuard(Player,Now);return;
+    }
+    // Idle movement normally leaves the torso facing the last walking
+    // direction. Let the camera steer the guard, without snapping to a rival.
+    if(Player->GetVelocity().SizeSquared2D()<25.*25.){
+        const FRotator View(0,PC->GetControlRotation().Yaw,0);
+        const float Dt=FMath::Min(.05f,Player->GetWorld()->GetDeltaSeconds());
+        Player->SetActorRotation(FMath::RInterpConstantTo(Player->GetActorRotation(),View,Dt,305.f));
+    }
+    if(Age<=.30)return;
+    if(!Braced){
+        ClearGuardPose();
+        Start(Player->GetMesh(),EMove::Brace,FVector::ZeroVector,Now,Player);
+        Braced=true;
+    }
+    Next=FMath::Max(Next,Now+.17);
+    NextParry=FMath::Max(NextParry,Now+.72);
+}
+
 void TrySlip(APlayerController* PC,ASLRunner* Player,const FResidentMotion& Crowd,double Now)
 {
-    if(Now<NextSlip || Now<Next || Player->bInRiver || Player->bSeated || Player->bPhone ||
+    if(Now<Next || Player->bInRiver || Player->bSeated || Player->bPhone ||
        Player->bMap || Player->bJoinAddress || Player->bIsCrouched || Player->Pocket.bOut ||
        !Player->GetCharacterMovement()->IsMovingOnGround() ||
        (!PC->WasInputKeyJustPressed(EKeys::U) && !PC->WasInputKeyJustPressed(EKeys::MiddleMouseButton) &&
@@ -168,14 +226,24 @@ void TrySlip(APlayerController* PC,ASLRunner* Player,const FResidentMotion& Crow
         ChainUntil=SwingEnd=-1.;
         return;
     }
-    const int32 Side=PC->IsInputKeyDown(EKeys::A)?-1:PC->IsInputKeyDown(EKeys::D)?1:-SlipSide;
-    const FVector Across=FRotator(0,PC->GetControlRotation().Yaw+90.,0).Vector()*double(Side);
+    if(Now<NextSlip)return;
+    const int32 Chosen=PC->IsInputKeyDown(EKeys::A)?-1:PC->IsInputKeyDown(EKeys::D)?1:0;
+    int32 Side=Chosen?Chosen:-SlipSide;
+    FVector Across=FRotator(0,PC->GetControlRotation().Yaw+90.,0).Vector()*double(Side);
     const auto* Capsule=Player->GetCapsuleComponent();
-    FVector A=Player->GetActorLocation()-FVector(0,0,Capsule->GetScaledCapsuleHalfHeight());
-    for(int32 I=0;I<3;++I){
-        FVector B=A+Across*31.;
-        if(!GroundStep(Crowd,Player,Player,A,B,Capsule->GetScaledCapsuleRadius()))return;
-        A=B;
+    auto OpenSide=[&](){
+        FVector A=Player->GetActorLocation()-FVector(0,0,Capsule->GetScaledCapsuleHalfHeight());
+        for(int32 I=0;I<3;++I){
+            FVector B=A+Across*31.;
+            if(!GroundStep(Crowd,Player,Player,A,B,Capsule->GetScaledCapsuleRadius()))return false;
+            A=B;
+        }
+        return true;
+    };
+    if(!OpenSide()){
+        if(Chosen)return;
+        Across=-Across;Side=-Side;
+        if(!OpenSide())return;
     }
     // CharacterMovement resolves the real displacement against its own capsule.
     Player->GetCharacterMovement()->Velocity=Across*714.;
@@ -187,6 +255,10 @@ void TrySlip(APlayerController* PC,ASLRunner* Player,const FResidentMotion& Crow
 
 void TakeBlow(ASLRunner* Player,FVector Away,double Now,const FResidentMotion& Crowd)
 {
+    // The hospital grace period also covers the hit animation and the
+    // two-hit timer. CounterHit alone would only suppress displacement.
+    if(IncidentState.Victim.Get()==Player && Now<IncidentState.Grace)return;
+    LowerGuard();
     for(int32 I=Layers.Num()-1;I>=0;--I){
         if(Layers[I].Subject.Get()!=Player)continue;
         if(auto* Mesh=Layers[I].Mesh.Get())Mesh->UnregisterOnBoneTransformsFinalizedDelegate(Layers[I].Handle);
@@ -221,12 +293,13 @@ void TakeBlow(ASLRunner* Player,FVector Away,double Now,const FResidentMotion& C
 
 void Encounter(UWorld* W,APlayerController* PC,ASLRunner* Player,FResidentMotion& Crowd,double Now,bool Explore)
 {
-    if(Responses.IsEmpty())return;
+    if(Responses.IsEmpty()){LowerGuard();return;}
     auto Active=[&](){
         return Explore && Player && Player==Opponent.Get() && !Player->IsHidden() &&
                !Player->ActorHasTag(TEXT("SLMounted")) && !Player->ActorHasTag(TEXT("SLKnockedOut")) &&
                !Player->ActorHasTag(TEXT("SL.TramPassenger")) && !Player->bInRiver && !Player->bSeated;
     };
+    UpdateGuard(PC,Player,Now,Active());
     if(Active())TrySlip(PC,Player,Crowd,Now);
     else {LastBlow=-20.; ParryAt=-1.;}
     for(int32 I=Responses.Num()-1;I>=0;--I){
@@ -266,16 +339,27 @@ void Encounter(UWorld* W,APlayerController* PC,ASLRunner* Player,FResidentMotion
                FMath::Abs(Miss)<46. && FMath::Abs(Feet.Z+90.-Player->GetActorLocation().Z)<62. &&
                ClearSight(W,A,Player,Eyes)){
                 const double GuardAge=Now-ParryAt;
-                if(GuardAge>=.065 && GuardAge<=.30 && !Player->bPhone && !Player->bMap &&
-                   Player->GetCharacterMovement()->IsMovingOnGround() &&
-                   (Player->GetActorForwardVector() | -ToPlayer.GetSafeNormal2D())>.55){
-                    ParryAt=-1.; R.AttackAt=Now+2.15;
+                const bool Frontal=(Player->GetActorForwardVector() | -ToPlayer.GetSafeNormal2D())>.55;
+                const bool Timed=GuardAge>=.065 && GuardAge<=.30;
+                if(Frontal && (Timed || Braced) && !Player->bPhone && !Player->bMap &&
+                   Player->GetCharacterMovement()->IsMovingOnGround()){
                     // A deflected arm must stop extending through the guard.
                     for(int32 J=Layers.Num()-1;J>=0;--J){
                         if(Layers[J].Move!=EMove::Swing || Layers[J].Subject.Get()!=A)continue;
                         if(auto* Part=Layers[J].Mesh.Get())Part->UnregisterOnBoneTransformsFinalizedDelegate(Layers[J].Handle);
                         Layers.RemoveAtSwap(J);
                     }
+                    if(Braced){
+                        ReleaseGuard(Player,Now);
+                        R.AttackAt=Now+1.45;
+                        R.RecoilLength=FMath::Clamp(114.-Range,0.,8.);
+                        R.RecoilTime=Now; R.RecoilDone=0.; R.RecoilDir=-Face;
+                        Next=FMath::Max(Next,Now+.35);
+                        Player->PlayContactSound(Eyes,0);
+                        Player->ClientNotice(TEXT("Geblockt   ·   Deckung gelöst"));
+                        continue;
+                    }
+                    ParryAt=-1.; R.AttackAt=Now+2.15;
                     const FVector Deflect=(FVector::UpVector^Face)*(R.Lead?-1.:1.);
                     Start(Body,EMove::Slip,Deflect,Now,Player);
                     R.Stop=R.StepAt=Now+.42;

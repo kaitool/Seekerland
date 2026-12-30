@@ -58,6 +58,122 @@
                 if(CompleteKH)Indices=MoveTemp(KeptKH);
             }
 #else
+    // A small, freely designed relief of the peninsula, seen from the south.
+    // The model lives in the foyer mesh. A single solid bounds the entire
+    // display case so its fine roof and river details never affect movement.
+    void KornhausRelief(){
+        Block(1926.5,-700,4045,68.5,140,121);
+        if(!FApp::CanEverRender() || Host->GetNetMode()==NM_DedicatedServer)return;
+        Box(WalnutSeat,1862,1995,-837,-563,3924,4011);
+        Box(Oak,1858,1995,-840,-560,4011,4018);
+        Box(Linen,1861,1993,-837,-563,4018,4019);
+        Box(WalnutSeat,1858,1995,-840,-560,4158,4166);
+        Box(Pine,1991,1995,-840,-560,4018,4158);
+        Box(LitShade,1870,1876,-825,-575,4156,4158);
+        for(double D:{-837.,-563.}){
+            Box(Brass,1859,1864,D-2,D+2,4018,4158);
+            Box(Brass,1864,1991,D-2,D+2,4018,4020);
+        }
+        for(double H:{4015.,4159.})Box(Brass,1857,1859,-840,-560,H,H+2);
+        // Cut-paper skyline over the model. The disk faces the visitor.
+        Rod(Brass,V(1991,-614,4110),V(1990,-614,4110),25.,24);
+        const double Profile[]={59,68,42,76,67,94,66,82,43,67,54,60,39};
+        for(int I=0;I<12;++I){
+            const double L=-838.+I*23.,R=L+23.,A=4019.+Profile[I],B=4019.+Profile[I+1];
+            Face(Grey,V(1989,L,4019),V(1989,R,4019),V(1989,R,B),V(1989,L,A),-V::ForwardVector);
+            Face(Chalk,V(1988,L,A),V(1988,R,B),V(1988,R,B-6),V(1988,L,A-3),-V::ForwardVector);
+        }
+        // Follow the playable Aare, continuing upstream from the weir
+        // towards Marzili. Compress depth to fit the 1.37 m cabinet.
+        auto RiverPoint=[](V P){return V(1907.-P.Y/650.,-700.+P.X/510.,4019.4);};
+        const auto& Bend=SLRegion::Aare::Main;
+        V Prev=RiverPoint(Bend[0]),Across(1.,0.,0.);
+        auto Reach=[&](V P){
+            const V Next=RiverPoint(P);
+            const V Cross=V(Next.Y-Prev.Y,Prev.X-Next.X,0).GetSafeNormal2D();
+            Face(Pine,Prev-Across*5,Prev+Across*5,Next+Cross*5,Next-Cross*5,V::UpVector);
+            for(double Side:{-5.,5.}){
+                const V A=Prev+Across*Side,B=Next+Cross*Side;
+                Face(Brass,A,B,B+V::UpVector,A+V::UpVector,(Across+Cross)*Side);
+            }
+            Prev=Next;Across=Cross;
+        };
+        for(int I=1;I<int(UE_ARRAY_COUNT(Bend));++I)Reach(Bend[I]);
+        for(const V& P:SLRegion::Aare::Upper)if(P.X<=-24500 && P.Y<=25500)Reach(P);
+        for(double D:{-756.,-742.}){
+            const double U=D< -750.?1967.:1893.;
+            Box(Brass,U-15,U+15,D-2,D+2,4024,4025);
+            for(double Side:{-13.,13.})Box(Bronze,U+Side-1,U+Side+1,D-1,D+1,4019,4024);
+        }
+        Box(Brass,1940,1944,-612,-579,4024,4025);
+        for(double D:{-609.,-582.})Box(Bronze,1941,1943,D-1,D+1,4019,4024);
+        // Terraced houses, the clock gate, parliament dome and cathedral.
+        auto Gable=[&](double U,double D,double W,double H,int Roof){
+            const double L=D-W,R=D+W,Z=4019.+H;
+            Box(AgedLime,U-5,U+5,L,R,4019,Z);
+            for(double S:{-1.,1.}){
+                const V E(U+S*5.6,L,Z),F(U,L+1,Z+4),Run(0,2*W,0);
+                Face(Roof,E,E+Run,F+Run-V(0,2,0),F,V(S,0,1));
+                const double Y=D+S*W;
+                Face(Roof,V(U-5.6,Y,Z),V(U+5.6,Y,Z),V(U+.2,Y-S,Z+4),V(U-.2,Y-S,Z+4),V(0,S,1));
+            }
+        };
+        for(int I=0;I<15;++I){
+            const double D=-802.+I*13.;
+            Gable(1945,D,6.1,9.+I%4,I%2?Oak:Oxblood);
+            if(I==5 || I>9)Gable(1923,D,6.1,7.+I%3,Vermilion);
+        }
+        Gable(1932,-751,6,22,Oxblood);
+        Rod(Brass,V(1927,-751,4034),V(1926,-751,4034),4.,16);
+        Box(Graphite,1925.6,1926,-751.3,-750.7,4033,4037);
+        Box(Graphite,1925.6,1926,-751,-749,4033.7,4034.3);
+        Box(Chalk,1905,1919,-831,-786,4019,4032);
+        for(int K=0;K<5;++K)
+            Rod(Pine,V(1912,-808,4032+K*2),V(1912,-808,4034+K*2),9.-K*K*.42,14);
+        Rod(Brass,V(1912,-808,4042),V(1912,-808,4046),1.,6);
+        Gable(1920,-698,12,15,Graphite);
+        Box(Chalk,1914,1926,-722,-710,4019,4048);
+        for(int K=0;K<8;++K){
+            auto Peak=[&](int N,double T){
+                const double Angle=PI*N*.25;
+                return V(1920+T*6*FMath::Cos(Angle),-716+T*6*FMath::Sin(Angle),4079-T*31);
+            };
+            Face(Graphite,Peak(K,1),Peak(K+1,1),Peak(K+1,.02),Peak(K,.02),V::UpVector);
+        }
+        Rod(Brass,V(1920,-716,4078),V(1920,-716,4083),.65,6);
+    }
+
+    // Both open doors flank a closed window. Read the two enamel plaques
+    // from the pavement, even when a passing tram masks the overhead signs.
+    void KornhausPlaques(){
+        if(!FApp::CanEverRender() || Host->GetNetMode()==NM_DedicatedServer)return;
+        for(double Side:{-1.,1.}){
+            const double U=2337.+Side*315.5;
+            Box(Brass,U-31,U+31,66,69,3984,4078);
+            Box(Side<0?Pine:Oxblood,U-29,U+29,69,70,3986,4076);
+            auto Stroke=[&](double X,double Y,double A,double B){
+                const double L=FMath::Max(1.,FMath::Sqrt((A-X)*(A-X)+(B-Y)*(B-Y)));
+                const V Offset=V(Y-B,0,A-X)*(1.5/L);
+                const V P(U+X,71,3984+Y),Q(U+A,71,3984+B);
+                Face(Chalk,P+Offset,Q+Offset,Q-Offset,P-Offset,V::RightVector);
+            };
+            Stroke(-18,17,18,17);
+            for(double Dir:{-1.,1.})Stroke(6*Side,17+10*Dir,18*Side,17);
+            if(Side<0){
+                Stroke(-21,53,0,74);Stroke(0,74,21,53);
+                for(double X:{-14.,0.,14.})Stroke(X,39,X,57);
+                Stroke(-19,38,19,38);
+            }else{
+                Stroke(-14,72,14,72);
+                for(double S:{-1.,1.}){
+                    Stroke(S*14,72,S*11,56);
+                    Stroke(S*11,56,0,50);
+                }
+                Stroke(0,50,0,37);Stroke(-10,37,10,37);
+            }
+        }
+    }
+
     void KornhausFoyer(){
         Frame(V(-33792,-21827,0),V(-32533,-27624,0));
         // Use the same solids offline and on the server. The survey peaks
@@ -72,6 +188,8 @@
         SolidKH(AgedLime,5798,5836,-1400,-33,3924,4430);
         SolidKH(AgedLime,112,5816,-1400,-45,4418,4440);
         SolidKH(WarmAshlar,1995,2042,-1390,-34,3924,4418);
+        KornhausRelief();
+        KornhausPlaques();
         Block(2968,-22,4321,2849,28,114);
         const TCHAR* Tenants[]={TEXT("Kornhausbibliothek"),TEXT("Kornhausforum"),TEXT("Kornhausbibliothek"),
             TEXT("Vinoteca"),TEXT("Kornhaus"),TEXT("Più Ristorante"),TEXT(""),TEXT(""),TEXT("")};
@@ -87,6 +205,8 @@
                 for(double D:{40.,98.,164.}){
                     const double H=D==40?3924.:D==98?3908.:Landing;
                     Box(PolishedSill,U-203,U+203,D-5,D+.45,H-.9,H+.16);
+                    if(K==2 || K==4)
+                        Face(Brass,V(U-112,D-5,H+.4),V(U+112,D-5,H+.4),V(U+112,D-2,H+.4),V(U-112,D-2,H+.4),V::UpVector);
                 }
                 for(double Side:{-1.,1.}){
                     const double A=U+Side*169.,B=U+Side*119.;
@@ -294,7 +414,8 @@
             Box(GraniteBase,U-90,U+90,-10,D+2,3852,3958);
             Patina(K%2?TEXT("WaterStain_02"):TEXT("RisingDamp_01"),V(U+9,D+2.2,3933),102,56,1,.37);
             if(K<2)continue;
-            const double Y=K%2?550.:213.;
+            // Leave a continuous aisle between the foyer and wine bar steps.
+            const double Y=K==2?354.:K%2?550.:213.;
             Origin.Z=3870.;
             const double Z=Origin.Z+Grade(U,Y);
             Origin.Z=0.;

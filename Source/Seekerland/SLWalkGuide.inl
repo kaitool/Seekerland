@@ -1,5 +1,5 @@
 // Local, opt-in directions. The guide only observes the player after atlas travel.
-enum class EWalkPath : uint8 { Direct, Matte, Welle, Sulgenau, Reitschule, Station, Shops, Passage, Walder };
+enum class EWalkPath : uint8 { Direct, Matte, Welle, Sulgenau, Reitschule, Station, Shops, Passage, Walder, Kornhaus };
 
 // From Bahnhofplatz to the gate. Z describes the walking surface, not the
 // centre of the character capsule. The opt-in movement test shares these XYs.
@@ -50,6 +50,15 @@ inline const FVector SpitalAisle[]={
     {-75159.1,-15948.26,4160.48},{-75219.61,-16205.24,4176},
     {-75249.63,-16332.75,4181},{-75305.79,-16571.23,4181}
 };
+// The gallery and dining room share a wall. Cross the terrace at the foot
+// of the two granite stairs and keep clear of the bistro chairs.
+inline const FVector KornhausTurns[]={
+    {-33390.84,-23485.65,3924},{-33334.16,-23473.34,3908},
+    {-33269.67,-23459.33,3891},{-33226.67,-23449.99,3870.7},
+    {-33159.81,-23757.81,3878.1},{-33092.75,-24066.62,3876.45},
+    {-32958.83,-24683.24,3876.4},{-33001.83,-24692.58,3898},
+    {-33066.32,-24706.59,3908},{-33123,-24718.9,3924}
+};
 // Each atlas entry owns one immutable route, shared by the list, map and arrow.
 struct FWalkRoute
 {
@@ -60,6 +69,7 @@ struct FWalkRoute
     FWalkRoute(const FStop& From,const FStop& To,EWalkPath Route){
         const bool Passage=Route==EWalkPath::Passage || Route==EWalkPath::Walder;
         const bool Up=(Route==EWalkPath::Sulgenau || Route==EWalkPath::Shops || Passage) ? From.Ground.Y>To.Ground.Y :
+            Route==EWalkPath::Kornhaus ? From.Ground.Y<To.Ground.Y :
             Route==EWalkPath::Station ? From.Ground.X<To.Ground.X : From.Ground.Z<To.Ground.Z;
         // Keep the entire bus arrival circle at least two metres off the
         // centreline. A player standing in the braking zone stops the bus.
@@ -90,6 +100,8 @@ struct FWalkRoute
             const int32 Count=int32(UE_ARRAY_COUNT(PassageSouth))-(Route==EWalkPath::Passage?1:0);
             Points.Append(PassageSouth,Count);
             if(Route==EWalkPath::Walder)Points.Append(SpitalAisle);
+        }else if(Route==EWalkPath::Kornhaus){
+            Points.Append(KornhausTurns);
         }else if(Route==EWalkPath::Station){
             SLBernStreet::FBuilder::StationPath(Points);
         }else if(Route==EWalkPath::Reitschule){

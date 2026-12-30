@@ -2,6 +2,7 @@
 // Bern lane study. Positions in cm relative to LV95 (2601001,1199499), LN02 500m.
 // Frontage anchors from the local swisstopo survey. Architectural details are interpretive.
 #include "CoreMinimal.h"
+#include "Algo/BinarySearch.h"
 #include "ProceduralMeshComponent.h"
 #include "Components/TextRenderComponent.h"
 #include "Components/BoxComponent.h"
@@ -14153,8 +14154,9 @@ struct FNorthLine
         }
     }
     V At(double D) const {
-        D=FMath::Clamp(D,0.,Dist.Last());int I=1;
-        while(I<Dist.Num()-1 && D>Dist[I])++I;
+        if(D<=0.)return Points[0];
+        if(D>=Dist.Last())return Points.Last();
+        const int I=Algo::LowerBound(Dist,D);
         return FMath::Lerp(Points[I-1],Points[I],(D-Dist[I-1])/(Dist[I]-Dist[I-1]));
     }
 };
@@ -14338,10 +14340,15 @@ inline void CityTram(AGameStateBase* Clock,UMaterialInterface* StoneMat,UMateria
         SLLanes::ObserveTraffic(Car,269.,124.,155.);
     }
     auto Place=[Units,&Track](double Centre){
-        for(int K=0;K<Units.Num();++K)if(auto* Car=Units[K].Get()){
+        // Adjacent sections share the point at the articulation. Carry it
+        // over even when an individual car has already left the world.
+        V B=Track.At(Centre+7.*269.);
+        for(int K=0;K<Units.Num();++K){
             const double D=Centre+(3-K)*538.;
-            const V A=Track.At(D-269.),B=Track.At(D+269.);
-            Car->SetActorLocationAndRotation(Track.At(D),(A-B).Rotation());
+            const V A=Track.At(D-269.);
+            if(auto* Car=Units[K].Get())
+                Car->SetActorLocationAndRotation(Track.At(D),(A-B).Rotation());
+            B=A;
         }
     };
     Place(Track.Station);
@@ -14381,6 +14388,9 @@ inline void CityTram(AGameStateBase* Clock,UMaterialInterface* StoneMat,UMateria
             if(Pawn && !Pawn->ActorHasTag(FName(TEXT("SL.TramPassenger")))){
                 const V Player=Pawn->GetActorLocation();
                 const double Buffer=Pawn->ActorHasTag(FName(TEXT("SLMounted")))?235.:0.;
+                // Route distances are planar arc lengths. No point in the
+                // sweep can be farther from the nose than the remaining arc.
+                if(V::DistSquared2D(Nose,Player)<=FMath::Square(4050.-1860.+182.+Buffer))
                 for(double S=1860.;S<4050.;S+=72.){
                     const V Q=Track.At(D+S*Dir);
                     if(V::DistSquared2D(Q,Player)<FMath::Square(182.+Buffer) && FMath::Abs(Player.Z-Q.Z)<314.){
@@ -14396,8 +14406,10 @@ inline void CityTram(AGameStateBase* Clock,UMaterialInterface* StoneMat,UMateria
             (SouthD<9500. || SouthD>52000.?389.:745.);
         const double Goal=FMath::Min(CapSpeed,FMath::Sqrt(2.*147.*Free));
         Speed=FMath::FInterpConstantTo(Speed,Goal,Dt,Goal<Speed?160.:111.);
-        D+=Dir*FMath::Min(Free,Speed*Dt);Place(D);
+        const double Before=D;
+        D+=Dir*FMath::Min(Free,Speed*Dt);
         if(FMath::Abs(D-Stop)<.5){D=Stop;Served=Approach;if(!Approach)Dir=-Dir;Speed=0.;Wait=9.;Report=0.;}
+        if(D!=Before)Place(D);
         if(Now>=Report){Report=Now+9.;UE_LOG(LogTemp,Display,TEXT("SL_TRAM metre=%.2f speed=%.1f wait=%.1f dir=%.0f"),(D-Track.Station)*.01,Speed,Wait,Dir);}
     }),1.f/90.f,FTimerManagerTimerParameters{true,true,.02f});
 }

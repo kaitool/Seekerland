@@ -227,6 +227,122 @@ class TownLife(unittest.TestCase):
         for radius in range(60,131):
             self.assertLess(radius+min(16,max(0,123-radius)),131)
 
+    def test_held_guard_is_directional_single_use_and_bounded(self):
+        guard = FIGHT.split("void UpdateGuard(",1)[1].split("void TrySlip(",1)[0]
+        self.assertIn("!PC->IsInputKeyDown(EKeys::N)",guard)
+        self.assertIn("Player->SetActorRotation(FMath::RInterpConstantTo",guard)
+        self.assertIn("if(Player->GetVelocity().SizeSquared2D()<25.*25.)",guard)
+        self.assertIn("Player->bMap || Player->bPhone",guard)
+        self.assertIn("!Player->GetCharacterMovement()->IsMovingOnGround()",guard)
+        self.assertIn("Move==EMove::Brace?1.",TOWN)
+        edge = float(re.search(r"Age>([\d.]+) \|\| \(Age>",guard)[1])
+        early, late = map(float,re.search(r"GuardAge>=([\d.]+) && GuardAge<=([\d.]+)",FIGHT).groups())
+        raise_age = float(re.search(r"if\(Age<=([\d.]+)\)return",guard)[1])
+        lower, = numbers(r"Move==EMove::Brace\?([\d.]+):Move==EMove::Slip")
+        self.assertEqual(raise_age,late)
+        self.assertTrue(0. < edge-late < lower)
+        angle = float(re.search(r"-ToPlayer.GetSafeNormal2D\(\)\)>([\d.]+)",FIGHT)[1])
+        self.assertIn("Frontal && (Timed || Braced)",FIGHT)
+        absorbed=FIGHT.split("if(Braced){",1)[1].split("continue;",1)[0]
+        self.assertIn("ReleaseGuard(Player,Now);",absorbed)
+        release=FIGHT.split("void ReleaseGuard(",1)[1].split("void UpdateGuard(",1)[0]
+        self.assertIn("LowerGuard();",release)
+        self.assertIn("EMove::Parry,FVector::ZeroVector,Now-.30,Player",release)
+        self.assertNotIn("RiposteOpen=",absorbed)
+        self.assertNotIn("TakeBlow(",absorbed)
+        self.assertIn("NextParry=FMath::Max(NextParry,Now+",guard)
+        def outcome(age, degrees, held):
+            if math.cos(math.radians(degrees)) <= angle:
+                return 'hit'
+            if early <= age <= late:
+                return 'parry'
+            return 'block' if held and late < age <= edge else 'hit'
+        for fps in (15,20,24,30,60,120,144):
+            frame = lambda sec: math.ceil(sec*fps)/fps
+            self.assertEqual(outcome(0.,0.,True),'hit')
+            self.assertEqual(outcome(frame(.14),45.,False),'parry')
+            self.assertEqual(outcome(frame(.55),45.,False),'hit')
+            self.assertEqual(outcome(frame(.55),45.,True),'block')
+            self.assertEqual(outcome(frame(.55),61.,True),'hit')
+            self.assertEqual(outcome(frame(.55),180.,True),'hit')
+            self.assertEqual(outcome(frame(1.1),0.,True),'hit')
+
+    def test_defence_cooldowns_and_hospital_recovery(self):
+        slip = FIGHT.split("void TrySlip(",1)[1].split("void TakeBlow(",1)[0]
+        self.assertLess(slip.index('NextParry=Now+'),slip.index('if(Now<NextSlip)return'))
+        self.assertEqual(slip.count("if(!OpenSide())"),2)
+        self.assertLess(slip.index("if(Chosen)return"),slip.index("Across=-Across"))
+        self.assertLess(slip.rindex("if(!OpenSide())"),slip.index("Velocity=Across"))
+        self.assertIn("GroundStep(Crowd,Player,Player,A,B,Capsule->GetScaledCapsuleRadius())",slip)
+        hit = FIGHT.split("void TakeBlow(",1)[1].split("void Encounter(",1)[0]
+        grace = hit.index('if(IncidentState.Victim.Get()==Player && Now<IncidentState.Grace)return;')
+        for change in ("LastBlow=", "Player->PlayContactSound(", "Start(Player->GetMesh()", "CounterHit("):
+            self.assertLess(grace, hit.index(change))
+
+    def test_neighbourhood_crossing_prediction(self):
+        motion = TOWN.split("static double GiveWay(",1)[1].split("static bool WatchBus(",1)[0]
+        self.assertIn("Ahead>0.",motion)
+        self.assertIn("FMath::Min(Length,Speed*",motion)
+        self.assertIn("Sight.AddIgnoredActor(Visitor)",motion)
+        self.assertLess(motion.index("!W->LineTraceTestByChannel("),motion.index("S.YieldUntil=Now+"))
+        self.assertIn("if(Visitor && (Visitor->IsHidden()",TOWN)
+        self.assertIn("if(S.Stride<.12 && Now<S.YieldUntil)Yaw=S.VisitorYaw",TOWN)
+        self.assertIn("if(Vehicle.BayIndex!=Routine.KeeperBay)continue;",TOWN)
+        self.assertNotIn('FName(Bay.Keeper)',TOWN)
+        horizon, = numbers(r"Future.Y,0.\)\*([\d.]+)-Forward")
+        gap, = numbers(r"Gap\+Relative\*U\).SizeSquared2D\(\)<FMath::Square\(([\d.]+)\)")
+        level, = numbers(r"Gap.Z-90.\)<([\d.]+)")
+        def predict(dx,dy,vx=0.,vy=0.,z=0.,remaining=400.):
+            # NPC walks along +X. Closest point between the two swept positions.
+            vx = vx*horizon-min(remaining,125*horizon)
+            vy *= horizon
+            t = min(1.,max(0.,-(vx*dx+vy*dy)/max(.001,vx*vx+vy*vy)))
+            return dx>0 and abs(z)<level and math.hypot(dx+t*vx,dy+t*vy)<gap
+        self.assertTrue(predict(112,0))                 # stationary in a doorway
+        self.assertTrue(predict(72,138,0,-415))       # crossing from the left
+        self.assertTrue(predict(72,-138,0,415))
+        self.assertTrue(predict(185,0,-270,0))        # approaching
+        self.assertFalse(predict(72,138,0,415))       # clearing the aisle
+        self.assertFalse(predict(135,0,270,0))        # walking away
+        self.assertFalse(predict(-12,0))              # behind
+        self.assertFalse(predict(46,0,z=215))         # another floor
+        self.assertFalse(predict(115,0,remaining=15)) # beyond the route
+
+    def test_neighbourhood_wait_has_no_catch_up_jump(self):
+        self.assertIn('R.Offset-Routine.Waited',TOWN)
+        self.assertIn('Routine.Waited+=Wait',TOWN)
+        self.assertIn('const double U=T-Hold-Wait',TOWN)
+        self.assertIn('Rate=S.Stride*FMath::Clamp',TOWN)
+        self.assertIn('return Elapsed*(1.-.5*(Previous+S.Stride))',TOWN)
+        self.assertIn('Stride=1.; YieldUntil=CheckPathAt=-1.;',TOWN)
+        decel,accel=numbers(r'YieldUntil\?-Elapsed/([\d.]+):Elapsed/([\d.]+)')
+        check,=numbers(r'S.CheckPathAt=Now\+([\d.]+)')
+        hold,=numbers(r'S.YieldUntil=Now\+([\d.]+)')
+        ahead,=numbers(r'Future.Y,0.\)\*([\d.]+)-Forward')
+        width,=numbers(r'Gap\+Relative\*U\).SizeSquared2D\(\)<FMath::Square\(([\d.]+)\)')
+        for hz in (15,20,24,30,45,60,90,120,144):
+            dt=math.ceil(.014*hz)/hz
+            for speed in (89.,103.,127.,140.):
+                until, next_test, stride, lost, previous = -1.,0.,1.,0.,0.
+                for k in range(1,math.ceil(6./dt)):
+                    t=k*dt
+                    if t>=next_test:
+                        next_test=t+check
+                        if t<4. and 320.-previous<speed*ahead+width:
+                            until=t+hold
+                    prior=stride
+                    stride=min(1.,max(0.,prior+(-dt/decel if t<until else dt/accel)))
+                    lost+=dt*(1.-.5*(prior+stride))
+                    pos=speed*(t-lost)
+                    self.assertTrue(-1.e-6 <= pos-previous <= dt*speed+1.e-6)
+                    if 3.35<t<4.:
+                        self.assertGreaterEqual(320.-pos,width)
+                        self.assertEqual(stride,0.)
+                    if t>5.:
+                        self.assertEqual(stride,1.)
+                        self.assertGreater(lost,.7)
+                    previous=pos
+
     def test_line_19_waiting_routes_clear_the_predicted_step(self):
         bus = (SRC / 'SLBus.inl').read_text()
         boarding = (SRC / 'SLTramRide.inl').read_text()

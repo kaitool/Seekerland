@@ -17,7 +17,7 @@ struct FJourney
     FTransform MeshHome=FTransform::Identity;
     double SeatAlpha=0.,SeatEnd=0.;
     bool Rising=false;
-    int ExitStop=INDEX_NONE;
+    int ExitStop=INDEX_NONE,PlannedStop=INDEX_NONE;
     double UseAfter=0.;
     double Window=1.,Yaw=0.,Pitch=-5.,Retry=0.;
     FString Tip;
@@ -404,6 +404,40 @@ bool Update(ASLRunner* P,APlayerController* PC,UWorld* W)
     // door still belong to this stop, even though AtDoor() is false.
     const bool Here=Run.Here!=INDEX_NONE && Run.Wait>.85;
     const int Target=Here?Run.Here:Run.Next;
+    // Select a later stop using the numbers from the atlas. Arm the actual
+    // door request on the final leg only. Never carry it onto a return trip.
+    static const FKey Keys[]={EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,
+                              EKeys::Five,EKeys::Six,EKeys::Seven};
+    int Pick=INDEX_NONE;
+    if(!Use)for(int K=0;K<=Run.End();++K){
+        if(PC->WasInputKeyJustPressed(Keys[Run.StopKey(K)-1])){Pick=K;break;}
+    }
+    if(Pick!=INDEX_NONE){
+        if(!Run.Upcoming(Pick) && J.ExitStop!=Pick){
+            P->ClientNotice(TEXT("Ziel liegt nicht in Fahrtrichtung"));
+        }else{
+            const bool Clear=J.PlannedStop==Pick || J.ExitStop==Pick;
+            J.Request=Run.Requested=Run.ExitBlocked=false;
+            J.ExitStop=INDEX_NONE; J.Retry=0.;
+            J.PlannedStop=Clear?INDEX_NONE:Pick;
+            P->ClientNotice(Clear?FString(TEXT("Fahrtziel gelöscht")):
+                FString::Printf(TEXT("Ausstieg in %s vorgemerkt"),Run.Name(Pick)));
+            UE_LOG(LogTemp,Display,TEXT("SL_BOARD destination line=%d stop=%d"),Run.Number(),J.PlannedStop);
+        }
+    }
+    if(J.PlannedStop!=INDEX_NONE){
+        if(Use && Now>=J.UseAfter){
+            Use=false;
+            J.PlannedStop=INDEX_NONE;
+            P->ClientNotice(TEXT("Fahrtziel gelöscht"));
+        }else if(J.PlannedStop==Target){
+            J.ExitStop=Target; J.PlannedStop=INDEX_NONE;
+            J.Request=Run.Requested=true; J.Retry=0.;
+        }else if(!Run.Upcoming(J.PlannedStop)){
+            J.PlannedStop=INDEX_NONE;
+            P->ClientNotice(TEXT("Ziel verpasst  ·  Bitte neu wählen"));
+        }
+    }
     if(J.Request && J.ExitStop!=Target){
         UE_LOG(LogTemp,Display,TEXT("SL_BOARD exit_missed line=%d stop=%d"),Run.Number(),J.ExitStop);
         J.Request=Run.Requested=Run.ExitBlocked=false;
@@ -432,7 +466,10 @@ bool Update(ASLRunner* P,APlayerController* PC,UWorld* W)
         J.Retry=Now+.22;
         Run.ExitBlocked=true;
     }
-    if(Run.ExitBlocked && J.Request){
+    if(J.PlannedStop!=INDEX_NONE){
+        J.Tip=FString::Printf(TEXT("%d   %s   ·   Ziel %s   ·   T  Abbrechen"),Run.Number(),
+            Run.Name(Target),Run.Name(J.PlannedStop));
+    }else if(Run.ExitBlocked && J.Request){
         J.Tip=FString::Printf(TEXT("%d   %s  ·  Ausstieg belegt  ·  T  Abbrechen"),Run.Number(),Run.Name(Run.Here));
     }else if(Here && !Run.AtDoor()){
         J.Tip=FString::Printf(TEXT("%d   %s  ·  Tür öffnet  ·  %s"),Run.Number(),Run.Name(Run.Here),

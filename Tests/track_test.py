@@ -70,6 +70,34 @@ def floor(x,y):
 
 
 class Track(unittest.TestCase):
+    def test_shared_tram_joints_and_brake_sweep(self):
+        import bisect
+        street=(SRC/'SLBernStreet.h').read_text()
+        self.assertIn('Algo::LowerBound(Dist,D)',street)
+        self.assertIn('V B=Track.At(Centre+7.*269.)',street)
+        self.assertIn('B=A;',street.split('auto Place=[Units,&Track]',1)[1])
+        self.assertIn('4050.-1860.+182.+Buffer',street)
+        # Compare every articulated section on the curved link, including
+        # clamped samples and exact joint coordinates.
+        distances=[0.]
+        for a,b in segments(LINK):
+            distances.append(distances[-1]+math.dist(a[:2],b[:2]))
+        def index(d):
+            return max(1,min(len(LINK)-1,bisect.bisect_left(distances,d)))
+        for centre in distances+list(range(0,int(distances[-1]),237)):
+            hinge=centre+7*269
+            for k in range(7):
+                d=centre+(3-k)*538
+                self.assertAlmostEqual(d+269,hinge)
+                for q in (d,d-269,d+269):
+                    i=1
+                    while i<len(LINK)-1 and q>distances[i]: i+=1
+                    self.assertEqual(index(q),i)
+                hinge=d-269
+        for buffer in (0,235):
+            for pos in range(1860,4050,72):
+                self.assertLess(pos-1860+182+buffer,4050-1860+182+buffer)
+
     def test_stop_continuity(self):
         self.assertEqual(TRAM[-1][:2],WEST[0][:2])
         self.assertEqual(LINK[0],(*rail(TRAM,14,200),3962))

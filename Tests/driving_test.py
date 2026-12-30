@@ -44,7 +44,7 @@ class Driving(unittest.TestCase):
         self.assertIn('Arc=(Initial+S.Speed)*.5*Dt', STEP)
         self.assertIn('S.ShiftDelay=FMath::Max(0.,S.ShiftDelay-Dt)', STEP)
         self.assertIn('if(Opposite && S.Speed==0.)S.ShiftDelay=', STEP)
-        vmax = values(r':\(Car.Bike\?([\d.]+):([\d.]+)\);', STEP)
+        vmax = values(r'Cruise=Car.Bike\?([\d.]+):([\d.]+);', STEP)
         delay = values(r'S.ShiftDelay=Car.Bike\?([\d.]+):([\d.]+);', STEP)
         bike, = values(r'Accel=[\d.]+, Decel=([\d.]+);')
         brakes = (bike,) + values(r'Car.Decel=Sport\?([\d.]+):Truck\?([\d.]+):([\d.]+);')
@@ -211,6 +211,137 @@ class Driving(unittest.TestCase):
             self.assertIn('Floor(W,'+probe, RIDE)
         self.assertIn('FMath::Atan2(Left.Z-Right.Z,', RIDE)
         self.assertIn('!SLRegion::Aare::Surface', RIDE)
+
+    def test_low_gear_on_slopes_and_rough_frames(self):
+        low = values(r'Min\(Gear,Car.Bike\?([\d.]+):([\d.]+)\)', STEP)
+        reverse = values(r'Reverse=Car.Bike\?([\d.]+):([\d.]+);', STEP)
+        bike_limit, = values(r'Limit=Car.Bike\?([\d.]+):Cruise;', STEP)
+        car_limit, = values(r'Cruise=Car.Bike\?[\d.]+:([\d.]+);', STEP)
+        bike_brake, = values(r'Accel=[\d.]+, Decel=([\d.]+);')
+        car_brake = min(values(r'Car.Decel=Sport\?([\d.]+):Truck\?([\d.]+):([\d.]+);'))
+        applied, = values(r'Limiting\?([\d.]+)\*Car.Decel\*Grip:', STEP)
+        self.assertIn('Ceiling=FMath::Max(MaxSpeed,FMath::Abs(Initial)-Rate*Dt)', STEP)
+        self.assertIn('FMath::Clamp(S.Speed,-Ceiling,Ceiling)', STEP)
+        for kind, (full,brakes) in enumerate(((bike_limit,bike_brake),(car_limit,car_brake))):
+            self.assertTrue(3 < low[kind]*.036 <= 5.5)
+            for direction, vmax in ((1,full),(-1,reverse[kind])):
+                limit=min(vmax,low[kind])
+                for hz in (15,24,30,60,75,144):
+                    dt=1/(hz*math.ceil(60/hz))
+                    for grade in (-.18,-.04,0.,.09,.18):
+                        for grip in (.76,1.):
+                            rate=brakes*grip*applied
+                            speed=vmax
+                            for _ in range(math.ceil(5/dt)):
+                                if speed<=limit:
+                                    break
+                                ceiling=max(limit,speed-rate*dt)
+                                new=min(ceiling,ceiling-direction*grade*981*dt)
+                                self.assertLess(new,speed)
+                                self.assertLessEqual(speed-new,(rate+981*abs(grade))*dt+1e-8)
+                                speed=new
+                            self.assertLessEqual(speed,limit)
+                            self.assertGreater(speed,limit-3.1)
+
+    def test_bike_hints_reach_both_arrivals_without_remote_boarding(self):
+        field=(SRC/'SLField.cpp').read_text()
+        bays=[tuple(map(float,p)) for p in re.findall(
+            r'\{\{(-?\d+),(-?\d+),\d+\},(-?[\d.]+),nullptr',RIDE)]
+        self.assertEqual(len(bays),2)
+        reach,guide=values(r'Best=([\d.]+), GuideRange=([\d.]+)')
+        for (x,y,yaw),name in zip(bays,('Reitschule','Bahnhofplatz')):
+            u,v=values(r'\{\{(-?\d+),(-?\d+),[\d.]+\},[-\d.]+,TEXT\("'+name+r'"\)',field)
+            a=math.radians(yaw)
+            along=(u-x)*math.cos(a)+(v-y)*math.sin(a)
+            side=(v-y)*math.cos(a)-(u-x)*math.sin(a)
+            distance=math.hypot(max(0,abs(along)-95*.82),abs(side)-29)
+            self.assertTrue(reach<distance<guide)
+        self.assertIn('if(W->LineTraceSingleByChannel(Hit,Here',RIDE)
+        self.assertIn('S.Metres<=2?TEXT("Seitlich nähern"):Sector(S.GuideBearing)',RIDE)
+        self.assertIn('if(!Use || S.Nearby==INDEX_NONE)return false;',RIDE)
+
+    def test_entry_uses_loaded_pose_and_checks_player_state(self):
+        block=RIDE.split('void Enter(',1)[1].split('\n}',1)[0]
+        motion=(SRC/'SLRunner.cpp').read_text().split('BernMotion = {',1)[1].split('};',1)[0]
+        clips=re.findall(r'FSoftObjectPath\(TEXT\("([^"]+)"\)',motion)
+        slot,=values(r'P->CabinSeatClip\((\d+)\)',block)
+        self.assertIn('M_interaction_bench_idle_loop',clips[int(slot)])
+        self.assertNotIn('LoadObject<',block)
+        self.assertLess(block.index('if(!Node || !Clip)'),block.index('S.Active=S.Nearby'))
+        gate=RIDE.split('const bool CanBoard=',1)[1].split(';',1)[0]
+        for check in ('!P->Pocket.bOut','!P->IsHidden()','!P->bMap','!P->bPhone',
+                      '!P->ActorHasTag(TEXT("SLKnockedOut"))','IsMovingOnGround()'):
+            self.assertIn(check,gate)
+
+    def test_freewheel_and_rider_crank_stay_in_phase(self):
+        loop=RIDE.split('bool Update(',1)[1].split('FString Prompt(',1)[0]
+        self.assertIn('Pose->Phase=Car.CrankPhase;',loop)
+        self.assertIn('K==2?Car.CrankPhase:',STEP)
+        self.assertIn('if(Throttle>0. && Arc>0. && !Slowing && !Freewheel)',STEP)
+        self.assertLess(STEP.index('if(!Open)'),STEP.index('Car.CrankPhase='))
+        self.assertIn('Car.FrontTravel+=Arc*FMath::Sqrt(1.+FMath::Square(Car.Axles*Curve))',STEP)
+        ratio,=values(r'Car.CrankPhase\+Arc/([\d.]+)',STEP)
+        axle,=values(r'Axles=([\d.]+), Accel=')
+        # Turning through a full circle, each wheel must cover the
+        # circumference of its own path. Rolling back reverses wheel spin.
+        for angle in (7,14,33,-20):
+            curve=math.tan(math.radians(angle))/axle
+            rear=2*math.pi/abs(curve)
+            front=rear*math.sqrt(1+(axle*curve)**2)
+            self.assertGreater(front,rear)
+            self.assertAlmostEqual(front,2*math.pi*math.hypot(1/curve,axle))
+        phase=0.
+        for arc,pedal,brake,overrun in [(218,1,False,False),(229,0,False,True),
+                                         (36,1,True,False),(-76,-1,False,False)]:
+            if pedal>0 and arc>0 and not brake and not overrun:
+                phase=(phase+arc/ratio)%(2*math.pi)
+            self.assertAlmostEqual(phase,218/ratio)
+
+    def test_cycle_effort_and_brake_priority(self):
+        for key in ('Z','LeftShift','RightShift','Gamepad_RightShoulder','Gamepad_LeftShoulder'):
+            self.assertIn('IsInputKeyDown(EKeys::'+key+')',RIDE)
+        self.assertIn('|| (Forward && Reverse)', RIDE)
+        self.assertIn('S.Effort=(Push || PadPush) && !S.Manoeuvre && !Brake && Throttle>0.',RIDE)
+        self.assertIn('const bool Freewheel=Car.Bike && Initial>0. && Initial>Target',STEP)
+        base,coef=values(r'Drag=Car.Bike\?([\d.]+)\+([\d.]+)\*Initial\*Initial',STEP)
+        push,=values(r'Power=Car.Accel\*\(S.Effort\?([\d.]+):1.\)',STEP)
+        speed,=values(r'Limit=Car.Bike\?([\d.]+):Cruise;',STEP)
+        self.assertTrue(29 < speed*.036 <= 30)
+        self.assertGreater(push,1.)
+        # Compare one second of unpowered travel at the same starting speed.
+        velocities=[]
+        for grade in (-.08,0.,.08):
+            samples=[]
+            for hz in (15,30,60,90,120,144):
+                n=hz*math.ceil(60/hz)
+                v=595.
+                for _ in range(n):
+                    v-=(base+coef*v*v+981*grade)/n
+                samples.append(v)
+            self.assertLess(max(samples)-min(samples),.1)
+            velocities.append(samples[0])
+        self.assertGreater(velocities[0],595.)
+        self.assertTrue(595.>velocities[1]>velocities[2]>0.)
+
+    def test_parking_probe_starts_at_bumper_and_flips_with_direction(self):
+        probe=RIDE.split('void ParkingDistance(',1)[1].split('void Step(',1)[0]
+        self.assertIn('if(!S.Manoeuvre || FMath::Abs(S.Speed)>220.)',probe)
+        self.assertLess(probe.index('S.RearProbe==Rear && Now<S.ProbeAfter'),
+                        probe.index('SweepSingleByChannel'))
+        self.assertIn('Throttle!=0.?Throttle<0.:S.LookingBack',probe)
+        self.assertIn('Q.AddIgnoredActor(A)',probe)
+        self.assertEqual(RIDE.count('ParkingDistance(S,Car,A,P,Now,Throttle)'),1)
+        self.assertNotIn('BumperCm',STEP)
+        inset,=values(r'Dir\*\(Car.Half.X-([\d.]+)\)',probe)
+        depth,=values(r'const FVector Size\(([\d.]+),',probe)
+        extent,=values(r'Start\+Dir\*([\d.]+)',probe)
+        for half in (95.,195.,243.):
+            for direction in (1.,-1.):
+                edge=direction*(half-inset+depth)
+                self.assertEqual(edge,direction*half)
+                for gap in (0.,35.,114.,249.,251.):
+                    obstacle=direction*(half+gap)
+                    self.assertEqual(swept((obstacle-edge,), (direction*extent,), (0.,)),gap<=250.)
 
 
 if __name__ == '__main__':

@@ -56,7 +56,7 @@ struct FTownClock
 
 struct FTownAction
 {
-    enum class EMove : uint8 { Swing, Slip, Parry, Stagger, Fold, Down, Flinch, Watch, Monitor, CheckTime, Hail, Browse, Shade, Cover, Stock, Survey };
+    enum class EMove : uint8 { Swing, Slip, Parry, Brace, Stagger, Fold, Down, Flinch, Watch, Monitor, CheckTime, Hail, Browse, Shade, Cover, Stock, Survey };
     struct FLayer {
         TWeakObjectPtr<USkeletalMeshComponent> Mesh;
         TWeakObjectPtr<AActor> Subject;
@@ -111,8 +111,8 @@ struct FTownAction
             if(!D.IsNearlyZero()) Turn(I,FQuat::FindBetweenNormals(D,Goal.GetSafeNormal()),Weight);
         };
         auto Ramp=[T](double Begin,double End){return FMath::SmoothStep(Begin,End,T);};
-        if(Move==EMove::Parry){
-            const double Raise=Ramp(0.,.08)*(1.-Ramp(.30,.46));
+        if(Move==EMove::Parry || Move==EMove::Brace){
+            const double Raise=Move==EMove::Brace?1.:Ramp(0.,.08)*(1.-Ramp(.30,.46));
             Turn(Joint(TEXT("spine_02")),FQuat(Side,.19)*FQuat(Up,-.16),Raise);
             Turn(Joint(TEXT("neck_01")),FQuat(Side,.13),Raise);
             for(int32 K=0;K<2;++K){
@@ -353,7 +353,7 @@ struct FTownAction
         });
         Layers.Add({Mesh,Mesh->GetOwner(),Mesh->RegisterOnBoneTransformsFinalizedDelegate(Call),Move,
                     Now+(Swing?.58:Move==EMove::Stagger?.62:Move==EMove::Flinch?.94:
-                         Move==EMove::Parry?.46:Move==EMove::Slip?.42:HoldsRoute?5.3:2.),HoldsRoute});
+                         Move==EMove::Parry?.46:Move==EMove::Brace?.8:Move==EMove::Slip?.42:HoldsRoute?5.3:2.),HoldsRoute});
     }
 
 #include "SLStreetEncounter.inl"
@@ -384,7 +384,7 @@ struct FTownAction
            Player->bJoinAddress || Player->bSeated || Player->bInRiver || Player->bIsCrouched ||
            Player->Pocket.bOut || Player->ActorHasTag(FName(TEXT("SLMounted"))) || !Player->GetCharacterMovement()->IsMovingOnGround() ||
            Player->GetVelocity().Size2D()>385. || Player->IsHidden()){
-            RiposteOpen=-1.; Impact=ChainUntil=SwingEnd=ParryAt=-1.; return;
+            LowerGuard(); RiposteOpen=-1.; Impact=ChainUntil=SwingEnd=ParryAt=-1.; return;
         }
         // Closing the atlas or arriving can clear bMap before this frame's town timer.
         const bool Pressed=Player->AtlasClickFrame!=GFrameCounter && PC->WasInputKeyJustPressed(EKeys::LeftMouseButton);
@@ -510,7 +510,7 @@ struct FTownAction
                 Impacted->RecoilDone=0.;
             }
         }
-        if(Joined)Player->ClientNotice(TEXT("N   Parade   ·   U + A/D   Ausweichen"));
+        if(Joined)Player->ClientNotice(TEXT("N   Parade   ·   halten   Deckung   ·   U   Ausweichen"));
         Start(Body,Down?EMove::Down:EMove::Stagger,Direction,Now,Player);
         Player->PlayContactSound(Centre+FVector(0,0,38),Down?2:Hand);
         if(WitnessBody){
@@ -547,12 +547,15 @@ struct FTownLife
         static constexpr int32 Visits=6;
         FVisit Day[Visits];
         double Period=0.,Paused=0.,Welcome=-100.,AlertUntil=-100.,Voice=0.;
-        int32 Preferred=INDEX_NONE;
+        int32 Preferred=INDEX_NONE, KeeperBay=INDEX_NONE;
+        double Waited=0.;
         EDuty Duty=EDuty::Regular;
         bool Outdoors=false,Ticket=false;
         int32 TransitStop=INDEX_NONE;
         FVector ReadingPoint=FVector::ZeroVector;
         void SetUp(const FRoute& R,const TCHAR* Name){
+            for(int32 I=0;I<int32(UE_ARRAY_COUNT(Ride::Bays));++I)
+                if(R.Job==FName(Ride::Bays[I].Keeper)){KeeperBay=I;break;}
             // Do not consume the placement stream when adding pauses. Duplicate
             // stop jobs (northbound/southbound) have independent seed positions.
             uint32 Seed=2166136261u;
@@ -595,6 +598,7 @@ struct FTownLife
         int32 Route=INDEX_NONE, Buddy=INDEX_NONE, Attempts=0;
         double Created=0., ProbeAt=0., RetryAt=0., Height=90., Last=-1., TraceAt=-1., Floor=0.;
         double AmbientStart=-100., GlanceUntil=-1., GlanceYaw=0.;
+        double Stride=1., YieldUntil=-1., CheckPathAt=-1., VisitorYaw=0.;
         bool Grounded=false,Sleeping=false;
         FDelegateHandle Ambient;
         void StopAmbient(){
@@ -614,6 +618,7 @@ struct FTownLife
                 Sleeping=true;
             }
             Last=-1.; Playing.Reset();
+            Stride=1.; YieldUntil=CheckPathAt=-1.;
         }
     };
     TArray<FRoute> Routes;
@@ -626,6 +631,46 @@ struct FTownLife
     double PollAt=0., SpawnAt=0., NextTick=0., OutfitDeadline=0.;
     bool Active=false;
     FTownAction Action;
+
+    // Keep narrow shop and platform walks on their surveyed centreline.
+    // Anticipate a crossing, stop, then advance the personal clock gradually
+    // so clearing the aisle cannot cause a jump to the next counter.
+    static double GiveWay(UWorld* W,FSlot& S,AActor* A,const APawn* Visitor,
+                          const FVector& To,double Speed,double Now,double Moving)
+    {
+        const double Dt=Now-S.Last;
+        if(!Visitor || S.Last<0. || Dt<=0. || Dt>.2 || !S.Grounded){
+            S.Stride=1.; S.YieldUntil=S.CheckPathAt=-1.; return 0.;
+        }
+        if(Now>=S.CheckPathAt){
+            S.CheckPathAt=Now+.08;
+            const FVector Start=A->GetActorLocation()-FVector(0,0,S.Height);
+            const FVector Gap=Visitor->GetActorLocation()-Start;
+            if(Gap.SizeSquared2D()<FMath::Square(365.) && FMath::Abs(Gap.Z-90.)<65.){
+                const FVector Forward=(To-Start).GetSafeNormal2D();
+                const double Ahead=Gap|Forward;
+                // Never stop a walker for somebody already behind them or
+                // crossing the extension of a short route beyond its end.
+                const double Length=FVector::Dist2D(Start,To);
+                const FVector Future=Visitor->GetVelocity().GetClampedToMaxSize2D(560.);
+                const FVector Relative=FVector(Future.X,Future.Y,0.)*.38-Forward*FMath::Min(Length,Speed*.38);
+                const double U=FMath::Clamp(-(Gap|Relative)/FMath::Max(.001,Relative.SizeSquared()),0.,1.);
+                if(Ahead>0. && (Gap+Relative*U).SizeSquared2D()<FMath::Square(82.)){
+                    FCollisionQueryParams Sight(NAME_None,false,A);
+                    Sight.AddIgnoredActor(Visitor);
+                    if(!W->LineTraceTestByChannel(Start+FVector(0,0,143),
+                            Visitor->GetActorLocation()+FVector(0,0,38),ECC_Visibility,Sight)){
+                        S.YieldUntil=Now+.24; S.VisitorYaw=Gap.Rotation().Yaw;
+                    }
+                }
+            }
+        }
+        if(Now>=S.YieldUntil && S.Stride>=1.)return 0.;
+        const double Elapsed=FMath::Min(Dt,Moving);
+        const double Previous=S.Stride;
+        S.Stride=FMath::Clamp(Previous+(Now<S.YieldUntil?-Elapsed/.22:Elapsed/.36),0.,1.);
+        return Elapsed*(1.-.5*(Previous+S.Stride));
+    }
 
     static bool WatchBus(UWorld* W,FSlot& S,const FRoutine& Routine,const FVector& Feet,double Now,double& Yaw)
     {
@@ -993,6 +1038,11 @@ struct FTownLife
             }
         }
         if(!Active) return;
+        const bool Explore=W->GetNetMode()==NM_Standalone && Field->Phase==ESLRound::Explore;
+        auto* Local=Explore?W->GetFirstPlayerController():nullptr;
+        const APawn* Visitor=Local?Local->GetPawn():nullptr;
+        if(Visitor && (Visitor->IsHidden() || Visitor->ActorHasTag(TEXT("SLMounted")) ||
+           Visitor->ActorHasTag(TEXT("SL.TramPassenger"))))Visitor=nullptr;
         const double ServerSeconds=Field->GetServerWorldTimeSeconds();
         const bool Dusk=Field->ActorHasTag(TEXT("SL_Dusk"));
         for(int32 Id=0;Id<Capacity;++Id){
@@ -1007,7 +1057,7 @@ struct FTownLife
                 Routine.Paused=S.Clock.Paused;
                 Routine.AlertUntil=Now+25.;
             }
-            const double Clock=Now-S.Clock.Paused+R.Offset;
+            const double Clock=Now-S.Clock.Paused+R.Offset-Routine.Waited;
             FVector Feet=R.A;
             double Yaw=R.YawA,Rate=0.,Cue=-1.,Rest=0.,Pace=R.Speed;
             if(R.Cue==ECue::Greeting || R.Cue==ECue::Reply){
@@ -1103,17 +1153,22 @@ struct FTownLife
                 if(Rest<=TurnTime) Yaw=(To-From).Rotation().Yaw;
                 if(T>=Hold){
                     const double Ramp=FMath::Min(.42,Leg*.5);
-                    const double U=T-Hold,Left=Leg-U;
-                    Rate=FMath::Clamp(FMath::Min(U,Left)/Ramp,0.,1.);
+                    const double Wait=GiveWay(W,S,A,Visitor,To,Pace,Now,T-Hold);
+                    Routine.Waited+=Wait;
+                    const double U=T-Hold-Wait,Left=Leg-U;
+                    Rate=S.Stride*FMath::Clamp(FMath::Min(U,Left)/Ramp,0.,1.);
                     const double D=U<Ramp?.5*U*U/Ramp:Left<Ramp?Leg-Ramp-.5*Left*Left/Ramp:U-.5*Ramp;
                     Feet=FMath::Lerp(From,To,FMath::Clamp(D/(Leg-Ramp),0.,1.));
-                }else if(Back && (R.Cue==ECue::Rehearsal || R.Cue==ECue::CheckIn)) Cue=T-2.;
+                    if(S.Stride<.12 && Now<S.YieldUntil)Yaw=S.VisitorYaw;
+                }else{
+                    S.Stride=1.; S.YieldUntil=S.CheckPathAt=-1.;
+                    if(Back && (R.Cue==ECue::Rehearsal || R.Cue==ECue::CheckIn)) Cue=T-2.;
+                }
             }
-            if(W->GetNetMode()==NM_Standalone){
+            if(Routine.KeeperBay!=INDEX_NONE && W->GetNetMode()==NM_Standalone){
                 auto& Fleet=Ride::Session(W);
                 for(auto& Vehicle:Fleet.Vehicles){
-                    const auto& Bay=Ride::Bays[Vehicle.BayIndex];
-                    if(R.Job!=FName(Bay.Keeper))continue;
+                    if(Vehicle.BayIndex!=Routine.KeeperBay)continue;
                     Vehicle.Keeper=A;
                     if(Rate>.12 || !Vehicle.Object.IsValid()) break;
                     const FVector Relative=Vehicle.Object->GetActorLocation()-Feet;
@@ -1135,18 +1190,14 @@ struct FTownLife
                            Hit.ImpactNormal.Z>.78 && FMath::Abs(Hit.ImpactPoint.Z-Feet.Z)<40.;
                 if(S.Grounded) S.Floor=Hit.ImpactPoint.Z+FMath::Clamp(Feet.Z-Hit.ImpactPoint.Z,0.,1.8);
                 // Reuse the scheduled floor check. Face the visitor only at rest with clear sight.
-                if(S.Grounded && R.Cue==ECue::Service && Rest>1. &&
-                   W->GetNetMode()==NM_Standalone && Field->Phase==ESLRound::Explore){
-                    auto* Local=W->GetFirstPlayerController();
-                    if(APawn* Guest=Local?Local->GetPawn():nullptr){
-                        const FVector Look=Guest->GetActorLocation()-Feet;
-                        const double Angle=FRotator::NormalizeAxis(Look.Rotation().Yaw-Yaw);
-                        if(FMath::Abs(Look.Z-90.)<65. && Look.SizeSquared2D()<FMath::Square(382.) &&
-                           FMath::Abs(Angle)<73. && !W->LineTraceTestByChannel(Feet+FVector(0,0,157),
-                               Guest->GetActorLocation()+FVector(0,0,60),ECC_Visibility,Params)){
-                            S.GlanceYaw=Yaw+Angle; S.GlanceUntil=Now+.55;
-                            if(Rest>7.6 && Now-Routine.Welcome>22.) Routine.Welcome=Now;
-                        }
+                if(S.Grounded && R.Cue==ECue::Service && Rest>1. && Visitor){
+                    const FVector Look=Visitor->GetActorLocation()-Feet;
+                    const double Angle=FRotator::NormalizeAxis(Look.Rotation().Yaw-Yaw);
+                    if(FMath::Abs(Look.Z-90.)<65. && Look.SizeSquared2D()<FMath::Square(382.) &&
+                       FMath::Abs(Angle)<73. && !W->LineTraceTestByChannel(Feet+FVector(0,0,157),
+                           Visitor->GetActorLocation()+FVector(0,0,60),ECC_Visibility,Params)){
+                        S.GlanceYaw=Yaw+Angle; S.GlanceUntil=Now+.55;
+                        if(Rest>7.6 && Now-Routine.Welcome>22.) Routine.Welcome=Now;
                     }
                 }
             }

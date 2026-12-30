@@ -1290,7 +1290,9 @@ namespace SLPlaces
         {{-91121.98,-30301.75,3654},-103.83,TEXT("Hauptunterführung"),0.,true},
         {{-106272.21,-22090.17,4076.5},159.23,TEXT("Perron 3/4"),0.,true},
         {{-77876.16,-21920.6,4141},166.43,TEXT("Chocolaterie Walder"),-6.,false,true},
-        {{-75473.1,-17281.79,4188},-103.25,TEXT("Spitalgasse · Backwaren"),-4.,false,true}
+        {{-75473.1,-17281.79,4188},-103.25,TEXT("Spitalgasse · Backwaren"),-4.,false,true},
+        {{-33846.14,-24875.95,3924},-167.75,TEXT("Kornhaus · Vinoteca"),-5.,false,true},
+        {{-34113.98,-23642.70,3924},-77.75,TEXT("Kornhaus · Stadtmodell"),-11.,false,true}
     };
     int32 Nearby(const FVector& P)
     {
@@ -1426,7 +1428,9 @@ namespace SLPlaces
             {{{-89332.91,-27384.82,3654},-13.83,TEXT("Bahnhofhalle · Ost"),-5.},TEXT("Über die Neuengasse durch die Passage"),EWalkPath::Passage},
             {{{-76495,-15710,4164.05},-102.98,TEXT("Spitalgasse 36"),-5.},TEXT("Durch den Glashof zur Bahnhofhalle"),EWalkPath::Passage},
             {{{-77876.16,-21920.6,4141},-13.57,TEXT("Walder · Theke"),-6.},TEXT("Durch die Passage zur Backwarenabteilung"),EWalkPath::Walder},
-            {{{-75473.1,-17281.79,4188},76.75,TEXT("Spitalgasse 34 · Laden"),-4.},TEXT("An den Vitrinen vorbei zur Chocolaterie"),EWalkPath::Walder}
+            {{{-75473.1,-17281.79,4188},76.75,TEXT("Spitalgasse 34 · Laden"),-4.},TEXT("An den Vitrinen vorbei zur Chocolaterie"),EWalkPath::Walder},
+            {{{-34113.98,-23642.70,3924},12.25,TEXT("Kornhaus · Stadtmodell"),-7.},TEXT("Über die Terrasse zur Vinoteca"),EWalkPath::Kornhaus},
+            {{{-33846.14,-24875.95,3924},12.25,TEXT("Kornhaus · Vinoteca"),-7.},TEXT("Zum Stadtmodell im Forum"),EWalkPath::Kornhaus}
         };
         static_assert(UE_ARRAY_COUNT(Walks)%2==0 && Rows%2==0);
         const FWalk& Walk(int Row)const{return Walks[Offset+Row];}
@@ -2223,10 +2227,18 @@ void ASLHud::DrawHUD()
             if(Service){
                 const int StopId=J<5?J:J-5;
                 const bool Arrived=Service->Here==StopId;
+                // A platform already behind the car is next served on the
+                // return leg. At a terminal show the departure direction.
+                const bool Forward=StopId==Service->End()?false:StopId==0?true:
+                    (Arrived || Service->Upcoming(StopId))?Service->Outward:!Service->Outward;
+                const TCHAR* Terminus=Service->Name(Forward?Service->End():0);
                 const FString Detail=Arrived?
-                    FString::Printf(TEXT("%s   ·   Abfahrt in %d s"),Service->AtDoor()?TEXT("Einstieg offen"):TEXT("Am Halt"),FMath::CeilToInt32(Service->Wait)):
-                    FString::Printf(TEXT("Noch %d m bis zum Halt"),Service->MetresTo(StopId));
-                Print(Detail,590,Y+27,Arrived?Accent:Pale,.85f);
+                    FString::Printf(TEXT("Nach %s   ·   %s   ·   %d s"),Terminus,
+                        Service->AtDoor()?TEXT("Tür offen"):Service->Wait>.85?TEXT("Öffnet"):TEXT("Schliesst"),
+                        FMath::CeilToInt32(Service->Wait)):
+                    FString::Printf(TEXT("Nach %s   ·   noch %d m"),Terminus,Service->MetresTo(StopId));
+                GetTextSize(Detail,TW,TH,nullptr,1.f);
+                Print(Detail,590,Y+27,Arrived?Accent:Pale,FMath::Min(.85f,280.f/FMath::Max(TW,1.f)));
             }else if(Map.Walking()){
                 const int Length=FMath::RoundToInt32(Map.RouteFor(J).Distance.Last()*.01);
                 const FString Detail=FString::Printf(TEXT("%d m   ·   %s"),Length,Map.Walk(J).Direction);
@@ -2264,6 +2276,12 @@ void ASLHud::DrawHUD()
         if(!P->bPhone && !P->bJoinAddress && GetWorld()->GetNetMode()==NM_Standalone){
             bool Driving=false;
             const auto& Tram=SLPlaces::Tram::Trip;
+            auto Hint=[&](const FString& Text,float Width,float Size){
+                float TW=0,TH=0;
+                GetTextSize(Text,TW,TH,nullptr,1.f);
+                DrawRect(Ink,18*S,76*S,Width*S,34*S);
+                Label(Text,30,85,FMath::Min(Size,(Width-24.f)/FMath::Max(1.f,TW)),White);
+            };
             const auto& Guide=SLPlaces::Museum::Visit;
             const double Age=GetWorld()->GetTimeSeconds()-Guide.Stamped;
             if(Guide.Owner.Get()==P && (Guide.Card!=INDEX_NONE || (Age>=0. && Age<4.))){
@@ -2286,8 +2304,7 @@ void ASLHud::DrawHUD()
                 }
             }
             if(!Tram.Tip.IsEmpty()){
-                DrawRect(Ink,18*S,76*S,538*S,34*S);
-                Label(Tram.Tip,30,85,.93f,White);
+                Hint(Tram.Tip,538.f,.93f);
                 if(Tram.HasMarker && !Tram.Run){
                     FVector2D Pixel;
                     if(PlayerOwner->ProjectWorldLocationToScreen(Tram.Marker,Pixel,true) &&
@@ -2313,18 +2330,34 @@ void ASLHud::DrawHUD()
                 DrawRect(Quiet,31*S,105*S,512*S,1.5f*S);
                 DrawRect(Tint,31*S,105*S,(Cursor-31)*S,2*S);
                 for(int K=0;K<=Line.End();++K){
-                    const bool Marked=Tram.Request && Tram.ExitStop==K;
+                    const bool Marked=Tram.PlannedStop==K || (Tram.Request && Tram.ExitStop==K);
                     DrawRect(Marked?FLinearColor(1.f,.7f,.05f):K==Line.Next?Tint:Quiet,(RouteX(Line.Mark(K))-3)*S,103*S,6*S,6*S);
                 }
                 DrawRect(White,(Cursor-1.5f)*S,101*S,3*S,9*S);
-                Label(Tram.Sitting?TEXT("E   Aufstehen"):TEXT("E   Hinsetzen"),30,150,.94f,White);
-                if(P->NoticeUntil>GetWorld()->GetRealTimeSeconds())Label(P->Notice,30,119,.94f,White);
+                // The strip reads left to right in both directions. Numbers
+                // stay identical to the atlas, including 6 and 7 on bus 19.
+                DrawRect(Ink,18*S,111*S,538*S,85*S);
+                const float Slot=512.f/(Line.End()+1);
+                for(int K=0;K<=Line.End();++K){
+                    const bool Selected=Tram.PlannedStop==K || (Tram.Request && Tram.ExitStop==K);
+                    const bool Selectable=Line.Upcoming(K);
+                    const float X=31.f+Slot*(Line.Outward?K:Line.End()-K);
+                    const FLinearColor Colour=Selected?FLinearColor(1.f,.77f,.19f):Selectable?White:Quiet;
+                    const FString Name=FString::Printf(TEXT("%d  %s"),Line.StopKey(K),Line.Name(K));
+                    float TW=0,TH=0;
+                    GetTextSize(Name,TW,TH,nullptr,1.f);
+                    Label(Name,X,119,FMath::Min(.87f,(Slot-6.f)/FMath::Max(TW,1.f)),Colour);
+                    if(Selected || K==Line.Next)DrawRect(Selected?Colour:Tint,X*S,138*S,(Slot-8)*S,2*S);
+                }
+                Label(Tram.Sitting?TEXT("E   Aufstehen"):TEXT("E   Hinsetzen"),30,148,.86f,White);
+                Label(TEXT("C   Fenster      Ziffer   Ausstiegsziel wählen / löschen"),161,148,.86f,Quiet);
+                if(P->NoticeUntil>GetWorld()->GetRealTimeSeconds())Label(P->Notice,30,172,.89f,White);
+                else Label(FString::Printf(TEXT("Richtung %s"),Line.Name(Line.Outward?Line.End():0)),30,172,.89f,Tint);
                 return;
             }
             const FString Tip=Tram.Tip.IsEmpty()?SLLanes::Ride::Prompt(GetWorld(),Driving):FString();
             if(!Tip.IsEmpty()){
-                DrawRect(Ink,18*S,76*S,(Driving?512:315)*S,34*S);
-                Label(Tip,30,85,.96f,White);
+                Hint(Tip,Driving?538.f:315.f,.96f);
             }
             if(const auto& Walk=SLPlaces::Atlas.Guide; !Driving && Walk.Walker.Get()==P){
                 // The stop, seat and temporary arrival hints use three separate rows.

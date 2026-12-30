@@ -2,7 +2,7 @@
 
 **Freie Erkundung und LAN-Duell auf dem Mac** · Unreal Engine 5.9 · Bern–Wabern
 
-**Quellstand vom 30. Dezember 2026.** Für die jüngsten Änderungen stehen ein neuer Build und der Spieltest noch aus. Die Mac-App soll standardmässig im Fenster starten. Mit `-fullscreen` wählst du Vollbild.
+**Quellstand vom 30. Dezember 2026.** Die jüngsten Änderungen warten noch auf den Spieltest. Die Mac-App soll standardmässig im Fenster starten. Mit `-fullscreen` wählst du Vollbild.
 
 ## Bern erkunden
 
@@ -10,7 +10,7 @@ Du startest in der freien Erkundung. Mit **WASD** gehst du, mit der Maus schaust
 
 ### Die Karte bedienen
 
-Die Karte umfasst 3 × 3 km und 185 Orte. **M** öffnet immer den Reiter **Neueste**. Mit **←** und **→** wechselst du im Kreis zwischen **Neueste**, **Nähe**, **A – Z**, **ÖV** und **Wege**.
+Die Karte umfasst 3 × 3 km und 187 Orte. **M** öffnet immer den Reiter **Neueste**. Mit **←** und **→** wechselst du im Kreis zwischen **Neueste**, **Nähe**, **A – Z**, **ÖV** und **Wege**.
 
 - **↑** und **↓** markieren die vorherige oder nächste Zeile, auch über die Seitengrenze hinweg. **Eingabe** bringt dich zum markierten Ziel.
 - **1–8** wählen sofort die entsprechende Zeile auf der sichtbaren Seite. Du kannst auch eine Zeile oder einen Kartenpunkt anklicken.
@@ -35,6 +35,7 @@ Für ein bestimmtes Ziel wie **M → A – Z → Bahnhofhalle** öffnest du mit 
 | 2 | 7 / 8 | Sulgenau · Cafétheke ↔ Sulgenau · Blumenladen über das Trottoir | 24 m |
 | 3 | 1 / 2 | Bahnhofhalle · Ost ↔ Spitalgasse 36 über die Neuengasse und die Von-Werdt-Passage | 244 m |
 | 3 | 3 / 4 | Walder · Theke ↔ Spitalgasse 34 · Laden | 96 m |
+| 3 | 5 / 6 | Kornhaus · Stadtmodell ↔ Kornhaus · Vinoteca über die Terrasse | 31 m |
 
 ### Tram und Bus
 
@@ -48,7 +49,23 @@ Stell dich bei geschlossener Karte an die markierte Tür. Mit **T** steigst du e
 
 Im Fahrzeug wechselst du mit **E** zwischen Sitzen und Stehen und mit **C** zur Fensteransicht. Während der Fahrt setzt oder löschst du mit **T** den Haltewunsch. Mit Haltewunsch steigst du am nächsten Halt automatisch aus, sobald der Weg frei ist. Bei offener Tür kannst du auch direkt mit **T** aussteigen. Danach steht dir die Karte wieder zur Verfügung.
 
+**Ein späteres Ziel wählen.** Im Fahrzeug zeigt die Leiste die Halte in Fahrtrichtung. Die Ziffern entsprechen der ÖV-Karte. Steigst du am Bahnhof ins Tram 3 Richtung Eigerplatz, kannst du direkt **4** für Hasler drücken. Du bleibst an den Zwischenhalten im Tram. Das gewählte Ziel ist gelb markiert. Drücke dieselbe Ziffer oder **T**, um den Wunsch zu löschen. Ein anderes vorausliegendes Ziel ersetzt die Auswahl. Im Bus 19 gelten **6** für Wander und **7** für Sulgenau. Die Karte zeigt an jedem Halt die Richtung der nächsten Abfahrt.
+
 Bleibt die Tür blockiert, versucht die Figur es während des Halts erneut. Schliesst die Tür vorher, erlischt die Vormerkung. Drücke **T** erneut, wenn du mit dem nächsten Fahrzeug mitfahren oder am nächsten Halt aussteigen möchtest.
+
+### Auto und Velo
+
+In der freien Erkundung findest du bei der **Reitschule** die Autos und das Kuriervelo. Vor dem Bahnhof steht ein Cityvelo. Bei Sichtkontakt erscheint in der Nähe ein Richtungshinweis. Geh seitlich ans Fahrzeug und drücke **Eingabe** oder **L3**. Halte für den Ausstieg an und drücke dieselbe Taste.
+
+- **W / S** fahren vorwärts und rückwärts, **A / D** lenken. Die **Leertaste** oder **W + S** bremst. Halte **C** für den Blick zurück.
+- Halte **Z** zum Rangieren. Die Kamera fährt höher, das Tempo sinkt auf Schrittgeschwindigkeit. Die Anzeige schätzt den Abstand zum nächsten Hindernis vorne oder hinten bis 2,5 m.
+- Mit **Shift + W** trittst du auf dem Velo kräftiger. Lass **W** los, um auszurollen. Auf dem Controller entsprechen **LB** dem Rangieren und **RB** dem kräftigeren Treten.
+
+### Begegnungen in der Stadt
+
+Quartierbewohner bremsen, wenn du ihren Weg kreuzt, und gehen danach wieder an. Im Nahkampf in der freien Erkundung schlägst du mit **Linksklick**. Richte den Blick zum Gegenüber. Drücke kurz vor dem Treffer **N** zum Parieren und nutze **Linksklick** für den Konter. Hältst du **N** weiter gedrückt, schützt die Deckung für insgesamt rund eine Sekunde gegen einen einzelnen frontalen Treffer.
+
+Mit **U** oder der **mittleren Maustaste** weichst du aus. Mit **A** oder **D** gibst du die Seite vor. Ohne Richtung probiert die Figur bei einem Hindernis auch die andere Seite.
 
 ### Bewegung und Kamera
 
@@ -59,11 +76,13 @@ Bleibt die Tür blockiert, versucht die Figur es während des Halts erneut. Schl
 
 ### Die neue Karte prüfen
 
-Für die **Von-Werdt-Passage** drückst du **M**, **←** und zweimal **Page Down**. Mit **1** startest du in der unteren Bahnhofhalle. Geh die 24 Stufen zur Neuengasse hinauf und folge dem Pfeil durch den Glashof bis zur Spitalgasse 36. Mit **2** gehst du zurück. Achte an den beiden Ausgängen auf die Höhe der Wegweiser und im niedrigen südlichen Durchgang auf die Kamera.
+Für das **Kornhaus** drückst du **M**, **←**, zweimal **Page Down** und **5**. Vom Stadtmodell geht es durch die offene Tür über die markierten Stufen, am Pflanzkübel vorbei und in die Vinoteca. **6** führt zurück. Unter **M → Neueste → 1** kannst du dir direkt die Vitrine ansehen. Die frei gestaltete Miniatur zeigt die Aareschlaufe, drei Brücken, die Bundeshauskuppel, den Zytglogge und das Münster.
+
+Für die **Von-Werdt-Passage** wählst du auf der dritten Wegeseite **1**. Du startest in der unteren Bahnhofhalle. Geh die 24 Stufen zur Neuengasse hinauf und folge dem Pfeil durch den Glashof bis zur Spitalgasse 36. Mit **2** gehst du zurück. Achte an den beiden Ausgängen auf die Höhe der Wegweiser und im niedrigen südlichen Durchgang auf die Kamera.
 
 Auf derselben Seite führt **3** von der Theke der Chocolaterie Walder über die flache Türschwelle und an den Uhrenvitrinen vorbei zur Backwarenabteilung an der Spitalgasse 34. **4** führt zurück. Die Rampe überbrückt rund 20 cm Höhenunterschied. Die Vitrinen, Kinoplakate und Details am Glasdach sind für das Spiel gestaltet.
 
-Für einen direkten Ortswechsel ohne Wegpfeil wählst du unter **M → Neueste** die **1** für die Backwarenabteilung, **2** für die Chocolaterie, **3** für Perron 3/4 oder **4** für die Hauptunterführung.
+Für einen direkten Ortswechsel ohne Wegpfeil wählst du unter **M → Neueste** die **1** für das Stadtmodell, **2** für die Vinoteca, **3** für die Backwarenabteilung, **4** für die Chocolaterie, **5** für Perron 3/4 oder **6** für die Hauptunterführung.
 
 Mit **M → Wege → Seite 2 → 5** beginnt der Bahnhofweg. Die **6** führt von der Welle zurück.
 
@@ -382,6 +401,9 @@ Für die Strecken und die neuen Details gibt es weitere Prüfungen ohne Unreal. 
 | `python3 -B Tests/station_shell_test.py` | Vermessungswände im Tunnel, Treppen, Geländer und Sitzbereiche auf Perron 3/4 |
 | `python3 -B Tests/passage_walk_test.py` | Beide Wege durch die Von-Werdt-Passage in beiden Richtungen, Türöffnungen, Gehhöhe und Kamera |
 | `python3 -B Tests/werdt_detail_test.py` | Anschluss der Rampe an das Gelände, Vitrinen, Wegweiser und freie Breite im Glashof |
+| `python3 -B Tests/altstadt_detail_test.py` | Stadtmodell, Eingänge, Stufen und Durchgang über die Kornhausterrasse |
+| `python3 -B Tests/driving_test.py` | Fahrdynamik, Rangieren, Velofreilauf und Einstiegspositionen |
+| `python3 -B Tests/town_life_test.py` | Sichtkontakt, Deckung, Ausweichen und Verhalten der Passanten |
 | `python3 -B Tests/wander_detail_test.py` | Bodenplatten, Eingang, Ladeneinrichtung und Sicht zum Blumenschild in Wander |
 | `python3 -B Tests/bus_test.py` | Einstieg, Haltewunsch, erneuter Versuch und Abbruch bei belegten Türen |
 | `python3 -B Tests/sulgenau_test.py` | Weg vom Café zur Haltestelle, Türbreite und Gänge |
@@ -399,7 +421,7 @@ Ein vorhandenes Unreal-Protokoll lässt sich mit `python3 -B Tools/studio.py che
 Die folgenden Startoptionen gelten für die Bern-Karte im Einzelspiel. Für diesen Quellstand steht die Prüfung in der App noch aus.
 
 - `-SLReitWalkOnly` startet den automatischen Fussweg vom Bahnhofplatz über das Bollwerk zur Reitschule.
-- `-SLReitTest` nimmt zuerst die Fototour mit 177 Ansichten auf und startet anschliessend denselben Wegtest. Acht neue Ansichten zeigen den Weg zur Neuengasse, die Von-Werdt-Passage und die beiden Läden. **WASD** beendet den Test und gibt dir die Steuerung zurück. Mit **Z + Rückschritt** lässt sich ein beendeter Test erneut starten.
+- `-SLReitTest` nimmt zuerst die Fototour mit 178 Ansichten auf und startet anschliessend denselben Wegtest. Die letzte Ansicht zeigt das Berner Stadtmodell im Kornhaus. **WASD** beendet den Test und gibt dir die Steuerung zurück. Mit **Z + Rückschritt** lässt sich ein beendeter Test erneut starten.
 
 Im Log meldet `SL_REIT_ROUTE result=PASS` einen erfolgreichen Wegtest. `SL_WALK_TIME` enthält die gemessenen Bildzeiten. Bei der Fototour nennt `SL_REIT_DIR` den Speicherort. `SL_REIT_FILES` vergleicht die Zahl der geschriebenen Bilder mit der erwarteten Anzahl. Bildausschnitt, Sichtlinien und Beleuchtung müssen im Bild geprüft werden.
 
@@ -422,6 +444,8 @@ Bei geschlossenem Editor einen leeren Projektordner `Saved/TestBernDuel` anlegen
 Die folgenden Abschnitte dokumentieren frühere Entwicklungsstände. Für Spielregeln, Bedienung und aktuelle Kartengrösse gilt der Abschnitt oben. Die alte 504-Meter-Karte bleibt als technische Reserve erhalten.
 
 ## Build a local field test
+
+For the existing local Bern project on a Mac, `zsh Tools/Bern-Build.command --check` verifies the source update and local inputs. Run `SL_BUILD_ONLY=1 zsh Tools/Bern-Build.command` to create a separate project copy and verify the packaged app without launching it.
 
 Use a fresh writable checkout on an internal disk. Keep the earlier game in a different directory. Install the Epic Games Launcher distribution of **5.9.0**, including C++ support, and Python 3.9 or later. Set `UE_ROOT` to the folder containing `Engine` if the launcher paths differ.
 

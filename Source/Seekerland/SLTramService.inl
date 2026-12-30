@@ -55,6 +55,10 @@ struct FTramRun
     double Side() const {return South || Bus?-1.:1.;}
     int Number() const {return Bus?19:South?3:9;}
     int End() const {return South?4:1;}
+    int StopKey(int Index) const {return Index+(Bus?6:1);}
+    bool Upcoming(int Index) const {
+        return Index>=0 && Index<=End() && (Outward?Index>=Next:Index<=Next);
+    }
     double Mark(int Index) const {
         if(Index==0)return Path->Station;
         if(Index==End())return Path->Hirsch;

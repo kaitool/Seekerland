@@ -3781,6 +3781,15 @@ class Survey(unittest.TestCase):
     def entry_surface(self,x,y,place=None):
         """Use the physical landing, including decks above or below the survey."""
         h,n=self.floor(x,y)
+        if place in ('Kornhaus · Stadtmodell','Kornhaus · Vinoteca'):
+            self.assertIn('SolidKH(HonedLimestone,112,5816,-1400,40,3860,3924)',(SRC/'SLKornhausFoyer.inl').read_text())
+            dx,dy=x+33792,y+21827
+            u=(1259*dx-5797*dy)/math.hypot(1259,5797)
+            d=(5797*dx+1259*dy)/math.hypot(1259,5797)
+            self.assertLess(abs(u-(1706 if 'Stadtmodell' in place else 2968)),50)
+            self.assertLess(abs(d+700),50)
+            self.assertLess(h,3924)
+            return 3924.,1.
         if place in ('Chocolaterie Walder','Spitalgasse · Backwaren'):
             walder=place=='Chocolaterie Walder'
             if walder:
@@ -4780,7 +4789,7 @@ class BernDetails(unittest.TestCase):
         field=(SRC/'SLField.cpp').read_text()
         runner=(SRC/'SLRunner.cpp').read_text()
         stops=field.split('static const FStop Stops[]={',1)[1].split('};',1)[0]
-        self.assertEqual(stops.count('TEXT('),185)
+        self.assertEqual(stops.count('TEXT('),187)
         for legacy in ('FKey Keys[]={','int Tour[]={','DisplayCode(', 'ShortcutBank','PagingOwner',
                        'if(Visit(World,PC,Player,I))','U   Tour','1–9   Fahrt','Latched('):
             self.assertNotIn(legacy,field)
@@ -6057,7 +6066,7 @@ class ReitDevelopmentWalk(unittest.TestCase):
                          'HallenAbzweig','TunnelPortal','TunnelMitte','TunnelTreppe34','PerronMitte34',
                          'WelleKehre34','SulgenauBlumentuer','WanderBuskante','WandererEingang','WandererTheke',
                          'Neuengang','NeuengasseStufen','WerdtNord','Glashof',
-                         'WalderRampe','WalderTheke','WerdtUhren','Panetteria'])
+                         'WalderRampe','WalderTheke','WerdtUhren','Panetteria','Stadtmodell'])
         for label,idx in re.findall(r'TEXT\("(\w+)"\).*?\.f,(\d+)\}',views):
             shown={'Hotelhalle':'Schweizerhof','Landoltstrasse24':'Landoltstrasse 24',
                 'Aare':'Bärenpark','Baerenlift':'Bärenpark','Baerengraben':'Bärengraben',
@@ -6117,6 +6126,7 @@ class ReitDevelopmentWalk(unittest.TestCase):
                 **dict.fromkeys(('WerdtNord','Glashof'),'Von-Werdt-Passage'),
                 **dict.fromkeys(('WalderRampe','WalderTheke'),'Chocolaterie Walder'),
                 **dict.fromkeys(('WerdtUhren','Panetteria'),'Spitalgasse · Backwaren'),
+                'Stadtmodell':'Kornhaus · Stadtmodell',
                 **dict.fromkeys(('MatteOben','MattePodest','MatteUnten'),'Mattentreppe'),
                 **dict.fromkeys(('KramWest','KramOst','KramVitrine'),'Kramgasse'),
                 **dict.fromkeys(('GerechtigkeitWest','GerechtigkeitOst','GerechtigkeitVitrine'),'Gerechtigkeitsgasse'),
