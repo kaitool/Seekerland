@@ -1,0 +1,150 @@
+    // Kocherpark, BRU 134. North is local -Y. Basin survey and its four
+    // terrain samples share the grading applied in BernPreview.
+    void KocherWeiher()
+    {
+        Frame(V(-146039,2241,0),V(-145039,2241,0));
+        const bool Draw=FApp::CanEverRender() && Host->GetNetMode()!=NM_DedicatedServer;
+        // Offset the coping in plan, retaining both pairs of stepped shoulders.
+        struct FEdgePoint { int X,Y,U,D; };
+        constexpr FEdgePoint Rim[]={
+            {-368,-132,-329,-117},{-274,-198,-255,-169},{-132,-283,-119,-250},
+            {9,-311,10,-276},{274,-274,230,-245},{264,-236,219,-201},
+            {340,-236,332,-201},{415,-198,392,-170},{472,-123,437,-111},
+            {472,-19,437,-30},{415,66,391,39},{340,104,301,85},{349,151,310,132},
+            {132,264,118,232},{9,311,4,275},{-264,283,-221,252},{-255,245,-211,210},
+            {-330,245,-320,210},{-425,189,-399,164},{-472,104,-436,97},
+            {-462,9,-428,22},{-415,-57,-392,-29},{-358,-85,-318,-66}
+        };
+        constexpr int Edges=UE_ARRAY_COUNT(Rim);
+        const V Up=V::UpVector,Level(0,0,2807.8);
+        for(int J=0;J<Edges;++J){
+            const FEdgePoint& P=Rim[J];
+            const FEdgePoint& Q=Rim[(J+1)%Edges];
+            const V A(P.X,P.Y,2814.8),B(Q.X,Q.Y,2814.8);
+            const V C(Q.U,Q.D,2814.8),D(P.U,P.D,2814.8);
+            const V N=(B-A)^Up;
+            Face(Slate,A,B,C,D,Up);
+            Face(Slate,A,B,B-34.*Up,A-34.*Up,N);
+            Face(Slate,D,C,C-11.*Up,D-11.*Up,-N);
+            const V U(P.U,P.D,0),W(Q.U,Q.D,0);
+            auto Fan=[&](int Id,double Z){
+                const V H=Z*Up;
+                Face(Id,H+U,H+W,H+W*.0001,H+U*.0001,Up);
+            };
+            Fan(Slate,2803.8);
+            if(!Draw)continue;
+            // Grey cut blocks, a bevel and recessed mortar beds at the joins.
+            const int Stones=FMath::Max(1,FMath::RoundToInt32(V::Dist(A,B)/74.));
+            const V Lip=.035*N.GetSafeNormal();
+            for(int K=0;K<Stones;++K){
+                const double T=(K+.005)/Stones,R=(K+.995)/Stones;
+                const V E=FMath::Lerp(A,B,T),F=FMath::Lerp(A,B,R);
+                const V G=FMath::Lerp(D,C,R),H=FMath::Lerp(D,C,T);
+                const V Rise=Up*(K%2?1.64:1.57);
+                const V L=.042*(H-E),M=.042*(G-F);
+                Face(GraniteBase,E+Lip,F+Lip,F+Lip+.64*Up,E+Lip+.64*Up,N);
+                Face(CutStone,E+Lip+.64*Up,F+Lip+.64*Up,F+Rise+M,E+Rise+L,N+Up*N.Size());
+                Face((J+K)%6?HonedLimestone:CutStone,E+Rise+L,F+Rise+M,G+Rise-M,H+Rise-L,Up);
+                Face(CutStone,H,G,G+Rise-M,H+Rise-L,Up*N.Size()-N);
+            }
+            Fan(DeepGlass,2807.25);
+            Fan(ShopPane,2807.8);
+            const V Wet=Level-Up*.25;
+            Face(Pine,Wet+U,Wet+W,Wet+W*.985,Wet+U*.985,Up);
+        }
+        const V Jet=Level+V(19,-9,0);
+        Block(19,-9,2857,17,17,57);
+        // Loose aluminium chairs. Their azimuths are independent of the basin.
+        auto Chair=[&](double X,double Y,double Z,double Degrees){
+            const double T=Degrees*PI/180.;
+            const V U(FMath::Cos(T),FMath::Sin(T),0),D=Up^U;
+            const V Base(X,Y,Z);
+            Block(X,Y,Z+21,22,21,23,U);
+            Block(X-23.*D.X,Y-23.*D.Y,Z+63,21,4,19,U);
+            if(!Draw)return;
+            auto P=[&](double A,double B,double H){return Base+A*U+B*D+H*Up;};
+            for(double S:{-1.,1.}){
+                const V L=P(22*S,-19,42),R=P(22*S,19,43);
+                Rod(Alloy,P(23*S,-25,-3.9),L,1.3,6);
+                Rod(Alloy,L,R,1.3,6);
+                Rod(Alloy,R,P(23*S,24,-3.9),1.3,6);
+                Rod(Alloy,L,P(20*S,-26,81),1.3,6);
+            }
+            // One pressed shell curling from the seat into the perforated back.
+            auto Band=[&](double L,double R,double B,double E,double H,double K){
+                const V A=P(L,B,H),F=P(R,B,H),G=P(R,E,K),I=P(L,E,K);
+                const V Normal=(G-A)^U;
+                Face(Alloy,A,F,G,I,Normal);
+                Face(Zinc,I,G,F,A,-Normal);
+            };
+            Band(-22,22,21,17,39,45);
+            Band(-22,22,17,-15,45,43);
+            Band(-22,22,-15,-20,43,49);
+            for(int J=0;J<4;++J){
+                const double B=-20.-1.5*J,H=49.+8.*J;
+                Band(-20,20,B,B-.9,H,H+4.8);
+                for(int I=-2;I<=2;++I){
+                    const double A=8.*I;
+                    Band(A-2.3,A+2.3,B-.9,B-1.5,H+4.8,H+8.);
+                }
+            }
+            Band(-20,20,-26,-26.5,81,83);
+        };
+        Chair(193,-456,2805.6,-80);
+        Chair(487,420,2796.7,-67);
+        Chair(569,365,2798,-8);
+        Chair(673,410,2798.1,49);
+        Chair(686,523,2795.7,124);
+        Chair(540,575,2795.7,202);
+        if(!Draw)return;
+        // Turned cast-iron shaft. Lobes of the bowl alternate with low spill points.
+        struct FSection {double Radius,Height;};
+        constexpr FSection Profile[]={
+            {20,-3},{20,4},{14,6},{15,10},{9,13},{7,27},{12,31},{12,34},
+            {7,38},{5,56},{11,62},{18,66},{29,70},{31,75},{28,76},{26,72},
+            {8,71},{5,85},{8,91},{6,96},{3,99},{2,109}
+        };
+        auto Radial=[](double T){return V(FMath::Cos(T),FMath::Sin(T),0);};
+        for(int K=0;K<24;++K){
+            auto Turn=[&](int I,int J){
+                const auto& F=Profile[I];
+                const bool Flute=I>=12 && I<=15 && J%2==0;
+                return Jet+Radial(J*PI/12.)*(F.Radius+(Flute?2.:0.))+Up*(F.Height-(Flute?2.9:0.));
+            };
+            for(int I=1;I<int(UE_ARRAY_COUNT(Profile));++I){
+                const V A=Turn(I-1,K),B=Turn(I-1,K+1),C=Turn(I,K+1),D=Turn(I,K);
+                Face(I==6 || I==14 || I==20?Bronze:Forged,A,B,C,D,(B-A)^(D-A));
+            }
+        }
+        Rod(ClearPane,Jet+108.*Up,Jet+145.*Up,1.35,7);
+        for(int I=0;I<6;++I){
+            const V U=Radial(I*PI/3.);
+            auto Stream=[&](double T){return Jet+U*(33.+6.*T)+Up*(72.7-73.*T*T);};
+            for(int J=0;J<4;++J)Rod(ClearPane,Stream(J*.25),Stream((J+1)*.25),.58-.065*J,5);
+            const V Splash=Jet+U*39.+Up*.42;
+            for(int J=0;J<10;++J){
+                const V A=Radial(.47*J+I),B=Radial(.47*(J+1)+I);
+                const double R=I%2?8.:11.;
+                Face(J%4?Glass:Zinc,Splash+R*A,Splash+R*B,Splash+(R+.73)*B,Splash+(R+.73)*A,Up);
+            }
+        }
+        // The solitary young tree and two informal shrub groups sit clear of the
+        // gravel fork. Reuse one SimpleWind mesh at varied scales and rotations.
+        const TCHAR* Hazel=TEXT("/Game/CommonHazel/Geometry/SimpleWind/SM_CommonHazel_Field_02.SM_CommonHazel_Field_02");
+        QuartierProp(Hazel,V(107,588,2791),320.,27.,257.);
+        const V Hedges[]={{3200,-240,2825},{3260,-155,2823},{3340,-251,2824},{3328,-396,2826},
+            {3260,1150,2834},{3308,1238,2831},{3354,1336,2826},{3420,1387,2823},{3507,1474,2819}};
+        int Index=0;
+        for(const V& Foot:Hedges){
+            QuartierProp(Hazel,Foot,130.+(Index*157)%57,137.*Index,Index<4?225.:182.);
+            ++Index;
+        }
+        const V Understory[]={{131,599,2792},{54,623,2793},{62,569,2792},{3125,-128,2827},{3214,-40,2824},{3370,-131,2824},{3441,-325,2826},
+            {3178,1229,2832},{3224,1315,2829},{3319,1440,2824},{3422,1525,2820},{3547,1575,2817},{3590,1424,2821}};
+        for(const V& Foot:Understory){
+            QuartierProp(Index%3?TEXT("/Game/PN_FoliageCollection/Meshes/groundPlantMesh/ground_05_04.ground_05_04"):
+                TEXT("/Game/PN_FoliageCollection/Meshes/groundPlantMesh/ground_08_02.ground_08_02"),
+                Foot,27.+(Index*19)%28,137.*Index,76.);
+            ++Index;
+        }
+    }

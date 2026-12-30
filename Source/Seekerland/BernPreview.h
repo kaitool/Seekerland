@@ -197,11 +197,15 @@ inline const FVector Seats[]={
     {32850,141300,497.5},{42100,136000,500.5},{-85129,14460,4580},{-185180,-13498,4329},
     {-61266.89,-10320.36,4221},{-61120.36,-10333.11,4221},{-62009.01,-10303.61,4227},{-61896.39,-10209.01,4227},
     {-61866.89,-9520.36,4221},{-61879.64,-9666.89,4221},{-61733.11,-9679.64,4221},{-61720.36,-9533.11,4221},
-    {60450,-2070,3267.6}
+    {60450,-2070,3267.6},
+    {-143820.53,5737.30,2865.88},
+    {-11252,33166,3081.4},{-12692,32544,3039.9}
 };
 inline double SeatFacing(int Seat){
     constexpr double TreeYaw[]={130.02864,40.02864,-94.97136,-4.97136,130.02864,-139.97136,-49.97136,40.02864};
-    static_assert(UE_ARRAY_COUNT(TreeYaw)+28==UE_ARRAY_COUNT(Seats));
+    static_assert(UE_ARRAY_COUNT(TreeYaw)+31==UE_ARRAY_COUNT(Seats));
+    if(Seat==37 || Seat==38)return 118.351;
+    if(Seat==36)return -87.28;
     if(Seat==35)return -165.96375653;
     if(Seat>=27 && Seat<35)return TreeYaw[Seat-27];
     if(Seat==26)return -114.29152;
@@ -806,7 +810,14 @@ struct FGrid
 #define SL_QUARTIER_TRIM
 #include "SLQuartiere.inl"
 #include "SLGurtenbahn.inl"
+#include "SLGrandPalais.inl"
 #undef SL_QUARTIER_TRIM
+            if((Foot==5707. && Site.X> -156050. && Site.X< -153150. && Site.Y> -46400. && Site.Y< -44300.) ||
+               (Foot==5901. && Site.X> -157050. && Site.X< -156520. && Site.Y> -44880. && Site.Y< -43390.))continue;
+            if(Site.Y>195298. && Site.Y<197430. && FMath::Abs(Site.X+36618.+.50468*(Site.Y-195301.))<8.)continue;
+            if(Site.X>-38465. && Site.X< -36613. && FMath::Abs(Site.Y-195301.-.515744*(Site.X+36618.))<8.)continue;
+            if(Foot==2582. && FMath::Abs(Site.X+144662.)<2. && FMath::Abs(Site.Y-5821.5)<2.)continue;
+            if((Foot==429. && ((FMath::Abs(Site.X-28585.)<2. && FMath::Abs(Site.Y-151856.5)<2.) || (FMath::Abs(Site.X-28990.5)<2. && FMath::Abs(Site.Y-151847.5)<2.))) || (Foot==403. && FMath::Abs(Site.X-28054.)<2. && FMath::Abs(Site.Y-151105.)<2.))continue;
             if(Foot==2717. && ((FMath::Abs(Site.X+9704.5)<2. && FMath::Abs(Site.Y-33951.5)<2.) ||
                (FMath::Abs(Site.X+10186.5)<2. && FMath::Abs(Site.Y-33577.)<2.)))continue;
             if(FMath::Abs(Foot-3645.)<2. && Site.X> -76558. && Site.X< -73594. &&
@@ -1527,7 +1538,18 @@ struct FGrid
     inline static const FVector WabKirch[]={
         {-32250,187960,0},{-27800,190830,0},{-20900,195310,0},{-14350,200050,0}};
     inline static const FVector WabDorf[]={
-        {-28150,182370,0},{-32250,187960,0},{-34100,192500,0},{-36300,197800,0}};
+        {-28150,182370,0},{-32250,187960,0},{-34100,192500,0},{-36300,197800,0},
+        {-36940,199121,0},{-37443,200440,0},{-37516,200609,0}};
+    // The missing section between the two approaches is the sloped bridge deck.
+    inline static const FVector ManiMatter[]={
+        {-39776,203982,0},{-39940,204075,0},{-40319,204457,0},{-41095,205233,0},
+        {-41811,206026,0},{-42341,206753,0}};
+    inline static const FVector WeissenWest[]={
+        {-180936,88545,0},{-182662,87325,0},{-183879,86442,0},{-185094,85555,0},
+        {-186746,84425,0},{-190121,82278,0},{-191816,81216,0}};
+    inline static const FVector WeissenOst[]={
+        {-180936,88545,0},{-180633,89064,0},{-180403,89530,0},{-179831,90320,0},
+        {-178601,91929,0},{-177040,93882,0}};
     inline static const FVector WabPath[]={
         {-20400,205200,0},{-19100,205200,0},{-18180,205290,0},{-17365,204900,0},{-16800,204150,0}};
     inline static const FVector WabWald[]={
@@ -1692,7 +1714,7 @@ struct FGrid
             for(const auto& Point:Points)Extent+=FVector2D(Point.X,Point.Y);
         }
         bool Near(double X,double Y,double Extra=0.) const {
-            const double D=Outer+Extra;
+            const double D=(Mode==34?1040.:Outer)+Extra;
             return X>=Extent.Min.X-D && Y>=Extent.Min.Y-D && X<=Extent.Max.X+D && Y<=Extent.Max.Y+D;
         }
         double Carriage(double Easting) const {
@@ -1714,7 +1736,10 @@ struct FGrid
             case 40:return 310.;
             case 37:return 341.;
             case 35:return 465.;
-            case 34:return 345.;
+            case 34:return Easting<=-178885.?580.:345.;
+            case 44:return 250.;
+            case 45:return Easting>=-182662.?625.:575.;
+            case 46:return 450.;
             case 29:return 455.;
             case 30:return 260.;
             default:return Outer;
@@ -1740,7 +1765,7 @@ struct FGrid
             {MonbijouTram,42,840},
             {WabTram,17,740},
             {WabKirch,18,450},
-            {WabDorf,19,450},
+            {WabDorf,19,450},{ManiMatter,44,500},
             {WabPath,20,120},
             {WabWald,21,395},
             {Suedbahnhof,40,545},{Weissenplatz,41,215},
@@ -1762,7 +1787,7 @@ struct FGrid
             {TierparkUfer,27,150},
             {EigerTram,28,660},
             {EigerWest,29,620},
-            {Schwarzenburg,34,490},
+            {Schwarzenburg,34,490},{WeissenWest,45,820},{WeissenOst,46,720},
             {Rosenweg,22,110},
             {Brueckenstrasse,30,390},
             {Aarstrasse,30,390},
@@ -1784,6 +1809,7 @@ struct FGrid
         return false;
     }
     static bool PaintCell(int32 X,int32 Y){
+        if(X==-151200 && (Y==-12600 || Y==0))return true;
         if(X==-100800 && (Y==100800 || Y==113400))return true;
         if(Y==-50400 && (X==-113400 || X==-100800))return true;
         if((X==-50400 || X==-37800) && (Y==113400 || Y==126000))return true;
@@ -1919,10 +1945,10 @@ struct FGrid
                 if(Mode==605 && (Hi< -66. || Lo>66. || R< -18. || L>Len+18.))continue;
                 if(Mode && (R< -520 || L>Len+520 || Hi< -1380 || Lo>1380)) continue;
                 if(Road){
-                    const double Margin=Road->Route.GetData()==MarziliUfer?48.:8.;
+                    const double Margin=Road->Route.GetData()==MarziliUfer?48.:Mode==34 && Start.X<=-177700.?558.:8.;
                     if(R< -120. || L>Len+120. || Hi< -Road->Outer-Margin || Lo>Road->Outer+Margin)continue;
                 }
-            auto Paint=[&](int Ink,double MinX,double MaxX,double MinY,double MaxY,double Slope=0.,double Tilt=0.){
+            auto Paint=[&](int Ink,double MinX,double MaxX,double MinY,double MaxY,double Slope=0.,double Tilt=0.,int Turf=0){
                 const bool Joined=Mode==1 || Mode==2 || Mode>=4;
                 const double Pad=Road?120.:Joined?490.:0.;
                 if(R<MinX-Pad || L>MaxX+Pad || Hi+Slope*(Slope<0.?L:R)<MinY || Lo+(Slope+Tilt)*(Slope+Tilt<0.?R:L)>MaxY) return;
@@ -1949,9 +1975,17 @@ struct FGrid
                 const double Levels[]={2.9,1.7,2.65,.78,1.63,1.55,1.10,1.70,.98,1.21,1.17,1.04,.78};
                 static_assert(UE_ARRAY_COUNT(Levels)==UE_ARRAY_COUNT(Marks));
                 // Side streets pass underneath the continuous tram surface at a junction.
-                const double Bias=Mode==3 && Ink==3?-.19:Mode==607?-.36:Mode==43?.41:Mode==40?-.29:Mode==41?.22:Mode==39?-.46:Mode==606?-.38:Mode==605?.39:(Mode>=91 && Mode<=97)?-.07-.027*(Mode-91):Mode==37?.58:Mode==36?-.17:Mode==35?.38:(Mode==32 || Mode==604)?-.31:(Mode==28 && Start.Y<9000.)?.32:Mode==31?.45:Mode==15 || Mode==17 || Mode==25 || Mode==28 || Mode==33?.64:Mode==18?.27:Mode==20 || Mode==22?-.26:Mode==13?.34:0.;
+                const double Bias=Mode==680?.10:Mode==681?.17:Mode==45 && Ink==3?-.16:Mode==46 && Ink==3?-.28:Mode==44?.13:Mode==3 && Ink==3?-.19:Mode==607?-.36:Mode==43?.41:Mode==40?-.29:Mode==41?.22:Mode==39?-.46:Mode==606?-.38:Mode==605?.39:(Mode>=91 && Mode<=97)?-.07-.027*(Mode-91):Mode==37?.58:Mode==36?-.17:Mode==35?.38:(Mode==32 || Mode==604)?-.31:(Mode==28 && Start.Y<9000.)?.32:Mode==31?.45:Mode==15 || Mode==17 || Mode==25 || Mode==28 || Mode==33?.64:Mode==18?.27:Mode==20 || Mode==22?-.26:Mode==13?.34:0.;
                 for(const auto& Q:Polygon){
                     Batch.Points.Add(BasePoint+Dir*Q.X+Across*Q.Y+FVector(0,0,Q.Z+Levels[Ink]+Bias));
+                    if(Ink==11){
+                        // Give the turf a dry shoulder at the stone edge. Two
+                        // short transition bands keep the centre of wide beds green.
+                        if(Turf){
+                            const double Edge=Turf==1?Q.Y+Slope*Q.X-MinY:Turf==2?MaxY-Q.Y-(Slope+Tilt)*Q.X:14.;
+                            Batch.Crossfall.Emplace(FMath::Lerp(.35,.94,FMath::Clamp(Edge/14.,0.,1.)),.21);
+                        }else Batch.Crossfall.Add(FVector2D(0.,-1.));
+                    }
                     if(Ink==3 || Ink==0 || Ink==5){
                         // Same left and right lines as Cut(). Store a signed offset,
                         // never abs(offset) at vertices: a triangle can span both lanes.
@@ -1968,6 +2002,90 @@ struct FGrid
             };
             if(Road){
                 const double W=Road->Carriage(Start.X);
+                if(Mode==44 || (Mode==19 && Start.Y>=197800.)){
+                    // The two approach streets stop at the bridge joints. Never
+                    // draw a continuation of the road on the track ballast.
+                    const double Edge=Mode==19?230.:W;
+                    Paint(3,0,Len,-Edge,Edge);
+                    for(double S:{-1.,1.}){
+                        const double C=S*Edge;
+                        if(S>0.)Paint(8,0,Len,C,Road->Outer);
+                        else Paint(8,0,Len,-Road->Outer,C);
+                        Paint(6,0,Len,C+S*8-8,C+S*8+8);
+                        for(double U=43.;U<Len-3.;U+=93.)
+                            Paint(1,U,U+1.8,C+S*8-8,C+S*8+8);
+                        Paint(7,0,Len,C-S*6-5,C-S*6+5);
+                    }
+                    if(Start.X==-41095.)for(int J=-3;J<=3;++J)
+                        Paint(0,468.,766.,66.*J-17,66.*J+17.);
+                    if(Start.X==-41811.)Paint(6,Len-154.,Len,-W,W);
+                    continue;
+                }
+                if(Mode==45 || Mode==46 || (Mode==34 && Start.X<=-177700.)){
+                    // Four non-orthogonal approaches. Leave the centre unmarked.
+                    // Paint in the individual approach frames, never using a square
+                    // decal over the change of grade in front of Restaurant Sueder.
+                    const bool NW=Mode==45,SE=Mode==46;
+                    const bool NE=Mode==34 && Start.X==-178885.;
+                    const bool SW=Mode==34 && Start.X==-181591.;
+                    const bool Taper=Mode==34 && Start.X==-177700.;
+                    const bool Middle=Mode==34 && Start.X==-180245.;
+                    const bool First=Start.X==-180936.;
+                    const double Left=NE?555.:SW?585.:Taper?345.:W;
+                    const double Right=NE?755.:SW?605.:Taper?345.:W;
+                    const double A=Taper?210./Len:NE?35./Len:0.;
+                    const double B=Taper?410./Len:NE?70./Len:0.;
+                    Paint(3,0,Len,-Left,Right,A,-A-B);
+                    if(Middle || (SE && First))continue;
+                    const double From=NW && First?916.:SW?312.:SE && Start.X==-180633.?372.:0.;
+                    const double Until=NE?Len-32.:Len;
+                    for(int Side:{-1,1}){
+                        const bool Plus=Side>0;
+                        const double Outer=NW?(Start.X<=-186746.?650.:First?820.:780.):
+                            SE?720.:Taper?490.:NE?(Plus?1040.:801.):814.;
+                        const double S=Plus?-B:A,C=Plus?Right:-Left;
+                        const double Pavement=Taper?(Plus?-550.:311.)/Len:0.;
+                        if(Plus)Paint(8,From,Until,C,Outer,S,Pavement-S);
+                        else Paint(8,From,Until,-Outer,C,Pavement,S-Pavement);
+                        Paint(6,From,Until,C+Side*9-9,C+Side*9+9,S);
+                        Paint(7,From,Until,C-Side*6-5,C-Side*6+5,S);
+                        for(double AlongU=From+82.;AlongU<Until-5.;AlongU+=93.)
+                            Paint(1,AlongU,AlongU+1.3,C+Side*9-9,C+Side*9+9,S);
+                    }
+                    const bool Zebra=NE || SW || (NW && First) || (SE && Start.X==-180403.);
+                    if(Zebra){
+                        const double StartU=NE?2240.:SW?700.:NW?1565.:215.;
+                        const double StopU=NE?2580.:SW?1070.:NW?1935.:585.;
+                        auto Crossing=[&](double LoY,double HiY,int N){
+                            const double Gap=(HiY-LoY)/N;
+                            for(int J0=0;J0<N;++J0){
+                                const double Y0=LoY+Gap*(J0+.5);
+                                Paint(0,StartU,StopU,Y0-Gap*.28,Y0+Gap*.28);
+                            }
+                        };
+                        const double Mid=NW?130.:SW?-25.:0.;
+                        Crossing(SE?-425.:NW?-548.:NE?-550.:-575.,Mid-(SE?97.:105.),SE?5:NW?8:6);
+                        Crossing(Mid+(SE?97.:105.),SE?425.:NW?570.:NE?550.:585.,SE?5:NW?5:6);
+                        // Stop bar on the inbound lane before the refuge.
+                        if(NE)Paint(5,1930,1962,-500,-98);
+                        else if(NW)Paint(5,232.,262.,245,576);
+                        else if(SW)Paint(5,1328,1358,86,555);
+                        else Paint(5,820,850,104,430);
+                    }
+                    if(NW && First){
+                        const double K=86./483.;
+                        for(double Sign:{-1.,1.})
+                            Paint(5,830,1313,125.-Sign*830.*K,135.-Sign*830.*K,-Sign*K);
+                        for(int J0=1;J0<=4;++J0){
+                            const double X0=838.+J0*91.,Half=K*(X0-830.)-6.;
+                            Paint(5,X0,X0+21.,130.-Half,130.+Half);
+                        }
+                    }else if(!Zebra && !First && (NW || (SE && Start.X>-180403.))){
+                        for(double U=112.;U<Len-110.;U+=482.)
+                            Paint(5,U,FMath::Min(U+246.,Len-2.),-6,6);
+                    }
+                    continue;
+                }
                 if(Mode==43){
                     // Brunnmattstrasse. Track centres 3.50 m apart, metre gauge.
                     Paint(3,0,Len,-W,W);
@@ -2224,7 +2342,18 @@ struct FGrid
                     if(Mode==35 && End.X==-175635. && Sign<0.)EndU=594.;
                     if(Mode==26 && Sign>0. && (Start.X==-175120.||Start.X==-175300.))continue;
                     if(Mode==26 && Sign>0. && Start.X==-175635.)Begin=164.;
-                    if(Outward>W)Paint(8,Begin,EndU,Sign<0.?-Outward:W,Sign<0.?-W:Outward);
+                    if(Mode==15 && Start.X==-13000. && Sign<0.){
+                        // Grand Palais: keep the tram kerb and a continuous walk
+                        // behind the tree bed. Turf and gravel share a wetness pass.
+                        Paint(8,0.,25.,-790.,-470.);
+                        Paint(8,25.,1940.,-790.,-634.);
+                        Paint(8,25.,1940.,-504.,-470.);
+                        Paint(8,1940.,Len,-790.,-470.);
+                        Paint(11,25.,1940.,-634.,-620.,0.,0.,1);
+                        Paint(11,25.,1940.,-620.,-518.,0.,0.,3);
+                        Paint(11,25.,1940.,-518.,-504.,0.,0.,2);
+                        for(double D:{-634.,-504.})Paint(6,25.,1940.,D-3.,D+3.);
+                    }else if(Outward>W)Paint(8,Begin,EndU,Sign<0.?-Outward:W,Sign<0.?-W:Outward);
                     const double G=Sign*(W-12.);
                     Paint(Mode==14?6:5,Begin,EndU,G-10,G+10);
                     Paint(1,Begin,EndU,G-1.5-Sign*12.,G+1.5-Sign*12.);
@@ -2261,6 +2390,25 @@ struct FGrid
                         Paint(7,0,Len,T-8,T+8);Paint(2,0,Len,T-3,T+3);
                     }
                 }
+                continue;
+            }
+            if(Mode==680 || Mode==681){
+                Paint(11,0.,Len,-96.,96.);
+                for(double D:{-100.,100.}){
+                    if(Mode==680 && D<0. && End.X==-143058.)Paint(7,0.,Len-135.,D-4.,D+4.);
+                    else if(Mode==680 && D<0. && Start.X==-143058.)Paint(7,117.,Len,D-4.,D+4.);
+                    else Paint(7,Mode==681 && Start.X==-143058.?98.:0.,Len,D-4.,D+4.);
+                }
+                continue;
+            }
+            if(Mode==679){
+                Paint(3,0,Len,-118,118);
+                Paint(8,0,Len,118,130);
+                Paint(8,0,Len,-130,-118);
+                Paint(8,1160,2550,-566,-130);
+                Paint(11,0,1020,130,150,0.,-.9);
+                Paint(11,1020,2680,130,1068);
+                Paint(11,2680,Len,130,1068.+2680.,0.,1.);
                 continue;
             }
             if(Mode==605){
@@ -2637,6 +2785,15 @@ struct FGrid
                 Segment(FVector(-101719,-42104,0),FVector(-99522,-44672,0),616);
             }
             Segment(FVector(-30680,119151,0),FVector(-38388,125908,0),617);
+            if(X==-151200 && Y==0)Segment(FVector(-142843,5353,0),FVector(-146479,5181,0),679);
+            if(X==-151200 && (Y==-12600 || Y==0)){
+                const FVector KocherGabel[]={{-145143,-542,0},{-144614,-268,0},{-144114,316,0},
+                    {-143747,911,0},{-143341,1741,0},{-143058,2666,0},{-143260,3383,0},
+                    {-143452,4279,0},{-143907,4905,0}};
+                const FVector KocherAst[]={{-143058,2666,0},{-142218,2760,0},{-141416,3109,0},{-140416,3760,0}};
+                Corridor(KocherGabel,680);
+                Corridor(KocherAst,681);
+            }
             if(X==-100800 && (Y==100800 || Y==113400)){
                 const FVector U=FVector(-692,-1519,0).GetSafeNormal2D();
                 const FVector RoadOrigin=FVector(-91077,114416,0)+(FVector::UpVector^U)*1018.;
@@ -2708,8 +2865,8 @@ struct FGrid
                     auto* Surface=Materials[0].Get();
                     const auto* Parent=Surface->GetMaterial();
                     if(Parent && Parent->GetFName()==FName(TEXT("M_BernUfer_V3"))){
-                        TArray<FVector2D> Track;
-                        Track.Init(FVector2D(0.,-1.),Layer.Points.Num());
+                        const auto& Track=Layer.Crossfall;
+                        check(Track.Num()==Layer.Points.Num());
                         for(const auto& Q:Layer.Points)Mapping.Emplace((Q.X+X)*.01,(Q.Y+Y)*.01);
                         Mesh->CreateMeshSection(Section,Layer.Points,Layer.Triangles,N,Mapping,Track,{},{},{},Frames,false);
                         Mesh->SetMaterial(Section,Surface);
@@ -2850,6 +3007,21 @@ struct FGrid
                 Normals.Emplace(V[3],V[4],V[5]);
                 if(S==0){
                     const double East=X+V[0], South=Y+V[1];
+                    if(East>=-146400. && East<=-145800. && South>=1800. && South<=2400.){
+                        // Four grid points underneath the level rim of the Kocherpark pool.
+                        P.Last().Z=FMath::Clamp(P.Last().Z,2790.,2804.);
+                        Normals.Last()=FVector(0,.023333,1).GetSafeNormal();
+                    }
+                    // Remove the three survey spikes on the north-west approach.
+                    // The tile edge has duplicated vertices. Use world coordinates
+                    // and area-weighted normals from both incident triangle fans.
+                    if(East==-183000. && South==88200. && V[2]==4699.f){
+                        P.Last().Z=4611.;Normals.Last()=FVector(.14438,-.07583,1).GetSafeNormal();
+                    }else if(East==-183200. && South==88200. && V[2]==4727.f){
+                        P.Last().Z=4655.;Normals.Last()=FVector(.30,-.17167,1).GetSafeNormal();
+                    }else if(East==-181800. && South==86400. && V[2]==4715.f){
+                        P.Last().Z=4617.;Normals.Last()=FVector(-.02083,.10667,1).GetSafeNormal();
+                    }
                     // Lower only the inner nodes of the 30 m skatepark patch.
                     // The outer 20 nodes stay exact on all four edges.
                     if(East>=-72600. && East<=-70800. && South>=94800. && South<=96600. && P.Last().Z>342.){
@@ -3247,6 +3419,8 @@ struct FGrid
 #define SL_QUARTIER_PORTAL
 #include "SLQuartiere.inl"
 #include "SLGurtenbahn.inl"
+#include "SLGrandPalais.inl"
+#include "SLWabernBLS.inl"
 #undef SL_QUARTIER_PORTAL
             // Weissenbuehl. The coarse ground samples cross both rail heads.
             // Replace just the four-sided footprint with the station's profiled base.

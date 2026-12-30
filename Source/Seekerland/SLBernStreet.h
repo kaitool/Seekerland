@@ -63,6 +63,16 @@ struct FBuilder
 #include "SLLanggasse.inl"
 #include "SLOstblick.inl"
 #include "SLKaWeDe.inl"
+#include "SLGrandPalais.inl"
+#include "SLKocherWeiher.inl"
+#include "SLRasterhof.inl"
+#include "SLHeitereFahne.inl"
+#include "SLKocherLaube.inl"
+#include "SLWabernBLS.inl"
+#include "SLWabernHaus.inl"
+#include "SLWeissenstein.inl"
+#include "SLCampingEichholz.inl"
+#include "SLAltenbergsteg.inl"
 #include "SLRestaurantKirchenfeld.inl"
 #include "SLGurtenbahn.inl"
 #include "SLSueder.inl"
@@ -14254,6 +14264,16 @@ inline void Build(AGameStateBase* Clock, UMaterialInterface* Paving)
         { FBuilder Eglise; Eglise.Share(B); Eglise.FranzoesischeKirche(); Eglise.Commit(StoneMat,Master,37500.f); }
         { FBuilder Ost; Ost.Share(B); Ost.Ostblick(); Ost.Commit(StoneMat,Master,18000.f); }
         { FBuilder Bad; Bad.Share(B); Bad.KaWeDe(); Bad.Commit(StoneMat,Master,22500.f); }
+        { FBuilder Zone; Zone.Share(B); Zone.GrandPalais(); Zone.Commit(StoneMat,Master,21500.f); }
+        { FBuilder Zone; Zone.Share(B); Zone.KocherWeiher(); Zone.Commit(StoneMat,Master,19500.f); }
+        { FBuilder Zone; Zone.Share(B); Zone.WildhainNord(); Zone.Commit(StoneMat,Master,34000.f); }
+        { FBuilder Zone; Zone.Share(B); Zone.HeitereFahne(); Zone.Commit(StoneMat,Master,17500.f); }
+        { FBuilder Zone; Zone.Share(B); Zone.KocherLaube(); Zone.Commit(StoneMat,Master,19000.f); }
+        { FBuilder Zone; Zone.Share(B); Zone.WabernBLS(); Zone.Commit(StoneMat,Master,35500.f); }
+        { FBuilder Zone; Zone.Share(B); Zone.WabernHaus(); Zone.Commit(StoneMat,Master,19500.f); }
+        { FBuilder Zone; Zone.Share(B); Zone.Weissenstein(); Zone.Commit(StoneMat,Master,18400.f); }
+        { FBuilder Zone; Zone.Share(B); Zone.CampingEichholz(); Zone.Commit(StoneMat,Master,23000.f); }
+        { FBuilder Zone; Zone.Share(B); Zone.Altenbergsteg(); Zone.Commit(StoneMat,Master,39000.f); }
         { FBuilder Zone; Zone.Share(B); Zone.RestaurantKirchenfeld(); Zone.Commit(StoneMat,Master,21500.f); }
         { FBuilder Zone; Zone.Share(B); Zone.Gurtenbahn(); Zone.Commit(StoneMat,Master,29000.f); }
         { FBuilder Zone; Zone.Share(B); Zone.Sueder(); Zone.Commit(StoneMat,Master,22000.f); }
