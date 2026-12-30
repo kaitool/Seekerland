@@ -406,7 +406,11 @@ struct FReitWalk
                     TEXT("WelleOben34"),TEXT("WellePerron34")})
                     for(const auto& View:Views)if(FCString::Strcmp(Name,View.Label)==0){Selected.Add(View);break;}
                 if(FParse::Param(FCommandLine::Get(),TEXT("SLFabPhotos"))){
-                    Selected.Add(FFrame{TEXT("Spitalgasse36"),{-76501,-14431,4330},{-76523,-15952,4860},84.f,180});
+                    Selected.Add(FFrame{TEXT("HofFruehstueck"),{-49545,10179,516},{-50154,9810,469},77.f,199});
+                    Selected.Add(FFrame{TEXT("MarktFenster"),{-53286,-16222,4320},{-52941,-17578,4850},85.f,187});
+                    Selected.Add(FFrame{TEXT("KramFenster"),{-25315,-16112,4110},{-25327,-14712,4670},85.f,24});
+                    Selected.Add(FFrame{TEXT("SpitalWest"),{-77381,-14315,4330},{-77702,-15678,4860},85.f,162});
+                    Selected.Add(FFrame{TEXT("Spitalgasse36"),{-76501,-14431,4330},{-76523,-15952,4860},84.f,175});
                     for(const TCHAR* Name:{TEXT("Kocherbrunnen"),TEXT("WandererEingang"),TEXT("WandererTheke"),TEXT("WandererInnen"),TEXT("WerdtPortal")})
                         for(const auto& View:Views)if(FCString::Strcmp(Name,View.Label)==0){Selected.Add(View);break;}
                 }

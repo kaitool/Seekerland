@@ -113,8 +113,24 @@ struct FBodyRoll
         return FTransform(Rotation,Centre-Rotation.RotateVector(Axis));
     }
 };
+using FWalkerHits=TArray<TWeakObjectPtr<AActor>,TInlineAllocator<8>>;
+struct FRunout
+{
+    int32 Index;
+    TWeakObjectPtr<ASLChaosCar> Solver;
+    TWeakObjectPtr<ASLRunner> Driver;
+    FWalkerHits Passed;
+    double Age=0.;
+};
 struct FSession
 {
+    TWeakObjectPtr<ASLChaosCar> Chaos;
+    TSharedPtr<FStreamableHandle> ChassisLoad;
+    bool RequestedChassis=false;
+    TArray<TWeakObjectPtr<UBoxComponent>> ChaosHulls;
+    TArray<FRunout> Runouts;
+    TArray<TPair<TWeakObjectPtr<ASLChaosCar>,FVector>,TInlineAllocator<2>> ChaosVelocities;
+    double Overturned=0.;
     TArray<FKerb> Kerbs;
     TArray<FVehicle> Vehicles;
     TArray<FTraffic> Traffic;
@@ -134,7 +150,7 @@ struct FSession
     double BankRate=0.;
     FVector BikeThrow=FVector::ZeroVector;
     FBodyRoll BodyRoll;
-    TArray<TWeakObjectPtr<AActor>,TInlineAllocator<8>> PassedWalkers;
+    FWalkerHits PassedWalkers;
     double ProbeAfter=0., ParkingView=0.;
     int BumperCm=INDEX_NONE;
     FObstacleNotice Obstacle;
@@ -156,6 +172,7 @@ struct FSession
         Parking.Reset();MovingCars.Reset();
         for(int32 I=0;I<Vehicles.Num();++I){
             if(I==Active)continue;
+            if(Runouts.ContainsByPredicate([I](const FRunout& R){return R.Index==I;}))continue;
             const auto& Car=Vehicles[I];
             if(Car.Occupied){MovingCars.Add(I);continue;}
             if(const auto* Actor=Car.Object.Get())
@@ -272,7 +289,8 @@ bool PedestrianCrossing(const FSession& S,const FVector& From,const FVector& To,
 // Clip relative movement in the vehicle's local frame at both ends of
 // each physics substep, so the nose and tail also sweep while turning.
 bool WalkerInLane(const FSession& S,const FVector& From,const FVector& To,
-                  const FVector& StartDir,const FVector& EndDir,const FVector& Half,double Seconds,AActor** HitWalker=nullptr)
+                  const FVector& StartDir,const FVector& EndDir,const FVector& Half,double Seconds,AActor** HitWalker=nullptr,
+                  const FWalkerHits* Rolling=nullptr)
 {
     const double X=Half.X+WalkerRadius,Y=Half.Y+WalkerRadius;
     const double Range=Half.Size2D()+WalkerRadius+FVector::Dist2D(From,To)+715.*Seconds+20.;
@@ -285,7 +303,7 @@ bool WalkerInLane(const FSession& S,const FVector& From,const FVector& To,
         auto Local=[](FVector Q,const FVector& F){
             return FVector(Q.X*F.X+Q.Y*F.Y,Q.Y*F.X-Q.X*F.Y,0.);
         };
-        if(HitWalker && S.PassedWalkers.Contains(Item.Body))continue;
+        if(HitWalker && (Rolling?Rolling->Contains(Item.Body):S.PassedWalkers.Contains(Item.Body)))continue;
         const FVector L=Local(Root-From,StartDir),R=Local(Root+Item.Velocity*Seconds-To,EndDir);
         const double Old=FMath::Max(FMath::Abs(L.X)-X,FMath::Abs(L.Y)-Y);
         if(Old<=0.){
@@ -404,7 +422,7 @@ FVehicle& Park(AActor* A,int I,const TArray<USceneComponent*>& Wheels,const FKer
     Hull->RegisterComponent();
     Car.Block=Hull;
     // Bicycles in close-packed stands are wheeled out before enabling a full footprint.
-    if(Site && !Car.Bike)Hull->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+    if(Site && !Car.Bike)Hull->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
     if(Bay){
         A->SetActorHiddenInGame(true);
         for(auto* Wheel:Wheels)Wheel->GetOwner()->SetActorHiddenInGame(true);
@@ -448,6 +466,8 @@ bool Touch(const FTraffic& T,const FVector& At,const FVector& Along,const FVecto
     }
     return true;
 }
+
+#include "SLChaosTraffic.inl"
 
 void Contact(FSession& S,ASLRunner* P,double Dt,double Now)
 {
@@ -504,6 +524,7 @@ void Contact(FSession& S,ASLRunner* P,double Dt,double Now)
         if(Passenger || !Sample || !T.Tracked || Now<S.NextHit || P->bSeated || P->bInRiver ||
            Delta.SizeSquared2D()<FMath::Square(65.*Span))continue;
         if(S.Active!=INDEX_NONE){
+            if(S.Chaos.IsValid() && T.Half.X>140.)continue;
             auto& RideCar=S.Vehicles[S.Active];
             auto* Mount=RideCar.Object.Get();
             if(!Mount || !Touch(T,Mount->GetActorLocation(),Mount->GetActorForwardVector().GetSafeNormal2D(),RideCar.Half,Motion-Delta))continue;
@@ -668,11 +689,15 @@ int Nearest(FSession& S,UWorld* W,ASLRunner* P)
     const double Now=W->GetTimeSeconds();
     const FVector Here=P->GetActorLocation();
     for(int I:S.Candidates(Here)){
-        if(I==S.Active)continue;
+        if(I==S.Active || S.Runouts.ContainsByPredicate([I](const FRunout& R){return R.Index==I;}))continue;
         auto& Car=S.Vehicles[I];
         AActor* A=Car.Object.Get();
         if(!A || !Car.Block.IsValid() || FVector::DistSquared2D(A->GetActorLocation(),Here)>FMath::Square(4700.))continue;
         if(Car.Ready && (A->IsHidden() || S.Active!=INDEX_NONE || FVector::DistSquared2D(A->GetActorLocation(),Here)>FMath::Square(1900.)))continue;
+        if(!Car.Bike && !S.RequestedChassis && UAssetManager::IsInitialized()){
+            S.RequestedChassis=true;
+            S.ChassisLoad=ASLChaosCar::Preload();
+        }
         if(!Car.Ready && Now<Car.RetryAt)continue;
         FCollisionQueryParams Q(NAME_None,false);
         Q.AddIgnoredActor(A);
@@ -695,7 +720,7 @@ int Nearest(FSession& S,UWorld* W,ASLRunner* P)
             A->SetActorLocationAndRotation(Point,Face);
             A->SetActorHiddenInGame(false);
             for(auto Wheel:Car.Wheels)if(Wheel.IsValid())Wheel->GetOwner()->SetActorHiddenInGame(false);
-            Car.Block->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+            Car.Block->SetCollisionEnabled(Car.Bike?ECollisionEnabled::QueryOnly:ECollisionEnabled::QueryAndPhysics);
             Car.Ready=true;
             UE_LOG(LogTemp,Display,TEXT("SL_RIDE ready=%d"),Car.BayIndex);
             if(S.Active!=INDEX_NONE)continue;
@@ -726,6 +751,9 @@ int Nearest(FSession& S,UWorld* W,ASLRunner* P)
     return Pick;
 }
 
+double StreetGrip(UWorld* W);
+#include "SLChaosRide.inl"
+
 void Leave(FSession& S,ASLRunner* P,APlayerController* PC,const FVector& At)
 {
     auto& Car=S.Vehicles[S.Active];
@@ -734,7 +762,7 @@ void Leave(FSession& S,ASLRunner* P,APlayerController* PC,const FVector& At)
         Stand.Roll=0.;
         Car.Object->SetActorRotation(Stand);
     }
-    if(Car.Block.IsValid())Car.Block->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+    StopCar(S,Car,true);
     P->SetActorLocationAndRotation(At,FRotator(0,P->GetActorRotation().Yaw,0),false,nullptr,ETeleportType::TeleportPhysics);
     if(auto* Pose=Cast<USLStrokeMesh>(P->GetMesh())){
         Pose->TravelPose=0; Pose->Blend=0.; Pose->Phase=0.;
@@ -801,7 +829,8 @@ void Exit(FSession& S,UWorld* W,ASLRunner* P,APlayerController* PC)
                               FVector(Rear,-Door,0),FVector(Rear,Door,0),
                               FVector(-Car.Half.X-Radius-30.,0,0),FVector(Car.Half.X+Radius+30.,0,0)}){
         FVector Ground;
-        if(!Floor(W,A->GetActorTransform().TransformPosition(Local),Q,Ground,48.))continue;
+        const double MaxDrop=S.Chaos.IsValid() && S.Overturned>2.4?145.:48.;
+        if(!Floor(W,A->GetActorTransform().TransformPosition(Local),Q,Ground,MaxDrop))continue;
         const FVector Landing=Ground+FVector(0,0,Half+6.);
         FHitResult Hit;
         if(W->SweepSingleByChannel(Hit,P->GetActorLocation()+FVector(0,0,12),Landing,FQuat::Identity,
@@ -1003,6 +1032,7 @@ void Enter(FSession& S,ASLRunner* P,APlayerController* PC)
         }
     }
     const bool Takeover=Car.Occupied;
+    const FVector EntryVelocity=Takeover?TrafficVelocity(S,Vehicle):FVector::ZeroVector;
     if(Takeover && !DisplaceDriver(S,Car,P,Vehicle,Query)){
         P->ClientNotice(TEXT("Kein Platz zum Aussteigen · andere Seite versuchen"));return;
     }
@@ -1039,6 +1069,7 @@ void Enter(FSession& S,ASLRunner* P,APlayerController* PC)
     P->Arm->SocketOffset=FVector::ZeroVector;
     P->Arm->bEnableCameraLag=false;
     Car.Block->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    StartCar(S,Car,Vehicle,EntryVelocity);
     Pose->DriverHipHeight=Car.Seat.Z;
     Pose->TravelPose=Car.Bike?1:2; Pose->Blend=1.;
     Node->SetAnimationAsset(Clip,true,1.f);
@@ -1071,6 +1102,7 @@ bool TrafficBrake(const FSession& S,const FVehicle& Car,const AActor* A,double D
     for(const auto& T:S.Traffic){
         auto* Other=T.Unit.Get();
         if(!T.Tracked || !Other || Other==A)continue;
+        if(S.Chaos.IsValid() && T.Half.X>140.)continue;
         const FVector Gap=Other->GetActorLocation()-Origin;
         if((Gap|Direction)<Car.Half.X*.45)continue;
         const FVector Closing=Direction*Speed-T.Velocity;
@@ -1354,11 +1386,13 @@ bool Update(ASLRunner* P,APlayerController* PC,UWorld* W)
         if(S.BodyRoll.Duration>0. && Last.Object.IsValid())Last.Object->SetActorTransform(S.BodyRoll.To);
         S.BodyRoll=FBodyRoll{};
         S.PassedWalkers.Reset();
-        if(Last.Block.IsValid())Last.Block->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+        StopCar(S,Last,false);
         S.Active=INDEX_NONE; S.Speed=S.Steer=0.; S.Pilot.Reset();
         S.ParkingDirty=true;
     }
     Contact(S,P,Dt,W->GetTimeSeconds());
+    UpdateChaosTraffic(S);
+    CoastCars(S,Dt);
     const int Candidate=Nearest(S,W,P);
     if(S.Active==INDEX_NONE){
         const bool CanBoard=!P->bPhone && !P->bMap && !P->bSeated && !P->bInRiver && !P->bIsCrouched &&
@@ -1372,18 +1406,18 @@ bool Update(ASLRunner* P,APlayerController* PC,UWorld* W)
     }else if(!S.Vehicles[S.Active].Object.IsValid()){
         Leave(S,P,PC,P->GetActorLocation()+FVector(0,0,8));
         return true;
-    }else if(S.BodyRoll.Duration>0.){
+    }else if(S.BodyRoll.Duration>0. || (S.Chaos.IsValid() && S.Chaos->Grounded<2)){
         // Hold exit requests until the grounded pose has been restored.
         if(Use)S.StopToExit=!S.StopToExit;
     }else if(!S.BikeThrow.IsNearlyZero()){
         const FVector Impulse=S.BikeThrow;
         S.BikeThrow=FVector::ZeroVector;
         if(JumpOff(S,W,P,PC,Impulse,true))return true;
-    }else if(Use && (S.StopToExit || FMath::Abs(S.Speed)>24.)){
+    }else if(Use && (S.StopToExit || FMath::Abs(S.Speed)>24. || (S.Chaos.IsValid() && S.Chaos->Velocity.Size2D()>24.))){
         const bool Jump=PadUse?PC->IsInputKeyDown(EKeys::Gamepad_RightShoulder):
             PC->IsInputKeyDown(EKeys::LeftShift) || PC->IsInputKeyDown(EKeys::RightShift);
         if(Jump && FMath::Abs(S.Speed)>=100.){
-            const FVector Motion=S.Vehicles[S.Active].Object->GetActorForwardVector()*S.Speed;
+            const FVector Motion=S.Chaos.IsValid()?S.Chaos->Velocity:S.Vehicles[S.Active].Object->GetActorForwardVector()*S.Speed;
             if(JumpOff(S,W,P,PC,Motion,false))return true;
             P->ClientNotice(TEXT("Kein Platz zum Abspringen"));
         }else S.StopToExit=!S.StopToExit;
@@ -1402,7 +1436,10 @@ bool Update(ASLRunner* P,APlayerController* PC,UWorld* W)
     }
     if(!Car.Bike && FMath::Abs(S.Speed)<1. && !Car.Ignited){
         const int Change=int(PC->WasInputKeyJustPressed(EKeys::PageUp))-int(PC->WasInputKeyJustPressed(EKeys::PageDown));
-        if(Change)Trim(Car,Car.Package+Change,P);
+        if(Change && (!S.Chaos.IsValid() || (S.Chaos->Grounded>=3 && S.Chaos->Velocity.Size()<12.))){
+            Trim(Car,Car.Package+Change,P);
+            if(S.Chaos.IsValid())WheelsVisible(Car,false);
+        }
     }
     const double SteerKeys=int(PC->IsInputKeyDown(EKeys::D))-int(PC->IsInputKeyDown(EKeys::A));
     const bool Forward=PC->IsInputKeyDown(EKeys::W),Reverse=PC->IsInputKeyDown(EKeys::S);
@@ -1437,7 +1474,10 @@ bool Update(ASLRunner* P,APlayerController* PC,UWorld* W)
     // single 60 Hz sample could otherwise skip 139 cm of sloped road.
     const int TravelSteps=int(FMath::CeilToInt(Dt*(FMath::Abs(S.Speed)+Car.Accel*Dt)/48.));
     const int Count=FMath::Max3(1,int(FMath::CeilToInt(Dt*60.)),TravelSteps);
-    if(S.BodyRoll.Duration>0.){
+    if(S.Chaos.IsValid()){
+        const bool Hand=PC->IsInputKeyDown(EKeys::LeftControl) || PC->IsInputKeyDown(EKeys::Gamepad_FaceButton_Left);
+        DriveCar(S,Car,P,Dt,Throttle,Turn,Grip,Brake,Hand);
+    }else if(S.BodyRoll.Duration>0.){
         auto& Roll=S.BodyRoll;
         Roll.Age+=Dt;
         if(Roll.Age>=Roll.Duration){
@@ -1448,13 +1488,16 @@ bool Update(ASLRunner* P,APlayerController* PC,UWorld* W)
         Step(S,Car,W,P,Dt/Count,Throttle,Turn,Brake,Grip);
         if(S.BodyRoll.Duration>0. || !S.BikeThrow.IsNearlyZero())break;
     }
-    P->WheelContact(A,Car.Bike?44.:Car.Axles*.5,Car.Bike?0.:Car.Half.Y*.78,S.Speed,Grip,S.Steer,Brake);
+    if(!S.Chaos.IsValid() || S.Chaos->Grounded>=2)
+        P->WheelContact(A,Car.Bike?44.:Car.Axles*.5,Car.Bike?0.:Car.Half.Y*.78,S.Speed,Grip,S.Steer,Brake,
+            S.Chaos.IsValid()?S.Chaos->Slip:-1.,
+            S.Chaos.IsValid() && S.Chaos->HasPatch?&S.Chaos->Patch:nullptr);
 
     const FRotator Face=A->GetActorRotation();
     const FRotator Yaw(0,Face.Yaw,0);
     // Follow the centre of mass instead of swinging the camera around the
     // moving tyre pivot. The seated mesh still rotates with the cabin.
-    const FVector Follow=S.BodyRoll.Duration>0.?A->GetActorTransform().TransformPosition(FVector(0,0,Car.Half.Z))-
+    const FVector Follow=S.BodyRoll.Duration>0. || S.Chaos.IsValid()?A->GetActorTransform().TransformPosition(FVector(0,0,Car.Half.Z))-
         FVector(0,0,Car.Half.Z):A->GetActorLocation();
     const FVector Base=Follow+FVector(0,0,P->GetCapsuleComponent()->GetScaledCapsuleHalfHeight()+3.);
     P->SetActorLocationAndRotation(Base,Yaw,false,nullptr,ETeleportType::TeleportPhysics);
@@ -1491,6 +1534,7 @@ bool Update(ASLRunner* P,APlayerController* PC,UWorld* W)
     // The rider capsule now matches the final bike location. Try the
     // normal checked landing once, so there is no surprise later exit.
     if(S.StopToExit && S.Speed==0. && S.BodyRoll.Duration<=0.){
+        if(S.Chaos.IsValid() && ((S.Chaos->Grounded<2 && S.Overturned<=2.4) || S.Chaos->Velocity.Size()>18.))return true;
         S.StopToExit=false;
         Exit(S,W,P,PC);
     }
@@ -1545,6 +1589,11 @@ FString Prompt(UWorld* W,bool& Driving)
             return FString::Printf(TEXT("%s  %s%.0f km/h · Blick zurück"),Car.ModelName,Mode,FMath::Abs(S.Speed)*.036);
         if(Car.Bike)return FString::Printf(TEXT("%s  %s%.0f km/h · %s"),Car.ModelName,Mode,
             FMath::Abs(S.Speed)*.036,BikeHint(S));
+        if(auto* Sim=S.Chaos.Get();Sim && !Parked){
+            const FString Gear=Sim->Gear<0?TEXT("R"):Sim->Gear==0?TEXT("N"):FString::Printf(TEXT("D%d"),Sim->Gear);
+            return FString::Printf(TEXT("%s  %.0f km/h · %s  %.0f U/min%s"),Car.ModelName,
+                Sim->Velocity.Size2D()*.036,*Gear,Sim->RPM,Sim->ABS?TEXT(" · ABS"):TEXT(""));
+        }
         if(Car.BayIndex==INDEX_NONE)return FString::Printf(TEXT("%s  %s%.0f km/h · %s"),Car.ModelName,Mode,
             FMath::Abs(S.Speed)*.036,Parked?TEXT("Enter/L3 Ausstieg"):TEXT("C/R3 Rückblick"));
         const FString Depot=DepotHint(Car);

@@ -244,10 +244,12 @@ void DistrictDrive(UWorld* W,AActor* Vehicle,int Index,const TArray<USceneCompon
     const double Seed=Path->Length*(Index>=22?.42:Index>=18?(Index<20?.17:.64):Index%6<2?.12:Bike?.41:.65);
     FVector Half=Bike?FVector(95,29,86):FVector(222,100,86);
     auto& RoadsNow=Ride::Session(W);
+    const int32 FleetSlot=Ride::TrafficVehicleIndex(RoadsNow,Vehicle);
     for(const auto& T:RoadsNow.Traffic)if(T.Unit.Get()==Vehicle){Half=T.Half;break;}
     TArray<TWeakObjectPtr<USceneComponent>> Rotors;
     for(auto* Wheel:Wheels)Rotors.Emplace(Wheel);
     auto Show=[Vehicle,Rotors](bool Visible){
+        if(!Visible && !Vehicle->IsHidden())Ride::RetireTrafficHull(Vehicle);
         if(Vehicle->IsHidden()==Visible)Vehicle->SetActorHiddenInGame(!Visible);
         for(const auto& Ref:Rotors)if(auto* Part=Ref.Get())if(auto* Hub=Part->GetOwner())
             if(Hub->IsHidden()==Visible)Hub->SetActorHiddenInGame(!Visible);
@@ -257,7 +259,7 @@ void DistrictDrive(UWorld* W,AActor* Vehicle,int Index,const TArray<USceneCompon
     // The caller retains this single handle for a driver change. The weak
     // delegate never owns the vehicle, rider or articulated wheel actors.
     W->GetTimerManager().SetTimer(Handle,FTimerDelegate::CreateWeakLambda(Vehicle,
-        [W,Vehicle,Path,Bike,Half,Show,Rotors=MoveTemp(Rotors),Rider=TWeakObjectPtr<USLStrokeMesh>(Body),
+        [W,Vehicle,Path,Bike,Half,Show,FleetSlot,Rotors=MoveTemp(Rotors),Rider=TWeakObjectPtr<USLStrokeMesh>(Body),
          Cruise,D=Seed,Speed=Cruise,Travel=0.,Last=W->GetTimeSeconds(),Delay=0.,Retry=0.]()mutable{
         const double Now=W->GetTimeSeconds();
         if(Now<Delay)return;
@@ -341,11 +343,13 @@ void DistrictDrive(UWorld* W,AActor* Vehicle,int Index,const TArray<USceneCompon
         if(Visible){
             if(Player && !Player->ActorHasTag(TEXT("SL.TramPassenger"))){
                 const bool Mounted=Player->ActorHasTag(TEXT("SLMounted"));
-                // A last-second crossing may fall inside the braking distance.
-                // Contact() resolves any remaining motion against the pawn.
-                Avoid(Player->GetActorLocation(),Mounted?260.:47.,Mounted?178.:52.,98.,!Bike && !Mounted);
+                // An unavoidable last-second crossing reaches Contact on foot
+                // or the physics solver in a car. Keep both cycle guards.
+                const bool LimitedBrake=(!Bike && !Mounted) ||
+                    (Fleet.Chaos.IsValid() && Ride::TrafficHullIndex(Fleet,Vehicle)!=INDEX_NONE);
+                Avoid(Player->GetActorLocation(),Mounted?260.:47.,Mounted?178.:52.,98.,LimitedBrake);
                 Avoid(Player->GetActorLocation()+Player->GetVelocity().GetClampedToMaxSize2D(880.)*.42,
-                      Mounted?260.:47.,Mounted?178.:52.,90.,!Bike && !Mounted);
+                      Mounted?260.:47.,Mounted?178.:52.,90.,LimitedBrake);
             }
             YieldToWalkers(Fleet,P,Heading,Half,Free);
             Free=ParkedAhead(W,P,Heading,Half.X,Half.Y,Free);
@@ -353,6 +357,7 @@ void DistrictDrive(UWorld* W,AActor* Vehicle,int Index,const TArray<USceneCompon
         const double Brake=Bike?232.:370.;
         const double Wanted=FMath::Min(Cruise,FMath::Sqrt(2.*Brake*FMath::Min(Free,FootGap)));
         Speed=FMath::FInterpConstantTo(Speed,Wanted,StepTime,Wanted<Speed?Brake:154.);
+        if(Ride::TrafficImpactHold(Fleet,FleetSlot,Now))Speed=0.;
         double Step=FMath::Min(Speed*StepTime,Free);
         if(Visible && Step>.001 && Ride::WalkerInLane(Fleet,P,Path->At(D+Step),Heading,
                 Path->Heading(D+Step,Bike).GetSafeNormal2D(),Half,StepTime)){

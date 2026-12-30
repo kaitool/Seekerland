@@ -217,6 +217,8 @@
     void KramStreetDress(double Anchor,int32 Style,double E)
     {
         if(!FApp::CanEverRender() || Host->GetNetMode()==NM_DedicatedServer)return;
+        // Add the western neighbour once, in the same culling group.
+        if(Anchor==-22596.)AltstadtFrontage(EGasse::KramWest);
         const auto [Cols,Pitch,M,Sill]=DressWindow(Style,E);
         LaubenRender(Style,E,Cols,Pitch);
         KramOutlet(int32(Anchor));

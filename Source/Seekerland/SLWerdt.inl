@@ -24,6 +24,7 @@
                 continue;
             }
 #elif defined(SL_QUARTIER_TRIM)
+#include "SLAltstadtFenster.inl"
             if(Site.X>-78600 && Site.X< -75900 && Site.Y>-27500 && Site.Y< -15700){
                 // West display of No. 36, from (-77101,-15820) to (-76703,-15914).
                 if(FVector::DistSquared2D(Site,FVector(-76902,-15867,0))<1.)continue;
@@ -74,6 +75,7 @@
                 Indices=MoveTemp(Passage);
             }
 #else
+#include "SLAltstadtFenster.inl"
     // The court is 21 cm below the shop. Carry the sill down to the
     // survey instead of leaving a vertical ledge between the folded doors.
     void WerdtSill(bool Draw){
@@ -530,6 +532,7 @@
         Box(CopperShade,0,Span,8,19,4368,4374);
         Letter(TEXT("SPITALGASSE    36     >"),V(344,10,4403),20.,DarkInk);
         Patina(TEXT("WaterStain_02"),V(20,8,4311),39,108,1,.36);
+        AltstadtFrontage(EGasse::SpitalWest);
     }
 
     // Spitalgasse 36. The measured wall spans -408.9 to 776.7 in the south
@@ -579,9 +582,10 @@
         // Pilasters cover the ends of the imported courses. No new blocking
         // faces or light components. The old opening still owns the collision.
         for(double X:{-371.,-2.,370.,739.}){
-            Box(WarmAshlar,X-35.,X+35.,2,46,4512,5660);
-            Box(CutStone,X-39.,X+39.,4,53,5642,5660);
-            Box(CutStone,X-39.,X+39.,4,53,4506,4530);
+            const double A=FMath::Max(L,X-39.),B=FMath::Min(R,X+39.);
+            Box(WarmAshlar,FMath::Max(L,X-37.),FMath::Min(R,X+37.),2,46,4512,5660);
+            Box(CutStone,A,B,4,53,5642,5660);
+            Box(CutStone,A,B,4,53,4506,4530);
         }
         Box(HonedLimestone,L,R,1,46,Band,5701);
         Box(CutStone,L,R,2,63,5701,5718);

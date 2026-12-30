@@ -41,9 +41,7 @@ class StreetAtmosphere(unittest.TestCase):
 
     def test_fab_runtime_paths_and_fire_lifetime(self):
         assets = set(re.findall(r'TEXT\("(/Game/[^".]+)"\)',source('SLFab.h')))
-        code = '\n'.join(source(name) for name in (
-            'SLFab.h','SLDriftEffects.inl','SLRide.inl','SLWerdt.inl','SLAutomotive.inl','SLKocherWeiher.inl','SLBahnhofhalle.inl',
-            'SLCafeWander.inl','SLBernStreet.h','SLDriveDynamics.inl','SLStepMotion.inl'))
+        code = '\n'.join(p.read_text() for p in SRC.iterdir() if p.suffix in ('.cpp','.h','.inl'))
         for p in assets:
             self.assertIn(p+'.'+p.rsplit('/',1)[1],code)
         dynamics = source('SLDriveDynamics.inl')

@@ -75,6 +75,25 @@ void ReitDressing()
     Group(TEXT("/Game/RestaurantScene/Meshes/SM_CoffeMug"),{{{-1666,-1889,76.1},-61,13},{{-1665,-2921,76.1},28,13},{{-1133,297,104.1},55,13}});
     Group(TEXT("/Game/RestaurantScene/Meshes/SM_Plate2"),{{{-1640,-1912,76.1},17,24},{{-1142,268,104.1},23,24}});
     Group(TEXT("/Game/RestaurantScene/Meshes/SM_PlantPot"),{{{-1516,-1034,1.2},12,51},{{-1513,-3186,1.2},-4,54}});
+    // Each return crate surrounds four of the bottles already standing on the
+    // bar. Their centres run along Y at 14 cm intervals, so turn the long side.
+    if(SLFab::Exists(FCafeKit::Crate)){
+        QuartierProp(FCafeKit::Crate,V(1219,87,104),21.6,90.,60.);
+        QuartierProp(FCafeKit::Crate,V(-1219,-133,104),21.6,90.,60.);
+    }
+    if(SLFab::Exists(FCafeKit::Glass)){
+        QuartierProp(FCafeKit::Glass,V(1113,89,104),9.,12.,9.);
+        QuartierProp(FCafeKit::Glass,V(1128,98,104),9.,37.,9.);
+        QuartierProp(FCafeKit::Glass,V(-1119,-136,104),9.,16.,9.);
+        QuartierProp(FCafeKit::Glass,V(-1649,-1362,76),8.,8.,8.);
+    }
+    if(SLFab::Exists(FCafeKit::Jug))QuartierProp(FCafeKit::Jug,V(1149,94,104),20.,-95.,19.);
+    // A few long fronds among the original planting, inside the timber edges.
+    if(SLFab::Exists(FCafeKit::Fern)){
+        QuartierProp(FCafeKit::Fern,V(-2401,-3092,51),49.,-37.,98.);
+        QuartierProp(FCafeKit::Fern,V(-2447,-2101,51),43.,24.,85.);
+        QuartierProp(FCafeKit::Fern,V(-2408,-1259,51),54.,11.,106.);
+    }
     // Small optional props off the walking lines. Footprint size is in cm.
     Group(TEXT("/Game/Seekerland/CityProps/SM_BrokenBollard"),{{{-2990,3516,1},9,39},{{-4220,3836,1},-28,39}});
     // Fit the concourse props directly to its own lower level, under the tracks.

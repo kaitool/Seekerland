@@ -41,6 +41,20 @@
                 if(CafePlanes[0]==2 && CafePlanes[1]==2)Indices=MoveTemp(CafeKept);
             }
 #else
+    // Shared tabletop assets for the station, park, Reithalle and Wanderer.
+    // These paths are inert unless the respective district requests the mesh.
+    struct FCafeKit {
+        static constexpr const TCHAR* Espresso=TEXT("/Game/TerrazzoCafeCounterStarter/Meshes/SM_TerrazzoCafeCounterStarter_EspressoDual.SM_TerrazzoCafeCounterStarter_EspressoDual");
+        static constexpr const TCHAR* Kettle=TEXT("/Game/TerrazzoCafeCounterStarter/Meshes/SM_TerrazzoCafeCounterStarter_GooseneckKtl.SM_TerrazzoCafeCounterStarter_GooseneckKtl");
+        static constexpr const TCHAR* Tarts=TEXT("/Game/TerrazzoCafeCounterStarter/Meshes/SM_TerrazzoCafeCounterStarter_TartPlatterSt.SM_TerrazzoCafeCounterStarter_TartPlatterSt");
+        static constexpr const TCHAR* Jug=TEXT("/Game/TerrazzoCafeCounterStarter/Meshes/SM_TerrazzoCafeCounterStarter_CarafePourSet.SM_TerrazzoCafeCounterStarter_CarafePourSet");
+        static constexpr const TCHAR* Fern=TEXT("/Game/ParisianStreet/Meshes/SM_Fern_clump_A.SM_Fern_clump_A");
+        static constexpr const TCHAR* Pot=TEXT("/Game/ParisianStreet/Meshes/SM_PlanterKit_Pot_A.SM_PlanterKit_Pot_A");
+        static constexpr const TCHAR* Crate=TEXT("/Game/ParisianStreet/Meshes/SM_BookKit_Milkcrate.SM_BookKit_Milkcrate");
+        static constexpr const TCHAR* Glass=TEXT("/Game/ParisianStreet/Meshes/SM_SeatingKit_GlassPicardie_A.SM_SeatingKit_GlassPicardie_A");
+        static constexpr const TCHAR* Paperback=TEXT("/Game/ParisianStreet/Meshes/SM_BookKit_Paperback_C.SM_BookKit_Paperback_C");
+        static constexpr const TCHAR* Atlas=TEXT("/Game/ParisianStreet/Meshes/SM_BookKit_Leather_A.SM_BookKit_Leather_A");
+    };
     // East side of the Wander stop. Surveyed wall and roof, visual reference
     // May 2024. Sliders, curtains, panel joints and the rail are reconstructed.
     void WanderOst(bool Fine)
@@ -358,7 +372,7 @@
         }
         Box(Alloy,638,741,-410,-407,3209,3212);
         for(int I=0;I<3;++I){
-            const V A(507+17*I,-407,3205);
+            const V A(661+19*I,-422,3209);
             Rod(I?Pine:Vermilion,A,A+V(0,0,11),6.,10);
             Rod(Linen,A+V(0,0,11),A+V(0,0,12),7.,14);
         }
@@ -409,6 +423,8 @@
         const TCHAR* Olive=TEXT("/Game/PatioGardenCafe8/Meshes/SM_A_05_Terracotta_Planter_Olive_Tree.SM_A_05_Terracotta_Planter_Olive_Tree");
         const TCHAR* Bistro=TEXT("/Game/PatioGardenCafe8/Meshes/SM_A_02_Round_Patio_Bistro_Table.SM_A_02_Round_Patio_Bistro_Table");
         const TCHAR* Saucer=TEXT("/Game/TerrazzoCafeCounterStarter/Meshes/SM_TerrazzoCafeCounterStarter_CupSaucerPair.SM_TerrazzoCafeCounterStarter_CupSaucerPair");
+        const TCHAR* BistroSeat=TEXT("/Game/PatioGardenCafe8/Meshes/SM_A_03_Woven_Cafe_Bistro_Chair.SM_A_03_Woven_Cafe_Bistro_Chair");
+        const bool HasBistroSeat=SLFab::Exists(BistroSeat);
         const bool HasOlive=SLFab::Exists(Olive);
         const bool HasSaucer=SLFab::Exists(Saucer);
         FBuilder Skin;Skin.Host=Host;
@@ -544,7 +560,8 @@
         Crate(V(647,-17,3045),4);Crate(V(733,-23,3039),5);Crate(V(810,-19,3035),6);
         Crate(V(686,-140,3108),7);Crate(V(790,-146,3108),8);
 
-        // Green folding furniture, individually placed on the sloping forecourt.
+        // Keep the original stepped positions. The canvas chairs face +Y in
+        // mesh space, with a backrest 19 cm behind the footprint centre.
         for(const V& P:{V(103,145,3068),V(196,211,3065)}){
             Rod(Pine,P+V(0,0,70),P+V(0,0,74),32.,20);
             for(double S:{-1.,1.})Rod(Graphite,P+V(-22*S,0,-5),P+V(22*S,0,71),1.5);
@@ -554,6 +571,10 @@
         for(const V& P:{V(45,130,3071),V(159,110,3066),V(97,211,3069),V(242,174,3063),V(214,267,3064)}){
             const bool First=P.X<166.;
             const V D=(V(First?103.:196.,First?145.:211.,P.Z)-P).GetSafeNormal2D(),Side(-D.Y,D.X,0),Up=V::UpVector;
+            if(HasBistroSeat){
+                QuartierProp(BistroSeat,P-V(0,0,2),79.,D.Rotation().Yaw-90.,42.);
+                continue;
+            }
             for(double S:{-1.,1.}){
                 const V BasePt=P+Side*S*18.;
                 Rod(Pine,BasePt-D*19.-Up*4.,BasePt+D*17.+Up*45.,1.7);
@@ -576,15 +597,41 @@
         Box(Chalk,22,552,-72,0,3340,3351);
         Box(AgedLime,372,770,-458,-394,3108,3199);
         Box(WalnutSeat,371,771,-459,-381,3199,3205);
+        Rod(WalnutSeat,V(371,-382.9,3202),V(771,-382.9,3202),2.5,16);
+        Rod(Brass,V(371,-381.3,3199),V(771,-381.3,3199),.85,7);
         Box(Chalk,72,162,-280,-201,3108,3183);
         Box(Chalk,396,596,-546,-542,3227,3328);
         Box(Graphite,401,591,-542,-540,3233,3323);
         Letter(TEXT("Kaffee   &   Kuchen"),V(496,-539,3302),16,FColor::White);
-        for(int I=0;I<4;++I)Box(Linen,428,517+I%3*17,-540,-539,3282-11*I,3284-11*I);
-        Rod(Brass,V(444,-413,3205),V(444,-413,3229),11.,18);
+        Box(Brass,426,566,-540,-539,3288,3289);
+        Letter(TEXT("Espresso     Milchkaffee"),V(496,-538.8,3276),10.,FColor(241,233,215));
+        Letter(TEXT("Minztee     Zitronenkuchen"),V(496,-538.8,3259),10.,FColor(241,233,215));
+
+        // Three work areas on the same slab. Florist to the left, coffee in
+        // the middle and ribbon spools on the cutting mat at the right end.
+        const TCHAR* Machine=FCafeKit::Espresso;
+        const TCHAR* Rack=TEXT("/Game/TerrazzoCafeCounterStarter/Meshes/SM_TerrazzoCafeCounterStarter_PourOverRack.SM_TerrazzoCafeCounterStarter_PourOverRack");
+        const TCHAR* Jug=FCafeKit::Jug;
+        const TCHAR* Kettle=FCafeKit::Kettle;
+        if(SLFab::Exists(Machine))QuartierProp(Machine,V(488,-420,3205),45.,0.,84.);
+        else {
+            // A small marble cake stand remains when only the original library is installed.
+            Rod(Brass,V(488,-420,3205),V(488,-420,3216),7.,14);
+            Rod(HonedLimestone,V(488,-420,3216),V(488,-420,3219),23.,24);
+            Rod(Oak,V(488,-420,3219),V(488,-420,3229),16.,24);
+            Rod(Canvas,V(488,-420,3229),V(488,-420,3231),16.,24);
+        }
+        if(SLFab::Exists(Rack))QuartierProp(Rack,V(567,-442,3205),30.,0.,56.);
+        if(SLFab::Exists(Jug))QuartierProp(Jug,V(550,-405,3205),19.,-17.,18.);
+        if(SLFab::Exists(Kettle))QuartierProp(Kettle,V(613,-432,3205),18.,-10.,25.);
+        Rod(Brass,V(408,-413,3205),V(408,-413,3229),11.,18);
+        Rod(Copper,V(408,-413,3227),V(408,-413,3230),11.6,18);
         for(int I=0;I<8;++I){
-            const V Tip=V(444,-413,3250+2*I)+V(19.*FMath::Cos(I*2.4),16.*FMath::Sin(I*2.4),0);
-            Rod(Myrtle,V(444,-413,3228),Tip,.72,4);
+            const V Tip=V(408,-413,3250+2*I)+V(19.*FMath::Cos(I*2.4),16.*FMath::Sin(I*2.4),0);
+            const V Stem(408,-413,3228),Mid=FMath::Lerp(Stem,Tip,.54);
+            Rod(Myrtle,Stem,Tip,.72,5);
+            const V Leaf(11.*FMath::Cos(I*2.4),9.*FMath::Sin(I*2.4),7.),Side(-Leaf.Y*.3,Leaf.X*.3,0);
+            Face(Thyme,Mid,Mid+Leaf*.5+Side,Mid+Leaf,Mid+Leaf*.48-Side,V::RightVector);
             for(int J=0;J<5;++J){
                 const V Petal(5.*FMath::Cos(J*1.257),5.*FMath::Sin(J*1.257),1.8),W(-Petal.Y*.38,Petal.X*.38,0);
                 Face(I%2?Canvas:Vermilion,Tip,Tip+Petal*.7+W,Tip+Petal,Tip+Petal*.7-W,V::UpVector);
@@ -593,12 +640,33 @@
         for(double X:{100.,243.,741.}){
             for(double Z:{3148.,3190.,3232.,3274.})Box(Chalk,X-62,X+62,-550,-518,Z,Z+4);
             for(double S:{-1.,1.})Box(Chalk,X+S*60-2,X+S*60+2,-550,-518,3108,3278);
-            QuartierProp(TEXT("/Game/RestaurantScene/Meshes/SM_PlantPot.SM_PlantPot"),V(X,-534,3236),34.,X,27.);
+            Box(Linen,X-55,X+55,-522,-520,3272,3274);
+            const TCHAR* Pot=FCafeKit::Pot;
+            const TCHAR* Fern=FCafeKit::Fern;
+            if(X==243. && SLFab::Exists(Pot) && SLFab::Exists(Fern)){
+                QuartierProp(Pot,V(X-30,-533,3236),18.,0.,23.);
+                QuartierProp(Fern,V(X-30,-532,3251),17.,0.,33.);
+            }else QuartierProp(TEXT("/Game/RestaurantScene/Meshes/SM_PlantPot.SM_PlantPot"),V(X,-534,3236),34.,X,27.);
         }
         WanderWorkshop();
+        // Florist's rolled kraft paper fits below the lowest drawer. The
+        // original shelf and floor remain usable with the optional set absent.
+        if(SLFab::Exists(FCafeKit::Crate)){
+            QuartierProp(FCafeKit::Crate,V(101,-534,3108),14.8,0.,41.);
+            for(int I=0;I<4;++I){
+                const V Foot(87.+I*9.,I%2?-539.:-530.,3111.);
+                const V Tip=Foot+V(.7*(I-1),0,26.+(I*7)%10);
+                Rod(I%2?WarmAshlar:Canvas,Foot,Tip,3.8,14);
+                Rod(Oak,Tip,Tip+V(0,0,.09),2.9,14);
+            }
+        }
+        if(SLFab::Exists(FCafeKit::Glass))
+            QuartierProp(FCafeKit::Glass,V(608,-401,3205),8.,24.,8.);
+        const TCHAR* Tarts=FCafeKit::Tarts;
+        if(SLFab::Exists(Tarts))QuartierProp(Tarts,V(269,-534,3236),6.,0.,44.);
         QuartierProp(TEXT("/Game/RestaurantScene/Meshes/SM_NewsPaper.SM_NewsPaper"),V(117,-245,3183),4.,-12.,44.);
-        if(HasSaucer)QuartierProp(Saucer,V(581,-418,3205),8.,32.,17.);
-        else QuartierProp(TEXT("/Game/RestaurantScene/Meshes/SM_CoffeMug.SM_CoffeMug"),V(581,-418,3205),11.,32.,14.);
+        if(HasSaucer)QuartierProp(Saucer,V(581,-403,3205),8.,32.,17.);
+        else QuartierProp(TEXT("/Game/RestaurantScene/Meshes/SM_CoffeMug.SM_CoffeMug"),V(581,-403,3205),11.,32.,14.);
         QuartierProp(TEXT("/Game/RestaurantScene/Meshes/SM_CeilingLamp.SM_CeilingLamp"),V(411,-218,3286),54.,0.,51.);
         Glow(V(411,-218,3290),810.f,421.f,3520.f,4100.f);
     }

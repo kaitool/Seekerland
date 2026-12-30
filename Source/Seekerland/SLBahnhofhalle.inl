@@ -156,30 +156,117 @@ void GalleryCeiling(){
 }
 
 // Shop coordinates, X across the counter, D towards the customer.
+// Each loaf shares vertices around its shoulder. Keep the scored crowns in the
+// same opaque sections as the counter so the 80+ loaves cost no extra draws.
 void BakeryLoaf(double X,double D,double H,int Seed,bool Front){
-    const double Width=Front?13.+Seed%5:15.+Seed%9;
-    const double Depth=Front?9.:8.+Seed%4,Height=Front?9.+Seed%5:12.+Seed%7;
-    const V Base(X,D,H),Up(0,0,Height);
-    const EFinish Crust=Seed%6==0?Oak:Seed%3==1?Terracotta:Lamella;
-    const int Steps=Front?12:8;
-    auto Edge=[&](int J){
-        const double T=2.*UE_DOUBLE_PI*J/Steps+Seed*.37;
-        return V(Width*FMath::Cos(T),Depth*FMath::Sin(T),0);
-    };
-    V A=Edge(0);
-    for(int J=0;J<Steps;++J){
-        const V B=Edge(J+1),N=A+B;
-        const V P=Base+Up*.39,Q=Base+Up*.84,T=Base+Up;
-        Face(Crust,Base+A*.87,Base+B*.87,P+B,P+A,N);
-        Face(Crust,P+A,P+B,Q+B*.74,Q+A*.74,N);
-        Face(Crust,Q+A*.74,Q+B*.74,T+B*.001,T+A*.001,V::UpVector);
-        A=B;
+    // One tart tray takes the place of the two middle rolls. At installations
+    // without the pastry kit, the pair remains on the original marble slab.
+    if(Front && FMath::Abs(X)<35.){
+        const TCHAR* Tarts=FCafeKit::Tarts;
+        if(SLFab::Exists(Tarts)){
+            if(X<0.)QuartierProp(Tarts,V(0,D,H),8.,-3.,51.);
+            return;
+        }
     }
-    // Flour in the diagonal scoring, only on the near trays.
-    if(Front)for(double Offset:{-.36,0.,.36}){
-        const V M=Base+Up*(1.008-FMath::Abs(Offset)*.21)+V(Width*Offset,0,0);
-        const V U(1.7,Depth*.45,0),W(1,0,0);
-        Face(Canvas,M-U-W,M-U+W,M+U+W-Up*.034,M+U-W-Up*.034,V::UpVector);
+    const int Row=Front?0:FMath::RoundToInt32((H-99.)/48.);
+    const int Kind=(int((X+530.)/(Front?130.:210.))+Row)%4;
+    const bool Pair=Kind==3,Long=Kind==1;
+    const double Turn=(Seed%5-2)*.061;
+    const V U(FMath::Cos(Turn),FMath::Sin(Turn),0),W(-U.Y,U.X,0),Up=V::UpVector;
+    const double Width=Pair?7.2:Long?(Front?17.:22.5):12.6+Seed%4;
+    const double Depth=Pair?7.:Long?7.5:10.+Seed%3;
+    const double Height=Pair?8.4:Long?10.:12.8+Seed%4;
+    const int Steps=Front?16:12;
+    // The underside rests flat on the board. Normals from the upper ellipsoid
+    // remain continuous at the shoulder and the pole, even on the long batards.
+    struct FSection {double Radius,Z,Lift;};
+    constexpr FSection Bands[]={{.79,0.,-.32},{1.,.23,0.},{.924,.525,.383},
+                                {.707,.775,.707},{.383,.941,.924}};
+    const int Last=int(UE_ARRAY_COUNT(Bands))-1;
+    for(int Piece=0;Piece<(Pair?2:1);++Piece){
+        const V Centre=V(X,D+(Seed%3-1)*1.6,H)+U*(Pair?(Piece?7.6:-7.6):0.);
+        const EFinish Crust=Kind==2?Oak:(Kind==0 && Seed%3==1)?WarmAshlar:WalnutSeat;
+        FBatch& Dough=Parts[Crust];
+        const int Start=Dough.P.Num();
+        auto Vertex=[&](V Local,V Normal){
+            const V P=Centre+Local;
+            V Tan=(U-Normal*(Normal|U)).GetSafeNormal();
+            if(Tan.IsNearlyZero())Tan=W;
+            Dough.P.Add(At(P));
+            Dough.N.Add(Axis(Normal));
+            Dough.T.Emplace(Axis(Tan),false);
+            Dough.UV.Emplace((P.X+.24*P.Z)*.013,(P.Y+.31*P.Z)*.013);
+        };
+        for(int J=0;J<Steps;++J){
+            const double T=2.*UE_DOUBLE_PI*J/Steps;
+            const double C=FMath::Cos(T),S=FMath::Sin(T);
+            const V Rim=(U*Width*C+W*Depth*S)*(1.+.018*FMath::Sin(3.*T+Seed));
+            for(const auto& Band:Bands){
+                const V N=(U*C/Width+W*S/Depth)*Band.Radius+Up*(Band.Lift/(.77*Height));
+                Vertex(Rim*Band.Radius+Up*(Band.Z*Height),N.GetSafeNormal());
+            }
+        }
+        const int Crown=Dough.P.Num();
+        Vertex(Up*Height,Up);
+        for(int J=0;J<Steps;++J){
+            const int A=Start+J*(Last+1),B=Start+((J+1)%Steps)*(Last+1);
+            for(int K=0;K<Last;++K)
+                Dough.I.Append({A+K,A+K+1,B+K+1,A+K,B+K+1,B+K});
+            Dough.I.Append({A+Last,Crown,B+Last});
+        }
+        // Tapered, diagonal crumb openings follow the crown towards the glass.
+        const int Cuts=Pair?1:Long?3:2;
+        for(int K=0;K<Cuts;++K){
+            auto Score=[&](int J,double Edge){
+                const double T=J*.25;
+                const double A=.48*(K-.5*(Cuts-1))+.31*(T-.5)+Edge*(.004+.068*FMath::Sin(T*UE_DOUBLE_PI));
+                const double B=.82-1.22*T;
+                const double Z=.23+.77*FMath::Sqrt(FMath::Max(.01,1.-A*A-B*B));
+                return Centre+U*(Width*A)+W*(Depth*B)+Up*(Height*Z);
+            };
+            for(int J=0;J<4;++J)
+                Face(Lime,Score(J,-1),Score(J,1),Score(J+1,1),Score(J+1,-1),Up);
+        }
+    }
+}
+
+// Bound wicker and upright Parisettes break the long horizontal shelf lines.
+void BakeryBasket(V Foot){
+    const V Up=V::UpVector;
+    auto Rim=[](int J){
+        const double T=2.*UE_DOUBLE_PI*J/20.;
+        return V(FMath::Cos(T),FMath::Sin(T),0);
+    };
+    for(int J=0;J<20;++J){
+        const V A=Rim(J),B=Rim(J+1);
+        const V P=Foot+A*15.,Q=Foot+B*15.;
+        const V R=Foot+B*20.+Up*26.,S=Foot+A*20.+Up*26.;
+        Face(J%2?Oak:WalnutSeat,P,Q,R,S,A+B);
+        Face(Oak,S,R,Q,P,-A-B);
+        for(double T:{.09,.77,1.})Rod(WarmAshlar,FMath::Lerp(P,S,T),FMath::Lerp(Q,R,T),.82,5);
+        Face(Oak,Foot+A*19.+Up*22.,Foot+B*19.+Up*22.,Foot+B*.001+Up*22.,Foot+A*.001+Up*22.,Up);
+    }
+    for(int K=0;K<5;++K){
+        const V Away=Rim(4*K+1);
+        const V Start=Foot+Away*8.+Up*16.;
+        const V End=Foot+V(17.*Away.X,13.*Away.Y,57.+(K*11)%19);
+        const V N=(End-Start).GetSafeNormal(),U=(V::RightVector^N).GetSafeNormal(),F=N^U;
+        auto Edge=[&](double T){return F*FMath::Cos(T)+U*FMath::Sin(T);};
+        const int Crust=K%2?WalnutSeat:WarmAshlar;
+        Rod(Crust,Start,End,4.25,10);
+        for(int J=0;J<10;++J){
+            const V A=Edge(UE_DOUBLE_PI*J*.2),B=Edge(UE_DOUBLE_PI*(J+1)*.2);
+            const V Q=End+N*2.9,T=End+N*4.3;
+            Face(Crust,End+A*4.25,End+B*4.25,Q+B*3.,Q+A*3.,A+B+N);
+            Face(Crust,Q+A*3.,Q+B*3.,T+B*.001,T+A*.001,N);
+        }
+        for(int J=0;J<3;++J){
+            const V C=End-N*(6.+J*9.);
+            const V A=C+Edge(-.61)*4.25-N*2.7,B=C+Edge(.61)*4.25+N*2.7;
+            const V M=C+F*4.32;
+            Face(Lime,A,M-N*.84,M+N*.84,A+N*.1,F);
+            Face(Lime,M-N*.84,B,B+N*.1,M+N*.84,F);
+        }
     }
 }
 
@@ -203,7 +290,14 @@ void BakeryDisplay(){
     // and all the pastries behind the glazing at y = 378.
     const TCHAR* Dome=TEXT("/Game/TerrazzoCafeCounterStarter/Meshes/SM_TerrazzoCafeCounterStarter_CakeDomeStnd.SM_TerrazzoCafeCounterStarter_CakeDomeStnd");
     const TCHAR* Tray=TEXT("/Game/TerrazzoCafeCounterStarter/Meshes/SM_TerrazzoCafeCounterStarter_CroissantTray.SM_TerrazzoCafeCounterStarter_CroissantTray");
-    const TCHAR* Kettle=TEXT("/Game/TerrazzoCafeCounterStarter/Meshes/SM_TerrazzoCafeCounterStarter_GooseneckKtl.SM_TerrazzoCafeCounterStarter_GooseneckKtl");
+    const TCHAR* Kettle=FCafeKit::Kettle;
+    BakeryBasket(V(-439,351,110));
+    const TCHAR* Flowerpot=FCafeKit::Pot;
+    const TCHAR* Fern=FCafeKit::Fern;
+    if(SLFab::Exists(Flowerpot) && SLFab::Exists(Fern)){
+        QuartierProp(Flowerpot,V(450,351,110),27.,0.,34.);
+        QuartierProp(Fern,V(450,351,133),24.,0.,48.);
+    }
     if(SLFab::Exists(Dome)){
         QuartierProp(Dome,V(-245,351,110),31.,12.,33.);
         QuartierProp(Dome,V(346,350,110),35.,-8.,37.);
@@ -216,6 +310,16 @@ void BakeryDisplay(){
         BakeryLoaf(279,350,110,5,true);
     }
     if(SLFab::Exists(Kettle))QuartierProp(Kettle,V(464,119,96),20.,-23.,28.);
+    const TCHAR* Espresso=FCafeKit::Espresso;
+    if(SLFab::Exists(Espresso)){
+        QuartierProp(Espresso,V(366,117,96),49.,0.,92.);
+        const TCHAR* Mug=TEXT("/Game/TerrazzoCafeCounterStarter/Meshes/SM_TerrazzoCafeCounterStarter_MugStoneware.SM_TerrazzoCafeCounterStarter_MugStoneware");
+        if(SLFab::Exists(Mug)){
+            QuartierProp(Mug,V(427,132,96),11.,-23.,14.);
+            QuartierProp(Mug,V(299,124,96),10.,34.,13.);
+        }
+        return;
+    }
 
     // Two group heads, brass gauges, cup rack and drip tray. Keep entirely
     // inside the existing counter footprint so the customer can browse.
@@ -244,6 +348,23 @@ void KioskPress(){
     // A sloping news rack. Single faces for printed details instead of a
     // component or a whole solid per stripe. One seed per title, not per row.
     constexpr EFinish Covers[]={RailShade,Oxblood,Canvas,Vermilion,Pine,Chalk,DeepGlass,Copper};
+    // Low piles of pocket books on the existing counters, clear of the tills.
+    const TCHAR* Novel=FCafeKit::Paperback;
+    const TCHAR* Atlas=FCafeKit::Atlas;
+    const bool HasNovel=SLFab::Exists(Novel),HasAtlas=SLFab::Exists(Atlas);
+    for(int K=0;K<4;++K){
+        const double X=K<2?-260.-K*35.:413.+(K-2)*36.;
+        const double D=324.+(K%3)*7.;
+        const int Books=4+(K*3)%5;
+        for(int J=0;J<Books;++J){
+            const double Z=113.+J*3.2,U=X+FMath::Sin(double(J+K));
+            Box(Canvas,U-10,U+10,D-14,D+14,Z,Z+2.8);
+            Box(Covers[(J*3+K)%8],U-10.4,U+10.4,D-14.2,D+14.2,Z+2.8,Z+3.2);
+        }
+        const V Top(X,D,113.+Books*3.2);
+        if(K%2 && HasNovel)QuartierProp(Novel,Top,3.4,8.,28.);
+        if(!(K%2) && HasAtlas)QuartierProp(Atlas,Top,4.8,-9.,28.);
+    }
     Box(Graphite,-530,530,20,25,34,269);
     for(int Row=0;Row<4;++Row){
         const double Z=57.+Row*49.;
@@ -251,7 +372,7 @@ void KioskPress(){
         Box(Honey,-509,509,79,86,Z-8,Z-6);
         Box(Alloy,-520,520,88,91,Z,Z+4);
         for(int J=0;J<22;++J){
-            const int Seed=J*13+Row*7+J*Row;
+            const int Seed=J*13+Row*7+(J*17+Row*23)%11;
             if(Seed%23==17)continue;
             const double X=-485.+J*46.,H=35.+Seed%8;
             const EFinish Cover=Covers[Seed%8],Ink=(Cover==Canvas || Cover==Chalk)?Graphite:Canvas;
@@ -263,7 +384,8 @@ void KioskPress(){
             Print(Ink,-17,Seed%2?8:17,H-8,H-3,.5);
             Print(Covers[(Seed+3)%8],-17,Seed%3?4:17,9,H-11,.5);
             Print(Ink,-17,Seed%2?4:12,5,7,.5);
-            if(Seed%3)Print(Ink,7,16,13,17,.5);
+            if(Seed%3)for(int I=0;I<4;++I)Print(Ink,6,15-I%2*3,10+3*I,11+3*I,.61);
+            else Print(Covers[(Seed+5)%8],-11,11,12,H-14,.63);
         }
     }
 }

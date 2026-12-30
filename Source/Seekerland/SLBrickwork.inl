@@ -1,5 +1,5 @@
 // Low freestanding construction walls in the Schützenmatte yard. A solid
-// wall is one query box. Only a real vehicle strike creates rigid bodies.
+// wall is one solid box. Only a real vehicle strike creates rigid bodies.
 static AActor* MasonryPiece(UWorld* W,FVector At,FRotator Facing,FVector Half,bool Intact)
 {
     auto* Master=FindObject<UMaterialInterface>(nullptr,TEXT("/Engine/TemplateResources/M_Template_Master.M_Template_Master"));
@@ -10,7 +10,7 @@ static AActor* MasonryPiece(UWorld* W,FVector At,FRotator Facing,FVector Half,bo
     Hull->InitBoxExtent(Half);Hull->SetMobility(EComponentMobility::Movable);
     Hull->SetGenerateOverlapEvents(false);
     Hull->SetCollisionProfileName(Intact?TEXT("BlockAllDynamic"):TEXT("PhysicsActor"));
-    Hull->SetCollisionEnabled(Intact?ECollisionEnabled::QueryOnly:ECollisionEnabled::QueryAndPhysics);
+    Hull->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
     Hull->SetCanEverAffectNavigation(false);
     Hull->RegisterComponent();
     SLBernStreet::FBuilder Wall;

@@ -6,7 +6,7 @@ public class Seekerland : ModuleRules
     {
         PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
         PublicDependencyModuleNames.AddRange(new[] {
-            "Core", "CoreUObject", "Engine", "InputCore", "ProceduralMeshComponent"
+            "Core", "CoreUObject", "Engine", "PhysicsCore", "ChaosVehicles", "InputCore", "ProceduralMeshComponent"
         });
         PrivateDependencyModuleNames.AddRange(new[] { "RenderCore", "RHI", "ImageCore", "Niagara" });
         if (target.Type == TargetType.Editor && target.Platform == UnrealTargetPlatform.Mac)

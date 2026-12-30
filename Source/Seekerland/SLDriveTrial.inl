@@ -12,7 +12,9 @@ static void DriveTrial(ASLRunner* P,APlayerController* PC,UWorld* World)
         int Case=0,Index=INDEX_NONE,Attempts=0,Passed=0,Image=0;
         double Since=0.,Peak=0.;
         FVector Origin=FVector::ZeroVector;
-        bool Steering=false;
+        bool Steering=false,Ground=false,Rotated=false;
+        double MaxRPM=0.,Spring=0.;
+        int32 MaxGear=0;
     };
     static FTrial Test;
     if(Test.Owner.Get()!=P){Test=FTrial{};Test.Owner=P;}
@@ -37,6 +39,7 @@ static void DriveTrial(ASLRunner* P,APlayerController* PC,UWorld* World)
             Change(EStage::Done);
         }else{
             Test.Attempts=0;Test.Peak=0.;Test.Index=INDEX_NONE;
+            Test.Ground=Test.Rotated=false;Test.MaxGear=0;Test.MaxRPM=Test.Spring=0.;
             Change(EStage::Select);
         }
     };
@@ -98,6 +101,14 @@ static void DriveTrial(ASLRunner* P,APlayerController* PC,UWorld* World)
         Change(EStage::Drive);break;
     case EStage::Drive:{
         Test.Peak=FMath::Max(Test.Peak,FMath::Abs(S.Speed)*.036);
+        if(!Bike && S.Chaos.IsValid()){
+            auto& Sim=*S.Chaos.Get();
+            Test.MaxRPM=FMath::Max(Test.MaxRPM,Sim.RPM);
+            Test.MaxGear=FMath::Max(Test.MaxGear,Sim.Gear);
+            Test.Ground|=Sim.Grounded>=3;
+            Test.Rotated|=FMath::Abs(Sim.Steering)>.01;
+            Test.Spring=FMath::Max(Test.Spring,Sim.Travel);
+        }
         const bool Steer=Age>1.12 && Age<1.25;
         if(Test.Steering!=Steer){Key(EKeys::A,Steer);Test.Steering=Steer;}
         if(Age<(Moving?5.8:3.4))return;
@@ -123,9 +134,13 @@ static void DriveTrial(ASLRunner* P,APlayerController* PC,UWorld* World)
         const bool FullPace=!Bike || !Moving || Test.Peak>=32.85;
         const bool Released=S.Vehicles.IsValidIndex(Test.Index) && !S.Vehicles[Test.Index].Occupied &&
             !World->GetTimerManager().IsTimerActive(S.Vehicles[Test.Index].LaneTimer);
-        Result(!Off?TEXT("exit"):!Drove?TEXT("distance"):!Limit?TEXT("speed"):
+        const bool Physical=Bike || (Test.Ground && Test.Rotated && Test.MaxRPM>1100. &&
+            Test.Spring>.01 && Test.MaxGear>0 && !S.Chaos.IsValid());
+        if(!Bike)UE_LOG(LogTemp,Display,TEXT("SL_CHAOS_TRIAL case=%d ground=%d steering=%d rpm=%.0f gear=%d spring=%.2f"),
+            Test.Case,int(Test.Ground),int(Test.Rotated),Test.MaxRPM,Test.MaxGear,Test.Spring);
+        Result(!Physical?TEXT("chaos"):!Off?TEXT("exit"):!Drove?TEXT("distance"):!Limit?TEXT("speed"):
             !FullPace?TEXT("W-only-pace"):!Released?TEXT("driver"):TEXT("ok"),
-            Off && Drove && Limit && FullPace && Released);
+            Off && Drove && Limit && FullPace && Released && Physical);
         break;
     }
     default:break;

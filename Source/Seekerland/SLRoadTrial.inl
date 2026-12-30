@@ -11,7 +11,7 @@ static void RoadTrial(ASLRunner* P,APlayerController* PC,UWorld* W)
         double Start=0.,Since=0.;
         bool Broke=false,Fire=false,Air=false,Shot=false,Extinguished=false;
         bool Inverted=false,Landed=false;
-        FVector Landing=FVector::ZeroVector;
+        bool Recovered=false;
     };
     static FRun Run;
     static const bool BikeOnly=FParse::Param(FCommandLine::Get(),TEXT("SLBikeFallTrial"));
@@ -28,7 +28,7 @@ static void RoadTrial(ASLRunner* P,APlayerController* PC,UWorld* W)
             Run.Stage=-1;return;
         }
         if(RollOnly){
-            const bool Passed=Run.Inverted && Run.Landed && Run.Shot;
+            const bool Passed=Run.Inverted && Run.Landed && Run.Shot && !Run.Recovered;
             UE_LOG(LogTemp,Display,TEXT("SL_ROLL_TRIAL done result=%s inverted=%d landed=%d stage=%d"),
                 Passed?TEXT("PASS"):TEXT("FAIL"),int(Run.Inverted),int(Run.Landed),Run.Stage);
             Run.Stage=-1;return;
@@ -70,17 +70,18 @@ static void RoadTrial(ASLRunner* P,APlayerController* PC,UWorld* W)
         S.Nearby=Run.Vehicle;Enter(S,P,PC);
         if(S.Active!=Run.Vehicle){End();return;}
         if(BikeOnly){S.Speed=907.;Change(10);return;}
+        if(!S.Chaos.IsValid()){End();return;}
         if(RollOnly){
             // A fixed obstruction, angled to catch the front right corner.
-            // Only the approach is prescribed. Step has to detect the strike,
+            // Only the approach is prescribed. Chaos must detect the strike,
             // calculate the impulse and find a free landing by itself.
             const FRotator Slant=Face+FRotator(0.,45.,0.);
             const FVector Corner=Point+Face.RotateVector(FVector(438.+V.Half.X,V.Half.Y,48.));
             Wall->Tags.Remove(TEXT("SL.LooseBrick"));
             Wall->SetActorLocationAndRotation(Corner+Slant.Vector()*15.,Slant);
-            S.Speed=3670.;Change(8);return;
+            S.Speed=3670.;S.Chaos->SeedVelocity(Face.Vector()*S.Speed);Change(8);return;
         }
-        S.Speed=1480.;Change(2);return;
+        S.Speed=1480.;S.Chaos->SeedVelocity(Face.Vector()*S.Speed);Change(2);return;
     }
     if(Run.Stage==10){
         if(S.Active==INDEX_NONE && P->GetCharacterMovement()->IsFalling()){
@@ -96,15 +97,14 @@ static void RoadTrial(ASLRunner* P,APlayerController* PC,UWorld* W)
         return;
     }
     if(Run.Stage==8){
-        if(S.BodyRoll.Duration>0.){
-            Run.Landing=S.BodyRoll.To.GetLocation();
-            if(!Run.Inverted && A->GetActorUpVector().Z<-.88){
-                Run.Inverted=true;Shot(TEXT("Ueberschlag.png"));
-            }
-        }else if(Run.Inverted){
-            Run.Landed=A->GetActorUpVector().Z>.95 && FVector::Dist(A->GetActorLocation(),Run.Landing)<2.;
+        if(!S.Chaos.IsValid() || T>6.){End();return;}
+        if(!Run.Inverted && A->GetActorUpVector().Z<-.88){
+            Run.Inverted=true;Shot(TEXT("Ueberschlag.png"));
+        }else if(Run.Inverted && S.Chaos->Grounded>=3 && A->GetActorUpVector().Z>.90){
+            Run.Recovered=S.Chaos->RecoveryCount()>0;
+            Run.Landed=true;
             Shot(TEXT("Raeder.png"));Run.Shot=true;Change(9);
-        }else if(T>3.)End();
+        }
         return;
     }
     if(Run.Stage==9){
@@ -121,7 +121,8 @@ static void RoadTrial(ASLRunner* P,APlayerController* PC,UWorld* W)
         Run.Fire=V.Ignited && A->GetComponentsByTag(USceneComponent::StaticClass(),TEXT("SL.EngineFire")).Num()==2;
         Change(4);
     }else if(Run.Stage==4 && T>1.){
-        Shot(TEXT("Motor.png"));S.Speed=762.;
+        if(!S.Chaos.IsValid()){End();return;}
+        Shot(TEXT("Motor.png"));S.Speed=762.;S.Chaos->SeedVelocity(A->GetActorForwardVector()*S.Speed);
         Key(EKeys::LeftShift,true);Key(EKeys::Enter,true);Change(5);
     }else if(Run.Stage==5){
         Key(EKeys::LeftShift,false);Key(EKeys::Enter,false);Change(6);

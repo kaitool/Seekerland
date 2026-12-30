@@ -64,17 +64,21 @@ class Hud(unittest.TestCase):
     def test_explore_panels_fit_and_clear_each_other(self):
         self.assertIn('Card(18,Y,538,94)', HUD)
         self.assertIn('Card(X,Y,243,98)', HUD)
-        self.assertIn('Card(Left,18,333,Driving || Passenger?234:350)', HUD)
+        self.assertIn('Card(Left,18,333,Driving && Ride->Chaos.IsValid()?256:Driving || Passenger?234:350)', HUD)
+        self.assertIn('Handbremse', HUD)
+        self.assertIn('Sim->RPM', HUD)
         self.assertIn('Card(18,18,225,32)', HUD)
         resolutions = ((1024,768), (1280,720), (1920,1080), (2560,1080), (3840,2160), (900,1440))
-        for (width,height), mode in itertools.product(resolutions, ('walk','drive','tram')):
+        for (width,height), mode in itertools.product(resolutions, ('walk','drive','chaos','tram')):
             scale = min(width/1000, height/650)
             w, h = width/scale, height/scale
-            cards = [(w-351,18,333,350), (w-351,376,333,32), (18,158,540,32)]
+            panel = {'walk':350,'drive':234,'chaos':256,'tram':234}[mode]
+            self.assertLessEqual(32 + 27 + 22 * {'walk':12,'drive':8,'chaos':9,'tram':6}[mode], 18 + panel)
+            cards = [(w-351,18,333,panel), (w-351,376,333,32), (18,158,540,32)]
             if mode == 'walk':
                 cards += [(18,18,225,32), (18,58,538,32), (18,98,222,32), (18,206,315,34),
                           (18,h-50,243,32), (w-311,h-117,290,94)]
-            elif mode == 'drive':
+            elif mode in ('drive','chaos'):
                 cards.append((w-261,h-116,243,98))
             else:
                 cards.append((18,h-112,538,94))

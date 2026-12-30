@@ -82,7 +82,7 @@ public:
     virtual void Tick(float DeltaSeconds) override;
     void Burst(int32 Index,const FVector& Origin,double Scale);
     void BailOut(const FVector& Velocity);
-    void WheelContact(const AActor* Mount,double Rear,double Track,double Speed,double Grip,double Turn,bool Brake);
+    void WheelContact(const AActor* Mount,double Rear,double Track,double Speed,double Grip,double Turn,bool Brake,double PhysicalSlip=-1.,const FVector* ContactPatch=nullptr);
     virtual void Landed(const FHitResult& Hit) override;
     virtual void SetupPlayerInputComponent(UInputComponent* Input) override;
     virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;

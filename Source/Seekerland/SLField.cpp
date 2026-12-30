@@ -50,6 +50,7 @@
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/PlayerInput.h"
 #include "Net/UnrealNetwork.h"
+#include "SLChaosCar.h"
 #include "SLRide.inl"
 
 namespace
@@ -464,7 +465,8 @@ namespace SLLanes
             Vehicle->SetActorLocationAndRotation(Position(Begins[Number]),FRotator(-3.*Dir,Dir>0?74.46:-105.54,0));
             FTimerHandle Handle;
             const V Size=CarState?CarState->Half:V::ZeroVector;
-            W->GetTimerManager().SetTimer(Handle,FTimerDelegate::CreateWeakLambda(Vehicle,[LaneCars,Vehicle,W,Body,Position,Dir,Cruise,Bike,Number,Wheels,Size,Origin=Begins[Number],At=Begins[Number],Retry=0.,Speed=Cruise,Travel=0.,Last=W->GetTimeSeconds(),Report=0.]()mutable{
+            const int32 FleetSlot=CarState?Ride::TrafficVehicleIndex(Pool,Vehicle):INDEX_NONE;
+            W->GetTimerManager().SetTimer(Handle,FTimerDelegate::CreateWeakLambda(Vehicle,[LaneCars,Vehicle,W,Body,Position,Dir,Cruise,Bike,Number,Wheels,Size,FleetSlot,Origin=Begins[Number],At=Begins[Number],Retry=0.,Speed=Cruise,Travel=0.,Last=W->GetTimeSeconds(),Report=0.]()mutable{
                 const double Now=W->GetTimeSeconds();
                 const auto* PC=W->GetFirstPlayerController();const APawn* Local=PC?PC->GetPawn():nullptr;
                 const bool SoloDrive=W->GetNetMode()==NM_Standalone;
@@ -484,6 +486,7 @@ namespace SLLanes
                 const bool Visible=Local && V::DistSquared2D(P,Local->GetActorLocation())<FMath::Square(7950.);
                 auto Show=[&](bool On){
                     if(Vehicle->IsHidden()!=On)return;
+                    if(!On)Ride::RetireTrafficHull(Vehicle);
                     Vehicle->SetActorHiddenInGame(!On);
                     for(auto* Component:Wheels)Component->GetOwner()->SetActorHiddenInGame(!On);
                 };
@@ -555,7 +558,11 @@ namespace SLLanes
                         const double Buffer=It->ActorHasTag(FName(TEXT("SLMounted")))?235.:0.;
                         if(Ahead>0. && FMath::Abs(Delta.Z)<270. && FMath::Abs(Delta.X*Tangent.Y-Delta.Y*Tangent.X)<Buffer+(Bike?85.:158.)){
                             FootGap=FMath::Max(0.,Ahead-Buffer-(Bike?165.:323.));
-                            if(Bike || Buffer>0.)Free=FMath::Min(Free,FootGap);
+                            // A physical car can brake only over a finite distance.
+                            // Cycles and query-only mounts retain the hard stop.
+                            if(!FleetNow.Chaos.IsValid() || Ride::TrafficHullIndex(FleetNow,Vehicle)==INDEX_NONE){
+                                if(Bike || Buffer>0.)Free=FMath::Min(Free,FootGap);
+                            }
                         }
                     }
                     Free=SLLanes::ParkedAhead(W,P,Flat,Size.X,Size.Y,Free);
@@ -563,6 +570,7 @@ namespace SLLanes
                     const double Brake=Bike?203.:345.;
                     const double Wanted=FMath::Min(Cruise,FMath::Sqrt(2.*Brake*FMath::Max(0.,FMath::Min(Free,FootGap))));
                     Speed=FMath::FInterpConstantTo(Speed,Wanted,Dt,Wanted<Speed?Brake:142.);
+                    if(Ride::TrafficImpactHold(FleetNow,FleetSlot,Now))Speed=0.;
                     double Step=FMath::Min(Speed*Dt,FMath::Max(0.,Free));
                     if(Visible && Step>.001 && Ride::WalkerInLane(FleetNow,P,Position(At+Dir*Step),Flat,Flat,Size,Dt)){
                         Step=0.;Speed=0.;
@@ -2002,6 +2010,7 @@ namespace SLPlaces
 #if !UE_BUILD_SHIPPING
 #include "SLReitRoute.inl"
 #include "SLDriveTrial.inl"
+#include "SLChaosTrial.inl"
 #include "SLStreetTrial.inl"
 #include "SLCabinTrial.inl"
 #endif
@@ -2022,12 +2031,14 @@ namespace SLPlaces
             return;
         }
 #if !UE_BUILD_SHIPPING
+        static const bool ChassisRun=FParse::Param(FCommandLine::Get(),TEXT("SLChaosTrial"));
         static const bool DrivingRun=FParse::Param(FCommandLine::Get(),TEXT("SLDriveTrial"));
         static const bool StreetRun=FParse::Param(FCommandLine::Get(),TEXT("SLStreetTrial"));
         static const bool CabinRun=FParse::Param(FCommandLine::Get(),TEXT("SLCabinTrial"));
-        if((DrivingRun || StreetRun || CabinRun) && World->WorldType==EWorldType::Game && World->GetNetMode()==NM_Standalone &&
+        if((ChassisRun || DrivingRun || StreetRun || CabinRun) && World->WorldType==EWorldType::Game && World->GetNetMode()==NM_Standalone &&
            Field->Phase==ESLRound::Explore && World->GetMapName().EndsWith(TEXT("Bern")) && World->GetTimeSeconds()>(CabinRun?3.5:5.)){
-            if(DrivingRun)DriveTrial(Player,PC,World);
+            if(ChassisRun)ChaosTrial(World);
+            else if(DrivingRun)DriveTrial(Player,PC,World);
             else if(StreetRun)StreetTrial(Player,PC,World);
             else CabinTrial(Player,PC,World);
         }
@@ -2634,7 +2645,7 @@ void ASLHud::DrawHUD()
             Label(P->JoinAddress+TEXT("_"),Left+16,57,1.45f,White);
             Label(TEXT("Eingabe   Beitreten       J   Zurück"),Left+16,99,.93f,Quiet);
         }else if(Help){
-            Card(Left,18,333,Driving || Passenger?234:350);
+            Card(Left,18,333,Driving && Ride->Chaos.IsValid()?256:Driving || Passenger?234:350);
             float Row=32;
             auto Group=[&](const TCHAR* Name){
                 Label(Name,Left+16,Row,.94f,Mint); Row+=27;
@@ -2656,6 +2667,7 @@ void ASLHud::DrawHUD()
                     Key(TEXT("Bild ↑ / ↓"),TEXT("Modell im Stand wechseln"));
                     Key(TEXT("A / D   ·   Stick"),TEXT("Lenken"));
                     Key(TEXT("Leertaste   ·   A"),TEXT("Bremsen"));
+                    if(Ride->Chaos.IsValid())Key(TEXT("Ctrl links   ·   X"),TEXT("Handbremse"));
                 }
                 Key(TEXT("C oder R3 / H"),TEXT("Rückblick / Anzeige"));
                 Key(TEXT("Z   ·   LB"),TEXT("Rangieren"));
@@ -2770,7 +2782,8 @@ void ASLHud::DrawHUD()
             if(Driving){
                 const auto& Car=Ride->Vehicles[Ride->Active];
                 const float X=W-261.f,Y=H-116.f;
-                const double Speed=FMath::Abs(Ride->Speed);
+                const auto* Sim=Ride->Chaos.Get();
+                const double Speed=Sim?Sim->Velocity.Size2D():FMath::Abs(Ride->Speed);
                 const int Kmh=FMath::RoundToInt(Speed*.036);
                 const int Percent=FMath::RoundToInt(FMath::Clamp(Car.Damage,0.,1.)*100.);
                 const FLinearColor Wear=Percent>=65?Red:Percent>0?Amber:Quiet;
@@ -2786,7 +2799,9 @@ void ASLHud::DrawHUD()
                 GetTextSize(Reading,TW,TH,DialFont,1.f);
                 const float Scale=FMath::Min(42.f/FMath::Max(1.f,TW),30.f/FMath::Max(1.f,TH));
                 DrawText(Reading,White,(X+14)*S,(Y+29)*S,DialFont,Scale*S,false);
-                Label(Ride->Speed<-.1?TEXT("km/h   R"):TEXT("km/h"),X+62,Y+42,.9f,Quiet);
+                const FString Unit=Sim && Sim->Gear>0?FString::Printf(TEXT("km/h  D%d"),Sim->Gear):
+                    Ride->Speed<-.1?TEXT("km/h   R"):TEXT("km/h");
+                Fit(Unit,X+62,Y+42,62,.9f,Quiet);
                 DrawRect(Slate,(X+15)*S,(Y+65)*S,213*S,2.5f*S);
                 const float Progress=float(FMath::Clamp(Speed/FMath::Max(1.,Car.TopSpeed),0.,1.));
                 if(Progress>0.f)DrawRect(Braking?Amber:Mint,(X+15)*S,(Y+65)*S,213*Progress*S,2.5f*S);
@@ -2798,6 +2813,9 @@ void ASLHud::DrawHUD()
                 else if(Ride->LookingBack)Mode=TEXT("Rückblick");
                 else if(Car.Bike)Mode=SLLanes::Ride::BikeHint(*Ride);
                 else if(Speed<=24.)Mode=Ride->UsingPad?TEXT("L3   Ausstieg"):TEXT("Enter   Ausstieg");
+                else if(Sim && Sim->ABS)Mode=TEXT("ABS");
+                else if(Sim && Sim->Grounded==0)Mode=TEXT("In der Luft");
+                else if(Sim)Mode=FString::Printf(TEXT("%d U/min"),int32(FMath::RoundToInt(Sim->RPM/50.))*50);
                 if(!Mode.IsEmpty())Fit(Mode,X+126,Y+42,102,.89f,Braking?Amber:White);
                 FString Footer;
                 if(Ride->StopToExit)Footer=Car.Bike?TEXT("Velo bremst zum Absteigen"):TEXT("Auto bremst zum Aussteigen");

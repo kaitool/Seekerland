@@ -184,4 +184,6 @@ void MarktLeitung()
             Rod(LitShade,Mid-V(0,0,32),Mid-V(0,0,42),17.,14);
         }
     }
+    AltstadtFrontage(EGasse::MarktNord);
+    AltstadtFrontage(EGasse::MarktSued);
 }

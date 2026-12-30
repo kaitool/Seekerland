@@ -139,7 +139,7 @@ void ASLRunner::PlayContact(int32 Shoe,float Amount,bool bLanding)
 
 // The ride solver can run several substeps. Sample the final contact once,
 // in world space, so spray stays on the road when the rider turns away.
-void ASLRunner::WheelContact(const AActor* Mount,double Rear,double Track,double Speed,double Grip,double Turn,bool Brake)
+void ASLRunner::WheelContact(const AActor* Mount,double Rear,double Track,double Speed,double Grip,double Turn,bool Brake,double PhysicalSlip,const FVector* ContactPatch)
 {
     if(!Mount || Speed<135. || !IsLocallyControlled() || !FApp::CanEverRender() ||
        GetNetMode()==NM_DedicatedServer)return;
@@ -148,10 +148,10 @@ void ASLRunner::WheelContact(const AActor* Mount,double Rear,double Track,double
     if(Now<NextWheelSample)return;
     const bool Cycle=Track==0.;
     const double Pace=FMath::SmoothStep(135.,Cycle?910.:1700.,Speed);
-    const double Scrub=Brake?1.:FMath::Abs(Turn)*Pace;
+    const double Scrub=PhysicalSlip>=0.?PhysicalSlip:Brake?1.:FMath::Abs(Turn)*Pace;
     NextWheelSample=Now+FMath::Lerp(.34,.165,Pace)-.033*Scrub;
     const FVector Axle=Mount->GetActorLocation()-Rear*Mount->GetActorForwardVector();
-    const FVector Point=Axle+Mount->GetActorRightVector()*(WheelBursts%2?Track:-Track);
+    const FVector Point=ContactPatch?*ContactPatch:Axle+Mount->GetActorRightVector()*(WheelBursts%2?Track:-Track);
     const double Patch=FMath::PerlinNoise2D(FVector2D(Point.X,Point.Y)*.004);
     // StreetGrip follows the exact moisture curve used by the road material.
     const double Wet=FMath::Clamp((1.-Grip)/.24,0.,1.);
@@ -162,7 +162,7 @@ void ASLRunner::WheelContact(const AActor* Mount,double Rear,double Track,double
     const bool Leaves=Gravel && FMath::Abs(Local.Y)>360. && Patch>.16;
     // Dry tyre scrub is independent of the optional footstep particles.
     const double ScrubLoad=Cycle || Gravel || Wet>.30?0.:
-        FMath::SmoothStep(560.,1530.,Speed)*(Brake?.85:FMath::SmoothStep(.68,.98,Scrub));
+        FMath::SmoothStep(560.,1530.,Speed)*(PhysicalSlip>=0.?PhysicalSlip:Brake?.85:FMath::SmoothStep(.68,.98,Scrub));
     const bool Skidding=ScrubLoad>.09 && SLLanes::Ride::DriftFx::HasTyre();
     const bool Scatter=Splash || Gravel || (Scrub>=.63 && Patch>=.06 && Wet<=.35);
     const int32 Fx=Splash?3:Leaves?2:1;

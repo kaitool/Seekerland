@@ -1,3 +1,49 @@
+    // A rook endgame on the 146 x 64 cm park table. One small turned profile
+    // for all pieces, drawn into the existing bench and canopy materials.
+    void KocherSchach(){
+        const V Up=V::UpVector;
+        constexpr double Square=4.5;
+        const V A1(972,181,2915.4);
+        Box(WalnutSeat,970,1010,179,219,2914,2915.3);
+        for(int Y=0;Y<8;++Y)for(int X=0;X<8;++X){
+            const V A=A1+V(X*Square,Y*Square,0),U(Square,0,0),W(0,Square,0);
+            Face((X+Y)%2?Canvas:Oak,A,A+U,A+U+W,A+W,Up);
+        }
+        // File, rank, piece (pawn, rook, king). Both players face a light
+        // square on their right. The front two rows leave room for the cups.
+        constexpr int Position[][3]={{6,2,2},{1,5,1},{2,3,0},{6,3,0},{7,2,0},{8,2,0},
+                                     {7,7,2},{3,8,1},{2,6,0},{6,7,0},{7,6,0},{8,7,0}};
+        constexpr double Body[][2]={{1.39,0},{1.39,.43},{.84,.76},{.53,2.05},{.96,2.36},
+                                    {.55,2.53},{.87,3.17},{.65,3.77},{.001,4.04}};
+        V Unit[9];
+        for(int I=0;I<=8;++I)Unit[I]=V(FMath::Cos(I*UE_DOUBLE_PI/4.),FMath::Sin(I*UE_DOUBLE_PI/4.),0);
+        for(int I=0;I<int(UE_ARRAY_COUNT(Position));++I){
+            const int* P=Position[I];
+            const V Base=A1+V((P[0]-.5)*Square,(P[1]-.5)*Square,0);
+            const int Paint=I<6?Canvas:Graphite;
+            const double Scale=P[2]==2?1.28:1.;
+            for(int J=0;J<8;++J){
+                auto Ring=[&](int K,int Side){
+                    return Base+Unit[Side]*Body[K][0]+Up*(Body[K][1]*Scale);
+                };
+                for(int K=0;K<(P[2]==1?4:8);++K)
+                    Face(Paint,Ring(K,J),Ring(K,J+1),Ring(K+1,J+1),Ring(K+1,J),Unit[J]+Unit[J+1]);
+            }
+            if(P[2]==1){
+                Rod(Paint,Base+Up*2.35,Base+Up*3.95,1.16,14);
+                for(int K=0;K<8;K+=2)
+                    Rod(Paint,Base+Unit[K]*.83+Up*3.9,Base+Unit[K]*.83+Up*4.48,.33,14);
+            }else if(P[2]==2){
+                Box(Paint,Base.X-.19,Base.X+.19,Base.Y-.19,Base.Y+.19,Base.Z+5.,Base.Z+6.4);
+                Box(Paint,Base.X-.68,Base.X+.68,Base.Y-.18,Base.Y+.18,Base.Z+5.7,Base.Z+6.);
+            }
+        }
+        const V Table(0,0,2914);
+        QuartierProp(TEXT("/Game/RestaurantScene/Meshes/SM_CoffeMug.SM_CoffeMug"),Table+V(947,188,0),10.,31.,16.);
+        if(SLFab::Exists(FCafeKit::Glass))QuartierProp(FCafeKit::Glass,Table+V(1034,180,0),9.,0.,9.);
+        if(SLFab::Exists(FCafeKit::Paperback))QuartierProp(FCafeKit::Paperback,Table+V(1037,210,0),3.,-12.,24.);
+    }
+
     // Effingerstrasse, Kocherpark. The survey contains the narrow back building.
     // Rebuild the open timber shelter, seating and forecourt furniture in front of it.
     void KocherLaube()
@@ -109,7 +155,15 @@
             for(int K=0;K<10;++K)Rod(Zinc,Foot(K),Foot(K+1),2.8,6);
             for(int K:{0,10})Rod(Zinc,Foot(K),V(X,Foot(K).Y,2910),2.8,6);
         }
-        QuartierProp(TEXT("/Game/RestaurantScene/Meshes/SM_CoffeMug.SM_CoffeMug"),V(963,188,2914),10.,31.,16.);
+        KocherSchach();
+        // The two coping stones are only 21 and 22 cm deep. Centre the bases
+        // on those stones, well outside the two covered entrance lines.
+        if(SLFab::Exists(FCafeKit::Pot) && SLFab::Exists(FCafeKit::Fern)){
+            for(const V& P:{V(-63,374.5,2939),V(1103,373,2908)}){
+                QuartierProp(FCafeKit::Pot,P,15.,0.,18.);
+                QuartierProp(FCafeKit::Fern,P+V(0,0,12),20.,P.X<0.?19.:-8.,38.);
+            }
+        }
         // Cylindrical bin with recessed mouth and the park's tapered lantern.
         Rod(Graphite,V(171,347,2837),V(171,347,2927),21,16);
         Rod(Forged,V(171,347,2925),V(171,347,2929),22,16);

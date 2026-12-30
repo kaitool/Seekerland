@@ -37,7 +37,7 @@ FILES = {
     ],
     "Source/Seekerland/SLField.cpp": [
         "0fef59fc70fb7275bdcf61a4bd57d91dfbba2855e92f5ff87c9ba21516ae63d7",
-        "b65bbae1ed5f05db89011b7817c44a3812e05cafaca5299517904efbdc2c9f18"
+        "1cedad5ade14956ac35eb110e23a537f83864554bc740938f6d4c4a8358ba879"
     ],
     "Source/Seekerland/SLRunner.cpp": [
         "8662b7d5712afa23ae2182b4ee64fe014065c664ad4c7747e23261c3d8c93e0f",
@@ -57,15 +57,15 @@ FILES = {
     ],
     "Source/Seekerland/SLRunner.h": [
         "e9bfa6fc7a7b0eca42e46fb103b67e782eaae1977e9439118debbcb0b9912547",
-        "263442aa734a8889a9394a09af9a6614c986fb5b6579191ebb998ace4d43d91c"
+        "6b9442b721a5f4755ec4d43c31262e86bcaeffb36789fa6d833790b360e5713f"
     ],
     "Source/Seekerland/Seekerland.Build.cs": [
         "ceba7a3ec197feba35eae94c4e8df42713d8589f584a490179621420bf0e078e",
-        "ceba7a3ec197feba35eae94c4e8df42713d8589f584a490179621420bf0e078e"
+        "04d9b92c86997adbec62105e2fde87a2d6f13c5144882d5ed089cee4c9619b09"
     ],
     "Seekerland.uproject": [
         "5c105b5c16b4f52efdd4569f4f18972bce379b52f95ab1181a6e439fd6e4db38",
-        "5c105b5c16b4f52efdd4569f4f18972bce379b52f95ab1181a6e439fd6e4db38"
+        "afa054e9c06b838b7c6a35abcaa4b3155570286f1d976cd2609becad60a5b14e"
     ],
     "Content/Python/sl_art.py": [
         "7ecf60fa15dccfe1a92312ee58ab57c9259f8c3c8c6d4d32102739a857770bfc",
@@ -85,7 +85,7 @@ FILES = {
     ],
     "Source/Seekerland/SLStepMotion.inl": [
         "449091366403101db1cca9181effe2c2a2306fc9d2e884d9215bfd5777a9a075",
-        "f90ef611d7f1b84107c905b4d97ed708ccf7336726a6a169f6d7462cf994a763"
+        "d434c960cdfd73dc26d011e0917c6a5b3230480668d2b483448b8364e4386597"
     ],
     "Content/Python/sl_prepare_ground.py": [
         "070bc0cfa6cc7f40eb3b147eb4a08314fd9bf078d3dab73176c48655057b89ed",
@@ -97,7 +97,7 @@ FILES = {
     ],
     "Source/Seekerland/SLKramDetails.inl": [
         "59076ca0af61c7d24a5013e14512e39a1271874fd0027ed4db2c01d4b8dd4a3b",
-        "e03a1f6d2daabc7e166eb32ba1185b4878844c3cd0d0d2fa6622771348c43fa3"
+        "aa95fc8ef8d49b03a97f9d5bf3de1082fd3ffa180c882634ad0e8c7220a4ddd3"
     ],
     "Source/Seekerland/SLZytWest.inl": [
         "2b233b6a3149210e74b640c240943b4b22e8be3f84844d4dcc1d52931289fc64",
@@ -121,11 +121,11 @@ FILES = {
     ],
     "Source/Seekerland/SLReitRoute.inl": [
         "980856635ac86409fc86e90739870d012401bedb8cfef3c1b996a1b0cf8a2021",
-        "56ef035ca72455a0c5015f141608c44ee1af58e2e8e8d6d394091f6cdd9ebf44"
+        "f36dcb00bcf253b07e7a374eb41e668377a7cd4bafbebebe5e208c528b708ae4"
     ],
     "Source/Seekerland/SLRide.inl": [
         "de2fcfb0e3664fab0c143738e95b7f8c5d83aa2e619e91bcc2660af2d3412d34",
-        "2ea89d3d525ab467f0e9f200ae07a421a0a63c75b796292815092a857b427fdb"
+        "2c33d8e08001093c5040c45378728a79cf830da97bd71bd053d0df38a0edd666"
     ],
     "Content/Python/sl_import_city_props.py": [
         "2ceb1277529d4c502abd8039bdc459e9d5b2bd5c288613e344cc632dde7254a7",
@@ -137,7 +137,7 @@ FILES = {
     ],
     "Source/Seekerland/SLReitProps.inl": [
         "c6c7b8c972246881ad16f64905c168d3790bc18fbcc7c262cf34a7fc286cffb3",
-        "1d0fd4ade1f551b685ad30d291662721199a48912119c78b37d01b7a25c3fc2b"
+        "017a2eb711b435568607225a9ed17aa782c9ee16b68b84091074b57bb55a1349"
     ],
     "Source/Seekerland/SLQuartiere.inl": [
         "7bf16df7c6bf4a0302b14d9fb4aa1386380b7177acc727861c01735ba3efda25",
@@ -261,7 +261,7 @@ FILES = {
     ],
     "Source/Seekerland/SLKocherLaube.inl": [
         None,
-        "a69c0ae2ec8e68d298800d4dac4d89db046f5f852c41d7a5d7318bba55fb6617"
+        "753b0399214795f9c2496abbf4739cbadbb92414e446385d46c55e14aeac767e"
     ],
     "Source/Seekerland/SLHeitereFahne.inl": [
         None,
@@ -277,7 +277,7 @@ FILES = {
     ],
     "Source/Seekerland/SLKocherWeiher.inl": [
         None,
-        "5e99817acc2799329388b95bd436f420570b8a196e369949e06b6426aa59174b"
+        "86b63837b5eef515191bfd52264381808c1870b515879ec515f95a549c531182"
     ],
     "Source/Seekerland/SLWildhainLink.inl": [
         None,
@@ -309,7 +309,7 @@ FILES = {
     ],
     "Source/Seekerland/SLCafeWander.inl": [
         None,
-        "ce1bc4d832e0680749970add95e48b6764c1558a56d3e3cf55ed6694b3148a41"
+        "1ec852c6fe985b73c8eff6dd34b9a50e2d76458c4836e3fa59af85397d9725cc"
     ],
     "Source/Seekerland/SLBellevue.inl": [
         None,
@@ -413,7 +413,7 @@ FILES = {
     ],
     "Source/Seekerland/SLWerdt.inl": [
         None,
-        "49b98afd64aebc2f79ef9962faf07d77b15cf509019f9aec5cf3ff91caabc8e2"
+        "295a073ed3fb13f8b20d6c54d2a2368667106a9d0a1084025b38ad111bca06de"
     ],
     "Source/Seekerland/SLSuedOrtskern.inl": [
         None,
@@ -581,7 +581,7 @@ FILES = {
     ],
     "Source/Seekerland/SLMarktgasse.inl": [
         None,
-        "7b60d6b9b45cd58c1f3cee6e0ea3fd8489bd8c7b7add1f3c360cbfa40d696569"
+        "edf08babf3543b10b8e40fcc21a9d34c8e1615dc4e1aa4fedc700bed428e9286"
     ],
     "Tests/bern_frame_test.py": [
         None,
@@ -613,11 +613,11 @@ FILES = {
     ],
     "Source/Seekerland/SLDriveTrial.inl": [
         None,
-        "b15d513e2c56abca821f7311170a244d6e68141688ab6947c3c8d64d65733792"
+        "947589b8bd116143cad1de072a642fca06b3362bbed3841738c13f4ddde5a1aa"
     ],
     "Source/Seekerland/SLStreetRoutes.inl": [
         None,
-        "6ae72d5309112cda47509eaa5e127eb0bbb0b1a6e70798fdc62c6a7384eac114"
+        "f895142fcad196497fd53b4b63a848886d185030df08c1fb93322d80c56f1a7d"
     ],
     "Source/Seekerland/SLStreetTrial.inl": [
         None,
@@ -633,7 +633,7 @@ FILES = {
     ],
     "Tests/hud_test.py": [
         None,
-        "c3a9d705485966ce291d8d7d3ef1f4cc2cc243f5f8273e24ef63c1c80a534e9a"
+        "ea47b545c77d052585bfbdaa4f1f3997f3bb3ab684fdcf6cb593fbf80d7fe7b7"
     ],
     "Tests/oev_speed_test.py": [
         None,
@@ -693,7 +693,7 @@ FILES = {
     ],
     "Source/Seekerland/SLWeihergasse.inl": [
         None,
-        "f504b03f1be2f103c754c580007449ef6aef8c0127776befc87ae1bfde655a20"
+        "5112a406d3ed239695c5525ecb669b877875a7bad7a873f2cfc849ce2c91e230"
     ],
     "Tests/flora_test.py": [
         None,
@@ -713,11 +713,11 @@ FILES = {
     ],
     "Source/Seekerland/SLBahnhofhalle.inl": [
         None,
-        "21e28f06d64ff562dffb92317e961b7b77f772bcd13bd42aa73462fcff83948f"
+        "9820fc6983fc795cfd19ada6ede8f460c740310847757d1e4a9b50df39ab8b6f"
     ],
     "Source/Seekerland/SLBrickwork.inl": [
         None,
-        "f91370421a24d08dfde63b03a2169677a5881dde77a08da3fd56e2963eef090c"
+        "1cb970f67734fd1ce3b4bbe5ed4b6392aa7bda6ea787e5adaa3033d71f0d5e75"
     ],
     "Source/Seekerland/SLBrueckenband.inl": [
         None,
@@ -729,7 +729,7 @@ FILES = {
     ],
     "Source/Seekerland/SLRoadTrial.inl": [
         None,
-        "2ac2d8406d859a16fb330ea1a860abaf8b097de9c1d3785771f5393c78878915"
+        "612e68385332f7d7a15263d41d155b1cfdfbb1971c4649832dfb0304d11fbc43"
     ],
     "Source/Seekerland/SLRoadTrim.inl": [
         None,
@@ -749,7 +749,7 @@ FILES = {
     ],
     "Tests/street_atmosphere_test.py": [
         None,
-        "a417f56b6f0e274a66fbb4929aeedaee32d54ecc324d167bb14dabbf5db8ac12"
+        "3c0cff5dedfdfc368e1b636a8f8757181ae86c3f3af44b21f9f1635fe7d5e141"
     ],
     "Content/Python/sl_fab_rigs.py": [
         None,
@@ -765,13 +765,58 @@ FILES = {
     ],
     "Source/Seekerland/SLFab.h": [
         None,
-        "b4df23e80c75d79b6f1064b6d71e3ad8a3e0b37f995a515c8bc27fbbe8abe811"
+        "7aefe3d523cce18d78b802636b8f58810972f97772273095cb7954678338363a"
+    ],
+    "Source/Seekerland/SLAltstadtFenster.inl": [
+        None,
+        "a1642958f504e82f40f045208508b01eb7a23d90986d90ddbdbfca59930dfe91"
+    ],
+    "Source/Seekerland/SLChaosCar.cpp": [
+        None,
+        "b5c986723ad9e250ce7820a04de012344d784b34f47bb2220e07968484b9fa14"
+    ],
+    "Source/Seekerland/SLChaosCar.h": [
+        None,
+        "cb6497cce563f5655944d020f00a4c56bfa28ba7a7294316beff7b1479c59632"
+    ],
+    "Source/Seekerland/SLChaosRide.inl": [
+        None,
+        "9ab3a3e997d87e906a5736db9be01b05e0fbc256e19bdb38bc0ce27eb9704863"
+    ],
+    "Source/Seekerland/SLChaosTraffic.inl": [
+        None,
+        "ad5517e37805ea540dddd12ddc05820435d797465ba3b5085b8370c8058898e4"
+    ],
+    "Source/Seekerland/SLChaosTrial.inl": [
+        None,
+        "da28dea689c50e29de58c9284350b0ae754c7898622d66fc35c0995118f8d14b"
+    ],
+    "Tests/chaos_traffic_test.py": [
+        None,
+        "6f5a6a1267e26b54da074286f99ae279b31d27366c6d18c8cdb5357faaff05b0"
+    ],
+    "Tests/chaos_vehicles_test.py": [
+        None,
+        "56e2601822758bf0fbeea19b9e0ffd27a01fbd006408444ece9375521b5f8dd5"
+    ],
+    "Tests/fab_altstadt_test.py": [
+        None,
+        "7fb273af4bc4f97edc71f945bf43ad972210e53871914caae9214e1af8cf97d1"
+    ],
+    "Tests/fab_stadtleben_test.py": [
+        None,
+        "fff32eea96ced63174340aa5c2dcecdfe38ef4db52f57c11e54eda3b4f4e5bad"
+    ],
+    "Tests/fab_weiher_test.py": [
+        None,
+        "e9ff411da2573135da33a7c28215788858e1dd8c0ca7de80f5960485acc68a35"
     ]
 }
 # Also accept each previous published digest so upgrades can skip releases.
 INTERMEDIATE = {
     "Source/Seekerland/SLKramDetails.inl": [
-        "28140fdcdb8ef17eaeb34103178e9886878c442456a12554def6c95874645243"
+        "28140fdcdb8ef17eaeb34103178e9886878c442456a12554def6c95874645243",
+        "e03a1f6d2daabc7e166eb32ba1185b4878844c3cd0d0d2fa6622771348c43fa3"
     ],
     "Source/Seekerland/SLWelleDetail.inl": [
         "db8ccc05eb3877ca9ad36b6f883f11543edf951cf3f7ae9baaa7e5fe8c2a9256",
@@ -780,7 +825,8 @@ INTERMEDIATE = {
     "Source/Seekerland/SLCafeWander.inl": [
         "c327f88e42df314c0fff62a2975ae620cf0dee5bed5e1c5f5337968baed6248d",
         "a5667784f8ae3d411121cc96ed4bd57595eabcaabad874e88d3a66f12d446eb6",
-        "7bd7d759aab758f1db259d8d55b520b5c85e1e320313d43a82939f084f52b5d0"
+        "7bd7d759aab758f1db259d8d55b520b5c85e1e320313d43a82939f084f52b5d0",
+        "ce1bc4d832e0680749970add95e48b6764c1558a56d3e3cf55ed6694b3148a41"
     ],
     "Source/Seekerland/SLBus.inl": [
         "71bb0e74c5496d47e344e3fa9ede148bd6de7fd49108b6eae1ae0a049f7af614",
@@ -852,7 +898,8 @@ INTERMEDIATE = {
         "95a64efb3a1d864fff8f85950660a89228b025c54c7c0009991ce91b50d7019e",
         "e7be42287fab013ba83a1c76ab7cc8a5611ed52f67e86b1c086c86fb9f016251",
         "7f30361432034809aac69fc8d67752800a01bf0ad9d9ee089ea07f5f36499623",
-        "1ace720888cd411cf2a28bf5a3bae71c3833b5d24cdf5d85685a4bbb8d1c6071"
+        "1ace720888cd411cf2a28bf5a3bae71c3833b5d24cdf5d85685a4bbb8d1c6071",
+        "b65bbae1ed5f05db89011b7817c44a3812e05cafaca5299517904efbdc2c9f18"
     ],
     "Tests/riverside_test.py": [
         "0bd8af80129aa5d2c8e57ba5ced1e67e820ed35006cfd509f5af8e59bceadd0f",
@@ -944,7 +991,8 @@ INTERMEDIATE = {
         "b751fd0a45849d3a041c8650881465c4aa714043d74f9946c1e2ad83ee519c7c",
         "53b5fd333f5cd578cf1a6a1ccfa6d36c8388d283f885448d0a679aee2677d7f4",
         "3cf8853e2c6b54347332b6dbdfd2388872711d394b32716c6a011020a86c2381",
-        "e9b1323a9be9064c0b85f766d40c7008fe2e37e2d4817c4ca6fd0918233c52a3"
+        "e9b1323a9be9064c0b85f766d40c7008fe2e37e2d4817c4ca6fd0918233c52a3",
+        "56ef035ca72455a0c5015f141608c44ee1af58e2e8e8d6d394091f6cdd9ebf44"
     ],
     "Content/Python/sl_art.py": [
         "d719448d7a7b6706606626da9581bb984c0de0ca1aaabbf206e46592f25a60de",
@@ -1042,10 +1090,12 @@ INTERMEDIATE = {
         "ad37a72963bb8339734f5bb661034a2b6f5b9c3329bffbca4c35f3cfeb0465e9",
         "fb741f3fcb8f50b428ec8eaa56337932c38d18fe289413cae9c8d1906c2741a4",
         "b3bfc1a1dd8057ce911a6ae7e2bc6df9796480988fb725d87ae9db8892e37fb3",
-        "ad1941e8ec9ab3c8a479d203c7935cba933df2386c2827339757607a47a1fd5d"
+        "ad1941e8ec9ab3c8a479d203c7935cba933df2386c2827339757607a47a1fd5d",
+        "2ea89d3d525ab467f0e9f200ae07a421a0a63c75b796292815092a857b427fdb"
     ],
     "Source/Seekerland/SLReitProps.inl": [
-        "32768d8d7d12916416e590e27125c505f8b266aa7b3506efccb19b32b37807e0"
+        "32768d8d7d12916416e590e27125c505f8b266aa7b3506efccb19b32b37807e0",
+        "1d0fd4ade1f551b685ad30d291662721199a48912119c78b37d01b7a25c3fc2b"
     ],
     "Source/Seekerland/SLQuartiere.inl": [
         "f7dc844c592393c7565b9ae03daa5ec22a041d4defba180e42462ae4ffdfecf4",
@@ -1072,7 +1122,8 @@ INTERMEDIATE = {
     ],
     "Source/Seekerland/SLKocherWeiher.inl": [
         "9bc973dacc62e7894b22ef7a054737afebd1b1b38a0ee4982b0b3d15d5d2cdc5",
-        "eac63fc9b08e383fcef292ccb8df04d20d9904d48ce1be8062d476f165531678"
+        "eac63fc9b08e383fcef292ccb8df04d20d9904d48ce1be8062d476f165531678",
+        "5e99817acc2799329388b95bd436f420570b8a196e369949e06b6426aa59174b"
     ],
     "Source/Seekerland/SLSitemWest.inl": [
         "489b57d80b806d3db29877e372c8df914fc18a365c532b4db635fb2e2eeab29d"
@@ -1133,7 +1184,8 @@ INTERMEDIATE = {
         "af553aaef9c120cdcb49221b13de3dadf2faa9b565dd4f10897fdf7899ec7f16",
         "20bb898e52c49306cb1a28e8f6df06a0ff0e1216756afdb7e02f341848709031",
         "36761e3e34d68d9d15d69df710678d001c731c3910a9fd8ff0dba05ee5684ae0",
-        "4f663e2eccc15b1350415397ccf9190f44818cc97775e53674dae72c8f448ec9"
+        "4f663e2eccc15b1350415397ccf9190f44818cc97775e53674dae72c8f448ec9",
+        "263442aa734a8889a9394a09af9a6614c986fb5b6579191ebb998ace4d43d91c"
     ],
     "Source/Seekerland/SLRunner.cpp": [
         "b9de3cf4ffe4adefcf566c23b6676fba96f3b63ba623b4b3a64e62e75b687e7a",
@@ -1230,7 +1282,8 @@ INTERMEDIATE = {
     ],
     "Source/Seekerland/SLWerdt.inl": [
         "b4dd5c5605418a4ea03932d497a3e00dfb17d37702dc65bcaa1856737f8ff03e",
-        "ddb9649b64f985c3deca6f58b96175788dc5a9bd61c49714d942bb458f8a6489"
+        "ddb9649b64f985c3deca6f58b96175788dc5a9bd61c49714d942bb458f8a6489",
+        "49b98afd64aebc2f79ef9962faf07d77b15cf509019f9aec5cf3ff91caabc8e2"
     ],
     "Tests/runtime_test.py": [
         "37bef26fe3aac16fa47f65c3edb8fa92376c4407739eb8070b891fc26099f07d",
@@ -1275,7 +1328,8 @@ INTERMEDIATE = {
     ],
     "Source/Seekerland/SLStreetRoutes.inl": [
         "370ca14c6a5e17cba63be161aa306040a34877eb0e64c1e3567caca2cbeed9d9",
-        "ceae1a7936d04531a8d19d5691995edcd4639fda176b649aee278f858158d77a"
+        "ceae1a7936d04531a8d19d5691995edcd4639fda176b649aee278f858158d77a",
+        "6ae72d5309112cda47509eaa5e127eb0bbb0b1a6e70798fdc62c6a7384eac114"
     ],
     "Tests/street_routes_test.py": [
         "0e46fe59da9b39d4ee0155c4a174578c58622c91c872403529ec041fbd56b3f3"
@@ -1297,7 +1351,8 @@ INTERMEDIATE = {
         "43191886c07a9889dbcb4400e9fafaab41ea39e7bdd8c88d86d7aed268c87120"
     ],
     "Source/Seekerland/SLDriveTrial.inl": [
-        "e5890d7c18ba9a01ed828465d1bbef915889c6a15e67956d9dba7fc215e5da0c"
+        "e5890d7c18ba9a01ed828465d1bbef915889c6a15e67956d9dba7fc215e5da0c",
+        "b15d513e2c56abca821f7311170a244d6e68141688ab6947c3c8d64d65733792"
     ],
     "Source/Seekerland/SLTramCab.inl": [
         "6c992728da57c31734143b0bf1dbd6ffe48b5b1577a99fd3060edfc947635564"
@@ -1312,7 +1367,8 @@ INTERMEDIATE = {
         "b9ca71c4b5bbfab953a60270648de62d1c33532fc7a74e3c30a71f6109f6de41"
     ],
     "Source/Seekerland/SLRoadTrial.inl": [
-        "a6510483069d40556835497e78993490cb5fe092b52d7d37eb217de1fdb60a1b"
+        "a6510483069d40556835497e78993490cb5fe092b52d7d37eb217de1fdb60a1b",
+        "2ac2d8406d859a16fb330ea1a860abaf8b097de9c1d3785771f5393c78878915"
     ],
     "Source/Seekerland/SLRoadTrim.inl": [
         "e5b18a686b83eb93b211706f8bd47906821d45fb94137e2d9d53539bb74ac802",
@@ -1320,19 +1376,40 @@ INTERMEDIATE = {
     ],
     "Tests/street_atmosphere_test.py": [
         "62c34325f90aaa92c94e49814dd1171730ef1d2c503a091d8507f2051d69e673",
-        "9b9a4074c19bb3fb14cc62666c9608637fcda5f8961b0b9b0d692137b5d771f1"
+        "9b9a4074c19bb3fb14cc62666c9608637fcda5f8961b0b9b0d692137b5d771f1",
+        "a417f56b6f0e274a66fbb4929aeedaee32d54ecc324d167bb14dabbf5db8ac12"
     ],
     "Source/Seekerland/SLBahnhofhalle.inl": [
-        "a22f1af31181f6a67a81a9f9f192cf5ebf16ee4e448bf552df997b4d661b2c5a"
+        "a22f1af31181f6a67a81a9f9f192cf5ebf16ee4e448bf552df997b4d661b2c5a",
+        "21e28f06d64ff562dffb92317e961b7b77f772bcd13bd42aa73462fcff83948f"
     ],
     "Source/Seekerland/SLStepMotion.inl": [
-        "bd54bbb8228969cf4f8f0d86c35165a704bdb1edcec4d14122ea9bff9275c3a3"
+        "bd54bbb8228969cf4f8f0d86c35165a704bdb1edcec4d14122ea9bff9275c3a3",
+        "f90ef611d7f1b84107c905b4d97ed708ccf7336726a6a169f6d7462cf994a763"
     ],
     "Source/Seekerland/Seekerland.cpp": [
         "6f8fde48c99e26839057471c140dcc375a3ffb84b15d95a50be9d677928af35b"
     ],
     "Tests/bern_frame_test.py": [
         "3572c70cabbb9798787a47ff3ff3de39824831b759042a6daf043bfbccc7b11f"
+    ],
+    "Source/Seekerland/SLBrickwork.inl": [
+        "f91370421a24d08dfde63b03a2169677a5881dde77a08da3fd56e2963eef090c"
+    ],
+    "Source/Seekerland/SLFab.h": [
+        "b4df23e80c75d79b6f1064b6d71e3ad8a3e0b37f995a515c8bc27fbbe8abe811"
+    ],
+    "Source/Seekerland/SLKocherLaube.inl": [
+        "a69c0ae2ec8e68d298800d4dac4d89db046f5f852c41d7a5d7318bba55fb6617"
+    ],
+    "Source/Seekerland/SLMarktgasse.inl": [
+        "7b60d6b9b45cd58c1f3cee6e0ea3fd8489bd8c7b7add1f3c360cbfa40d696569"
+    ],
+    "Source/Seekerland/SLWeihergasse.inl": [
+        "f504b03f1be2f103c754c580007449ef6aef8c0127776befc87ae1bfde655a20"
+    ],
+    "Tests/hud_test.py": [
+        "c3a9d705485966ce291d8d7d3ef1f4cc2cc243f5f8273e24ef63c1c80a534e9a"
     ]
 }
 
@@ -1419,7 +1496,9 @@ def verify_exploration(root):
                   "hud_test", "roll_test", "fleet_test", "station_north_test",
                   "encounter_ai_test", "region_perf_test", "melee_camera_test", "traffic_grid_test",
                   "quartier_park_test", "nationalbibliothek_test", "flora_test", "weihergasse_test", "station_hall_test",
-                  "first_response_test", "street_atmosphere_test"):
+                  "first_response_test", "street_atmosphere_test",
+                  "chaos_vehicles_test", "chaos_traffic_test", "fab_altstadt_test",
+                  "fab_stadtleben_test", "fab_weiher_test"):
         run(root, "Tests/" + suite + ".py")
 
 
@@ -1748,7 +1827,7 @@ def main():
     if args.reit_test or args.mac:
         # GitHub ZIP modification times can predate the last successful compilation.
         # Refresh affected translation units without clearing caches.
-        for name in ("SLField.cpp", "SLRunner.cpp", "SLAutomation.cpp", "Seekerland.cpp"):
+        for name in ("SLField.cpp", "SLRunner.cpp", "SLChaosCar.cpp", "SLAutomation.cpp", "Seekerland.cpp"):
             src = root/"Source"/"Seekerland"/name
             if digest(src) != FILES[str(src.relative_to(root))][1]:
                 raise SystemExit("Geänderter Quelltext vor Build: "+name)
