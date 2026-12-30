@@ -1,6 +1,26 @@
 // Bern survey, cm relative to LV95 2601001 / 1199499, heights relative to LN02 500.
 // Included at three sites so the base mesh, automatic trim and custom geometry agree.
 #if defined(SL_QUARTIER_TRIM)
+            // Stop automatic windows only on measured segments with bespoke reveals.
+            if(Site.X> -44500. && Site.X< -37000. && Site.Y> -28800. && Site.Y< -24900.){
+                const double FX=Site.X+43644.,FY=Site.Y+27946.;
+                const double FU=-.18788951*FX+.98219017*FY,FD=-.98219017*FX-.18788951*FY;
+                if((N.X<-.96 && FU> -690. && FU<1810. && FD> -100. && FD<10.) ||
+                   (N.Y>.95 && FD> -6650. && FD< -120. && ((FU>1110. && FU<1270.) || (FU>1790. && FU<1840.))))continue;
+            }
+            if(Site.X> -108000. && Site.X< -99000. && Site.Y< -40000.){
+                static const FVector2D UniFront[]={{-106856,-40563.5},{-105265.5,-41107.5},{-103905.5,-40915},{-103697,-41053.5},
+                    {-102301,-41942.5},{-102087.5,-42072.5},{-101685.5,-43384},{-100519.5,-44596}};
+                bool Front=false;
+                for(const auto& Q:UniFront)if((FVector2D(Site.X,Site.Y)-Q).SizeSquared()<4.){Front=true;break;}
+                if(Front)continue;
+            }
+            if(Site.Y>120000. && Site.Y<126000. && Site.X> -37000. && Site.X< -31000.){
+                if(FVector::DistSquared2D(Site,FVector(-33940.5,123645.5,0))<4. ||
+                   FVector::DistSquared2D(Site,FVector(-32396.5,122298,0))<4. ||
+                   FVector::DistSquared2D(Site,FVector(-36056,124959.5,0))<4. ||
+                   FVector::DistSquared2D(Site,FVector(-35148,124434,0))<4.)continue;
+            }
             // Only the street sides of the surveyed segments have bespoke trim.
             if(Site.X>-83850. && Site.X<-82650. && Site.Y>-26631. && Site.Y<-21860. &&
                FMath::Abs(.239799849*(Site.Y+26628.)-.970822348*(Site.X+83839.)+10.)<13.)continue;
@@ -9,6 +29,28 @@
             if(Site.Y>65414. && Site.Y<67371. &&
                FMath::Abs(Site.X+120647.-.1218*(Site.Y-66325.))<2.)continue;
 #elif defined(SL_QUARTIER_PORTAL)
+            // Cut only the two coplanar street fronts at Sulgenau. The return walls,
+            // shared partition, cellar, upper storeys and terrain remain as surveyed.
+            if(S==2 && X==-126000 && Y==63000){
+                auto SulgenFace=[&](FVector Q){
+                    const double E=Q.X+X+120759.,N=Q.Y+Y-65414.;
+                    const double U=.121225032*E+.992625051*N,D=.121225032*N-.992625051*E;
+                    return U>=-2. && U<=1975. && FMath::Abs(D)<2.1;
+                };
+                TArray<int32> Kept;
+                Kept.Reserve(Indices.Num()+48);
+                for(int32 K=0;K<Indices.Num();K+=3){
+                    const int32* T=Indices.GetData()+K;
+                    if(!SulgenFace(P[T[0]]) || !SulgenFace(P[T[1]]) || !SulgenFace(P[T[2]]) ||
+                       FMath::Min3(P[T[0]].Z,P[T[1]].Z,P[T[2]].Z)>=2340.){
+                        Kept.Append(T,3);continue;
+                    }
+                    WellFragments(T,Kept,[](FVector Q,int Edge){
+                        return Edge==0?Q.Z-2016.:Edge==1?2340.-Q.Z:1.;
+                    });
+                }
+                Indices=MoveTemp(Kept);
+            }
             // Schweizerhof. Only open the 2.2 dm-deep street wall, not the interior or roofs.
             if(S==2 && X==-88200 && Y==-25200){
                 auto OnFront=[&](FVector Q){
@@ -529,15 +571,117 @@
         for(int K=0;K<6;++K)QuartierProp(TEXT("/Game/PN_FoliageCollection/Meshes/groundPlantMesh/ground_05_04.ground_05_04"),V(82+138*K,461-13*(K%3),-15),44.,K*137.,106.);
     }
 
+    // Two playable interpretations behind the west-facing survey walls. Shop names
+    // and interiors are fictional. The threshold follows the grade of each doorway.
+    void SulgenRoom(double L,double R,bool Flowers){
+        const double Z=Flowers?23.:12.,W=(R-L)/4.;
+        const double Door=Flowers?L+W*.5:R-W*.5,Half=.424*W;
+        const double Swing=Door+(Flowers?-1.:1.)*(Half-4.);
+        // Keep both client and server collision identical. Return the solid plinth
+        // below the glazed displays, with a full-height break at the open door.
+        Box(Stone,L,R,-660,8,Z-42,Z);
+        Box(Stone,L,R,-660,-637,Z-3,337);
+        Box(Stone,L,R,-637,3,315,334);
+        Box(Stone,L,R,-14,5,297,339);
+        for(double X:{L+9.,R-9.})Box(Stone,X-9,X+9,-637,3,Z,318);
+        for(int I=0;I<2;++I){
+            const double A=I?Door+Half:L,B=I?R:Door-Half;
+            Block((A+B)*.5,3,145,(B-A)*.5,10,153);
+            Box(Stone,A,B,-11,7,-22,64);
+        }
+        Block(Swing,-69,129,4,70,124);
+        if(Flowers){
+            Block(1680,-562,Z+50,212,68,50);
+            Block(1882,-275,Z+99,61,164,99);
+            Block(1445,-82,Z+42,160,58,42);
+        }else{
+            Block(332,-550,Z+54,264,82,54);
+            for(double X:{198.,502.})Block(X,-147,Z+43,105,95,43);
+        }
+        if(!FApp::CanEverRender() || Host->GetNetMode()==NM_DedicatedServer)return;
+        Box(Flowers?HonedLimestone:WalnutSeat,L+18,R-18,-637,7,Z+.09,Z+.7);
+        Box(Brass,Door-Half,Door+Half,-8,10,Z+.7,Z+1.2);
+        Box(Flowers?AgedLime:PaintedPlaster,L+18,R-18,-637,-632,Z,315);
+        Box(Chalk,L+18,R-18,-637,0,309,316);
+        for(int I=0;I<4;++I){
+            const double X=L+(I+.5)*W;
+            for(double S:{-1.,1.}){
+                const double Edge=X+S*Half;
+                const double Joint=FMath::Max(1.,W*.5-Half);
+                Box(WarmAshlar,FMath::Min(Edge,Edge+S*Joint),FMath::Max(Edge,Edge+S*Joint),-11,4,Z,299);
+                Box(Flowers?Pine:Bronze,Edge-4,Edge+4,4,18,Z,298);
+            }
+            Box(Flowers?Pine:Bronze,X-Half,X+Half,-10,16,279,298);
+            if(FMath::Abs(X-Door)<1.)continue;
+            Box(ClearPane,X-Half+3,X+Half-3,7,8,64,279);
+            Box(Brass,X-2,X+2,8,12,64,279);
+            Box(Brass,X-Half,X+Half,8,12,237,241);
+        }
+        // The door leaf is folded against the common wall. Leave its centre clear.
+        Box(ShopPane,Swing-2,Swing+2,-135,-2,Z,260);
+        for(double Y:{-137.,-2.})Box(Bronze,Swing-4,Swing+4,Y-3,Y+3,Z,265);
+        for(double H:{Z+3.,259.})Box(Bronze,Swing-4,Swing+4,-137,0,H,H+6.);
+        const double Grip=Swing+(Flowers?9.:-9.);
+        Rod(Brass,V(Grip,-119,Z+86),V(Grip,-119,Z+142),2.1,8);
+        for(double H:{Z+86.,Z+142.})Rod(Brass,V(Swing,-119,H),V(Grip,-119,H),1.7,5);
+        for(double X:{L+173.,R-223.}){
+            Rod(Bronze,V(X,-350,309),V(X,-350,241),1.5,5);
+            Rod(Flowers?Pine:Oxblood,V(X,-350,241),V(X,-350,221),24.,14);
+            Rod(Honey,V(X,-350,221),V(X,-350,218),21.,16);
+        }
+        Glow(V((L+R)*.5,-303,204),5600.f,514.f,Flowers?4030.f:3120.f,2690.f);
+        if(Flowers){
+            Box(WalnutSeat,1472,1888,-623,-501,Z,Z+91);
+            Box(Chalk,1468,1892,-630,-494,Z+91,Z+97);
+            Box(Pine,1490,1806,-632,-625,165,235);
+            Letter(TEXT("Sträusse  &  Kränze"),V(1648,-622,200),21,FColor(241,232,207));
+            for(double X:{1828.,1931.})for(double Y:{-426.,-124.})
+                Rod(Forged,V(X,Y,Z),V(X,Y,Z+194),2.,6);
+            for(int I=0;I<3;++I){
+                const double H=Z+14.+70.*I;
+                Box(Oak,1823,1936,-430,-120,H-6,H);
+                for(int J=0;J<4;++J){
+                    const double Y=-390.+75.*J;
+                    Rod(Terracotta,V(1871,Y,H),V(1871,Y,H+21),15.,14);
+                    QuartierProp(TEXT("/Game/PN_FoliageCollection/Meshes/groundPlantMesh/ground_08_02.ground_08_02"),V(1871,Y,H+17),42.+J*2.,I*65.+J*114.,58.);
+                }
+            }
+            Box(Oak,1285,1605,-140,-24,Z,Z+58);
+            for(int I=0;I<3;++I)Herbs(1339+104*I,-73,Z+58,40,23+I);
+            Herbs(1682,-563,Z+97,72,551);
+        }else{
+            Box(Oak,72,592,-630,-474,Z,Z+102);
+            Box(HonedLimestone,68,596,-632,-468,Z+102,Z+108);
+            Box(Recess,94,568,-630,-623,184,280);
+            Letter(TEXT("Espresso     •     Café crème     •     Gipfeli"),V(331,-620,232),18,FColor(244,230,201));
+            Box(Alloy,116,259,-588,-516,Z+108,Z+166);
+            Box(Oxblood,115,260,-516,-510,Z+144,Z+161);
+            for(int I=0;I<5;++I)Rod(Canvas,V(132+27*I,-555,Z+166),V(132+27*I,-555,Z+181),8.,14);
+            for(double X:{198.,502.}){
+                for(double S:{-1.,1.}){
+                    const double U=X+S*84.;
+                    Box(WalnutSeat,U-22,U+22,-216,-80,Z,Z+44);
+                    Box(Oxblood,U-22,U+22,-216,-80,Z+44,Z+50);
+                    Box(Oxblood,U+S*18-4,U+S*18+4,-216,-80,Z+50,Z+91);
+                }
+                Rod(PowderSteel,V(X,-148,Z),V(X,-148,Z+72),8.,8);
+                Box(WarmAshlar,X-49,X+49,-208,-88,Z+72,Z+78);
+                for(double S:{-1.,1.})QuartierProp(TEXT("/Game/RestaurantScene/Meshes/SM_CoffeMug.SM_CoffeMug"),V(X+S*26,-148,Z+78),11.,65.*S,20.);
+            }
+        }
+    }
+
     // Two actual west-facing Monbijoustrasse frontage segments east of the tram stop.
     // The shop display is fictional. Leave the ticket machine and boarding strip untouched.
     void SulgenauFront(){
         Frame(V(-120759,65414,2040),V(-120520,67371,2040));
+        SulgenRoom(0.,918.,false);
+        SulgenRoom(918.,Span,true);
         if(!FApp::CanEverRender() || Host->GetNetMode()==NM_DedicatedServer)return;
         for(int Bay=0;Bay<2;++Bay){
             const double L=Bay?918.:0.,R=Bay?Span:918.,W=(R-L)*.25;
             PlasterSkin(Bay?PaintedPlaster:AgedLime,L,R,3,387,1701,388);
-            Box(WarmAshlar,L,R,1,6,-28,389);
+            Box(WarmAshlar,L,R,1,6,297,389);
             for(double Z:{379.,713.,1345.,1669.}){
                 Box(WarmAshlar,L,R,4,20,Z,Z+15);
                 Box(Zinc,L,R,5,25,Z+14,Z+18);
@@ -559,14 +703,8 @@
                     }
                 }
                 const bool Door=J==(Bay?0:3);
-                const double Bottom=Door?Bay?12.:2.:64.,Half=W*.424;
-                Box(Bay?Pine:Bronze,X-Half,X+Half,6,13,Bottom-15,297);
-                Box(Door?DeepGlass:J%2?LitRoom:ShopPane,X-Half+7,X+Half-7,13,15,Bottom+8,284);
-                Box(Forged,X-3,X+3,15,19,Bottom,286);
-                Box(Forged,X-Half,X+Half,15,19,244,250);
-                if(Door){
-                    for(double S:{-1.,1.})Rod(Brass,V(X+16*S,23,96),V(X+16*S,23,142),1.7);
-                }else{
+                const double Bottom=64.,Half=W*.424;
+                if(!Door){
                     // Projected striped shop awning and scalloped edge.
                     for(int K=0;K<6;++K){
                         const double A=X-Half+K*Half/3.,B=A+Half/3.;
@@ -635,45 +773,62 @@
                 Rod(I%4?GraniteBase:Myrtle,P-V(0,0,8),P-V(0,0,Depth),2.+I%3,5);
             }
             Frame(V(60113,-15292,0),V(59069,-15647,0));
-            for(int J=0;J<4;++J)for(int K=0;K<5;++K){
-                const double X=243.+212.*K+(J%2)*48.,Y=902.+165.*J;
-                const double Z=1798.+47.*FMath::Min(J,3-J)+41.*FMath::Min(K,4-K)+8.*((K+J)%3);
-                // Layered sandstone around the existing collision core.
-                const int Seed=5*J+K;
-                const V C(X+105,Y+81.5,Z);
-                const double Seam=-38.-7.*(Seed%7),Bias=FMath::Sin(Seed*5.31);
-                const V Peak=C+V(39.*Bias,27.*FMath::Cos(Seed*4.2),19.+Seed%5*4.);
-                const int Skin=Seed%3?Lime:Grey;
-                V Rim[12][7];
-                for(int I=0;I<12;++I){
-                    const double A=I*PI/6.,W=FMath::Sin(2.31*I+5.72*Seed);
-                    auto Cut=[](double D){return FMath::Sign(D)*FMath::Pow(FMath::Abs(D),.60);};
-                    const V R=V(155.*Cut(FMath::Cos(A)),121.*Cut(FMath::Sin(A)),0)*(1.+.055*W);
-                    const double H=Seam+6.*W+7.*Bias*FMath::Sin(A);
-                    auto& P=Rim[I];
-                    P[0]=C+R*(1.14+.1*W)+V(0,0,1632.-Z);
-                    P[1]=C+R*1.055+V(0,0,H-9.);
-                    P[2]=C+R*.974+V(0,0,H-4.);
-                    P[3]=C+R*1.046+V(0,0,H);
-                    P[4]=C+R+V(0,0,4.+3.*W);
-                    P[5]=FMath::Lerp(C,Peak,.5)+R*(.76+.12*W);
-                    P[6]=Peak+R*.001;
+            // One fractured bed across the twenty stepped collision solids. Each corner
+            // covers the full neighbouring cell, so the old square tops stay buried.
+            constexpr int NX=32,NY=22;
+            V Bed[NY+1][NX+1];
+            for(int J=0;J<=NY;++J)for(int K=0;K<=NX;++K){
+                const double W=FMath::Sin(K*2.15+J*3.67),D=FMath::Cos(J*.92-K*1.73);
+                const double Y=810.+J*36.+6.*W;
+                const double X=187.+K*38.+6.*D+FMath::Max(0.,Y-1200.)*.17*(1.-double(K)/NX);
+                double H=1620.;
+                for(int R=0;R<4;++R)for(int S=0;S<5;++S){
+                    const double U=348.+212.*S+(R%2)*48.,T=983.5+165.*R;
+                    const double Z=1798.+47.*FMath::Min(R,3-R)+41.*FMath::Min(S,4-S)+8.*((R+S)%3);
+                    const double DX=FMath::Max(0.,FMath::Abs(X-U)-157.);
+                    const double DY=FMath::Max(0.,FMath::Abs(Y-T)-131.);
+                    H=FMath::Max(H,Z-.64*FMath::Sqrt(DX*DX+DY*DY));
                 }
-                for(int I=0;I<12;++I){
-                    auto& P=Rim[I];auto& QP=Rim[(I+1)%12];
-                    for(int T=0;T<6;++T)
-                        Face(T==2?Cap:T==0?Grey:Skin,P[T],QP[T],QP[T+1],P[T+1],
-                             T>=4?V::UpVector:(P[4]-C).GetSafeNormal2D());
-                }
-                if(Seed%3==1 && Z>1830.)for(int I=0;I<11;++I){
-                    const double A=I*2.4+Seed;
-                    const V R(FMath::Cos(A),FMath::Sin(A),0),D(-R.Y,R.X,0);
-                    const V Base=Peak-V(0,0,4),Mid=Base+R*15.+V(0,0,19.+I%3*4.);
-                    const V Tip=Mid+R*(14.+I%4*4.)+V(0,0,14.-I*2.);
-                    Face(I%3?Thyme:Myrtle,Base,Mid+D*5.,Tip,Mid-D*5.,V::UpVector);
-                }
-                if((J+2*K)%4==0)
-                    QuartierProp(TEXT("/Game/PN_FoliageCollection/Meshes/groundPlantMesh/ground_05_01.ground_05_01"),Peak-V(0,0,5),40+K*6.,K*109.,111.);
+                const bool Rim=K==0 || K==NX || J==0 || J==NY;
+                Bed[J][K]=V(X,Y,Rim?1618.:H+11.+5.*W+3.*D);
+                if(J && K)Face(GraniteBase,Bed[J-1][K-1],Bed[J-1][K],Bed[J][K],Bed[J][K-1],V::UpVector);
+            }
+            // Faceted ledges cross cell seams. Bases sit inside the bed. Bounds include
+            // rotation via a conservative horizontal circumradius at the trough end.
+            const TCHAR* Ledges[]={
+                TEXT("/Game/RockEnv_Pack/Meshes/Rocks/SM_Rock_37.SM_Rock_37"),
+                TEXT("/Game/RockEnv_Pack/Meshes/Rocks/SM_Rock_39.SM_Rock_39"),
+                TEXT("/Game/RockEnv_Pack/Meshes/Rocks/SM_Rock_40.SM_Rock_40"),
+                TEXT("/Game/RockEnv_Pack/Meshes/Small_Rocks/SM_Small_Rock_4.SM_Small_Rock_4"),
+                TEXT("/Game/RockEnv_Pack/Meshes/Small_Rocks/SM_Small_Rock_6.SM_Small_Rock_6")};
+            struct FLedge{int Id,X,Y,Z,H,Yaw,Width;};
+            const FLedge Outcrops[]={
+                {1,420,979,1817,119,-25,274},{0,684,981,1874,106,144,341},
+                {2,959,1001,1863,142,52,295},{1,1200,993,1830,117,-85,246},
+                {2,363,1170,1800,133,21,241},{0,601,1207,1891,113,19,310},
+                {1,839,1193,1892,110,142,296},{0,1113,1228,1867,109,-30,318},
+                {2,1267,1367,1785,140,85,225},{0,468,1442,1850,106,-31,236},
+                {1,672,1432,1886,126,68,316},{2,875,1434,1876,157,173,289},
+                {1,1089,1483,1832,130,18,290},{4,399,1531,1801,81,94,139},
+                {3,566,1533,1808,102,77,126},{4,782,1547,1846,115,44,195},
+                {3,985,1527,1850,94,5,133},{4,1251,1543,1761,99,-65,186}};
+            for(const auto& L:Outcrops)
+                QuartierProp(Ledges[L.Id],V(L.X,L.Y,L.Z),L.H,L.Yaw,L.Width);
+            // Local surveyed terrain heights at the foot, independent of rock streaming.
+            const TCHAR* Herb[]={
+                TEXT("/Game/PN_FoliageCollection/Meshes/groundPlantMesh/ground_05_01.ground_05_01"),
+                TEXT("/Game/PN_FoliageCollection/Meshes/groundPlantMesh/ground_08_02.ground_08_02"),
+                TEXT("/Game/PN_FoliageCollection/Meshes/groundPlantMesh/ground_05_06.ground_05_06")};
+            const V Roots[]={
+                V(351,815,1679),V(390,846,1680),V(468,795,1678),V(738,847,1681),
+                V(807,802,1680),V(1088,847,1708),V(1289,834,1701),V(1331,853,1714),
+                V(436,1651,1723),V(513,1640,1717),V(622,1603,1692),V(847,1650,1702),
+                V(895,1617,1713),V(1172,1630,1758),V(1264,1625,1790),V(1328,1572,1795),
+                V(1398,1454,1786),V(1408,1343,1790)};
+            int N=0;
+            for(V P:Roots){
+                QuartierProp(Herb[N%3],P-V(0,0,9),37.+(N*23)%52,N*137.5,87.+(N*31)%62);
+                ++N;
             }
         }
         // Altes Tramdepot. Set tables on the existing level terrace, not the slope below it.

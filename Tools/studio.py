@@ -145,7 +145,7 @@ def create_level():
 def prepare_ground():
     # Keep existing levels intact and only prepare missing finishes.
     targets = [ROOT / ("Content/Seekerland/Materials/M_Bern" + part +
-                       ("_V3.uasset" if part=="Ufer" else "_V4.uasset"))
+                       ("_V3.uasset" if part=="Ufer" else "_V5.uasset" if part=="Aare" else "_V4.uasset"))
                for part in ("Ufer","Aare","Vorplatz","Hallenboden")]
     def ready():
         return all(p.is_file() and p.stat().st_size > 0 for p in targets)

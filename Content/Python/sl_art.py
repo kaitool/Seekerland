@@ -23,13 +23,34 @@ float2 slRelief = float2(0.,0.);
         ("slGrit", 38.71, .352,.936,.108),
         ("slSand", 137.9, -.6897,.7241,.074),
     ]
+    if family == 'aare':
+        # River() packs the overflow as (256 + .31 * x_metres, -height_metres).
+        # Height is constant across the pool at the toe. Give it real XY flow
+        # coordinates so the noise and derivatives stay two-dimensional there.
+        field = """
+float slFall = step(140.,StoneUV.x);
+float2 slWorld = .01*RiverPosition.xy;
+float2 slQ = lerp(StoneUV,slWorld,slFall);
+float slPx = max(length(ddx(slQ)),length(ddy(slQ)));
+float slTravel = FlowTime * (1. + 1.07*slFall);
+float2 slRelief = float2(0.,0.);
+"""
+        layers = [
+            ("slMacro", .163, .8, .6, 0.),
+            ("slPatch", .86, -.384615, .923077, .019),
+            ("slChip", 3.83, .958, .2868, .052),
+        ]
     for i, (key, freq, c, s, bump) in enumerate(layers):
+        lattice_uv = "StoneUV"
+        if family == 'aare':
+            lattice_uv = ("slWorld", "slQ-float2(0.,1.13*slTravel)",
+                          "slQ-float2(0.,1.47*slTravel)")[i]
         field += f"""
 float {key};
 {{
     float2 slAxis = float2({c},{s});
     float2 slCross = float2(-slAxis.y,slAxis.x);
-    float2 slT = float2(dot(StoneUV,slAxis),dot(StoneUV,slCross))*{freq};
+    float2 slT = float2(dot({lattice_uv},slAxis),dot({lattice_uv},slCross))*{freq};
     int2 slBase = int2(floor(slT));
     uint4 slX = uint(slBase.x) + 104729u + uint4(0u,1u,0u,1u);
     uint4 slY = uint(slBase.y) + 65537u + uint4(0u,0u,1u,1u);
@@ -100,34 +121,48 @@ return slBed*max(.22,1.-.45*slJoint-.37*slShade+.34*slPatch+.23*slSand+.23*slChi
 """
     if family == 'aare':
         return field + """
-// +Y follows the surveyed centreline downstream. X is a signed bank station.
-// A separate strip parameterises the overflow, preserving continuous tile UVs.
-float slFall = step(140., StoneUV.x);
-float2 slQ = StoneUV-float2(256.*slFall,0.);
-float slBank = smoothstep(25.1,32.,abs(slQ.x))*(1.-slFall);
-float slFine = 1.-smoothstep(.035,.22,slPx);
-float slMid = 1.-smoothstep(.12,.52,slPx);
-float slT = fmod(FlowTime,628.31853);
-// Bend cross ripples around slower eddies. Decouple the surface normals
-// from the colour variation so long stripes cannot dominate at grazing angles.
-float slEddy = sin(.21*slQ.x-.31*slQ.y+.37*slT+4.*slMacro);
-float slCrossing = sin(-.52*slQ.x+.19*slQ.y-.21*slT+3.2*slPatch);
-slQ+=float2(.29*slEddy+.22*slPatch,.34*slCrossing+.5*slMacro);
-float slRoll = .64*sin(.91*slQ.x+.46*slQ.y-.5*slT+2.6*slMacro+.7*slCrossing)+.36*slEddy;
-float slA = sin(slQ.x*1.86+slQ.y*3.1-4.1*slT+1.34*slRoll+.6*slPatch);
-float slB = sin(-slQ.x*5.3+slQ.y*5.8-6.9*slT+1.1*slA);
-float slC = sin(slQ.x*13.5+slQ.y*11.-10.2*slT+1.9*slB+.65*slChip);
-float slFleck = smoothstep(.62,1.16,.49*slB+.46*slC+.61*slPatch+.3*slRoll);
-float slFoam = saturate(slFall*(.53+.51*slPatch+.18*slB)+slFleck*(.045+.55*slBank)*slFine);
-float2 slSlope = float2(.024*slRoll+.022*slA,.033*slA-.016*slRoll)*slMid;
-slSlope+=slFine*float2(.034*slB+.016*slC,.021*slB-.026*slC);
-StoneNormal=normalize(float3(slSlope*(1.+slFall*1.22)+slRelief*(.031+.25*slFoam),1.));
+// Both reaches have a signed cross-section in [-32,32] independent of
+// the surveyed width. Positive Y runs downstream, also at Matteschwelle.
+float slBank = (1.-slFall)*smoothstep(22.4,31.9,abs(slQ.x)+2.1*slMacro);
+float slFine = 1.-smoothstep(.039,.23,slPx);
+float slMid = 1.-smoothstep(.17,.78,slPx);
+float slT = fmod(slTravel,628.31853);
+float slEddy = sin(.29*slQ.x-.18*slQ.y+.19*slT+4.8*slMacro);
+float slCrossing = sin(-.53*slQ.x+.44*slQ.y-.46*slT+2.6*slPatch);
+float2 slBend = slQ+float2(.39*slEddy+.35*slPatch,.46*slCrossing+.56*slMacro);
+float slA = sin(dot(slBend,float2(1.67,2.42))-3.08*slT+1.35*slPatch);
+float slB = sin(dot(slBend,float2(-3.28,4.67))-5.87*slT+1.31*slA+1.1*slChip);
+float slC = sin(dot(slBend,float2(8.14,9.33))-11.62*slT+1.61*slB+1.93*slChip);
+
+// Match WeirLow(X) in BernPreview.h. A thin seam breaks at the lip,
+// then the second, steeper drop feeds a turbulent aerated roller.
+float slX = (StoneUV.x-256.)/.31;
+float slTail = 2.72-.03*saturate((-slX-83.)/27.)+.28*saturate((slX-38.03)/117.45)
+             +.21*saturate((slX-155.48)/74.78);
+float slDrop = saturate((StoneUV.y+.26)/(slTail+.26));
+// Fade to the same world-space shallows at the adjoining sheet edges.
+slBank = max(slBank,slFall*(1.-smoothstep(.005,.103,slDrop)+.76*smoothstep(.92,1.,slDrop)));
+float slLip = 1.-smoothstep(.015,.12,abs(slDrop-.16+.048*slPatch));
+float slRoll = smoothstep(.32,.71,slDrop+.13*slMacro)*(1.-smoothstep(.8,1.,slDrop));
+float slWhite = slFall*(.34*slLip+.76*slRoll+.023*smoothstep(.27,.77,slDrop));
+float slPeak = .38*slA*slMid+(.32*slB+.24*slC)*slFine+.67*slPatch+.43*slChip;
+float slCrest = smoothstep(.49,.99,slPeak);
+float slFoam = saturate(slWhite*(.79+.53*slPatch+.48*slChip+.19*slB*slFine)
+              +slCrest*(.103+.53*slFall)*(1.-.81*slBank));
+
+float slForce = (1.-.74*slBank)*(1.+1.26*slWhite+.31*slFall);
+float2 slSlope = float2(.027*slEddy+.021*slA,.036*slA-.017*slCrossing)*slMid;
+slSlope += slFine*float2(.029*slB+.013*slC,.024*slB-.019*slC);
+StoneNormal = normalize(float3(slForce*(slSlope+slRelief*(.19+.68*slFoam)),1.));
 StoneAO = 1.;
-StoneRough=clamp(.131+.027*slB*slFine+.083*slBank+.27*slFoam,.085,.56);
-float slDeep=saturate(.48+.08*slEddy*slCrossing+.55*slMacro+.16*slPatch+.028*slA*slMid);
-float3 slRiver=lerp(float3(.006,.055,.068),float3(.016,.165,.142),slDeep);
-slRiver=lerp(slRiver,float3(.082,.166,.113)*(1.+.44*slPatch),slBank*.62);
-return lerp(slRiver,float3(.49,.65,.62),slFoam);
+StoneRough = clamp(.139+.024*slB*slFine+.049*slBank+.32*slFoam,.095,.59);
+
+// Cross-section tint is a depth cue, not a bathymetric measurement.
+float slDeep = (1.-slFall)*(1.-smoothstep(5.,32.,abs(slQ.x)+3.*slMacro));
+slDeep = saturate(.22+.64*slDeep+.51*slMacro+.055*slPatch);
+float3 slRiver = lerp(float3(.018,.183,.153),float3(.004,.056,.073),slDeep);
+slRiver = lerp(slRiver,float3(.071,.153,.111)*(1.+.29*slMacro),slBank*.79);
+return lerp(slRiver,float3(.53,.68,.655),slFoam);
 """
     if family == 'river':
         return field + """
@@ -351,7 +386,7 @@ def prop(obj, **settings):
 
 
 def material(name, paving=False, family="stone"):
-    name += "_V4" if family in ("forecourt","hallfloor","aare") else "_V3"
+    name += "_V5" if family == "aare" else "_V4" if family in ("forecourt","hallfloor") else "_V3"
     path = ROOT + "/" + name
     if A.does_asset_exist(path):
         asset = A.load_asset(path)
@@ -372,6 +407,8 @@ def material(name, paving=False, family="stone"):
     inputs = [("StoneUV", uv), ("RainAmount", rain)]
     if family in ('river', 'aare'):
         inputs.append(('FlowTime', node(u.MaterialExpressionTime, -960, 380)))
+    if family == 'aare':
+        inputs.append(('RiverPosition', node(u.MaterialExpressionWorldPosition, -960, 580)))
     if family == 'commons':
         inputs.append(('Canopy', prop(node(u.MaterialExpressionTextureCoordinate, -960, 380), coordinate_index=1)))
     if family == 'shop':
@@ -387,7 +424,8 @@ def material(name, paving=False, family="stone"):
                  additional_outputs=[prop(u.CustomOutput(), output_name=k, output_type=t)
                                      for k, t, _ in outputs])
     for key, src in inputs:
-        if not M.connect_material_expressions(src, "", graph, key):
+        output = "XYZ" if key == "RiverPosition" else ""
+        if not M.connect_material_expressions(src, output, graph, key):
             raise RuntimeError("Cannot connect " + key)
     for key, _, target in [("", None, P.MP_BASE_COLOR)] + outputs:
         if not M.connect_material_property(graph, key, target):

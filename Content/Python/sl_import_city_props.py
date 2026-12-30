@@ -65,10 +65,12 @@ def import_one(tools, file, key, channel):
     return obj
 
 
-def create(archive, model, folder, temp, dest):
+def create(archive, model, folder, temp, dest, inputs=None):
     lib = u.EditorAssetLibrary
     tools = u.AssetToolsHelpers.get_asset_tools()
-    inputs = list(sources(model, folder))
+    if inputs is None:
+        inputs = list(sources(model, folder))
+    decal = model.startswith("Paint_")
     name = "M_" + model
     for key in [name] + [item[0] for item in inputs]:
         if lib.does_asset_exist(ROOT + "/" + key) or os.path.lexists(dest / (key + ".uasset")):
@@ -83,13 +85,17 @@ def create(archive, model, folder, temp, dest):
             out.write(archive.read(source))
         items[channel] = import_one(tools, file, key, channel)
 
-    mesh = items.pop("")
-    slots = mesh.get_editor_property("static_materials")
-    if not slots:
+    mesh = items.pop("", None)
+    slots = mesh.get_editor_property("static_materials") if mesh else []
+    if not decal and not slots:
         raise RuntimeError("No material slots " + model)
     material = tools.create_asset(name, ROOT, u.Material, u.MaterialFactoryNew())
     if not material or material.get_path_name() != ROOT + "/" + name + "." + name:
         raise RuntimeError(name)
+    if decal:
+        props(material, material_domain=u.MaterialDomain.MD_DEFERRED_DECAL,
+              blend_mode=u.BlendMode.BLEND_TRANSLUCENT)
+        props(items["NORMAL"], flip_green_channel=True)
     edit = u.MaterialEditingLibrary
     sampler = u.MaterialSamplerType
     for i, (channel, texture) in enumerate(items.items()):
@@ -100,14 +106,74 @@ def create(archive, model, folder, temp, dest):
         output = "" if channel in ("BASE_COLOR", "NORMAL") else "R"
         if not edit.connect_material_property(sample, output, getattr(u.MaterialProperty, "MP_" + channel)):
             raise RuntimeError("Cannot connect " + channel)
+        if decal and channel == "BASE_COLOR":
+            if not edit.connect_material_property(sample, "A", u.MaterialProperty.MP_OPACITY):
+                raise RuntimeError("Cannot connect decal opacity")
     edit.recompile_material(material)
     for i in range(len(slots)):
         mesh.set_material(i, material)
-    for obj in [*items.values(), material, mesh]:
+    for obj in [*items.values(), material] + ([mesh] if mesh else []):
         if not lib.save_loaded_asset(obj, False):
             raise RuntimeError("Cannot save " + obj.get_name())
-    u.log("SL_PROPS ready " + mesh.get_name())
+    u.log("SL_PROPS ready " + material.get_name())
     return True
+
+
+# Only import assets from the original local Fab archives. The generated
+# packages remain under /Game/Seekerland and never go into the source archive.
+def extra_packs():
+    marker = "Broken_Cement_Bollard_sdhxp_Mid"
+    maps = [("BASE_COLOR", "BaseColor"), ("NORMAL", "Normal"), ("ROUGHNESS", "Roughness")]
+    bollard = [("SM_BrokenBollard", marker + ".fbx", "")]
+    for channel, suffix in maps + [("AMBIENT_OCCLUSION", "AO")]:
+        bollard.append(("T_BrokenBollard_" + suffix, marker + "_2K_" + suffix + ".jpg", channel))
+    yield ("broken_cement_bollard_sdhxp_mid.zip",
+           "4d3f450d72c15bd0d795f94ff863830bc3b4d945c628953d978d4f9f9fcd69c3", {"BrokenBollard": bollard})
+    rail = {}
+    for source in ("Railway_Suitcase", "Waiting_RecyclingStation", "Waiting_SecurityBin"):
+        model = source.split("_")[-1]
+        stem = "SM_SW_" + source + "_clean"
+        base = "FreeSubwayStationProps-fbx/"
+        rail[model] = [("SM_" + model, base + "fbx/" + stem + ".fbx", "")]
+        for channel, suffix in maps + [("METALLIC", "Metallic")]:
+            filename = "T_" + stem + "_" + suffix + (".png" if channel == "NORMAL" or (model == "SecurityBin" and channel == "BASE_COLOR") else ".jpg")
+            rail[model].append(("T_" + model + "_" + suffix, base + "textures/" + filename, channel))
+    yield ("freesubwaystationprops_fbx.zip",
+           "b5d924b39340a21e37426b1e00474ecbe0c485039c10b303aa03c7858fb8a2be", rail)
+    paint = {}
+    for art in ("BuffedOver_02", "Drips_03", "PieceWide_01", "ScratchTag_02",
+                "TagCluster_03", "Throwup_01", "Marker_02", "StencilFigure_01"):
+        model = "Paint_" + art
+        stem = "Textures/Wall/Decal_Wall_Graffiti" + art
+        paint[model] = [("T_" + model + "_" + suffix, stem + "_" + suffix + ".png", channel)
+                        for channel, suffix in maps]
+    yield ("citydecalpack_v20_vol_graffiti.zip",
+           "fe6fee1f6ffab0bbe5eeb0d02e17a63da0a5b0fb80b0921784abd272c6823c9d", paint)
+
+
+def run_extras():
+    root = Path(u.Paths.convert_relative_path_to_full(u.Paths.project_dir())).resolve()
+    dest = root / "Content" / "Seekerland" / "CityProps"
+    if Path(__file__).resolve().parent != root / "Content" / "Python" or dest.resolve() != dest:
+        raise RuntimeError("Unexpected project location")
+    for filename, expected, models in extra_packs():
+        file = Path.home() / "Downloads" / filename
+        if not file.is_file() or file.is_symlink():
+            continue
+        with file.open("rb") as stream:
+            h = hashlib.sha256()
+            for block in iter(lambda: stream.read(1048576), b""):
+                h.update(block)
+            if h.hexdigest() != expected:
+                u.log_warning("SL_PROPS unrecognised version " + filename)
+                continue
+            stream.seek(0)
+            with zipfile.ZipFile(stream) as archive, tempfile.TemporaryDirectory(prefix="sl_fab_") as temp:
+                for model, inputs in models.items():
+                    try:
+                        create(archive, model, None, Path(temp), dest, inputs)
+                    except Exception as exc:
+                        u.log_warning("SL_PROPS skipped " + model + " " + str(exc))
 
 
 def run():

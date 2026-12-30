@@ -167,12 +167,14 @@ inline const FVector Seats[]={
     {-105894,-1660,4074},{-106398,276,4021},{-106902,2211,3959},{-107406,4147,3911},
     {32850,141300,497.5},{42100,136000,500.5},{-85129,14460,4580},{-185180,-13498,4329},
     {-61266.89,-10320.36,4221},{-61120.36,-10333.11,4221},{-62009.01,-10303.61,4227},{-61896.39,-10209.01,4227},
-    {-61866.89,-9520.36,4221},{-61879.64,-9666.89,4221},{-61733.11,-9679.64,4221},{-61720.36,-9533.11,4221}
+    {-61866.89,-9520.36,4221},{-61879.64,-9666.89,4221},{-61733.11,-9679.64,4221},{-61720.36,-9533.11,4221},
+    {60450,-2070,3267.6}
 };
 inline double SeatFacing(int Seat){
     constexpr double TreeYaw[]={130.02864,40.02864,-94.97136,-4.97136,130.02864,-139.97136,-49.97136,40.02864};
-    static_assert(UE_ARRAY_COUNT(TreeYaw)+27==UE_ARRAY_COUNT(Seats));
-    if(Seat>=27 && Seat<int(UE_ARRAY_COUNT(Seats)))return TreeYaw[Seat-27];
+    static_assert(UE_ARRAY_COUNT(TreeYaw)+28==UE_ARRAY_COUNT(Seats));
+    if(Seat==35)return -165.96375653;
+    if(Seat>=27 && Seat<35)return TreeYaw[Seat-27];
     if(Seat==26)return -114.29152;
     if(Seat==25)return 72.275;
     if(Seat==23)return -135.;
@@ -1690,6 +1692,9 @@ struct FGrid
         return false;
     }
     static bool PaintCell(int32 X,int32 Y){
+        if(X==-100800 && (Y==100800 || Y==113400))return true;
+        if(Y==-50400 && (X==-113400 || X==-100800))return true;
+        if((X==-50400 || X==-37800) && (Y==113400 || Y==126000))return true;
         if(X>=-113400 && X<=25200 && Y>=-37800 && Y<=0)return true;
         for(const auto& Road:DistrictRoads())if(Road.Near(X+6300.,Y+6300.,6790.))return true;
         return false;
@@ -2075,6 +2080,56 @@ struct FGrid
                 }
                 continue;
             }
+            if(Mode==616){
+                Paint(11,0,Len,-171,171);
+                for(double D:{-178.,178.})Paint(8,0,Len,D-7,D+7);
+                continue;
+            }
+            if(Mode==618){
+                // Landoltstrasse 24. Two asphalt finishes, a repaired inner edge
+                // and staggered joint cuts, all clipped to the actual slope.
+                if(Hi< -492. || Lo>481. || R<0. || L>Len)continue;
+                Paint(3,0,Len,-274,274);
+                Paint(12,0,Len,-488,-296);
+                Paint(12,0,Len,296,480);
+                for(double S:{-1.,1.}){
+                    const double Kerb=285.*S;
+                    Paint(8,0,Len,Kerb-11,Kerb+11);
+                    Paint(1,0,Len,Kerb-12*S-1.5,Kerb-12*S+1.5);
+                    for(double D=54.;D<Len;D+=97.)
+                        if(D> L-1. && D<R+1.)Paint(1,D-.58,D+.58,Kerb-11,Kerb+11);
+                }
+                for(int I=0;I<41;++I){
+                    const double U=84.*I;
+                    if(U>R || U+84.<L)continue;
+                    Paint(8,U,FMath::Min(U+84.,Len),-488,-482.+3.*FMath::Cos(I*.73));
+                }
+                for(double U:{472.,2388.}){
+                    Paint(1,U-23,U+23,-272,-240);
+                    for(int K=0;K<7;++K)Paint(2,U-20+6*K,U-18+6*K,-270,-242);
+                }
+                continue;
+            }
+            if(Mode==617){
+                // Jubiläumsstrasse. Clip each band to both triangles of every surveyed cell.
+                Paint(3,0,Len,-338,338);
+                Paint(8,0,Len,-1210,-356);
+                Paint(8,0,Len,356,614);
+                Paint(11,0,Len,614,783);
+                for(double S:{-1.,1.}){
+                    const double D=347.*S;
+                    Paint(5,0,Len,D-9,D+9);
+                    Paint(7,0,Len,S*329.-4,S*329.+4);
+                }
+                // Mark bicycle stalls on the uphill apron. Leave the stair apron clear.
+                for(int I=0;I<7;++I){
+                    const double D=3330.+84.*I;
+                    if(D>=L-5. && D<=R+5.)Paint(5,D-3,D+3,-1070,-865);
+                }
+                for(double D=202.;D<Len-150.;D+=417.)
+                    if(D>=L-74. && D<=R+74.)Paint(1,D-45,D+45,-338,-326);
+                continue;
+            }
             if(Mode==607){DZGartenBelag(Paint,Len,L,R,Lo,Hi,true);continue;}
             if(Mode==608){DZAareBelag(Paint,Len,L,R,Lo,Hi);continue;}
             if(Mode==609){DZWestBelag(Paint,Len,L,R,Lo,Hi);continue;}
@@ -2387,6 +2442,16 @@ struct FGrid
                 Segment(Footing-U*1230.,Footing+U*1350.,607);
                 Segment(FVector(-56581,67609,0),FVector(-56064,64408,0),608);
                 Segment(FVector(-59909.345774,66431.348409,0),FVector(-61647.228234,66153.203562,0),609);
+            }
+            if(Y==-50400 && (X==-113400 || X==-100800)){
+                Segment(FVector(-107338,-39696,0),FVector(-104081,-40598,0),616);
+                Segment(FVector(-101719,-42104,0),FVector(-99522,-44672,0),616);
+            }
+            Segment(FVector(-30680,119151,0),FVector(-38388,125908,0),617);
+            if(X==-100800 && (Y==100800 || Y==113400)){
+                const FVector U=FVector(-692,-1519,0).GetSafeNormal2D();
+                const FVector RoadOrigin=FVector(-91077,114416,0)+(FVector::UpVector^U)*1018.;
+                Segment(RoadOrigin-600.*U,RoadOrigin+2760.*U,618);
             }
             Corridor(SpitalLine,4);Corridor(MarktLine,5);Corridor(KramLine,6);
             Corridor(KaeTor,91);Corridor(KaeNord,92);Corridor(KaeFuss,93);

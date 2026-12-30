@@ -21,7 +21,10 @@
 #include "TimerManager.h"
 #include "SeekerAtmosphere.h"
 #include "BernPreview.h"
-namespace SLLanes{void ObserveTraffic(AActor* Unit,double X,double Y,double Z);}
+namespace SLLanes{
+void ObserveTraffic(AActor* Unit,double X,double Y,double Z);
+double ParkedAhead(UWorld*,const FVector&,const FVector&,double,double,double);
+}
 
 namespace SLBernStreet
 {
@@ -56,6 +59,10 @@ struct FBuilder
 #include "SLReitschule.inl"
 #include "SLQuartiere.inl"
 #include "SLReitProps.inl"
+#include "SLFranzoesische.inl"
+#include "SLLanggasse.inl"
+#include "SLOstblick.inl"
+#include "SLKaWeDe.inl"
     void Share(const FBuilder& Base){Host=Base.Host;Palette=Base.Palette;}
     V Origin = V::ZeroVector, Along = V::ForwardVector, Out = V::RightVector;
     double Span = 0.;
@@ -5100,6 +5107,18 @@ struct FBuilder
         for(int K=0;K<3;++K)Box(WalnutSeat,2768,3012,102,108,168+K*10,176+K*10);
         Rod(Graphite,V(2968,121,158),V(2968,121,180),4.2,10);
         Rod(Zinc,V(2968,121,180),V(2968,121,184),4.6,10);
+        // A rolled mat and a creased duffel on the free end of the bench.
+        Rod(Pine,V(2782,126,167),V(2795,126,167),9.,16);
+        for(double X:{2786.,2792.})Rod(Oak,V(X,126,167),V(X+1,126,167),9.35,14);
+        Box(WornWood,2891,2935,104,137,157,178);
+        Rod(DeepGlass,V(2891,121,178),V(2936,121,178),14.,16);
+        for(double X:{2899.,2928.}){
+            Box(Bronze,X-1,X+1,136,139,158,178);
+            Rod(Bronze,V(X,136,178),V(X,121,196),1.4,5);
+        }
+        Rod(Bronze,V(2899,121,196),V(2928,121,196),1.5,5);
+        Rod(GreenCedar,V(2986,118,157),V(2986,118,169),3.4,16);
+        Rod(Alloy,V(2986,118,169),V(2986,118,170),3.5,16);
         for(int I=0;I<80;++I)Rod(Cap,V(25+50*I,30,1393),V(25+50*I,30,1526),9.,6);
     }
     int TramUnit=0; // Each shell uses its own bogie frame.
@@ -5119,7 +5138,6 @@ struct FBuilder
             Box(Vermilion,L,R,-113,113,Z+265,Z+304);
             Box(Lead,L+32,R-32,-94,94,Z+304,Z+328);
             for(int J=0;J<7;++J) Box(Alloy,X-111+J*32,X-106+J*32,-73,73,Z+328,Z+330);
-            if(Host->GetNetMode()==NM_Standalone) Block(X,0,Z+159,255,114,147);
             if(I>0){
                 Box(Recess,L-59,L,-102,102,Z+32,Z+299);
                 for(int J=0;J<6;++J) Box(Lead,L-51+J*9,L-48+J*9,-107,107,Z+35,Z+301);
@@ -7016,7 +7034,7 @@ struct FBuilder
                 Block(X,196,168,10,186,168);
             }
             Box(K%3==1?Vermilion:K%3==2?Pine:Recess,-556,556,28,401,305,398);
-            Letter(Shops[K],V(0,403,348),58,FColor(255,248,219));
+            Letter(K==6?TEXT("Reinhard"):Shops[K],V(0,403,348),58,K==6?FColor(161,184,255):FColor(255,248,219));
             // Suspended fascia with a recessed light channel, vents and roller guides.
             Box(Lead,-555,555,398,410,300,309);
             Box(Alloy,-555,555,401,409,389,397);
@@ -7037,6 +7055,60 @@ struct FBuilder
             for(double U:{-357.,357.}){
                 Face(ClearPane,V(U-170,378,109),V(U+170,378,109),V(U+170,378,300),V(U-170,378,300),V::RightVector);
                 Box(Alloy,U-170,U+170,378,383,233,237);
+            }
+            if(K==6){
+                // Reinhard in the lower concourse. Public aisle in Y=158..380, 354 cm at entrance.
+                Block(0,88,82,532,70,78);
+                for(double X:{-356.,356.})Block(X,354,150,175,27,147);
+                if(!FApp::CanEverRender() || Host->GetNetMode()==NM_DedicatedServer)continue;
+                Box(HonedLimestone,-533,533,154,379,7.92,8.32);
+                for(double X:{-356.,356.}){
+                    Box(WalnutSeat,X-175,X+175,328,379,7,110);
+                    Box(Graphite,X-177,X+177,324,383,103,110);
+                    Box(Brass,X-163,X+163,379,381,15,18);
+                    for(int I=-4;I<=4;++I)Box(Bronze,X+I*35,X+I*35+1,379,380,18,103);
+                }
+                Box(WalnutSeat,-530,530,25,151,7,92);
+                Box(Graphite,-532,532,32,157,90,96);
+                for(int J=0;J<29;++J)Box(Oak,-517+36*J,-516+36*J,151,152,9,90);
+                auto Loaf=[&](double X,double D,double H,int I){
+                    const V Base(X,D,H);
+                    const double R=12.+I%5;
+                    auto Edge=[&](int J){return V(R*FMath::Cos(J*PI/4.),8.*FMath::Sin(J*PI/4.),0);};
+                    for(int J=0;J<8;++J){
+                        const V A=Edge(J),B=Edge(J+1),C=Base+V(0,0,10.+I%4);
+                        Face(I%3?Oak:WarmAshlar,Base+A,Base+B,C+B*.33,C+A*.33,A+B);
+                        Face(Lime,C+A*.33,C+B*.33,C+B*.001,C+A*.001,V::UpVector);
+                    }
+                };
+                for(int I=0;I<4;++I){
+                    const double H=99.+48.*I;
+                    Box(Oak,-519,519,21,61,H-5,H);
+                    Box(Honey,-514,514,54,59,H-8,H-5);
+                    for(int J=0;J<18;++J)Loaf(-478.+56.*J+I%2*7.,43,H,I*7+J);
+                }
+                for(double X:{-390.,-130.,130.}){
+                    Box(Chalk,X-124,X+124,81,148,96,98);
+                    for(int J=0;J<6;++J)Loaf(X-101.+40.*J,116,98,J+2);
+                    for(double U:{X-127,X+127})Box(Lead,U-2,U+2,148,154,96,147);
+                    Face(ClearPane,V(X-125,151,98),V(X+125,151,98),V(X+125,137,147),V(X-125,137,147),V::RightVector);
+                    Box(Lead,X-130,X+130,128,143,146,151);
+                    Box(Honey,X-125,X+125,131,138,143,146);
+                }
+                Box(Graphite,304,428,84,143,96,151);
+                Box(Alloy,305,427,143,146,128,144);
+                for(int I=0;I<5;++I){
+                    const double X=318.+24.*I;
+                    Rod(Chalk,V(X,105,151),V(X,105,167),8.,14);
+                    Rod(Recess,V(X,105,167),V(X,105,167.5),6.,14);
+                }
+                for(double X:{-390.,0.,390.}){
+                    Rod(Lead,V(X,214,304),V(X,214,260),2.,5);
+                    Rod(Graphite,V(X,214,260),V(X,214,244),19.,12);
+                    Rod(Honey,V(X,214,244),V(X,214,241),17.,16);
+                }
+                Glow(V(0,182,209),7400.f,544.f,3020.f,2450.f);
+                continue;
             }
             if(K==3 || K==4){
                 for(double U:{-356.,356.}){
@@ -13633,7 +13705,7 @@ struct FBuilder
             // Area-specific finishes must not enter the global swatch cache.
             if(Id==LocalFloor || (Id==Ridge && bRiver)){
                 const TCHAR* LocalName=Id==Ridge?TEXT("Aare"):Id==WalnutSeat?TEXT("Hallenboden"):TEXT("Vorplatz");
-                constexpr int Version=4;
+                const int Version=Id==Ridge?5:4;
                 const FString LocalPath=FString::Printf(TEXT("/Game/Seekerland/Materials/M_Bern%s_V%d.M_Bern%s_V%d"),LocalName,Version,LocalName,Version);
                 auto* LocalMat=LoadObject<UMaterialInterface>(nullptr,*LocalPath,nullptr,LOAD_NoWarn|LOAD_Quiet);
                 if(SLRegion::Usable(LocalMat)){
@@ -14062,6 +14134,8 @@ inline void CityTram(AGameStateBase* Clock,UMaterialInterface* StoneMat,UMateria
         const double Stop=Approach?Track.Middle:Dir>0.?Track.Hirsch:Track.Station;
         double Free=FMath::Abs(Stop-D);
         if(Clock->GetNetMode()==NM_Standalone){
+            const V Nose=Track.At(D+Dir*1860.);
+            Free=SLLanes::ParkedAhead(W,Nose,(Track.At(D+Dir*1980.)-Nose).GetSafeNormal2D(),35.,124.,Free);
             auto* PC=W->GetFirstPlayerController();const APawn* Pawn=PC?PC->GetPawn():nullptr;
             if(Pawn){
                 const V Player=Pawn->GetActorLocation();
@@ -14142,6 +14216,11 @@ inline void Build(AGameStateBase* Clock, UMaterialInterface* Paving)
         FBuilder Racks; Racks.Share(B); Racks.UniVelos(); Racks.Commit(StoneMat,Master,10200.f);
         FBuilder Campus; Campus.Share(B); Campus.GrosseSchanze(); Campus.Baugrube(); Campus.Hochschule6(); Campus.StadtbachCourt(); Campus.Commit(StoneMat,Master,45500.f);
         FBuilder Alps; Alps.Share(B); Alps.HelvetiaMuseen(); Alps.Commit(StoneMat,Master,31200.f);
+        // Local builders release their geometry before the next neighbourhood.
+        { FBuilder West; West.Share(B); West.Langgasse(); West.Commit(StoneMat,Master,29800.f); }
+        { FBuilder Eglise; Eglise.Share(B); Eglise.FranzoesischeKirche(); Eglise.Commit(StoneMat,Master,37500.f); }
+        { FBuilder Ost; Ost.Share(B); Ost.Ostblick(); Ost.Commit(StoneMat,Master,18000.f); }
+        { FBuilder Bad; Bad.Share(B); Bad.KaWeDe(); Bad.Commit(StoneMat,Master,22500.f); }
         FBuilder Art; Art.Share(B); Art.Kunsthalle(); Art.Commit(StoneMat,Master,28600.f);
         FBuilder Platform; Platform.Share(B); Platform.HelvetiaStop(); Platform.Commit(StoneMat,Master,28500.f);
         FBuilder Ticket; Ticket.Share(B); Ticket.NydeggStop(); Ticket.Commit(StoneMat,Master,19500.f);

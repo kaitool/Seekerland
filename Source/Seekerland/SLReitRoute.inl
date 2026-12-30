@@ -98,7 +98,12 @@ struct FReitWalk
         const FVector Pos=P->GetActorLocation();
         const double Dt=FMath::Max(0.,Now-LastTime),Delta=FVector::Dist2D(Pos,Previous);
         const double TickTime=FPlatformTime::Seconds();
-        if(SampleTime>0.)DeltaMS.Add(float((TickTime-SampleTime)*1000.));
+        if(SampleTime>0.){
+            const float WallMs=float((TickTime-SampleTime)*1000.);
+            DeltaMS.Add(WallMs);
+            if(WallMs>50.f)UE_LOG(LogTemp,Display,TEXT("SL_WALK_SLOW target=%d m=%.1f ms=%.2f x=%.0f y=%.0f z=%.0f"),
+                Waypoint,Travel*.01,WallMs,Pos.X,Pos.Y,Pos.Z);
+        }
         SampleTime=TickTime;
         LastTime=Now;Previous=Pos;++Frames;
         if(Delta>FMath::Max(145.,Dt*920.+65.) || Pos.Z<3200. || Pos.Y< -68900. || P->bInRiver){
@@ -172,6 +177,7 @@ struct FReitWalk
             {TEXT("Vorplatz"),{-2030,3860,187},{-1520,2110,553},112.f},
             {TEXT("Innenhof"),{-1771,86,164},{-1990,-2280,274},91.f},
             {TEXT("GrosseHalle"),{357,965,167},{-76,-1430,528},88.f},
+            {TEXT("Skatepark"),{-2747,5880,172},{-4496,5851,174},95.f},
             {TEXT("Schweizerhof"),{-85668,-23650,4484},{-83251,-24248,5360},101.f,113},
             {TEXT("Hotelhalle"),{-82745,-24376,4268},{-81976,-24564,4276},96.f,113},
             {TEXT("Landoltstrasse24"),{-90118,113289,2114},{-91439,113616,2384},89.f,114},
@@ -181,7 +187,14 @@ struct FReitWalk
             {TEXT("Aare"),{54502,-12231,180},{49600,-11033,-312},87.f,33},
             {TEXT("Dampfzentrale"),{-54890,68860,626},{-56680,66720,746},86.f,100},
             {TEXT("Welle"),{-128757,-19824,4696},{-129720,-19479,4736},93.f,17},
-            {TEXT("KanteD"),{-88903,-12753,4390},{-88301,-12315,4419},88.f,19}};
+            {TEXT("KanteD"),{-88903,-12753,4390},{-88301,-12315,4419},88.f,19},
+            {TEXT("FranzoesischeKirche"),{-45104,-25722,4210},{-43490,-27288,4810},88.f,115},
+            {TEXT("UniWest"),{-105020,-39515,6241},{-105020,-41175,7035},102.f,116},
+            {TEXT("Muristalden"),{60974,-2497,3389},{60206,-1880,3345},88.f,117},
+            {TEXT("KaWeDe"),{-34716,122804,1688},{-34593,124219,1870},94.f,118},
+            {TEXT("Cafe"),{-120390,66144,2204},{-120345,65688,2184},93.f,107},
+            {TEXT("Blumen"),{-120353,66421,2214},{-120268,67169,2188},92.f,107},
+            {TEXT("Backstube"),{-89189,-26298,3810},{-88435,-26483,3802},90.f,22}};
         ++FrameCount;
         const double Elapsed=Now-Since;
         switch(Step){
@@ -247,6 +260,7 @@ struct FReitWalk
                 break;
             }
             Previous=P->GetActorLocation();
+            DeltaMS.Reserve(16000);
             Start=Progress=LastTime=Now;
             UE_LOG(LogTemp,Display,TEXT("SL_REIT_ROUTE start Bahnhofplatz %s"),*Previous.ToString());
             Change(EStep::Walk,Now);break;

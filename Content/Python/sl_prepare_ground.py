@@ -17,11 +17,12 @@ if terrain.get_name() != "M_BernUfer_V3":
     raise RuntimeError("Unexpected Bern material")
 for finish, kind in [("Aare","aare"), ("Vorplatz","forecourt"), ("Hallenboden","hallfloor")]:
     surface = material("M_Bern" + finish, family=kind)
-    if surface.get_name() != "M_Bern" + finish + "_V4":
+    if surface.get_name() != "M_Bern" + finish + ("_V5" if kind=="aare" else "_V4"):
         raise RuntimeError("Missing material " + finish)
 if os.environ.get("SL_CITY_PROPS") == "1":
     try:
         import sl_import_city_props
+        sl_import_city_props.run_extras()
         sl_import_city_props.run()
     except Exception as problem:
         ue.log_warning("SL_CITY_SKIP " + str(problem))
