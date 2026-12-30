@@ -125,7 +125,7 @@ FILES = {
     ],
     "Source/Seekerland/SLRide.inl": [
         "de2fcfb0e3664fab0c143738e95b7f8c5d83aa2e619e91bcc2660af2d3412d34",
-        "ae78574af354eb058e8abf6c27ea8522631be6201a0a0529e61b3b8f6a3379c9"
+        "3329bd56f57b5fffa2ed6586130174a38083300bc1f854c539f27c518b9a6c4f"
     ],
     "Content/Python/sl_import_city_props.py": [
         "2ceb1277529d4c502abd8039bdc459e9d5b2bd5c288613e344cc632dde7254a7",
@@ -833,7 +833,7 @@ FILES = {
     ],
     "Tests/chaos_handling_test.py": [
         None,
-        "dab6b942e5b3903d14dd0814b169ba051ff490e4fd5ad8fcaec5cbdffc534810"
+        "4f7e4eb659382601b65d9c2c928a6bf2d34893c53cace219f50801982c259ec6"
     ],
     "Tests/npc_city_test.py": [
         None,
@@ -1124,7 +1124,8 @@ INTERMEDIATE = {
         "b3bfc1a1dd8057ce911a6ae7e2bc6df9796480988fb725d87ae9db8892e37fb3",
         "ad1941e8ec9ab3c8a479d203c7935cba933df2386c2827339757607a47a1fd5d",
         "2ea89d3d525ab467f0e9f200ae07a421a0a63c75b796292815092a857b427fdb",
-        "2c33d8e08001093c5040c45378728a79cf830da97bd71bd053d0df38a0edd666"
+        "2c33d8e08001093c5040c45378728a79cf830da97bd71bd053d0df38a0edd666",
+        "ae78574af354eb058e8abf6c27ea8522631be6201a0a0529e61b3b8f6a3379c9"
     ],
     "Source/Seekerland/SLReitProps.inl": [
         "32768d8d7d12916416e590e27125c505f8b266aa7b3506efccb19b32b37807e0",
@@ -1463,6 +1464,9 @@ INTERMEDIATE = {
     ],
     "Source/Seekerland/SLLanggasse.inl": [
         "ac4713e635c90b92be0e5065078a1fb244b605d9234ec98bddcae2cd50342054"
+    ],
+    "Tests/chaos_handling_test.py": [
+        "dab6b942e5b3903d14dd0814b169ba051ff490e4fd5ad8fcaec5cbdffc534810"
     ]
 }
 

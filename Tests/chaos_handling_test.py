@@ -78,6 +78,18 @@ class Handling(unittest.TestCase):
         self.assertGreater(count(300/.036), count(0))
         self.assertGreater(count(0), 10)
 
+    def test_short_contact_loss_keeps_jump_separate_from_parking(self):
+        window = RIDE.split("}else if(S.JumpUntil>=0.", 1)[1].split("}else if(S.BodyRoll.Duration", 1)[0]
+        self.assertIn("Use && WantsJump && S.Chaos.IsValid()", window)
+        self.assertIn("S.JumpUntil=Time+.65", window)
+        self.assertIn("Use || !Sim || Time>S.JumpUntil", window)
+        self.assertIn("FMath::Abs(Sim->Velocity.Z)<125.", window)
+        self.assertIn("Floor(W,Vehicle->GetActorLocation(),Road,Surface,27.)", window)
+        self.assertIn("if(Upright && Level)", window)
+        self.assertIn("JumpOff(S,W,P,PC,Sim->Velocity,false)", window)
+        self.assertNotIn("S.StopToExit=!", window)
+        self.assertEqual(RIDE.count("S.Coasting=false;\n    S.JumpUntil=-1.;"), 2)
+
     def test_distant_poses_only(self):
         self.assertGreaterEqual(FIELD.count("FTimerManagerTimerParameters{true,true,"), 2)
         self.assertIn("Near && Active && Fit && !Displaced", FIELD)

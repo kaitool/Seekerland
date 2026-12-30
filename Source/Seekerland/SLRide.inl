@@ -171,6 +171,7 @@ struct FSession
     bool UsingPad=false, LookingBack=false;
     bool Manoeuvre=false, Effort=false, RearProbe=false;
     bool BikeStop=false, StopToExit=false, Coasting=false;
+    double JumpUntil=-1.;
     double BankRate=0.;
     FVector BikeThrow=FVector::ZeroVector;
     FBodyRoll BodyRoll;
@@ -825,6 +826,7 @@ void Leave(FSession& S,ASLRunner* P,APlayerController* PC,const FVector& At)
     S.ParkingDirty=true;
     S.Speed=S.Steer=0.;
     S.BikeStop=S.StopToExit=S.Coasting=false;
+    S.JumpUntil=-1.;
     S.BikeThrow=FVector::ZeroVector;
     S.PassedWalkers.Reset();
     S.BodyRoll=FBodyRoll{};
@@ -1091,6 +1093,7 @@ void Enter(FSession& S,ASLRunner* P,APlayerController* PC)
     S.LookAhead=S.ShiftDelay=S.Speed=S.Steer=S.BrakeUntil=S.ProbeAfter=S.ParkingView=0.;
     S.BankRate=0.;
     S.BikeStop=S.StopToExit=S.Coasting=false;
+    S.JumpUntil=-1.;
     S.BikeThrow=FVector::ZeroVector;
     S.PassedWalkers.Reset();
     S.BodyRoll=FBodyRoll{};
@@ -1413,6 +1416,8 @@ bool Update(ASLRunner* P,APlayerController* PC,UWorld* W)
     const bool PadUse=PC->WasInputKeyJustPressed(EKeys::Gamepad_LeftThumbstick);
     const bool Use=PC->WasInputKeyJustPressed(EKeys::Enter) || PadUse;
     if(Use)S.UsingPad=PadUse;
+    const bool WantsJump=Use && (PadUse?PC->IsInputKeyDown(EKeys::Gamepad_RightShoulder):
+        PC->IsInputKeyDown(EKeys::LeftShift) || PC->IsInputKeyDown(EKeys::RightShift));
     if(S.Active!=INDEX_NONE && PC->WasInputKeyJustPressed(EKeys::H)) P->bHideFieldHud=!P->bHideFieldHud;
     if(S.Active!=INDEX_NONE && S.Pilot.Get()!=P){
         auto& Last=S.Vehicles[S.Active];
@@ -1439,16 +1444,43 @@ bool Update(ASLRunner* P,APlayerController* PC,UWorld* W)
     }else if(!S.Vehicles[S.Active].Object.IsValid()){
         Leave(S,P,PC,P->GetActorLocation()+FVector(0,0,8));
         return true;
+    }else if(S.JumpUntil>=0. || (Use && WantsJump && S.Chaos.IsValid() &&
+                                S.Chaos->Grounded<2 && S.Chaos->Velocity.Size2D()>=100.)){
+        // A short loss of wheel contact must not turn Shift+Enter into
+        // automatic braking. Store the intent only, never a launch vector.
+        const double Time=W->GetTimeSeconds();
+        auto* Sim=S.Chaos.Get();
+        if(S.JumpUntil>=0. && (Use || !Sim || Time>S.JumpUntil || Sim->Velocity.Size2D()<100.)){
+            S.JumpUntil=-1.;
+        }else if(Sim){
+            if(S.JumpUntil<0.){
+                S.StopToExit=false;
+                S.JumpUntil=Time+.65;
+                UE_LOG(LogTemp,Display,TEXT("SL_BAIL queued contacts=%d"),Sim->Grounded);
+            }
+            auto* Vehicle=S.Vehicles[S.Active].Object.Get();
+            const bool Upright=Vehicle->GetActorUpVector().Z>.80;
+            // Wheel output can lag a body snapshot by a frame. In this
+            // case check the actual road under the sill on the next tick.
+            FVector Surface;
+            FCollisionQueryParams Road(NAME_None,false,Vehicle);
+            const bool Level=Sim->Grounded>=2 ||
+                (S.JumpUntil-Time<.63 && FMath::Abs(Sim->Velocity.Z)<125. &&
+                 Floor(W,Vehicle->GetActorLocation(),Road,Surface,27.));
+            if(Upright && Level){
+                S.JumpUntil=-1.;
+                if(JumpOff(S,W,P,PC,Sim->Velocity,false))return true;
+                P->ClientNotice(TEXT("Kein Platz zum Abspringen"));
+            }
+        }
     }else if(S.BodyRoll.Duration>0. || (S.Chaos.IsValid() && S.Chaos->Grounded<2)){
-        // Hold exit requests until the grounded pose has been restored.
         if(Use)S.StopToExit=!S.StopToExit;
     }else if(!S.BikeThrow.IsNearlyZero()){
         const FVector Impulse=S.BikeThrow;
         S.BikeThrow=FVector::ZeroVector;
         if(JumpOff(S,W,P,PC,Impulse,true))return true;
     }else if(Use && (S.StopToExit || FMath::Abs(S.Speed)>24. || (S.Chaos.IsValid() && S.Chaos->Velocity.Size2D()>24.))){
-        const bool Jump=PadUse?PC->IsInputKeyDown(EKeys::Gamepad_RightShoulder):
-            PC->IsInputKeyDown(EKeys::LeftShift) || PC->IsInputKeyDown(EKeys::RightShift);
+        const bool Jump=WantsJump;
         if(Jump && FMath::Abs(S.Speed)>=100.){
             const FVector Motion=S.Chaos.IsValid()?S.Chaos->Velocity:S.Vehicles[S.Active].Object->GetActorForwardVector()*S.Speed;
             if(JumpOff(S,W,P,PC,Motion,false))return true;
