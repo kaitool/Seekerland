@@ -4440,11 +4440,11 @@ class Survey(unittest.TestCase):
 
     def test_eichholz_standup(self):
         seats=points('BernPreview.h','Seats')
-        self.assertEqual(len(seats),64)
+        self.assertEqual(len(seats),65)
         # Seat 25 sits on a purpose-built stage, whose floor is checked separately.
         for (x,y,z),angle in ((seats[23],-135),(seats[24],-80),(seats[26],-114.29152),(seats[35],-165.96375653),(seats[36],-87.28),
                              (seats[37],118.351),(seats[38],118.351),(seats[52],15.739),(seats[53],15.739),
-                             (seats[54],-41.5),(seats[55],-41.5),(seats[56],-41.5)):
+                             (seats[54],-41.5),(seats[55],-41.5),(seats[56],-41.5),(seats[64],90.)):
             yaw=math.radians(angle)
             for radius in (0.,67.,110.):
                 h,nz=self.floor(x+radius*math.cos(yaw),y+radius*math.sin(yaw))
@@ -4811,7 +4811,7 @@ class BernDetails(unittest.TestCase):
         field=(SRC/'SLField.cpp').read_text()
         runner=(SRC/'SLRunner.cpp').read_text()
         stops=field.split('static const FStop Stops[]={',1)[1].split('};',1)[0]
-        self.assertEqual(stops.count('TEXT('),193)
+        self.assertEqual(stops.count('TEXT('),197)
         for legacy in ('FKey Keys[]={','int Tour[]={','DisplayCode(', 'ShortcutBank','PagingOwner',
                        'if(Visit(World,PC,Player,I))','U   Tour','1–9   Fahrt','Latched('):
             self.assertNotIn(legacy,field)
@@ -6091,6 +6091,7 @@ class ReitDevelopmentWalk(unittest.TestCase):
                          'WelleKehre34','SulgenauBlumentuer','WanderBuskante','WandererEingang','WandererTheke',
                          'Neuengang','NeuengasseStufen','WerdtNord','Glashof',
                          'WalderRampe','WalderTheke','WerdtUhren','Panetteria','Stadtmodell',
+                         'Parkbrunnen','Grillplatz','Nationalbibliothek','Velodach',
                          'Perron910','Perron1213','Perron56','Perron78','Seilerbrunnen','Schuetzenbrunnen'])
         for label,idx in re.findall(r'TEXT\("(\w+)"\).*?\.f,(\d+)\}',views):
             shown={'Hotelhalle':'Schweizerhof','Landoltstrasse24':'Landoltstrasse 24',
@@ -6152,6 +6153,8 @@ class ReitDevelopmentWalk(unittest.TestCase):
                 **dict.fromkeys(('WalderRampe','WalderTheke'),'Chocolaterie Walder'),
                 **dict.fromkeys(('WerdtUhren','Panetteria'),'Spitalgasse · Backwaren'),
                 'Stadtmodell':'Kornhaus · Stadtmodell','Perron56':'Perron 5/6','Perron78':'Perron 7/8',
+                'Parkbrunnen':'Monbijoupark · Brunnen','Grillplatz':'Monbijoupark · Grillplatz',
+                'Velodach':'Velodach Hallwyl',
                 'Perron910':'Perron 9/10','Perron1213':'Perron 12/13',
                 'Seilerbrunnen':'Anna-Seiler-Brunnen','Schuetzenbrunnen':'Schützenbrunnen',
                 **dict.fromkeys(('MatteOben','MattePodest','MatteUnten'),'Mattentreppe'),

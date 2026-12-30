@@ -15,6 +15,157 @@ def values(source, pattern):
 
 
 class Encounter(unittest.TestCase):
+    def test_defence_buffer_expires_and_never_backdates_protection(self):
+        slip = AI.split('void TrySlip(', 1)[1].split('void TakeBlow(', 1)[0]
+        lead, = values(slip, r'Next-Now<=([.\d]+)')
+        grace, = values(slip, r'DefenceUntil=Next\+([.\d]+)')
+        self.assertEqual((lead, grace), (.12, .09))
+        for token in ('Attacker.Get()==Player && Next<=SwingEnd', 'Now>DefenceUntil || Now<Next',
+                      'Next>=(GuardKey?NextParry:NextSlip)', 'const int32 Chosen=DefenceSide',
+                      'ParryAt=Now;', 'Evading=Now+.28', 'EKeys::LeftMouseButton))DefenceUntil=-1.'):
+            self.assertIn(token, slip)
+        self.assertIn('DefenceUntil=-1.', AI.split('void TakeBlow(', 1)[1].split('void Encounter(', 1)[0])
+        self.assertLess(slip.index('DefenceUntil=-1.;\n    if(!Threat)'), slip.index('ParryAt=Now;'))
+        for fps in (15, 24, 30, 60, 90, 120, 165):
+            for recovery in (.60, .64):
+                # A tap at least one frame before release survives a dropped key-up.
+                press = math.floor((recovery-.04)*fps)/fps
+                self.assertTrue(0 < recovery-press <= lead)
+                until = recovery+grace
+                fired = []
+                for tick in range(math.ceil(press*fps), math.ceil((recovery+.20)*fps)):
+                    now = tick/fps
+                    if recovery <= now <= until:
+                        fired.append(now)
+                        until = -1.
+                self.assertEqual(len(fired), 1)
+                self.assertGreaterEqual(fired[0], recovery)
+                self.assertLessEqual(fired[0]-recovery, 1/fps)
+                self.assertLess(recovery-.001-fired[0], 0.)
+                self.assertGreater(recovery+.15, recovery+grace)
+
+    def test_defence_uses_the_instant_of_contact_across_delayed_frames(self):
+        guard = AI.split("void UpdateGuard(", 1)[1].split("void TrySlip(", 1)[0]
+        contact = AI.split("if(R.Contact>=0.", 1)[1]
+        early, late = values(contact, r"GuardAge>=([\d.]+) && GuardAge<=([\d.]+)")
+        held_until, = values(guard, r"Age>([\d.]+) \|\|")
+        dodge, = values(AI, r"Evading=Now\+([\d.]+)")
+        delay, = values(contact, r"Late<=([\d.]+)")
+        self.assertEqual(delay, values(guard, r"Now-Other.Contact<=([\d.]+)")[0])
+        self.assertIn("GuardTime=FMath::Min(GuardTime,Other.Contact)", guard)
+        self.assertIn("Age=GuardTime-ParryAt", guard)
+        self.assertIn("GuardTime<Now && PC->WasInputKeyJustReleased", guard)
+        self.assertIn("GuardAge=ContactTime-ParryAt", contact)
+        self.assertIn("ContactTime>=Evading", contact)
+        self.assertLess(AI.index("TakeBlow(Player,"), AI.index("TrySlip(PC,Player,"))
+        self.assertEqual(AI.count("TrySlip(PC,Player,"), 1)
+        self.assertGreater(values(AI, r"NextCounter=Now\+([\d.]+)")[0], delay)
+
+        def evaluate(contact_age, dt, holding=False, release=False, slip=None):
+            now = contact_age+dt
+            if dt > delay:
+                return "miss"
+            when = min(now, contact_age)
+            if slip is not None and slip <= when < slip+dodge:
+                return "evade"
+            if early <= when <= late:
+                return "parry"
+            if late < when <= held_until and (holding or (release and when < now)):
+                return "block"
+            return "hit"
+
+        for hz in (15, 24, 30, 60, 90, 120, 165):
+            for dt in (.9/hz, .12, delay):
+                self.assertEqual(evaluate(early-.002, dt), "hit")
+                self.assertEqual(evaluate(late-.002, dt), "parry")
+                self.assertEqual(evaluate(late-.002, dt, holding=True), "parry")
+                self.assertEqual(evaluate(held_until-.002, dt, release=True), "block")
+                self.assertEqual(evaluate(held_until+.002, dt, holding=True), "hit")
+                self.assertEqual(evaluate(dodge-.002, dt, slip=0), "evade")
+                self.assertEqual(evaluate(.04, dt, slip=.04+dt), "hit")
+        self.assertEqual(evaluate(early+.01, delay+.001), "miss")
+
+    def test_last_visible_corner_precedes_prediction_and_limits_search(self):
+        lost = AI.split("if(R.Visible && !Seen)", 1)[1].split("if(R.Contact>=0.", 1)[0]
+        goal = AI.split("else if(!R.Visible)", 1)[1].split("// Lead only", 1)[0]
+        self.assertLess(goal.index("R.ReachedSighting=true"), goal.index("if(R.ReachedSighting)"))
+        self.assertIn("R.ReachedSighting=false", lost)
+        self.assertIn("FVector::Dist2D(Here,R.LastSeen)", lost)
+        self.assertNotIn("Player->", goal)
+        threshold, = values(goal, r"LastSeen\)<=([\d.]+)\*")
+        timeout, cap = values(lost, r"Now-R.Saw>([\d.]+) && .* Now-R.Saw>([\d.]+)")
+        minimum, = values(lost, r"Gap\+([\d.]+)<R.ClosestSighting")
+        reward, = values(lost, r"Max\(R.SearchUntil,Now\+([\d.]+)\)")
+        self.assertTrue(2. <= timeout < cap <= 4.5)
+
+        # L corridor with an inside corner at (-90, 42). Approaching the
+        # predicted position directly would cut through the solid quadrant.
+        start, corner, guess = -860+0j, 0j, 129j
+        def cuts_corner(p):
+            return p.real < -90 and p.imag > 42
+        self.assertTrue(cuts_corner((start+guess)/2))
+        for hz in (15, 24, 30, 60, 90, 165):
+            step = min(.054, math.ceil(.016*hz)/hz)
+            for advancing in (False, True):
+                pos, best, until = start, abs(start), timeout
+                seen, look, now = False, .12, 0.
+                while now <= min(until, cap):
+                    if now >= look:
+                        look = now+.12
+                        if not seen and abs(pos)+minimum < best:
+                            best = abs(pos)
+                            until = max(until, now+reward)
+                    seen |= abs(pos-corner) <= threshold
+                    to = (guess if seen else corner)-pos
+                    if advancing and abs(to) >= 1:
+                        pos += to*min(1., 279*step/abs(to))
+                    elif not advancing:
+                        pos = start+32j*math.sin(4*now)
+                    self.assertFalse(cuts_corner(pos))
+                    now += step
+                self.assertLessEqual(now, cap+step)
+                if advancing:
+                    self.assertGreater(now, timeout)
+                    self.assertLess(abs(pos-guess), 2)
+                else:
+                    self.assertAlmostEqual(until, timeout)
+
+    def test_escape_heading_changes_only_for_a_visible_interception(self):
+        flee = AI.split("R.Mode==EResponse::Flee && Now>=R.LookAt", 1)[1].split("else if(Chasing)", 1)[0]
+        self.assertLess(flee.index("ClearSight("), flee.index("R.LastSeen=Player"))
+        self.assertIn("(Here-R.LastSeen).GetSafeNormal2D()", AI)
+        limit, close, facing = values(flee, r"Range<([\d.]+) && \(Range<([\d.]+) \|\| .*?>([\d.]+)\*Range")
+        for xy, clear, react in ((420, True, True), (580, True, False), (-140, True, False),
+                                  (290, False, False), (-95, True, True), (380j, True, False)):
+            self.assertEqual(abs(xy)<limit and (abs(xy)<close or xy.real>facing*abs(xy)) and clear, react)
+
+    def test_crowd_broad_phase_keeps_the_same_swept_neighbours(self):
+        lane = AI.split("static bool LaneFree(", 1)[1].split("static bool GroundStep(", 1)[0]
+        self.assertLess(lane.index("Other.X<MinX-Sum"), lane.index("const double Approach="))
+        self.assertIn("Other.Y>MaxY+Sum", lane)
+        for direction in range(0, 360, 15):
+            for length in (0., 14., 31., 79.5):
+                step = complex(math.cos(math.radians(direction)), math.sin(math.radians(direction)))*length
+                for x in range(-165, 166, 12):
+                    for y in range(-165, 166, 12):
+                        p = complex(x, y)
+                        dot = (p.conjugate()*step).real
+                        t = max(0, min(1, dot/max(.001, abs(step)**2)))
+                        if (not length or dot > 0) and abs(p-t*step) < 72.:
+                            self.assertLessEqual(min(0, step.real)-72, x)
+                            self.assertGreaterEqual(max(0, step.real)+72, x)
+                            self.assertLessEqual(min(0, step.imag)-72, y)
+                            self.assertGreaterEqual(max(0, step.imag)+72, y)
+
+    def test_swing_settles_before_the_layer_is_removed(self):
+        end, = values(TOWN, r"Swing\?([\d.]+):Move==EMove::Stagger")
+        reach, follow = values(TOWN.replace("\n", " "), r"Reach=Ramp\(Beat.*?Min\(([\d.]+),Beat\+\.21.*?Follow=Ramp\(Beat.*?Min\(([\d.]+),Beat\+\.28")
+        for beat in (.171, .213, .33, .38):
+            for stop, delay, begin in ((reach, .21, .022), (follow, .28, .066)):
+                finish = min(stop, beat+delay)
+                self.assertLessEqual(finish, end)
+                self.assertGreater(finish-beat-begin, .12)
+
     def test_same_frame_hits_resolve_in_contact_order(self):
         update, resolve = TOWN.split("void ResolvePlayerBlow(", 1)
         first = update.index("FirstCounter=FMath::Min(FirstCounter,R.Contact)")

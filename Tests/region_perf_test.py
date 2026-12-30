@@ -1,6 +1,8 @@
-"""Facade streaming geometry and transfer costs. Set SL_BERN_GEO for a local survey."""
+"""Survey streaming geometry and transfer costs. Set SL_BERN_GEO for a local survey."""
 from pathlib import Path
+import math
 import os
+import re
 import struct
 import unittest
 
@@ -12,6 +14,9 @@ JOB = GRID.split('void Facades(', 1)[1].split('void ApplyPanels(', 1)[0]
 APPLY = GRID.split('void ApplyPanels(', 1)[1].split('bool Index(', 1)[0]
 PUMP = GRID.split('void PumpDecor()', 1)[1].split('bool Load(FCell&', 1)[0]
 SNAPSHOT = GRID.split('struct FPanelSnapshot {', 1)[1].split('void Facades(', 1)[0]
+PAINT = GRID.split('static void ShapeLines(', 1)[1].split('auto Paint=', 1)[0]
+BLOCK = int(re.search(r'BlockIndices=(\d+)\*3', PAINT)[1])*3
+ROOFS = GRID.split('if(Flat && Axis.Z>.992)', 1)[1].split('Mesh->CreateMeshSection(S,P,', 1)[0]
 
 
 def survey_cells():
@@ -32,6 +37,157 @@ def survey_cells():
             yield location, sections
         if f.read(1):
             raise ValueError('unexpected survey tail')
+
+
+def roads():
+    table = GRID.split('static const FDistrictRoad Roads[]={', 1)[1].split('};', 1)[0]
+    for name, mode, width in re.findall(r'{(\w+),(\d+),(\d+)}', table):
+        raw = GRID.split('FVector '+name+'[]={', 1)[1].split('};', 1)[0]
+        route = [tuple(map(float, xy)) for xy in re.findall(r'{\s*([-.\d]+),\s*([-.\d]+),\s*[-.\d]+}', raw)]
+        if len(route) < 2 or len(route) != raw.count('{'):
+            raise ValueError(name)
+        xs, ys = zip(*route)
+        margin = 6790 + (1040 if mode == '34' else float(width))
+        box = min(xs)-margin, max(xs)+margin, min(ys)-margin, max(ys)+margin
+        yield name, int(mode), float(width), route, box
+
+
+def flat_faces(vertices, ix):
+    """Original uncut survey, with the same plane grouping as the tile loader."""
+    parent = list(range(len(ix)//3))
+    shared = {}
+
+    def root(i):
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+
+    for i in range(len(parent)):
+        f = ix[3*i:3*i+3]
+        n = vertices[f[0]]
+        if n[5] < .12:
+            continue
+        for a, b in ((f[0], f[1]), (f[1], f[2]), (f[2], f[0])):
+            key = tuple(math.floor(vertices[a][k]+vertices[b][k]+.5) for k in range(3))
+            j = shared.setdefault(key, i)
+            if j != i:
+                t = vertices[ix[j*3]]
+                if n[3]*t[3]+n[4]*t[4]+n[5]*t[5] > .996:
+                    parent[root(i)] = root(j)
+    area = [[0., 0., 0.] for _ in parent]
+    for i in range(len(parent)):
+        a, b, c = (vertices[j] for j in ix[3*i:3*i+3])
+        x, y, z = c[0]-a[0], c[1]-a[1], c[2]-a[2]
+        u, v, w = b[0]-a[0], b[1]-a[1], b[2]-a[2]
+        axis = area[root(i)]
+        axis[0] += y*w-z*v
+        axis[1] += z*u-x*w
+        axis[2] += x*v-y*u
+    deck, tiles = [], []
+    for i in range(len(parent)):
+        axis = area[root(i)]
+        target = deck if axis[2] > .992*math.hypot(*axis) else tiles
+        target.extend(ix[3*i:3*i+3])
+    return deck, tiles
+
+
+class SurfaceStreaming(unittest.TestCase):
+    def assert_compact(self, vertices, deck, tiles):
+        if not tiles or not deck:
+            return 0
+        keep = [True]*len(vertices)
+        for i in deck:
+            keep[i] = False
+        for i in tiles:
+            keep[i] = True
+        remap = {}
+        compact = list(vertices)
+        for i, retained in enumerate(keep):
+            if retained:
+                remap[i] = len(remap)
+                compact[remap[i]] = compact[i]
+        del compact[len(remap):]
+        # Check independent, shared and unused corners. All coordinates and
+        # shading channels, plus collision face order, must be preserved.
+        self.assertEqual([compact[remap[i]] for i in tiles], [vertices[i] for i in tiles])
+        self.assertEqual(set(range(len(vertices))), set(deck).union(remap))
+        self.assertEqual(len(vertices)-len(compact), len(set(deck)-set(tiles)))
+        return len(vertices)-len(compact)
+
+    def test_corner_shared_by_flat_and_sloped_faces(self):
+        for token in ('Deck.Add(Vertex)', 'RoofIndex[Deck[I]]=INDEX_NONE;', 'Deck[I]=I;',
+                      'for(int32 I:Indices)RoofIndex[I]=0;', 'for(int32& I:Indices)I=RoofIndex[I];'):
+            self.assertIn(token, ROOFS)
+        for channel in ('P','Normals','UV','Tangents'):
+            self.assertIn(f'{channel}[Retained]={channel}[I]', ROOFS)
+            self.assertIn(f'{channel}.SetNum(Retained,EAllowShrinking::No)', ROOFS)
+        self.assertEqual(self.assert_compact(list(range(10)), [0,1,2,2,1,3], [2,3,6,6,8,9]), 2)
+
+    @unittest.skipUnless(REGION.is_file(), 'region.bin unavailable')
+    def test_mixed_roof_compaction(self):
+        count = omitted = original = 0
+        for _, (_, (raw, ix), _) in survey_cells():
+            if not ix:
+                continue
+            vertices = list(struct.iter_unpack('<8f', raw))
+            deck, tiles = flat_faces(vertices, ix)
+            original += len(deck) + (len(vertices) if tiles else 0)
+            if deck and tiles:
+                count += 1
+                omitted += self.assert_compact(vertices, deck, tiles)
+        self.assertGreater(omitted, 0)
+        print(f'Uncut roof model, {count} mixed tiles, {original} -> {original-omitted} '
+              f'vertices ({omitted} duplicate records avoided)')
+
+    @unittest.skipUnless(REGION.is_file(), 'region.bin unavailable')
+    def test_district_road_projections(self):
+        for token in ('Area+=FVector2D(Point.X,Point.Y)', 'AbsX*InkBox.Half.X+AbsY*InkBox.Half.Y',
+                      'AbsY*InkBox.Half.X+AbsX*InkBox.Half.Y', 'OutsideStamp(InkMid.X-UBound',
+                      'FaceOffset=InkBegin;FaceOffset<InkEnd;FaceOffset+=3', 'OutsideStamp(L,R,Lo,Hi)'):
+            self.assertIn(token, PAINT)
+        routes = list(roads())
+        self.assertEqual(len(routes), GRID.split('static const FDistrictRoad Roads[]={')[1].split('};')[0].count('{'))
+        tests = kept = groups = copies = 0
+        for (x, y), ((raw, ix), _, _) in survey_cells():
+            blocks = []
+            for name, mode, width, path, (west, east, north, south) in routes:
+                if not (west <= x+6300 <= east and north <= y+6300 <= south):
+                    continue
+                for (a, b), (c, d) in zip(path, path[1:]):
+                    if min(a,c) > x+14050 or max(a,c) < x-1450 or min(b,d) > y+14050 or max(b,d) < y-1450:
+                        continue
+                    if not blocks:
+                        vertices = list(struct.iter_unpack('<ff24x', raw))
+                        for k in range(0, len(ix), BLOCK):
+                            ids = ix[k:k+BLOCK]
+                            xs, ys = zip(*(vertices[i] for i in ids))
+                            blocks.append(((min(xs)+max(xs))/2, (min(ys)+max(ys))/2,
+                                           (max(xs)-min(xs))/2, (max(ys)-min(ys))/2, ids))
+                    length = math.hypot(c-a, d-b)
+                    dx, dy = (c-a)/length, (d-b)/length
+                    margin = (48 if name == 'MarziliUfer' else 1150-width+8 if mode == 42 and b == 64800
+                              else 212 if mode == 42 and b == 106000 else 558 if mode == 34 and a <= -177700 else 8)
+                    half = min(1380, width+margin)
+                    copies += 1
+                    tests += len(ix)//3
+                    groups += len(blocks)
+                    uv = [((p+x-a)*dx+(q+y-b)*dy, (q+y-b)*dx-(p+x-a)*dy) for p,q in vertices]
+                    for mx, my, hx, hy, ids in blocks:
+                        u, v = (mx+x-a)*dx+(my+y-b)*dy, (my+y-b)*dx-(mx+x-a)*dy
+                        du, dv = abs(dx)*hx+abs(dy)*hy+.001, abs(dy)*hx+abs(dx)*hy+.001
+                        lo, hi, left, right = u-du, u+du, v-dv, v+dv
+                        # Every original vertex must be in the projected interval,
+                        # even for a skipped block or a short block at a cut.
+                        for i in ids:
+                            p, q = uv[i]
+                            if not (lo <= p <= hi and left <= q <= right):
+                                self.fail((name, x, y, i))
+                        if hi >= -120 and lo <= length+120 and right >= -half and left <= half:
+                            kept += len(ids)//3
+        self.assertLess(kept+groups, tests//2)
+        print(f'Uncut district roads, {len(routes)} routes, {copies} segment/tile pairs, '
+              f'{tests} -> {kept} individual face tests plus {groups} block tests')
 
 
 class FacadeStreaming(unittest.TestCase):

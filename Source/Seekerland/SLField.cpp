@@ -1463,7 +1463,11 @@ namespace SLPlaces
         {{-99643.11,-30352.68,4076.5},-39.53,TEXT("Perron 7/8"),-6.,true},
         {{-99127.49,-28498.02,4076.5},-39.64,TEXT("Perron 5/6"),-6.,true},
         {{-100714.50536,-34206.52367,4077.5},-38.31878,TEXT("Perron 12/13"),-6.,true},
-        {{-100122.55676,-32077.27572,4075.5},-38.80408,TEXT("Perron 9/10"),-6.,true}
+        {{-100122.55676,-32077.27572,4075.5},-38.80408,TEXT("Perron 9/10"),-6.,true},
+        {{-13197.99,60559.32,2891.96},75.889,TEXT("Velodach Hallwyl"),-4.},
+        {{-15100.41,61120.21,2900.06},-99.768,TEXT("Nationalbibliothek"),5.},
+        {{-127900,49100,2175.33},21.5,TEXT("Monbijoupark · Grillplatz"),-5.5},
+        {{-129930,46250,2329.53},164.95,TEXT("Monbijoupark · Brunnen"),-6.}
     };
     int32 Nearby(const FVector& P)
     {
@@ -1607,7 +1611,11 @@ namespace SLPlaces
             {{{-57550,-17060,4173.1},6.08,TEXT("Anna-Seiler-Brunnen"),-4.},TEXT("Die Marktgasse hinab zum Schützenbrunnen"),EWalkPath::Markt},
             {{{-40250,-14460,4105.2},-173.99,TEXT("Schützenbrunnen"),-4.},TEXT("Zum Anna-Seiler-Brunnen am Käfigturm"),EWalkPath::Markt},
             {{{-100122.55676,-32077.27572,4075.5},-38.80408,TEXT("Perron 9/10"),-6.},TEXT("Durch die Hauptunterführung zu Gleis 12/13"),EWalkPath::NorthPlatform},
-            {{{-100714.50536,-34206.52367,4077.5},-38.31878,TEXT("Perron 12/13"),-6.},TEXT("Durch die Hauptunterführung zu Gleis 9/10"),EWalkPath::NorthPlatform}
+            {{{-100714.50536,-34206.52367,4077.5},-38.31878,TEXT("Perron 12/13"),-6.},TEXT("Durch die Hauptunterführung zu Gleis 9/10"),EWalkPath::NorthPlatform},
+            {{{-129930,46250,2329.53},69.94,TEXT("Monbijoupark · Brunnen"),-7.},TEXT("Durch den Park zum Grillplatz"),EWalkPath::Monbijou},
+            {{{-127900,49100,2175.33},-130.49,TEXT("Monbijoupark · Grillplatz"),-5.},TEXT("Zurück zum Parkbrunnen"),EWalkPath::Monbijou},
+            {{{-13030.73,60941.49,2898.12},-137.199,TEXT("Velodach Hallwyl"),-5.},TEXT("Über den Vorplatz zur Bibliothek"),EWalkPath::Hallwyl},
+            {{{-15231.46,60005.28,2985},80.229,TEXT("Nationalbibliothek"),-8.},TEXT("Über die Freitreppe zum Velodach"),EWalkPath::Hallwyl}
         };
         static_assert(UE_ARRAY_COUNT(Walks)%2==0 && Rows%2==0);
         const FWalk& Walk(int Row)const{return Walks[Offset+Row];}

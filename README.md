@@ -10,7 +10,7 @@ Du startest in der freien Erkundung. Mit **WASD** gehst du, mit der Maus schaust
 
 ### Die Karte bedienen
 
-Die Karte umfasst 3 × 3 km und 193 Orte. **M** öffnet immer den Reiter **Neueste**. Mit **←** und **→** wechselst du im Kreis zwischen **Neueste**, **Nähe**, **A – Z**, **ÖV** und **Wege**.
+Die Karte umfasst 3 × 3 km und 197 Orte. **M** öffnet immer den Reiter **Neueste**. Mit **←** und **→** wechselst du im Kreis zwischen **Neueste**, **Nähe**, **A – Z**, **ÖV** und **Wege**.
 
 - **↑** und **↓** markieren die vorherige oder nächste Zeile, auch über die Seitengrenze hinweg. **Eingabe** bringt dich zum markierten Ziel.
 - **1–8** wählen sofort die entsprechende Zeile auf der sichtbaren Seite. Du kannst auch eine Zeile oder einen Kartenpunkt anklicken.
@@ -21,7 +21,7 @@ Für ein bestimmtes Ziel wie **M → A – Z → Bahnhofhalle** öffnest du mit 
 
 ### Zu Fuss mit Wegführung
 
-**M → Wege** zeigt für jede der 14 Strecken zwei Startpunkte und die ungefähre Weglänge. Die erste Ziffer in der Tabelle steht für den Hinweg, die zweite für den Rückweg. Der grüne Ring markiert das Ziel. Du gehst selbst und siehst unterwegs die Richtung und die verbleibenden Meter. **M** beendet die Wegführung und öffnet die Karte. Ab vier Metern Abstand zum Weg endet die Führung mit dem Hinweis «Weg verlassen».
+**M → Wege** zeigt für jede der 16 Strecken zwei Startpunkte und die ungefähre Weglänge. Die erste Ziffer in der Tabelle steht für den Hinweg, die zweite für den Rückweg. Der grüne Ring markiert das Ziel. Du gehst selbst und siehst unterwegs die Richtung und die verbleibenden Meter. **M** beendet die Wegführung und öffnet die Karte. Ab vier Metern Abstand zum Weg endet die Führung mit dem Hinweis «Weg verlassen».
 
 | Seite | Zeilen | Strecke | Länge im Modell |
 | --- | --- | --- | ---: |
@@ -39,6 +39,8 @@ Für ein bestimmtes Ziel wie **M → A – Z → Bahnhofhalle** öffnest du mit 
 | 3 | 7 / 8 | Perron 5/6 ↔ Perron 7/8 über die Hauptunterführung · 52 Stufen | 220 m |
 | 4 | 1 / 2 | Anna-Seiler-Brunnen ↔ Schützenbrunnen entlang der Marktgasse | 175 m |
 | 4 | 3 / 4 | Perron 9/10 ↔ Perron 12/13 über die Hauptunterführung · 52 Stufen | 223 m |
+| 4 | 5 / 6 | Monbijoupark · Brunnen ↔ Grillplatz | 35 m |
+| 4 | 7 / 8 | Velodach Hallwyl ↔ Nationalbibliothek · 5 Stufen | 28 m |
 
 ### Tram und Bus
 
@@ -86,15 +88,17 @@ Auf der Schanzenbrücke und den Quartierstrecken prüfen Autos und Velos, ob jem
 
 ### Begegnungen in der Stadt
 
-Quartierbewohner bremsen, wenn du ihren Weg kreuzt, und gehen danach wieder an. Im Nahkampf in der freien Erkundung schlägst du mit **Linksklick**. Richte den Blick zum Gegenüber. Drücke kurz vor dem Treffer **N** zum Parieren und nutze **Linksklick** für den Konter. Hältst du **N** weiter gedrückt, schützt die Deckung für insgesamt rund eine Sekunde gegen einen einzelnen frontalen Treffer.
+Quartierbewohner berücksichtigen beim Bremsen auch einen Sprint quer über ihren Weg. Sie warten mit dem Weitergehen, bis wieder etwas mehr Platz frei ist. Im Nahkampf in der freien Erkundung schlägst du mit **Linksklick**. Richte den Blick zum Gegenüber. Drücke kurz vor dem Treffer **N** zum Parieren und nutze **Linksklick** für den Konter. Hältst du **N** weiter gedrückt, schützt die Deckung für insgesamt rund eine Sekunde gegen einen einzelnen frontalen Treffer.
 
 Mit **U** oder der **mittleren Maustaste** weichst du aus. Mit **A** oder **D** gibst du die Seite vor. Ohne Richtung probiert die Figur bei einem Hindernis auch die andere Seite.
+
+In den letzten 0,12 Sekunden eines eigenen Schlags kannst du bereits **N** zum Parieren oder **U** zum Ausweichen drücken. Das Spiel merkt sich einen Tastendruck und die gewählte Seite. Die Abwehr beginnt nach dem Ausschwingen. Ein Treffer davor unterbricht die vorgemerkte Bewegung. Bei einem verzögerten Bild entscheidet der Zeitpunkt des Kontakts, ob du rechtzeitig pariert hast.
 
 Beim Ausholen dreht sich die stehende Figur bis zu 74 Grad in deine Blickrichtung. Wer ausweicht, kann den Schlag ins Leere laufen lassen und während des Ausschwingens kontern. Auch ein niedriges Geländer oder eine Person dazwischen kann die Faust abfangen. Bei zwei Treffern im selben Bild zählt der frühere Kontakt. Bei exakt gleicher Zeit hat der NPC Vorrang.
 
 Die Schulterkamera rückt beim Schlag seitlich nach aussen und etwas nach oben. Das erleichtert den Blick auf das Gegenüber und auf den Boden beim Sturz. Unter tiefen Decken und beim Heranzoomen wird die Bewegung kleiner.
 
-Verfolger können kurz sprinten und bis zu 18 Sekunden dranbleiben. Hinter einer Ecke suchen sie zuerst in der Richtung, in die du zuletzt sichtbar gelaufen bist. Beim Umgehen eines Hindernisses behalten sie die gewählte Seite kurz bei. Wenn zwei Personen aus derselben Richtung angreifen, versucht die hintere, zur Seite zu treten. Bei einem K. o. senkt sich die Kamera mit der Figur. Nach der Schwarzblende stehst du im Normalfall am Ausgang des Inselspitals zur Freiburgstrasse. Die Ortsanzeige berücksichtigt den Eingang und die Rampe.
+Verfolger können kurz sprinten und bis zu 18 Sekunden dranbleiben. Hinter einer Ecke gehen sie zuerst zur letzten Stelle, an der sie dich gesehen haben. Nähern sie sich diesem Punkt, kann die Suche von 2,25 auf bis zu 4,25 Sekunden dauern. Wer vor dir flieht und sieht, wie du den Weg abschneidest, kann die Richtung wechseln. Beim Umgehen eines Hindernisses behalten sie die gewählte Seite kurz bei. Wenn zwei Personen aus derselben Richtung angreifen, versucht die hintere, zur Seite zu treten. Bei einem K. o. senkt sich die Kamera mit der Figur. Nach der Schwarzblende stehst du im Normalfall am Ausgang des Inselspitals zur Freiburgstrasse. Die Ortsanzeige berücksichtigt den Eingang und die Rampe.
 
 ### Bewegung und Kamera
 
@@ -105,13 +109,17 @@ Verfolger können kurz sprinten und bis zu 18 Sekunden dranbleiben. Hinter einer
 
 ### Die neue Karte prüfen
 
-Für den Weg von **Perron 9/10 nach 12/13** wähle **M → Wege → Seite 4 → 3**. Geh an den weissen Leitstreifen vorbei und folge dem Pfeil zum Abgang und geh in der Hauptunterführung zum nächsten Aufgang. Die rote Markierung auf dem blauen Übersichtsplan zeigt dir, auf welchem Perron du stehst. Mit **4** startest du am anderen Ende.
+Für den **Monbijoupark** wählst du **M → Wege → Seite 4 → 5**. Geh vom Brunnen zum Grillplatz mit dem Picknicktisch. Die **6** führt zurück. Auf der Bank beim Brunnen kannst du mit **E** Platz nehmen und wieder aufstehen.
+
+Zur **Nationalbibliothek** kommst du auf derselben Seite mit **7**. Du startest vor dem Velodach. Folge dem Pfeil am Baum vorbei und geh rechts vom Handlauf die fünf Stufen zum verglasten Portal hinauf. Mit **8** startest du unter dem Vordach. Vor dem Veloständer kannst du in der freien Erkundung mit **Eingabe** oder **L3** eines der vier Velos übernehmen. Die Bibliothek selbst ist geschlossen.
+
+Für den Weg von **Perron 9/10 nach 12/13** wähle **M → Wege → Seite 4 → 3**. Geh an den weissen Leitstreifen vorbei und folge dem Pfeil zum Abgang. Nimm in der Hauptunterführung den nächsten Aufgang. Die rote Markierung auf dem blauen Übersichtsplan zeigt dir, auf welchem Perron du stehst. Mit **4** startest du am anderen Ende.
 
 Für den **Perronwechsel von 5/6 nach 7/8** drückst du **M**, **←**, zweimal **Page Down** und **7**. Geh an der Bank vorbei zum Abgang. Folge dem Pfeil durch die Hauptunterführung und den nächsten Aufgang hinauf. Auf derselben Seite startet **8** den Rückweg. An beiden neuen Stahlbänken kannst du dich mit **E** hinsetzen.
 
 Für die **Marktgasse** drückst du **M**, **←**, dreimal **Page Down** und **1**. Beim Käfigturm steht der Anna-Seiler-Brunnen. Folge der Südseite der Gasse in Richtung Zytglogge bis zum Schützenbrunnen. Mit **2** startest du dort in der Gegenrichtung.
 
-Für das **Kornhaus** drückst du **M**, **←**, zweimal **Page Down** und **5**. Vom Stadtmodell geht es durch die offene Tür über die markierten Stufen, am Pflanzkübel vorbei und in die Vinoteca. **6** führt zurück. Unter **M → Neueste → 7** kannst du dir direkt die Vitrine ansehen. Die frei gestaltete Miniatur zeigt die Aareschlaufe, drei Brücken, die Bundeshauskuppel, den Zytglogge und das Münster.
+Für das **Kornhaus** drückst du **M**, **←**, zweimal **Page Down** und **5**. Vom Stadtmodell geht es durch die offene Tür über die markierten Stufen, am Pflanzkübel vorbei und in die Vinoteca. **6** führt zurück. Unter **M → Neueste → Seite 2 → 3** kannst du dir direkt die Vitrine ansehen. Die frei gestaltete Miniatur zeigt die Aareschlaufe, drei Brücken, die Bundeshauskuppel, den Zytglogge und das Münster.
 
 Für die **Von-Werdt-Passage** wählst du auf der dritten Wegeseite **1**. Du startest in der unteren Bahnhofhalle. Geh die 24 Stufen zur Neuengasse hinauf und folge dem Pfeil durch den Glashof bis zur Spitalgasse 36. Mit **2** gehst du zurück. Achte an den beiden Ausgängen auf die Höhe der Wegweiser und im niedrigen südlichen Durchgang auf die Kamera.
 
@@ -121,12 +129,12 @@ Unter **M → Neueste** gelangst du ohne Wegpfeil direkt zu den neuen Orten.
 
 | Taste | Ziel | Taste | Ziel |
 | --- | --- | --- | --- |
-| 1 | Perron 9/10 | 5 | Schützenbrunnen |
-| 2 | Perron 12/13 | 6 | Anna-Seiler-Brunnen |
-| 3 | Perron 5/6 | 7 | Kornhaus · Stadtmodell |
-| 4 | Perron 7/8 | 8 | Kornhaus · Vinoteca |
+| 1 | Monbijoupark · Brunnen | 5 | Perron 9/10 |
+| 2 | Monbijoupark · Grillplatz | 6 | Perron 12/13 |
+| 3 | Nationalbibliothek | 7 | Perron 5/6 |
+| 4 | Velodach Hallwyl | 8 | Perron 7/8 |
 
-Die zweite Seite beginnt mit **Spitalgasse · Backwaren**, **Chocolaterie Walder**, **Perron 3/4** und **Hauptunterführung**.
+Die zweite Seite beginnt mit **Schützenbrunnen**, **Anna-Seiler-Brunnen**, **Kornhaus · Stadtmodell** und **Kornhaus · Vinoteca**.
 
 Mit **M → Wege → Seite 2 → 5** beginnt der Bahnhofweg. Die **6** führt von der Welle zurück.
 
@@ -168,6 +176,12 @@ Du hast fünf Herzen. Die Zone beginnt nach einer Minute zu schrumpfen. Alle 20 
 - **U** kostet CHF 25 und gibt eine grobe Himmelsrichtung und die Distanz in 25-Meter-Schritten. Die andere Person wird gewarnt. Wartezeit 60 Sekunden. Fahrten und Peilungen sind während der Schutzzeit gesperrt.
 
 ## Quartiere erkunden
+
+### Monbijoupark und Hallwylstrasse
+
+Im [Monbijoupark](https://www.bern.ch/mediencenter/medienmitteilungen/aktuell_ptk/stadt-bern-laedt-bevoelkerung-in-den-neuen-monbijoupark-ein) stehen der [Brunnen](https://commons.wikimedia.org/wiki/Category%3AMonbijoupark-Brunnen_%28Bern%29) mit abgesetztem Kopf und Messingauslauf, eine Holzbank und eine Grillstelle mit Tisch. Der Kiesweg folgt dem Gelände. Der genaue Wegverlauf, die Abmessungen und die Lage der Sitzgruppe sind für das Spiel angenähert.
+
+Im Kirchenfeld bilden die vermessenen Gebäudekanten die Grundlage für die beiden Flügel der [Nationalbibliothek](https://www.nb.admin.ch/de/architektur). Fensterbänder, die Rundungen neben dem Eingang und das Velodach orientieren sich an der [Street-View-Aufnahme von Januar 2018](https://www.google.com/maps/@?api=1&map_action=pano&pano=CIHM0ogKEICAgIDE1KCesQE&viewpoint=46.9410638,7.4498329&heading=350&pitch=8&fov=90). Der Unterstand steht im Spiel etwas versetzt, damit die Baumkronen und der Platz zum Herausrollen frei bleiben. In beiden Quartieren teilen sich die neuen Passanten die vorhandenen Figuren mit den übrigen Stadtteilen.
 
 Die folgenden Rundgänge gehören zur freien Erkundung. Alle Ortsnamen findest du unter **M → A – Z**.
 
@@ -455,8 +469,10 @@ Für die Strecken und die neuen Details gibt es weitere Prüfungen ohne Unreal. 
 | --- | --- |
 | `python3 -B Tests/walks_test.py` | Startpunkte, Wegführung, Durchgänge und Kartenbedienung |
 | `python3 -B Tests/station_walk_test.py` | Bahnhofweg in beiden Richtungen, Kamerahöhe, zwei neue Landepunkte und beide Türen in Sulgenau |
+| `python3 -B Tests/quartier_park_test.py` | Belag, Sitzplatz, Weg in beiden Richtungen, Kamera und Passant im Monbijoupark |
+| `python3 -B Tests/nationalbibliothek_test.py` | Fassadenanker, Treppe, Vordach, Veloständer und Weg über den Vorplatz |
 | `python3 -B Tests/station_north_test.py` | Weg zwischen Perron 9/10 und 12/13, Kanten, Durchgänge und Sicht auf die Wartebereiche |
-| `python3 -B Tests/region_perf_test.py` | Geländehöhen, Reihenfolge der Fassadenflächen und geschätzte Kopiermenge |
+| `python3 -B Tests/region_perf_test.py` | Geländehöhen, Fassaden, Dachflächen und Anzahl der Dreiecksprüfungen beim Strassenbelag |
 | `python3 -B Tests/traffic_grid_test.py` | Fahrzeugsuche an Rastergrenzen, querende Fussgänger und Aufpralltempo bei unterschiedlichen Bildraten |
 | `python3 -B Tests/encounter_ai_test.py` | Trefferreihenfolge, Konter, Sichtverlust und Umgehen von Hindernissen |
 | `python3 -B Tests/melee_camera_test.py` | Bildausschnitt auf beiden Schultern, Drehung beim Ausholen und Rückkehr zur normalen Kamera |
@@ -480,7 +496,7 @@ Für die Strecken und die neuen Details gibt es weitere Prüfungen ohne Unreal. 
 | `python3 -B Tests/region_stream_test.py` | Index, Startbereich und Nachladen der Geländezellen |
 | `python3 -B Tests/runtime_test.py` | Startoptionen, Kartenbild, Bodenabfragen der Passanten, ÖV-Einstieg und Auswertung des Geländetests |
 
-Für die Fassaden übergibt der Spielthread nur die nötigen Höhen, Punkte und Indizes an die Hintergrundberechnung. Für die Suche nach parkierten Fahrzeugen sind die Strassen in 54 m grosse Rasterzellen unterteilt. Bewegte Fahrzeuge bleiben bei der Einstiegssuche einzeln berücksichtigt.
+Beim Auftragen der Strassenbeläge werden Gruppen von Geländedreiecken ausserhalb des Strassenabschnitts übersprungen. Flache Dachflächen erhalten eigene Geometrie. Punkte, die ausschliesslich zu ihnen gehören, werden aus dem geneigten Dach entfernt. Für die Fassaden übergibt der Spielthread nur die nötigen Höhen, Punkte und Indizes an die Hintergrundberechnung. Für die Suche nach parkierten Fahrzeugen sind die Strassen in 54 m grosse Rasterzellen unterteilt. Bewegte Fahrzeuge bleiben bei der Einstiegssuche einzeln berücksichtigt.
 
 Das Kartenbild wird im Hintergrund entpackt. Beim Nachladen der Stadt kommen Strassenmarkierungen in der Nähe zuerst. Passanten teilen sich pro Bild die Liste der Spielerfiguren für die Bodenprüfung. Um die Wirkung zu messen, vergleiche beim nächsten Spieltest das erste Öffnen der Karte, denselben Fussweg und dieselben Ortswechsel bei gleicher Auflösung. Die Prüfungen ohne Unreal liefern keine Bildzeiten.
 

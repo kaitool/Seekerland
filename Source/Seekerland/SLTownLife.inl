@@ -278,10 +278,12 @@ struct FTownAction
             }
         }else if(Move==EMove::Swing){
             const double Guard=Ramp(0.,Beat*.59)*(1.-Ramp(Beat+.075,.58));
-            const double Reach=Ramp(Beat*.29,Beat)*(1.-Ramp(Beat+.022,Beat+.21));
+            // The slower counter used to drop its overlay mid-stride.
+            // Settle the hips and wrist before the delegate is removed.
+            const double Reach=Ramp(Beat*.29,Beat)*(1.-Ramp(Beat+.022,FMath::Min(.58,Beat+.21)));
             const double Pull=Ramp(0.,Beat*.36)*(1.-Ramp(Beat*.36,Beat*.87));
             const double Sign=Lead?1.:-1.;
-            const double Follow=Ramp(Beat*.81,Beat+.043)*(1.-Ramp(Beat+.066,Beat+.28));
+            const double Follow=Ramp(Beat*.81,Beat+.043)*(1.-Ramp(Beat+.066,FMath::Min(.58,Beat+.28)));
             const double Twist=FMath::Clamp((Take?Take->Twist*.73:0.)+Sign*(.21*Pull-.52*Reach-.16*Follow),-.87,.87);
             // Drive off the rear leg. Move the hip and torso over the stance,
             // retaining both animated sole contacts and the original root.
@@ -770,21 +772,27 @@ struct FTownLife
             S.CheckPathAt=Now+.08;
             const FVector Start=A->GetActorLocation()-FVector(0,0,S.Height);
             const FVector Gap=Visitor->GetActorLocation()-Start;
-            if(Gap.SizeSquared2D()<FMath::Square(365.) && FMath::Abs(Gap.Z-90.)<65.){
+            // Include the runner's full sprint and short second-jump boost.
+            // A walker already giving way needs a little more room to restart.
+            constexpr double Horizon=.38, RunnerLimit=860.;
+            const double Clearance=Now<S.YieldUntil?92.:82.;
+            const double Reach=Clearance+(Speed+RunnerLimit)*Horizon;
+            if(Gap.SizeSquared2D()<FMath::Square(Reach) && FMath::Abs(Gap.Z-90.)<65.){
                 const FVector Forward=(To-Start).GetSafeNormal2D();
                 const double Ahead=Gap|Forward;
                 // Never stop a walker for somebody already behind them or
                 // crossing the extension of a short route beyond its end.
                 const double Length=FVector::Dist2D(Start,To);
-                const FVector Future=Visitor->GetVelocity().GetClampedToMaxSize2D(560.);
-                const FVector Relative=FVector(Future.X,Future.Y,0.)*.38-Forward*FMath::Min(Length,Speed*.38);
+                const FVector Future=Visitor->GetVelocity().GetClampedToMaxSize2D(RunnerLimit);
+                const FVector Relative=FVector(Future.X,Future.Y,0.)*Horizon-Forward*FMath::Min(Length,Speed*Horizon);
                 const double U=FMath::Clamp(-(Gap|Relative)/FMath::Max(.001,Relative.SizeSquared()),0.,1.);
-                if(Ahead>0. && (Gap+Relative*U).SizeSquared2D()<FMath::Square(82.)){
+                if(Ahead>0. && (Gap+Relative*U).SizeSquared2D()<FMath::Square(Clearance)){
                     FCollisionQueryParams Sight(NAME_None,false,A);
                     Sight.AddIgnoredActor(Visitor);
                     if(!W->LineTraceTestByChannel(Start+FVector(0,0,143),
                             Visitor->GetActorLocation()+FVector(0,0,38),ECC_Visibility,Sight)){
                         S.YieldUntil=Now+.24; S.VisitorYaw=Gap.Rotation().Yaw;
+                        if(S.Stride<.01 && Future.SizeSquared2D()<25.)S.CheckPathAt=Now+.13;
                     }
                 }
             }
@@ -1023,6 +1031,11 @@ struct FTownLife
             Job(Island==4?TEXT("SL.Bern910Board"):TEXT("SL.Bern1213Board"),
                 Platform(Island,9,185,-70),Platform(Island,9,855,-70),-13,130,8,10,ECue::Monitor);
         }
+        // The two walks stay outside the guide lane, away from the stairs and racks.
+        Job(TEXT("SL.ParkWalk"),{-128360,48180,2210.93},{-127760,48740,2195.73},140.,-160.,8,11,ECue::Watch);
+        Diary.Last().Outdoors=true;
+        Job(TEXT("SL.LibraryReader"),{-16768.36,60757.94,2903.61},{-16135.7,60647,2895.66},-100.,163.,9,7,ECue::Browse);
+        Diary.Last().Outdoors=true;
         // Keep adjacent speakers distinct.
         for(int32 I=0;I<7;++I) Swap(Style[I],Style[Rng.RandRange(I,6)]);
         Style[7]=Style[0]; Style[8]=Style[3]; Style[9]=Style[5];

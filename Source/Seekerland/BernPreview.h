@@ -334,13 +334,16 @@ inline const FVector Seats[]={
     // Tracks 3/4. Alternating sides, each 155 cm off the walkway centre.
     {-106602.19,-21799.22,4076.5},{-103076.69,-23889.25,4076.5},{-99414.66,-26017.04,4076.5},
     // Waiting areas on tracks 5/6 and 7/8. Face the open side of the platform.
-    {-98829.21,-28937.38,4076.5},{-99343.91,-30791.41,4076.5}
+    {-98829.21,-28937.38,4076.5},{-99343.91,-30791.41,4076.5},
+    {-130277,46074,2334} // South-facing bench by the Monbijoupark fountain.
 };
 inline double SeatFacing(int Seat){
     constexpr double TreeYaw[]={130.02864,40.02864,-94.97136,-4.97136,130.02864,-139.97136,-49.97136,40.02864};
     constexpr double PlatformYaw[]={-110.77385,59.75532,-127.83,50.35511,50.47456};
-    static_assert(59+UE_ARRAY_COUNT(PlatformYaw)==UE_ARRAY_COUNT(Seats));
-    if(Seat>=59 && Seat<int(UE_ARRAY_COUNT(Seats)))return PlatformYaw[Seat-59];
+    constexpr int ParkSeat=59+UE_ARRAY_COUNT(PlatformYaw);
+    static_assert(ParkSeat+1==UE_ARRAY_COUNT(Seats));
+    if(Seat==ParkSeat)return 90.;
+    if(Seat>=59 && Seat<ParkSeat)return PlatformYaw[Seat-59];
     if(Seat==57 || Seat==58)return 135.1934;
     constexpr double LocalYaw39[]={130.1326,130.1326,130.1326,-158,-158,-158,-13,-13,-13,-13,-13,98,-130.01};
     if(Seat>=54 && Seat<=56)return -41.5;
@@ -359,10 +362,10 @@ inline double SeatFacing(int Seat){
 inline int NearestSeat(const FVector& P)
 {
     int Index=INDEX_NONE;
-    double Best=240.;
+    double BestSquared=240.*240.;
     for(int I=0;I<int(UE_ARRAY_COUNT(Seats));++I){
-        const double D=FVector::Dist2D(P,Seats[I]);
-        if(D<Best && FMath::Abs(P.Z-Seats[I].Z-92.)<60.) {Best=D; Index=I;}
+        const double D=FVector::DistSquared2D(P,Seats[I]);
+        if(D<BestSquared && FMath::Abs(P.Z-Seats[I].Z-92.)<60.) {BestSquared=D; Index=I;}
     }
     return Index;
 }
@@ -1196,6 +1199,13 @@ struct FGrid
             if((Site-FVector(-165034,53074,0)).SizeSquared2D()<9. || (Site-FVector(-163743,51625,0)).SizeSquared2D()<9.)continue;
             if(FMath::Abs(Site.X+112985.)<3. && FMath::Abs(Site.Y+16205.5)<3.)continue;
             if(Site.X>-71575. && Site.X<-69550. && FMath::Abs(Site.Y+9661.-(Site.X+71139.)*13./921.+17.5)<21.)continue;
+            // Four surveyed walls have hand-built window ribbons at Hallwylstrasse 15.
+            if(Site.X> -21700. && Site.X< -8800. && Site.Y>58800. && Site.Y<61200.){
+                const double CourtLine=.169655*(Site.X+17992.)+.985503*(Site.Y-60238.);
+                if((Site.X< -17981. && FMath::Abs(CourtLine-272.)<28.) ||
+                   (Site.X> -12550. && FMath::Abs(CourtLine-201.)<28.) ||
+                   (Site.X>=-17992. && Site.X< -12600. && FMath::Abs(CourtLine)<15.))continue;
+            }
             const double CourtU=.956884*(Site.X+120703.)-.290471*(Site.Y+28709.);
             const double CourtD=.290471*(Site.X+120703.)+.956884*(Site.Y+28709.);
             if(CourtU> -1545. && CourtU<3045. && ((CourtD> -283. && CourtD< -270.)||(CourtD> -25. && CourtD<5.)))continue;
@@ -2447,6 +2457,12 @@ struct FGrid
     }
     static void ShapeLines(FInkSlots& Marks,const TArray<FVector>& P,const TArray<int32>& Tris,int32 X,int32 Y)
     {
+        // Consecutive faces tend to be adjacent on both survey grids. Build
+        // bounds from the actual triangles, including shoreline cuts, once
+        // per painted tile. Never reorder faces or assume a diagonal pattern.
+        constexpr int32 BlockIndices=14*3;
+        struct FInkBlock { FVector2D Centre,Half; };
+        TArray<FInkBlock> InkBlocks;
         auto Segment=[&](FVector Start,FVector End,int Mode,double Entry=0.,double Exit=0.,const FDistrictRoad* Road=nullptr){
             // Bounds include the whole sports ground and the north return of the arcade.
             const bool BroadCourt=Mode>=709 && Mode<=740;
@@ -2458,22 +2474,46 @@ struct FGrid
             auto Site=[&](FVector Q){Q-=BasePoint;return FVector(FVector::DotProduct(Q,Dir),FVector::DotProduct(Q,Across),Q.Z);};
             const bool Sulgenau=Mode==42 && Start.Y==64800.;
             constexpr double ShopEdge=1150.; // east wall 1150.56–1150.81 cm from the track axis
-            for(int32 FaceOffset=0;FaceOffset<Tris.Num();FaceOffset+=3){
+            if(InkBlocks.IsEmpty() && !Tris.IsEmpty()){
+                InkBlocks.Reserve(1+(Tris.Num()-1)/BlockIndices);
+                for(int32 K=0;K<Tris.Num();){
+                    const int32 Stop=K+FMath::Min(BlockIndices,Tris.Num()-K);
+                    FBox2D Area(ForceInit);
+                    for(;K<Stop;++K){
+                        const FVector& Point=P[Tris[K]];
+                        Area+=FVector2D(Point.X,Point.Y);
+                    }
+                    InkBlocks.Add(FInkBlock{Area.GetCenter(),Area.GetExtent()});
+                }
+            }
+            const double Margin=!Road?0.:Road->Route.GetData()==MarziliUfer?48.:
+                Sulgenau?ShopEdge-Road->Outer+8.:
+                Mode==42 && Start.Y==106000.?212.:Mode==34 && Start.X<=-177700.?558.:8.;
+            auto OutsideStamp=[&](double L,double R,double Lo,double Hi){
+                if(!Mode && (Hi<300 || Lo>12900 || L>9800 || R< -3300))return true;
+                if(Mode==605 && (Hi< -66. || Lo>66. || R< -18. || L>Len+18.))return true;
+                if(Mode==682){
+                    if(R< -2900 || L>1810 || Hi<100 || Lo>3130)return true;
+                }else if(BroadCourt){
+                    if(R< -1300 || L>Len+1300 || Hi< -3700 || Lo>3700)return true;
+                }else if(Mode && (R< -520 || L>Len+520 || Hi<(Mode==618?-4420.:-1380.) || Lo>((Mode==690 || Mode==691)?1670.:1380.)))return true;
+                return Road && (R< -120. || L>Len+120. || Hi< -Road->Outer-Margin || Lo>Road->Outer+Margin);
+            };
+            const double AbsX=FMath::Abs(Dir.X),AbsY=FMath::Abs(Dir.Y);
+            for(int32 InkGroup=0;InkGroup<InkBlocks.Num();++InkGroup){
+                const auto& InkBox=InkBlocks[InkGroup];
+                const FVector InkMid=Site(FVector(InkBox.Centre,0.));
+                // Project both half-axes onto the local road frame. The
+                // outward tolerance is only for the coarse test at seams.
+                const double UBound=AbsX*InkBox.Half.X+AbsY*InkBox.Half.Y+.001;
+                const double VBound=AbsY*InkBox.Half.X+AbsX*InkBox.Half.Y+.001;
+                if(OutsideStamp(InkMid.X-UBound,InkMid.X+UBound,InkMid.Y-VBound,InkMid.Y+VBound))continue;
+                const int32 InkBegin=InkGroup*BlockIndices;
+                const int32 InkEnd=InkBegin+FMath::Min(BlockIndices,Tris.Num()-InkBegin);
+                for(int32 FaceOffset=InkBegin;FaceOffset<InkEnd;FaceOffset+=3){
                 const FVector Corner0=Site(P[Tris[FaceOffset]]),Corner1=Site(P[Tris[FaceOffset+1]]),Corner2=Site(P[Tris[FaceOffset+2]]);
                 const double L=FMath::Min3(Corner0.X,Corner1.X,Corner2.X),R=FMath::Max3(Corner0.X,Corner1.X,Corner2.X),Lo=FMath::Min3(Corner0.Y,Corner1.Y,Corner2.Y),Hi=FMath::Max3(Corner0.Y,Corner1.Y,Corner2.Y);
-                if(!Mode && (Hi<300 || Lo>12900 || L>9800 || R< -3300)) continue;
-                if(Mode==605 && (Hi< -66. || Lo>66. || R< -18. || L>Len+18.))continue;
-                if(Mode==682){
-                    if(R< -2900 || L>1810 || Hi<100 || Lo>3130)continue;
-                }else if(BroadCourt){
-                    if(R< -1300 || L>Len+1300 || Hi< -3700 || Lo>3700)continue;
-                }else if(Mode && (R< -520 || L>Len+520 || Hi<(Mode==618?-4420.:-1380.) || Lo>((Mode==690 || Mode==691)?1670.:1380.))) continue;
-                if(Road){
-                    const double Margin=Road->Route.GetData()==MarziliUfer?48.:
-                        Sulgenau?ShopEdge-Road->Outer+8.:
-                        Mode==42 && Start.Y==106000.?212.:Mode==34 && Start.X<=-177700.?558.:8.;
-                    if(R< -120. || L>Len+120. || Hi< -Road->Outer-Margin || Lo>Road->Outer+Margin)continue;
-                }
+                if(OutsideStamp(L,R,Lo,Hi))continue;
             auto Paint=[&](int Ink,double MinX,double MaxX,double MinY,double MaxY,double Slope=0.,double Tilt=0.,int Turf=0,bool Blue=false){
                 const bool Joined=Mode==1 || Mode==2 || Mode>=4;
                 const double Pad=Road?120.:Joined?490.:0.;
@@ -3441,6 +3481,7 @@ struct FGrid
                     Paint(5,4710.+Gap,4713.+Gap,8985.,10218.);
                     Paint(5,4260.,4720.,10621.+Gap,10624.+Gap,.0859652);
                 }
+            }
             }
         }
         };
@@ -4969,7 +5010,7 @@ struct FGrid
                     if(Flat && Axis.Z>.992){
                         for(int J=0;J<3;++J){
                             const int Vertex=F[J];
-                            Deck.Add(FlatPoints.Add(P[Vertex]));FlatNormals.Add(Normals[Vertex]);
+                            Deck.Add(Vertex);FlatPoints.Add(P[Vertex]);FlatNormals.Add(Normals[Vertex]);
                             FlatUV.Add(UV[Vertex]);FlatFrames.Add(Tangents[Vertex]);
                         }
                         continue;
@@ -4986,9 +5027,35 @@ struct FGrid
                     }
                 }
                 if(!Deck.IsEmpty()){
+                    // Flat faces have their own section. Drop only corners
+                    // exclusive to it from the sloped mesh before UE copies
+                    // every vertex to render and collision buffers. Reuse the
+                    // completed union-find scratch space for the stable remap.
+                    auto& RoofIndex=Parent;
+                    RoofIndex.Init(0,P.Num());
+                    for(int32 I=0;I<Deck.Num();++I){
+                        RoofIndex[Deck[I]]=INDEX_NONE;
+                        Deck[I]=I;
+                    }
                     Mesh->CreateMeshSection(31,FlatPoints,Deck,FlatNormals,FlatUV,{},{},{},{},FlatFrames,false);
                     Mesh->SetMaterial(31,Flat);Indices=MoveTemp(Tile);
                     if(Indices.IsEmpty())continue;
+                    for(int32 I:Indices)RoofIndex[I]=0;
+                    int32 Retained=0;
+                    for(int32 I=0;I<P.Num();++I){
+                        if(RoofIndex[I]==INDEX_NONE)continue;
+                        RoofIndex[I]=Retained;
+                        if(Retained!=I){
+                            P[Retained]=P[I];Normals[Retained]=Normals[I];
+                            UV[Retained]=UV[I];Tangents[Retained]=Tangents[I];
+                        }
+                        ++Retained;
+                    }
+                    for(int32& I:Indices)I=RoofIndex[I];
+                    P.SetNum(Retained,EAllowShrinking::No);
+                    Normals.SetNum(Retained,EAllowShrinking::No);
+                    UV.SetNum(Retained,EAllowShrinking::No);
+                    Tangents.SetNum(Retained,EAllowShrinking::No);
                 }
             }
             Mesh->CreateMeshSection(S,P,SplitGround?PlazaRemainder:Indices,Normals,UV,Canopy,Exposure,{},{},Tangents,false);

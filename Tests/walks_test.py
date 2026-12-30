@@ -61,9 +61,10 @@ def path(i):
     if route == 'Sulgenau':
         via = bern.points('SLWalkGuide.inl','SulgenauTurns')
         return [a, *(via if a[1] < b[1] else reversed(via)), b]
-    if route == 'Markt':
-        via=bern.points('SLWalkGuide.inl','MarktTurns')
-        return [a, *(via if a[0]<b[0] else reversed(via)), b]
+    if route in ('Markt', 'Monbijou', 'Hallwyl'):
+        via=bern.points('SLWalkGuide.inl',route+'Turns')
+        forward = a[0]>b[0] if route=='Hallwyl' else a[0]<b[0]
+        return [a, *(via if forward else reversed(via)), b]
     if route in ('Transfer', 'NorthPlatform'):
         first=4 if route=='NorthPlatform' else 2
         centres='NorthCentres' if first==4 else 'TransferCentres'
@@ -126,10 +127,10 @@ class Walks(unittest.TestCase):
     def test_atlas_is_local_and_keeps_pairs_on_the_same_page(self):
         rows = int(re.search(r'int Rows=(\d+)', atlas)[1])
         self.assertEqual(rows,8)
-        self.assertEqual(len(set(p[2] for p in starts)), 28)
+        self.assertEqual(len(set(p[2] for p in starts)), 32)
         self.assertEqual([p[-1] for p in starts], ['Matte']*2+['Direct']*4+['Welle']*2+['Sulgenau']*2+
                          ['Reitschule']*2+['Station']*2+['Shops']*2+['Passage']*2+['Walder']*2+['Kornhaus']*2+
-                         ['Transfer']*2+['Markt']*2+['NorthPlatform']*2)
+                         ['Transfer']*2+['Markt']*2+['NorthPlatform']*2+['Monbijou']*2+['Hallwyl']*2)
         for i in range(len(starts)):
             offset = i//rows*rows
             self.assertEqual(offset+((i-offset)^1),i^1)
@@ -227,7 +228,7 @@ class Walks(unittest.TestCase):
         self.assertIn('Pending=KeyRow=INDEX_NONE',atlas.split('void Move(int Step)',1)[1])
         self.assertLess(controls.index('W->GetNetMode()!=NM_Standalone'),controls.index('const int TabStep'))
         self.assertNotIn('ServerAction',controls)
-        for places in (193,len(starts),8):
+        for places in (197,len(starts),8):
             for step in (-1,1):
                 order=[]
                 start=row=0

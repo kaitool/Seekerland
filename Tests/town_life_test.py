@@ -133,7 +133,7 @@ class TownLife(unittest.TestCase):
             self.assertIn(tag, TOWN)
             self.assertIn(tag, FIGHT)
         self.assertIn('Range<2950.', FIGHT)
-        self.assertIn('if(Now-R.Saw>2.25)', FIGHT)
+        self.assertIn('if(Now-R.Saw>2.25 && (Now>=R.SearchUntil || Now-R.Saw>4.25))', FIGHT)
         self.assertIn('R.Contact=-1.', FIGHT)
         self.assertIn('Responses.Num()>=4', FIGHT)
         self.assertIn('BaseCapacity=12', TOWN)
@@ -223,7 +223,7 @@ class TownLife(unittest.TestCase):
                 self.assertGreater(math.ceil(.18 * fps) / fps + avoid, contact)
                 self.assertTrue(avoid < cooldown < repeat)
         branch = FIGHT.split('if(R.Contact>=0.', 1)[1].split('TakeBlow(Player', 1)[0]
-        for check in ("Late<=", "Now>=Evading", "Range<132.", "FMath::Abs(Miss)<46.", "ClearSight("):
+        for check in ("Late<=", "ContactTime>=Evading", "Range<132.", "FMath::Abs(Miss)<46.", "ClearSight("):
             self.assertIn(check, branch)
         self.assertIn('CounterHit(Player,Away,Knockout)', FIGHT)
         self.assertIn('HoldsRoute?5.3:2.', TOWN)
@@ -470,8 +470,10 @@ class TownLife(unittest.TestCase):
         self.assertIn("if(S.Stride<.12 && Now<S.YieldUntil)Yaw=S.VisitorYaw",TOWN)
         self.assertIn("if(Vehicle.BayIndex!=Routine.KeeperBay)continue;",TOWN)
         self.assertNotIn('FName(Bay.Keeper)',TOWN)
-        horizon, = numbers(r"Future.Y,0.\)\*([\d.]+)-Forward")
-        gap, = numbers(r"Gap\+Relative\*U\).SizeSquared2D\(\)<FMath::Square\(([\d.]+)\)")
+        self.assertIn("Future.Y,0.)*Horizon-Forward",motion)
+        self.assertIn("(Gap+Relative*U).SizeSquared2D()<FMath::Square(Clearance)",motion)
+        horizon, = numbers(r"Horizon=([\d.]+), RunnerLimit=")
+        gap, = numbers(r"Clearance=Now<S.YieldUntil\?[\d.]+:([\d.]+);")
         level, = numbers(r"Gap.Z-90.\)<([\d.]+)")
         def predict(dx,dy,vx=0.,vy=0.,z=0.,remaining=400.):
             # NPC walks along +X. Closest point between the two swept positions.
@@ -489,6 +491,54 @@ class TownLife(unittest.TestCase):
         self.assertFalse(predict(46,0,z=215))         # another floor
         self.assertFalse(predict(115,0,remaining=15)) # beyond the route
 
+    def test_crossing_keeps_full_sprint_and_steady_stops(self):
+        motion = TOWN.split("static double GiveWay(",1)[1].split("static bool WatchBus(",1)[0]
+        horizon, cap = numbers(r"Horizon=([\d.]+), RunnerLimit=([\d.]+)")
+        restart, enter = numbers(r"Clearance=Now<S.YieldUntil\?([\d.]+):([\d.]+);")
+        check, idle = numbers(r"S.CheckPathAt=Now\+([\d.]+);[\s\S]*?Future.SizeSquared2D\(\)<25.\)S.CheckPathAt=Now\+([\d.]+);")
+        hold, = numbers(r"S.YieldUntil=Now\+([\d.]+)")
+        self.assertIn("GetClampedToMaxSize2D(RunnerLimit)", motion)
+        self.assertIn("Reach=Clearance+(Speed+RunnerLimit)*Horizon", motion)
+        self.assertIn("Gap.SizeSquared2D()<FMath::Square(Reach)", motion)
+        sprint = float(re.search(r"Move->MaxWalkSpeed = ([\d.]+)f",RUN)[1])
+        self.assertGreater(cap, sprint+100/3.6)
+        speed = 125.
+        def yield_for(gap, velocity, clearance=enter):
+            if abs(gap)>=clearance+(speed+cap)*horizon:
+                return False
+            drift=(velocity-speed)*horizon
+            t=min(1.,max(0.,-(gap.conjugate()*drift).real/max(.001,abs(drift)**2)))
+            return gap.real>0 and abs(gap+t*drift)<clearance
+        # A fast head-on approach from 4.2 m was outside the previous 3.65 m
+        # cutoff. Clamping the runner to 560 cm/s also invented a near miss
+        # when the runner had already cleared a perpendicular crossing.
+        self.assertTrue(yield_for(420,-sprint))
+        self.assertFalse(yield_for(420,-560.))
+        for side in (-1,1):
+            self.assertFalse(yield_for(119+side*180j,-side*sprint*1j))
+            self.assertTrue(yield_for(119+side*180j,-side*560j))
+            self.assertTrue(yield_for(80+side*290j,-side*sprint*1j))
+        self.assertLess(enter, restart)
+        self.assertLess(check, idle)
+        for hz in (15, 24, 30, 60, 90, 120, 165):
+            dt=math.ceil(.014*hz)/hz
+            wait=next_check=checks=0
+            for i in range(math.ceil(6/dt)):
+                now=i*dt
+                if now>=next_check:
+                    # Small movements at the edge of a shop aisle.
+                    side=(enter-1 if i==0 else enter+3+3*math.sin(now*6)) if now<5 else restart+5
+                    stopped=now<wait
+                    if yield_for(29+side*1j,0.,restart if stopped else enter):
+                        wait=now+hold
+                    next_check=now+(idle if stopped else check)
+                    checks+=1
+                if now<5:
+                    self.assertLess(now,wait)
+                if now>5.3:
+                    self.assertGreater(now,wait)
+            self.assertLessEqual(checks,math.ceil(6/(math.ceil(check/dt)*dt))+1)
+
     def test_neighbourhood_wait_has_no_catch_up_jump(self):
         self.assertIn('R.Offset-Routine.Waited',TOWN)
         self.assertIn('Routine.Waited+=Wait',TOWN)
@@ -499,8 +549,8 @@ class TownLife(unittest.TestCase):
         decel,accel=numbers(r'YieldUntil\?-Elapsed/([\d.]+):Elapsed/([\d.]+)')
         check,=numbers(r'S.CheckPathAt=Now\+([\d.]+)')
         hold,=numbers(r'S.YieldUntil=Now\+([\d.]+)')
-        ahead,=numbers(r'Future.Y,0.\)\*([\d.]+)-Forward')
-        width,=numbers(r'Gap\+Relative\*U\).SizeSquared2D\(\)<FMath::Square\(([\d.]+)\)')
+        ahead,=numbers(r"Horizon=([\d.]+), RunnerLimit=")
+        width,=numbers(r"Clearance=Now<S.YieldUntil\?[\d.]+:([\d.]+);")
         for hz in (15,20,24,30,45,60,90,120,144):
             dt=math.ceil(.014*hz)/hz
             for speed in (89.,103.,127.,140.):
