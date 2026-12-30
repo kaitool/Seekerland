@@ -145,8 +145,8 @@ def create_level():
 def prepare_ground():
     # Keep existing levels intact and only prepare missing finishes.
     targets = [ROOT / ("Content/Seekerland/Materials/M_Bern" + part +
-                       ("_V3.uasset" if part in ("Ufer","Gaskessel","Fahrbahn","Trottoir","Gassen","Fenstertiefe") else "_V5.uasset" if part=="Aare" else "_V4.uasset"))
-               for part in ("Ufer","Aare","Vorplatz","Hallenboden","Gaskessel","Fahrbahn","Markierung","Trottoir","Gassen","Fenstertiefe")]
+                       ("_V3.uasset" if part in ("Ufer","Gaskessel","Fahrbahn","Trottoir","Fenstertiefe","Haustein","Becken") else "_V5.uasset" if part=="Aare" else "_V4.uasset"))
+               for part in ("Ufer","Aare","Vorplatz","Hallenboden","Gaskessel","Fahrbahn","Markierung","Trottoir","Gassen","Fenstertiefe","Haustein","Becken")]
     def ready():
         return all(p.is_file() and p.stat().st_size > 0 for p in targets)
     if ready() and os.environ.get("SL_CITY_PROPS") != "1":

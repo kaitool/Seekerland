@@ -32,7 +32,7 @@ using V = FVector;
 enum EFinish : int32
 {
     Stone, Cap, Slate, Bronze, Pine, Oxblood, Chalk, Glass, DeepGlass, Oak, Brass,
-    Vermilion, Canvas, Recess, Honey, Lead, Myrtle, Thyme, Lime, Grey, Ridge, Hill, Haze, Linen, Amber, Copper, CopperShade, RailBlue, RailShade, Alloy, Masonry, ClearPane, SbbBlue, Terracotta, TrafficYellow, WornWood, Forged, Zinc, Asphalt, Concrete, GreenCedar, RedCedar, ShopPane, LitShade, LitRoom, PaintedPlaster, WornPlaster, PaleStone, Louvres, BridgeSteel, RedMetal, FactoryGlass, Lamella, GraniteBase, WarmAshlar, Graphite, PowderSteel, WalnutSeat, CutStone, AgedLime, KilnRed, OchreBrick, PolishedSill, ConcourseGranite, HonedLimestone, Count
+    Vermilion, Canvas, Recess, Honey, Lead, Myrtle, Thyme, Lime, Grey, Ridge, Hill, Haze, Linen, Amber, Copper, CopperShade, RailBlue, RailShade, Alloy, Masonry, ClearPane, SbbBlue, Terracotta, TrafficYellow, WornWood, Forged, Zinc, Asphalt, Concrete, GreenCedar, RedCedar, ShopPane, LitShade, LitRoom, PaintedPlaster, WornPlaster, PaleStone, Louvres, BridgeSteel, RedMetal, FactoryGlass, Lamella, GraniteBase, WarmAshlar, Graphite, PowderSteel, WalnutSeat, CutStone, AgedLime, KilnRed, OchreBrick, PolishedSill, ConcourseGranite, HonedLimestone, BasinWater, Count
 };
 struct FBatch
 {
@@ -52,7 +52,7 @@ struct FBuilder
     // Scoped to one world build. Components own the MIDs after the builder goes away.
     struct FPalette {
         TWeakObjectPtr<UMaterialInterface> Swatches[Count];
-        TWeakObjectPtr<UMaterialInstanceDynamic> Bedroom,LivingRoom,SchuetzenmatteWet;
+        TWeakObjectPtr<UMaterialInstanceDynamic> Bedroom,LivingRoom,SchuetzenmatteWet,PoolFinish;
     };
     FPalette* Palette=nullptr;
     int32 LocalFloor=INDEX_NONE;
@@ -63,9 +63,15 @@ struct FBuilder
 #include "SLLanggasse.inl"
 #include "SLOstblick.inl"
 #include "SLKaWeDe.inl"
+#include "SLPeleMele.inl"
+#include "SLDampfNord.inl"
+#include "SLBuchhandlung.inl"
+#include "SLKinoRex.inl"
+#include "SLGymKirchenfeld.inl"
 #include "SLBrunngasse.inl"
 #include "SLMatteTurnhalle.inl"
 #include "SLFalkenplatz.inl"
+#include "SLSchanzentreppe.inl"
 #include "SLSpital34.inl"
 #include "SLMatteSchule.inl"
 #include "SLSitemWest.inl"
@@ -13752,7 +13758,7 @@ struct FBuilder
             {.33,.139,.046,.56,0},{.129,.133,.127,.84,0},{.36,.315,.23,.79,0},{.043,.045,.047,.43,.55},
             {.055,.053,.051,.61,.38},{.237,.109,.052,.72,0},{.32,.31,.27,.89,0},{.46,.44,.37,.84,0},
             {.34,.113,.062,.83,0},{.48,.306,.146,.87,0},{.065,.069,.066,.44,0},
-            {.34,.31,.27,.53,0},{.26,.25,.23,.64,0}};
+            {.34,.31,.27,.53,0},{.26,.25,.23,.64,0},{.021,.054,.059,.13,.01}};
         static_assert(UE_ARRAY_COUNT(Finishes)==Count);
         int32 Triangles=0;
         // CreateMeshSection updates physics even on decorative sections. Defer both collision sections.
@@ -13766,6 +13772,17 @@ struct FBuilder
             Mesh->CreateMeshSection(Id,B.P,B.I,B.N,B.UV,{},{},{},B.Paint,B.T,false);
             Triangles+=B.I.Num()/3;
             if(!FApp::CanEverRender())continue;
+            if(Id==BasinWater && Palette){
+                if(!Palette->PoolFinish.IsValid()){
+                    auto* Film=LoadObject<UMaterialInterface>(nullptr,
+                        TEXT("/Game/Seekerland/Materials/M_BernBecken_V3.M_BernBecken_V3"),nullptr,LOAD_NoWarn|LOAD_Quiet);
+                    if(SLRegion::Usable(Film))Palette->PoolFinish=UMaterialInstanceDynamic::Create(Film,Host);
+                }
+                if(Palette->PoolFinish.IsValid()){
+                    Mesh->SetMaterial(Id,Palette->PoolFinish.Get());
+                    continue;
+                }
+            }
             // Area-specific finishes must not enter the global swatch cache.
             if(Id==LocalFloor || (Id==Ridge && bRiver)){
                 const TCHAR* LocalName=Id==Ridge?TEXT("Aare"):Id==WalnutSeat?TEXT("Hallenboden"):TEXT("Vorplatz");
@@ -14281,13 +14298,18 @@ inline void Build(AGameStateBase* Clock, UMaterialInterface* Paving)
         { FBuilder Park; Park.Share(B); Park.Eigerpark(Ballast,Master); Park.Commit(StoneMat,Master,15000.f); }
         FBuilder Classrooms; Classrooms.Share(B); Classrooms.UniS(); Classrooms.Commit(StoneMat,Master,26600.f);
         FBuilder Racks; Racks.Share(B); Racks.UniVelos(); Racks.Commit(StoneMat,Master,10200.f);
-        FBuilder Campus; Campus.Share(B); Campus.GrosseSchanze(); Campus.Baugrube(); Campus.Hochschule6(); Campus.StadtbachCourt(); Campus.Commit(StoneMat,Master,45500.f);
+        FBuilder Campus; Campus.Share(B); Campus.GrosseSchanze(); Campus.Baugrube(); Campus.Hochschule6(); Campus.StadtbachCourt(); Campus.Schanzentreppe(); Campus.Commit(StoneMat,Master,45500.f);
         FBuilder Alps; Alps.Share(B); Alps.HelvetiaMuseen(); Alps.Commit(StoneMat,Master,31200.f);
         // Local builders release their geometry before the next neighbourhood.
         { FBuilder West; West.Share(B); West.Langgasse(); West.Commit(StoneMat,Master,29800.f); }
         { FBuilder Eglise; Eglise.Share(B); Eglise.FranzoesischeKirche(); Eglise.Commit(StoneMat,Master,37500.f); }
         { FBuilder Ost; Ost.Share(B); Ost.Ostblick(); Ost.Commit(StoneMat,Master,18000.f); }
         { FBuilder Bad; Bad.Share(B); Bad.KaWeDe(); Bad.Commit(StoneMat,Master,22500.f); }
+        { FBuilder Zone; Zone.Share(B); Zone.PeleMele(); Zone.Commit(StoneMat,Master,22100.f); }
+        { FBuilder Zone; Zone.Share(B); Zone.DampfNord(); Zone.Commit(StoneMat,Master,23300.f); }
+        { FBuilder Zone; Zone.Share(B); Zone.Buchhandlung(); Zone.Commit(StoneMat,Master,17700.f); }
+        { FBuilder Zone; Zone.Share(B); Zone.KinoRex(); Zone.Commit(StoneMat,Master,22700.f); }
+        { FBuilder Zone; Zone.Share(B); Zone.GymKirchenfeld(); Zone.Commit(StoneMat,Master,29900.f); }
         { FBuilder Zone; Zone.Share(B); Zone.Brunngasse(); Zone.Commit(StoneMat,Master,20300.f); }
         { FBuilder Zone; Zone.Share(B); Zone.MatteTurnhalle(); Zone.Commit(StoneMat,Master,21100.f); }
         { FBuilder Zone; Zone.Share(B); Zone.Falkenplatz(); Zone.Commit(StoneMat,Master,25400.f); }
@@ -14439,16 +14461,17 @@ inline void Build(AGameStateBase* Clock, UMaterialInterface* Paving)
             break;
         }
     }
-    if(Wet && Paved && World->GetNetMode()!=NM_DedicatedServer)
+    if(((Wet && Paved) || Palette.PoolFinish.IsValid()) && World->GetNetMode()!=NM_DedicatedServer)
     {
         TWeakObjectPtr<UMaterialInstanceDynamic> Weak=Wet;
-        auto Refresh=[Clock,Weak,Bedroom=Palette.Bedroom,Living=Palette.LivingRoom,Yard=Palette.SchuetzenmatteWet]()
+        auto Refresh=[Clock,Weak,Bedroom=Palette.Bedroom,Living=Palette.LivingRoom,Yard=Palette.SchuetzenmatteWet,Pool=Palette.PoolFinish]()
         {
             const double Time=FMath::Max(0.,double(Clock->GetServerWorldTimeSeconds()));
             const float Phase=static_cast<float>(FMath::Fmod(Time+232.,420.));
             const bool Dusk=Clock->ActorHasTag(TEXT("SL_Dusk"));
             if(auto* M=Bedroom.Get()) M->SetScalarParameterValue(TEXT("Wetness"),Dusk?18.f:0.f);
             if(auto* M=Living.Get()) M->SetScalarParameterValue(TEXT("Wetness"),Dusk?46.f:0.f);
+            if(auto* M=Pool.Get()) M->SetScalarParameterValue(TEXT("Wetness"),SLWeather::AtPhase(Phase).Roof);
             if(auto* M=Yard.Get()) M->SetScalarParameterValue(TEXT("Wetness"),SLWeather::AtPhase(Phase).Soil);
             if(auto* M=Weak.Get()) M->SetScalarParameterValue(TEXT("Wetness"),SLWeather::AtPhase(Phase).Soil);
         };

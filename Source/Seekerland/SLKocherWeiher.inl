@@ -47,8 +47,7 @@
                 Face((J+K)%6?HonedLimestone:CutStone,E+Rise+L,F+Rise+M,G+Rise-M,H+Rise-L,Up);
                 Face(CutStone,H,G,G+Rise-M,H+Rise-L,Up*N.Size()-N);
             }
-            Fan(DeepGlass,2807.25);
-            Fan(ShopPane,2807.8);
+            Fan(BasinWater,2807.8);
             const V Wet=Level-Up*.25;
             Face(Pine,Wet+U,Wet+W,Wet+W*.985,Wet+U*.985,Up);
         }

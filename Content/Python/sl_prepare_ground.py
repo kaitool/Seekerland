@@ -25,8 +25,14 @@ footway = material("M_BernTrottoir", family="footway")
 if footway.get_name() != "M_BernTrottoir_V3":
     raise RuntimeError("Unexpected footway finish")
 paving = material("M_BernGassen", family="gasse")
-if paving.get_name() != "M_BernGassen_V3":
+if paving.get_name() != "M_BernGassen_V4":
     raise RuntimeError("Unexpected cobblestone finish")
+basin = material("M_BernBecken", family="basin")
+if basin.get_name() != "M_BernBecken_V3":
+    raise RuntimeError("Unexpected pool material")
+wall = material("M_BernHaustein", family="facade")
+if wall.get_name() != "M_BernHaustein_V3":
+    raise RuntimeError("Unexpected wall finish")
 windows = material("M_BernFenstertiefe", family="interior")
 if windows.get_name() != "M_BernFenstertiefe_V3":
     raise RuntimeError("Unexpected window finish")

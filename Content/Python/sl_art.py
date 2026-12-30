@@ -9,6 +9,50 @@ P = u.MaterialProperty
 
 
 def shader(paving, family="stone"):
+    if family == "basin":
+        # Calm, shallow water in small stone basins; no river transport.
+        # Each drop lives inside its cell and dies before crossing a boundary.
+        return """
+float2 q = StoneUV;
+float footprint = max(length(ddx(q)), length(ddy(q)));
+float timeSec = FlowTime;
+float wet = saturate(RainAmount);
+float2 waveA = float2(.8,.6);
+float2 waveB = float2(-.471,.882);
+float a = dot(q,waveA)*6.4 + .88*timeSec + .48*sin(q.y*3.3+.4*timeSec);
+float b = dot(q,waveB)*11.1 - 1.33*timeSec + .3*cos(q.x*4.2);
+float2 n = .017*waveA*cos(a) + .012*waveB*sin(b);
+float rippleDetail = 1.-smoothstep(.016,.061,footprint);
+float glint = 0.;
+[unroll]
+for(int j=0;j<2;++j){
+    float2 st = q*(j==0?1.45:2.17)+float2(83.63,35.11)*j;
+    float2 ix = floor(st);
+    float3 id = frac(float3(ix.xyx)*float3(.1031,.1030,.0973));
+    id += dot(id,id.yzx+33.33);
+    float3 seed = frac((id.xxy+id.yzz)*id.zyx);
+    float age = frac(timeSec*(.87+.47*seed.x)+seed.z);
+    float2 localHit = frac(st)-.5-(seed.xy-.5)*.27;
+    float d = length(localHit);
+    float w = d-.32*age;
+    float life = smoothstep(.0,.085,age)*(1.-smoothstep(.36,.99,age));
+    float amp = (1.-smoothstep(.019,.068,abs(w)))*life*rippleDetail*wet;
+    amp *= (1.-smoothstep(.32,.36,d))*smoothstep(seed.z-.22,seed.z+.22,wet);
+    n += .092*amp*sin(121.*w)*localHit/max(.001,d);
+    glint += amp*(1.-smoothstep(.0,.023,abs(w)));
+}
+float3 normalW = normalize(float3(n,1.));
+float rim = 1.-saturate(Gaze.z);
+float fresnel = .024+.72*rim*rim*rim*rim;
+float silt = .5+.25*sin(dot(q,float2(1.03,1.4))+.35*sin(2.1*q.x))+.25*cos(q.y*3.7-.5*q.x);
+float caustic = pow(saturate(.50+.25*cos(a+b*.45)+.25*sin(b-a*.71)),7.);
+float3 bed = lerp(float3(.019,.041,.042),float3(.057,.091,.078),silt);
+bed *= .94+.17*caustic*rippleDetail;
+StoneNormal = normalW;
+StoneAO = .954;
+StoneRough = clamp(.112 + .074*wet + .055*glint + .03*silt,.09,.32);
+return lerp(bed,float3(.093,.156,.184),fresnel)+.022*glint;
+"""
     if family == "interior":
         # One draw section per existing glazing family. Project each surveyed
         # opening into a shallow shop or a deeper room without tracing the world.
@@ -161,16 +205,44 @@ return lerp(slPigment,float3(.079,.073,.056),.81*slDull)*(1.-.157*slDamp);
         # The relief normal comes from the local stone texture, independent of the joints.
         return field + """
 float2 bcP = StoneUV + .0033*float2(slGrit,slChip) + .0018*float2(slChip,slSand);
-float bcWidth = max(.001,GasseProfile.y);
+float bcWidth = max(.001,abs(GasseProfile.y));
+float bcFan = GasseProfile.y<0. ? 1. : 0.;
 float bcMargin = max(0.,bcWidth-abs(GasseProfile.x));
 float bcGully = 1.-smoothstep(.024,.34+slPx,bcMargin+.073*slPatch+.047*slChip);
 float bcDirt = saturate(bcGully*(.59+.37*slMacro+.25*slPatch)+.41*slChip+.16*slSand);
 float bcNear = 1.-smoothstep(.018,.094,slPx);
 float bcRow = bcP.y/.117+.31*sin(1.09*bcP.x+.45*slMacro)+.066*slPatch;
-float bcBand = floor(bcRow);
-float bcSkew = frac(sin(bcBand*17.37)*173.1)-.5;
-float bcStep = .185+.052*bcSkew;
-float bcX = bcP.x/bcStep + frac(bcBand*.5)+.29*bcSkew+.028*slChip;
+// Segmentbogenpflaster. Each arc spans 1.72 m with 16 stones along its
+// crown. Neighbouring arcs meet on a radial joint, including at negative x.
+// Rotate the fan rows with the approach to the Obergericht terrace.
+float bcBand,bcStep,bcX;
+float2 bcAcross=float2(0.,1.),bcTangent=float2(1.,0.);
+float bcHeightScale=1.;
+[branch] if(bcFan>.5){
+    float2 bcRun = float2(.96243,-.27153);
+    float2 bcLeft = float2(-bcRun.y,bcRun.x);
+    float2 bcSite = float2(dot(bcP,bcRun),dot(bcP,bcLeft));
+    float bcArc = floor(bcSite.x/1.72+.5);
+    float bcDx = bcSite.x-bcArc*1.72;
+    float bcRadius = 1.19;
+    float bcLeg = sqrt(max(.01,bcRadius*bcRadius-bcDx*bcDx));
+    bcAcross = (bcDx*bcRun+bcLeg*bcLeft)/bcRadius;
+    bcTangent = float2(bcAcross.y,-bcAcross.x);
+    bcRow = (bcSite.y+bcRadius-bcLeg)/.112;
+    bcBand = floor(bcRow);
+    float bcSkew = frac(sin(bcBand*17.37)*173.1)-.5;
+    float bcAngle = asin(clamp(bcDx/bcRadius,-.99,.99))/asin(.86/1.19);
+    float bcOffset = frac(bcBand*.5)+.12*bcSkew;
+    // Fade the stagger at arc ends so every pair meets at a common seam.
+    bcX = bcArc*16.+8.*bcAngle+bcOffset*saturate(3.8*(1.-abs(bcAngle)));
+    bcStep = .1198;
+    bcHeightScale = .112/.117*bcLeg/bcRadius;
+}else{
+    bcBand = floor(bcRow);
+    float bcSkew = frac(sin(bcBand*17.37)*173.1)-.5;
+    bcStep = .185+.052*bcSkew;
+    bcX = bcP.x/bcStep + frac(bcBand*.5)+.29*bcSkew+.028*slChip;
+}
 int2 bcBlock = int2(floor(bcX),bcBand);
 uint bcHash = ((uint(bcBlock.x)+104729u)*0x8da6b343u) ^ ((uint(bcBlock.y)+65537u)*0xd8163841u);
 bcHash = (bcHash ^ (bcHash >> 16u))*0x7feb352du;
@@ -181,6 +253,7 @@ float bcGrain = (float(bcHash >> 8u)*(1./16777216.)-.5)*bcFade;
 float bcOxide = smoothstep(.48,.87,float(bcHash & 255u)*(1./255.))*bcFade;
 float2 bcQ=frac(float2(bcX,bcRow))-.5;
 float2 bcMetric=(.5-abs(bcQ))*float2(bcStep,.117)*1000.;
+bcMetric.y*=bcHeightScale;
 float bcChip=smoothstep(.11,.36,slGrit+.48*slChip+.31*slSand);
 float bcCut=length(max(float2(0.,0.),float2(14.,14.)-bcMetric));
 float bcEdge=min(bcMetric.x,bcMetric.y)-max(0.,bcCut-11.)-bcChip*5.2;
@@ -192,9 +265,11 @@ float bcPorous=saturate(.64+.28*slPatch+.32*bcJoint+.21*bcDirt-.24*bcScuff);
 float bcWet=slRain*bcPorous;
 float bcPool=saturate(GradeMask)*smoothstep(.33,.96,slRain)*
     smoothstep(.15,.45,-.79*slMacro+.23*slPatch-.22*bcGrain+.17*bcGully+.09*bcJoint);
+bcNormal=lerp(bcNormal,bcTangent*bcNormal.x+bcAcross*bcNormal.y,bcFan);
 float2 bcSlope=.27*bcNormal+bcNear*(bcQ*.13+float2(bcGrain*.21,.06*slChip))
     +(.83-.42*bcScuff)*slRelief+.26*ChiselNormal.xy;
 float3 bcBody=lerp(float3(.163,.159,.154),float3(.228,.183,.128),.55*bcOxide);
+bcBody=lerp(bcBody,float3(.275,.245,.191)+.07*bcOxide,bcFan*.77);
 bcBody*=clamp(1.+.59*bcGrain+.24*slPatch+.19*slChip+.25*slGrit+.15*slSand-.15*bcChip,.49,1.66);
 float3 bcStone=lerp(bcBody,float3(.068,.059,.047),.49*bcDirt+.42*bcJoint);
 StoneNormal=normalize(float3(bcSlope*(1.-.93*bcPool),1.));
@@ -556,7 +631,7 @@ StoneAO = saturate(.965-.18*slFines-.045*slHollow+.06*slSand);
 return slBaseRGB*max(.31,slLevel)*(1.-.46*slDamp);
 """
 
-    if family not in ("roof", "stone"):
+    if family not in ("roof", "stone", "facade"):
         raise ValueError(family)
     roof = family == "roof"
     width = ".177,.157" if roof else (".152,.123" if paving else ".765,.317")
@@ -601,6 +676,50 @@ StoneAO = 1.-.44*slJoin;
 return slClay*(1.-.38*slWet)*(1.-.47*slJoin)*(1.+.28*slChip+.21*slGrit+.19*slSand);
 """
 
+    if family == "facade":
+        # Berner sandstone and lime render. Texture relief comes from the installed
+        # masonry library. Blocks, mortar, capillary moisture and salt are local.
+        return field + """
+float heightM = max(0.,WallBand.x);
+float eaveM = max(0.,WallBand.y);
+float dye = saturate(WallAspect.x);
+float wind = saturate(WallAspect.y);
+float plinthEdge = .55 + .43*frac(7.31*dye);
+float plinth = 1.-smoothstep(plinthEdge-.02-slPx,plinthEdge+.02+slPx,heightM);
+float renderCoat = smoothstep(.39,.66,dye)*(1.-plinth);
+float stoneLuma = dot(SurfaceTone.rgb,float3(.21,.72,.07));
+float pores = clamp(stoneLuma-.35,-.25,.37);
+float carved = smoothstep(.11,.45,.44*slChip+.68*slGrit+.52*pores+.31*slSand);
+float2 arris = slMM - carved*6.8 + slPatch*1.65;
+float nearEdge = min(arris.x,arris.y);
+float2 bevel = sign(slQ)*(1.-smoothstep(1.,14.,arris))*slDetail;
+float chips = (1.-smoothstep(4.,31.,nearEdge))*carved*slDetail;
+float baseMask = 1.-smoothstep(.05,.72,heightM);
+float roofShade = 1.-smoothstep(.02,.87,eaveM);
+float splash = 1.-smoothstep(.09,.84,heightM-.36*slMacro-.22*slPatch-.13*slChip);
+float drip = saturate(Runoff.r*.88+.25*slMacro+.13*slChip);
+float washed = smoothstep(-.24,.42,slMacro*.67+slChip*.31+slPatch*.42+.25*pores);
+float seam = (1.-smoothstep(1.9-slFilter,5.4+slFilter,nearEdge))*slDetail;
+float leach = smoothstep(.20,.49,splash)*(1.-smoothstep(.54,.87,splash))*washed;
+float spall = smoothstep(.24,.50,.42*slPatch+.34*slChip+.22*slGrit+.25*drip+.16*splash);
+float bare = 1.-renderCoat*(1.-spall);
+float joint = seam*bare;
+float waterLoad = slRain*saturate(.13+.54*wind+.39*splash+.34*drip+.26*joint)*(1.-.72*roofShade);
+float dirt = saturate(.19*washed+.5*splash*washed+.39*drip+.24*baseMask+.23*chips);
+float3 molasse = lerp(float3(.183,.171,.133),float3(.256,.222,.166),frac(2.77*dye));
+float3 renderHue = lerp(float3(.292,.271,.234),float3(.39,.292,.195),smoothstep(.67,.92,dye));
+renderHue = lerp(renderHue,float3(.256,.254,.212),smoothstep(.91,.99,dye));
+float3 wall = lerp(renderHue,molasse,bare);
+wall *= 1. + .23*pores + .18*slPatch + .115*slChip + .136*slSand + .218*slTile*bare;
+wall = lerp(wall,float3(.107,.118,.096),.74*dirt);
+wall += float3(.052,.049,.042)*leach*(1.-waterLoad);
+float2 relief = slRelief*.53 + StonePits.xy*(.17+.25*bare) + bevel*(.21+.22*chips)*bare;
+StoneNormal = normalize(float3(relief,1.));
+StoneRough = clamp(.786+.084*joint+.09*slGrit+.094*spall-.372*waterLoad-.062*plinth,.32,.975);
+StoneAO = saturate(.994-.36*joint-.21*baseMask-.162*roofShade-.089*chips);
+return max(float3(.018,.016,.013),wall)*(1.-.31*joint-.15*plinth-.085*chips)*(1.-.37*waterLoad);
+"""
+
     base = ".123,.118,.109" if paving else ".201,.162,.108"
     return field + f"""
 float slChipped = smoothstep(.12,.39,slGrit+.43*slChip+.24*slSand);
@@ -636,7 +755,7 @@ def prop(obj, **settings):
 
 
 def material(name, paving=False, family="stone"):
-    name += "_V5" if family == "aare" else "_V4" if family in ("forecourt","hallfloor","stripe") else "_V3"
+    name += "_V5" if family == "aare" else "_V4" if family in ("forecourt","hallfloor","stripe","gasse") else "_V3"
     path = ROOT + "/" + name
     if A.does_asset_exist(path):
         asset = A.load_asset(path)
@@ -655,14 +774,39 @@ def material(name, paving=False, family="stone"):
     rain = prop(node(u.MaterialExpressionScalarParameter, -960, 120),
                 parameter_name="Wetness", default_value=.84)
     inputs = [("StoneUV", uv), ("RainAmount", rain)]
-    if family in ('river', 'aare'):
+    if family in ('river', 'aare', 'basin'):
         inputs.append(('FlowTime', node(u.MaterialExpressionTime, -960, 380)))
     if family == 'aare':
         inputs.append(('RiverPosition', node(u.MaterialExpressionWorldPosition, -960, 580)))
     if family == 'commons':
         inputs.append(('Canopy', prop(node(u.MaterialExpressionTextureCoordinate, -960, 380), coordinate_index=1)))
-    if family in ('shop', 'interior'):
+    if family in ('shop', 'interior', 'basin'):
         inputs.append(('Gaze', node(u.MaterialExpressionCameraVectorWS, -960, 380)))
+    if family == 'facade':
+        for idx, label in enumerate(('WallBand', 'WallAspect'), start=1):
+            inputs.append((label, prop(node(u.MaterialExpressionTextureCoordinate, -960, 130+idx*142),
+                                      coordinate_index=idx)))
+        textures = (('SurfaceTone', '/Game/MeshRift_CW_MaterialPackSample/Textures/ChiseledTexturePack/Chiselled_Smooth_Damaged/T_Chiselled_Smooth_Damaged_BC', .35, 'COLOR'),
+                    ('StonePits', '/Game/MeshRift_CW_MaterialPackSample/Textures/ChiseledTexturePack/Chiselled_Smooth_Damaged/T_Chiselled_Smooth_Damaged_N', .35, 'NORMAL'),
+                    ('Runoff', '/Game/CitySampleBuildings/Textures/SurfaceFeature/T_GrimeDrip_Breakup_Mask', .139, 'ALPHA'))
+        for idx, (label, stem, freq, fmt) in enumerate(textures):
+            texture = A.load_asset(stem)
+            if not isinstance(texture, u.Texture2D):
+                raise RuntimeError("Missing masonry input " + stem)
+            if fmt == 'COLOR' and not texture.get_editor_property('srgb'):
+                fmt = 'LINEAR_COLOR'
+            if texture.get_editor_property('virtual_texture_streaming'):
+                raise RuntimeError("Use non-virtual masonry textures with this project: " + stem)
+            y = 676+270*idx
+            repeat = prop(node(u.MaterialExpressionConstant, -1590, y), r=freq)
+            local = node(u.MaterialExpressionMultiply, -1340, y)
+            sample = prop(node(u.MaterialExpressionTextureSample, -1060, y),
+                          texture=texture, sampler_type=getattr(u.MaterialSamplerType, 'SAMPLERTYPE_'+fmt))
+            if not (M.connect_material_expressions(uv, "", local, "A") and
+                    M.connect_material_expressions(repeat, "", local, "B") and
+                    M.connect_material_expressions(local, "", sample, "Coordinates")):
+                raise RuntimeError("Cannot connect stone sample " + label)
+            inputs.append((label, sample))
     if family == 'interior':
         inputs.append(('Evening', prop(node(u.MaterialExpressionScalarParameter, -960, 240),
                                        parameter_name="Twilight", default_value=0.)))
@@ -791,6 +935,8 @@ def surfaces():
     material('M_BernGassen', family='gasse')
     material('M_BernMarkierung', family='stripe')
     material('M_BernFenstertiefe', family='interior')
+    material('M_BernHaustein', family='facade')
+    material('M_BernBecken', family='basin')
     material('M_BernVorplatz', family='forecourt')
     material('M_BernHallenboden', family='hallfloor')
     material('M_BernShop', family='shop')

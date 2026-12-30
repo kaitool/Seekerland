@@ -910,6 +910,12 @@ struct FGrid
 #define SL_QUARTIER_TRIM
 #include "SLQuartiere.inl"
 #include "SLGurtenbahn.inl"
+#include "SLSchanzentreppe.inl"
+#include "SLPeleMele.inl"
+#include "SLDampfNord.inl"
+#include "SLBuchhandlung.inl"
+#include "SLKinoRex.inl"
+#include "SLGymKirchenfeld.inl"
 #include "SLBrunngasse.inl"
 #include "SLMatteTurnhalle.inl"
 #include "SLFalkenplatz.inl"
@@ -2059,8 +2065,9 @@ struct FGrid
         return false;
     }
     static bool PaintCell(int32 X,int32 Y){
+        if(X==-63000 && Y==50400)return true;
         if(Y==-12600 && (X==-201600 || X==-189000))return true;
-        if((X==-50400 || X==-37800) && Y==63000)return true;
+        if((X==-50400 || X==-37800 || X==-25200 || X==-12600) && Y==63000)return true;
         if(Y==-50400 && (X==-75600 || X==-63000 || X==-126000))return true;
         if(X==37800 && Y==-37800)return true;
         if(X==-151200 && (Y==-12600 || Y==0))return true;
@@ -2198,7 +2205,7 @@ struct FGrid
     {
         auto Segment=[&](FVector Start,FVector End,int Mode,double Entry=0.,double Exit=0.,const FDistrictRoad* Road=nullptr){
             // Bounds include the whole sports ground and the north return of the arcade.
-            const bool BroadCourt=Mode>=709 && Mode<=712;
+            const bool BroadCourt=Mode>=709 && Mode<=734;
             const double Border=Mode==0?14000.:Mode==618?4420.:BroadCourt?4100.:(Mode==690 || Mode==691)?1670.:1450.;
             if(FMath::Min(Start.X,End.X)>X+12600.+Border || FMath::Max(Start.X,End.X)<X-Border ||
                FMath::Min(Start.Y,End.Y)>Y+12600.+Border || FMath::Max(Start.Y,End.Y)<Y-Border) return;
@@ -2249,7 +2256,9 @@ struct FGrid
                 // Side streets pass underneath the continuous tram surface at a junction.
                 // Keep asphalt patches over the existing paving at the west entrance.
                 // The narrow stone quoin and drainage strips need a positive reveal.
-                const double Bias=Mode==707?(Ink==3?.42:.02):Mode==708?.16:
+                const double Bias=Mode==720?.11:Mode==719?.21:Mode==718?.27:Mode==717?.16:
+                    Mode==716?.17:Mode==715?.12:Mode==714?.25:Mode==713?.05:
+                    Mode==712?.08:Mode==711?.22:Mode==710?.36:Mode==709?.12:Mode==707?(Ink==3?.42:.02):Mode==708?.16:
                     (Mode==690 || Mode==691 || Mode==692) && Ink==8?.49:
                     Mode==690?.16:Mode==691?.05:Mode==692?.26:Mode==689?-.05:Mode==688?.21:Mode==687?-.12:Mode==684?.10:Mode==685?-.21:Mode==686?.33:
                     Mode==680?.10:Mode==681?.17:Mode==45 && Ink==3?-.16:Mode==46 && Ink==3?-.28:Mode==44?.13:Mode==3 && Ink==3?-.19:Mode==607?-.36:Mode==43?.41:Mode==40?-.29:Mode==41?.22:Mode==39?-.46:Mode==606?-.38:Mode==605?.39:(Mode>=91 && Mode<=97)?-.07-.027*(Mode-91):Mode==37?.58:Mode==36?-.17:Mode==35?.38:(Mode==32 || Mode==604)?-.31:(Mode==28 && Start.Y<9000.)?.32:Mode==31?.45:Mode==15 || Mode==17 || Mode==25 || Mode==28 || Mode==33?.64:Mode==18?.27:Mode==20 || Mode==22?-.26:Mode==13?.34:0.;
@@ -2267,7 +2276,11 @@ struct FGrid
                         // Same left and right lines as Cut(). Store a signed offset,
                         // never abs(offset) at vertices: a triangle can span both lanes.
                         const double Left=MinY-Slope*Q.X,Right=MaxY-(Slope+Tilt)*Q.X;
-                        Batch.Crossfall.Emplace((Q.Y-.5*(Left+Right))*.01,FMath::Max(.001,(Right-Left)*.005));
+                        const double HalfWidth=FMath::Max(.001,(Right-Left)*.005);
+                        // Width stays signed for the fan courses. Distances to the
+                        // gutters are still computed per fragment by the material.
+                        Batch.Crossfall.Emplace((Q.Y-.5*(Left+Right))*.01,
+                            Ink==6 && Mode==721?-HalfWidth:HalfWidth);
                         if(Ink==0 || Ink==5){
                             const double M0=Joined?FMath::Lerp(-Entry,Exit,FMath::Clamp(MinX/Len,0.,1.)):0.;
                             const double M1=Joined?FMath::Lerp(-Entry,Exit,FMath::Clamp(MaxX/Len,0.,1.)):0.;
@@ -2877,6 +2890,18 @@ struct FGrid
 #define SL_MATTE_PLAYGROUND
 #include "SLMatteTurnhalle.inl"
 #undef SL_MATTE_PLAYGROUND
+#define SL_GYM_PLAYGROUND
+#include "SLGymKirchenfeld.inl"
+#undef SL_GYM_PLAYGROUND
+#define SL_REX_PAVING
+#include "SLKinoRex.inl"
+#undef SL_REX_PAVING
+#define SL_DZ_NORD_BELAG
+#include "SLDampfNord.inl"
+#undef SL_DZ_NORD_BELAG
+#define SL_SCHANZEN_PAVING
+#include "SLSchanzentreppe.inl"
+#undef SL_SCHANZEN_PAVING
             if(Mode==604){
                 // Freiburgstrasse forecourt, cycle lane and tactile guidance under the arcade.
                 Paint(8,0,2320,-350,1360);
@@ -3248,6 +3273,18 @@ struct FGrid
 #define SL_MATTE_COURTS
 #include "SLMatteTurnhalle.inl"
 #undef SL_MATTE_COURTS
+#define SL_GYM_COURTS
+#include "SLGymKirchenfeld.inl"
+#undef SL_GYM_COURTS
+#define SL_REX_COURTS
+#include "SLKinoRex.inl"
+#undef SL_REX_COURTS
+#define SL_DZ_NORD_WEGE
+#include "SLDampfNord.inl"
+#undef SL_DZ_NORD_WEGE
+#define SL_SCHANZEN_COURTS
+#include "SLSchanzentreppe.inl"
+#undef SL_SCHANZEN_COURTS
             Segment(FVector(-180087,-14732,0),FVector(-187629,-11328,0),604);
             if(Y==-12600 && (X==-201600 || X==-189000)){
                 Segment(FVector(-188385,-10980,0),FVector(-193304,-8752,0),707);
@@ -3430,6 +3467,7 @@ struct FGrid
             if (!N || !M) return Abort();
             TArray<FVector> P, Normals;
             TArray<FVector2D> UV,Canopy;
+            TArray<FVector2D> Exposure;
             TArray<int32> Indices;
             TArray<FProcMeshTangent> Tangents;
             P.Reserve(N);
@@ -3871,6 +3909,10 @@ struct FGrid
 #define SL_QUARTIER_PORTAL
 #include "SLQuartiere.inl"
 #include "SLGurtenbahn.inl"
+#include "SLPeleMele.inl"
+#include "SLBuchhandlung.inl"
+#include "SLKinoRex.inl"
+#include "SLGymKirchenfeld.inl"
 #include "SLBrunngasse.inl"
 #include "SLFalkenplatz.inl"
 #include "SLSpital34.inl"
@@ -4432,6 +4474,30 @@ struct FGrid
                 const int Num=Indices.Num()/3;
                 TArray<int32> Parent;Parent.SetNumUninitialized(Num);
                 TArray<FVector> Sum;Sum.Init(FVector::ZeroVector,Num);
+                // UV1 on survey masonry carries signed metres above the adjacent
+                // grade and below the eaves. UV2 stays constant across the wall.
+                const auto* FloorGrid=S==2?Mesh->GetProcMeshSection(0):nullptr;
+                const int32 Pitch=FloorGrid && FloorGrid->ProcVertexBuffer.Num()>=4096?200:600;
+                const int32 Side=12600/Pitch+1;
+                const bool FinishWalls=FloorGrid && FloorGrid->ProcVertexBuffer.Num()>=Side*Side;
+                TArray<FVector2D> WallBounds;
+                if(FinishWalls){
+                    Canopy.Init(FVector2D(9.,9.),P.Num());
+                    Exposure.Init(FVector2D(.5,.4),P.Num());
+                    WallBounds.Init(FVector2D(1.e8,-1.e8),Num);
+                }
+                auto StreetLevel=[&](const FVector& Corner){
+                    const double U=FMath::Clamp(Corner.X/Pitch,0.,double(Side-1));
+                    const double V=FMath::Clamp(Corner.Y/Pitch,0.,double(Side-1));
+                    const int32 A=FMath::Min(Side-2,FMath::FloorToInt32(U));
+                    const int32 B=FMath::Min(Side-2,FMath::FloorToInt32(V));
+                    const int32 K=A+B*Side;
+                    const auto& G=FloorGrid->ProcVertexBuffer;
+                    // Interpolate the weather band only. The collision surface retains
+                    // all of its original diagonals, cuts and transition triangles.
+                    return FMath::Lerp(FMath::Lerp(G[K].Position.Z,G[K+1].Position.Z,U-A),
+                                       FMath::Lerp(G[K+Side].Position.Z,G[K+Side+1].Position.Z,U-A),V-B);
+                };
                 TMap<FIntVector,int32> Shared;Shared.Reserve(Num*2);
                 auto Root=[&](int I){while(Parent[I]!=I){Parent[I]=Parent[Parent[I]];I=Parent[I];}return I;};
                 for(int I=0;I<Num;++I){
@@ -4448,7 +4514,15 @@ struct FGrid
                 }
                 for(int I=0;I<Num;++I){
                     const int32* F=Indices.GetData()+3*I;
-                    Sum[Root(I)]+=(P[F[2]]-P[F[0]])^(P[F[1]]-P[F[0]]);
+                    const int Cluster=Root(I);
+                    Sum[Cluster]+=(P[F[2]]-P[F[0]])^(P[F[1]]-P[F[0]]);
+                    if(FinishWalls){
+                        auto& Span=WallBounds[Cluster];
+                        for(int J=0;J<3;++J){
+                            Span.X=FMath::Min(Span.X,P[F[J]].Z);
+                            Span.Y=FMath::Max(Span.Y,P[F[J]].Z);
+                        }
+                    }
                 }
                 auto* Flat=S==1 ? LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Seekerland/Materials/M_BernGrey_V3.M_BernGrey_V3"),nullptr,LOAD_NoWarn) : nullptr;
                 TArray<int32> Tile,Deck;if(S==1)Tile.Reserve(Indices.Num());
@@ -4463,10 +4537,29 @@ struct FGrid
                         // and keep the same bed joint height around all corners.
                         if(FMath::Abs(Axis.Z)>.08 || (Axis|Normals[F[0]])<.995)continue;
                         const FVector AlongWall=FVector(Axis.Y,-Axis.X,0.).GetSafeNormal();
+                        const int32 Cluster=Root(I);
+                        double Hue=.5,Wind=.4;
+                        if(FinishWalls){
+                            const auto& Span=WallBounds[Cluster];
+                            // Plane offset rather than triangle index keeps all bays
+                            // between two corners in the same plaster colour.
+                            const double Offset=Axis.X*(P[F[0]].X+X)+Axis.Y*(P[F[0]].Y+Y);
+                            const uint32 Plane=uint32(FMath::RoundToInt32(Offset*.02));
+                            const uint32 Seed=Plane*0x9e3779b9u ^ uint32(FMath::RoundToInt32(Span.Y*.01))*0x85ebca6bu;
+                            Hue=double((Seed^(Seed>>13))&1023u)/1023.;
+                            Wind=FMath::Clamp(.48-.37*Axis.X+.16*Axis.Y,.09,.95);
+                        }
                         for(int J=0;J<3;++J){
                             const int Vertex=F[J];
                             const FVector Q=P[Vertex]+FVector(X,Y,0.);
                             UV[Vertex]=FVector2D((Q|AlongWall)*.01,-Q.Z*.01);
+                            if(FinishWalls){
+                                const auto& Span=WallBounds[Cluster];
+                                const double Street=StreetLevel(P[Vertex]);
+                                const bool FullHeight=Span.Y-Span.X>290.;
+                                Canopy[Vertex]=FVector2D((Q.Z-Street)*.01,FullHeight?(Span.Y-Q.Z)*.01:8.);
+                                Exposure[Vertex]=FVector2D(Hue,Wind);
+                            }
                             const FVector U=FVector::CrossProduct(-FVector::UpVector,Normals[Vertex]).GetSafeNormal();
                             Tangents[Vertex]=FProcMeshTangent(U,false);
                         }
@@ -4497,7 +4590,7 @@ struct FGrid
                     if(Indices.IsEmpty())continue;
                 }
             }
-            Mesh->CreateMeshSection(S,P,Indices,Normals,UV,Canopy,{},{},{},Tangents,false);
+            Mesh->CreateMeshSection(S,P,Indices,Normals,UV,Canopy,Exposure,{},{},Tangents,false);
             if (Materials[S].IsValid()) Mesh->SetMaterial(S,Materials[S].Get());
         }
         // Finish one synchronous collision surface before terrain sampling,
