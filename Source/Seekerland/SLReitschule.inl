@@ -235,7 +235,7 @@ void SchuetzenViadukt()
 }
 
 // Local Fab instances are optional. No vendor textures or meshes in source control.
-void ReitPrint(int I,V P,double Width,double Height)
+void ReitPrint(int I,V P,double Width,double Height,double Depth=4.,V Projection=V::ZeroVector)
 {
     if(!FApp::CanEverRender() || Host->GetNetMode()==NM_DedicatedServer)return;
     const TCHAR* Art[]={
@@ -270,9 +270,10 @@ void ReitPrint(int I,V P,double Width,double Height)
     auto* Film=NewObject<UDecalComponent>(Host);
     Host->AddInstanceComponent(Film);
     Film->SetupAttachment(Host->GetRootComponent());
+    const V Towards=Projection.IsNearlyZero()?Out:Axis(Projection).GetSafeNormal();
     Film->SetRelativeLocationAndRotation(At(P)-Host->GetActorLocation(),
-        FRotationMatrix::MakeFromXY(-Out,-V::UpVector).Rotator());
-    Film->DecalSize=V(4.,Height*.5,Width*.5);
+        FRotationMatrix::MakeFromXY(-Towards,-V::UpVector).Rotator());
+    Film->DecalSize=V(Depth,Height*.5,Width*.5);
     Film->SetFadeScreenSize(.015f);
     Film->SetSortOrder(1+I%3);
     Film->SetDecalMaterial(Source);

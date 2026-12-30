@@ -69,6 +69,61 @@ float {key};
     slRelief -= (slAxis*slGrad.x + slCross*slGrad.y)*({bump}*slBand);
 }}
 """
+    if family == 'gasbell':
+        return field + """
+// Two measured centres in metres, with the east dome on the second UV island.
+// Sector pitch contracts at the crown. Filter each rib by the screen footprint.
+float bellEast=step(16.,StoneUV.x);
+float2 bellP=StoneUV-float2(32.*bellEast,0.);
+float bellR=max(.001,length(bellP));
+float2 bellAxis=bellP/bellR;
+float2 bellTan=float2(-bellAxis.y,bellAxis.x);
+float bellPhi=atan2(bellP.y,bellP.x+.00001)*(.5/3.14159265)+.5;
+float bellS=bellPhi*40.;
+float bellSeg=floor(bellS);
+float bellRib=(frac(bellS+.5)-.5)*bellR*.15707963;
+float bellRing=frac(bellR*.73+.15)-.5;
+float aa=max(.004,slPx*.88);
+float bellDetail=1.-smoothstep(.055,.43,slPx);
+float seam=(1.-smoothstep(.014,.034+aa,abs(bellRib)))*bellDetail;
+float crossJoint=(1.-smoothstep(.002,.012+aa,abs(bellRing)))*bellDetail;
+float panel=frac((bellSeg*.61803399+floor(bellR*.73+.15)*.41237+bellEast*.317)*5.63);
+float streak=sin(54.*bellS+slPatch*3.)*.38+sin(16.*bellS)*.22;
+streak*=1.-smoothstep(.008,.058,slPx);
+float rust=smoothstep(.09,.42,slMacro*.72+slChip*.3+slPatch*.5+.16*seam+.08*streak);
+float3 steel=lerp(float3(.052,.069,.078),float3(.226,.23,.21),.21+.38*panel+.24*slPatch);
+steel=lerp(steel,float3(.178,.061,.026),rust);
+// Large faded painted centres, old repairs and broken fields of spray paint on the skirts.
+float3 crown=lerp(float3(.66,.094,.264),float3(.85,.414,.063),bellEast);
+float3 skirt=lerp(float3(.043,.31,.324),float3(.097,.17,.46),bellEast);
+float bellBreak=saturate(.5+.8*slMacro+.85*slPatch+.9*slChip+.48*slGrit);
+float loss=smoothstep(.53,.82,bellBreak+.16*rust+.15*crossJoint);
+float core=1.-smoothstep(4.15,4.41,bellR+.18*slMacro);
+float band=1.-smoothstep(6.41,6.65,bellR+.12*slPatch);
+float3 paint=lerp(skirt,crown,band);
+float3 chalk=float3(.61,.59,.53);
+paint=lerp(paint,chalk,step(.71,panel)*(.7-.48*core));
+float2 mural=float2(bellS*.69, (bellR-9.)*.77)+.22*float2(slMacro,slChip);
+mural.y+=.27*sin(2.*mural.x);
+float2 pen=frac(mural)-.5;
+float contour=length(pen*float2(1.32,.93))-.435;
+float outline=1.-smoothstep(.023,.06+aa,abs(contour));
+float skirtArea=smoothstep(7.,7.46,bellR)*(1.-smoothstep(10.9,11.4,bellR));
+float3 enamel=lerp(skirt,lerp(crown, chalk, step(.35,panel)),smoothstep(-.25,.32,slMacro));
+enamel=lerp(enamel,float3(.014,.017,.019),outline*.92);
+paint=lerp(paint,enamel,skirtArea);
+float cover=saturate(.20+.65*core+.32*band+.68*skirtArea+.17*slMacro-.25*step(.93,panel))*(1.-loss);
+float3 base=lerp(steel,paint,cover);
+float ridge=saturate(seam+.62*crossJoint);
+float wet=slRain*saturate(.13+.34*slPatch+.12*streak+.39*ridge);
+base*=1.+slPatch*.25+slChip*.34+slGrit*.28+.04*streak-wet*.22;
+StoneRough=clamp(.54+.14*cover+.19*rust+.16*slPatch+.10*slGrit-.24*wet,.24,.94);
+StoneAO=saturate(.99-.25*ridge-.05*rust-.07*loss);
+BellMetal=saturate(.82*(1.-cover)*(1.-rust));
+float2 crease=bellTan*sign(bellRib)*seam*.42+bellAxis*sign(bellRing)*crossJoint*.21;
+StoneNormal=normalize(float3(crease+.43*slRelief,1.));
+return saturate(base*(1.-.17*ridge));
+"""
     if family == 'forecourt':
         return field + """
 // Metres in the hall frame. Repaired asphalt, exposed aggregate and runoff.
@@ -416,6 +471,8 @@ def material(name, paving=False, family="stone"):
     outputs = [("StoneNormal", T.CMOT_FLOAT3, P.MP_NORMAL),
                ("StoneRough", T.CMOT_FLOAT1, P.MP_ROUGHNESS),
                ("StoneAO", T.CMOT_FLOAT1, P.MP_AMBIENT_OCCLUSION)]
+    if family == "gasbell":
+        outputs.append(("BellMetal", T.CMOT_FLOAT1, P.MP_METALLIC))
     if family == "lamp":
         outputs.append(("Radiance", T.CMOT_FLOAT3, P.MP_EMISSIVE_COLOR))
     graph = prop(node(u.MaterialExpressionCustom, -480, -90),
@@ -471,6 +528,7 @@ def surfaces():
     material('M_BernUfer', family='commons')
     material('M_BernFlow', family='river')
     material('M_BernAare', family='aare')
+    material('M_BernGaskessel', family='gasbell')
     material('M_BernVorplatz', family='forecourt')
     material('M_BernHallenboden', family='hallfloor')
     material('M_BernShop', family='shop')

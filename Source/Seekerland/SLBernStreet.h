@@ -63,6 +63,15 @@ struct FBuilder
 #include "SLLanggasse.inl"
 #include "SLOstblick.inl"
 #include "SLKaWeDe.inl"
+#include "SLWildhain.inl"
+#include "SLGelateria.inl"
+#include "SLTierparkhaus.inl"
+#include "SLPetrus.inl"
+#include "SLGasSkate.inl"
+#include "SLGaswerk.inl"
+#include "SLVillaStucki.inl"
+#include "SLSchulhausKirchenfeld.inl"
+#include "SLAltbau.inl"
 #include "SLBrunnhof.inl"
 #include "SLMonbijouDetail.inl"
 #include "SLNydeggKirche.inl"
@@ -13718,6 +13727,8 @@ struct FBuilder
                 const int Version=Id==Ridge?5:4;
                 const FString LocalPath=FString::Printf(TEXT("/Game/Seekerland/Materials/M_Bern%s_V%d.M_Bern%s_V%d"),LocalName,Version,LocalName,Version);
                 auto* LocalMat=LoadObject<UMaterialInterface>(nullptr,*LocalPath,nullptr,LOAD_NoWarn|LOAD_Quiet);
+                if(Id==Ridge && !SLRegion::Usable(LocalMat))
+                    LocalMat=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Seekerland/Materials/M_BernAare_V4.M_BernAare_V4"),nullptr,LOAD_NoWarn|LOAD_Quiet);
                 if(SLRegion::Usable(LocalMat)){
                     if(Palette && Id!=WalnutSeat && Id!=Ridge){
                         if(!Palette->SchuetzenmatteWet.IsValid())
@@ -14231,6 +14242,15 @@ inline void Build(AGameStateBase* Clock, UMaterialInterface* Paving)
         { FBuilder Eglise; Eglise.Share(B); Eglise.FranzoesischeKirche(); Eglise.Commit(StoneMat,Master,37500.f); }
         { FBuilder Ost; Ost.Share(B); Ost.Ostblick(); Ost.Commit(StoneMat,Master,18000.f); }
         { FBuilder Bad; Bad.Share(B); Bad.KaWeDe(); Bad.Commit(StoneMat,Master,22500.f); }
+        { FBuilder Zone; Zone.Share(B); Zone.Wildhain(); Zone.Commit(StoneMat,Master,24000.f); }
+        { FBuilder::FPalette IcePaint; FBuilder Ice; Ice.Share(B); Ice.Gelateria(IcePaint); Ice.Commit(StoneMat,Master,18600.f); }
+        { FBuilder Zone; Zone.Share(B); Zone.Tierparkhaus(); Zone.Commit(StoneMat,Master,21300.f); }
+        { FBuilder Zone; Zone.Share(B); Zone.Petrus(); Zone.Commit(StoneMat,Master,39000.f); }
+        { FBuilder Zone; Zone.Share(B); Zone.GasSkate(); Zone.Commit(StoneMat,Master,18000.f); }
+        { FBuilder Zone; Zone.Share(B); Zone.Gaswerk(); Zone.Commit(StoneMat,Master,32800.f); }
+        { FBuilder Zone; Zone.Share(B); Zone.VillaStucki(); Zone.Commit(StoneMat,Master,24100.f); }
+        { FBuilder Zone; Zone.Share(B); Zone.SchulhausKirchenfeld(); Zone.Commit(StoneMat,Master,31000.f); }
+        { FBuilder Zone; Zone.Share(B); Zone.Altbau(); Zone.Commit(StoneMat,Master,21800.f); }
         { FBuilder Zone; Zone.Share(B); Zone.Brunnhof(); Zone.Commit(StoneMat,Master,14500.f); }
         { FBuilder Zone; Zone.Share(B); Zone.MonbijouDetail(); Zone.Commit(StoneMat,Master,15500.f); }
         { FBuilder Zone; Zone.Share(B); Zone.NydeggKirche(); Zone.Commit(StoneMat,Master,41000.f); }

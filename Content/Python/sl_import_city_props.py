@@ -82,7 +82,7 @@ def create(archive, model, folder, temp, dest, inputs=None):
         # No archive file name is used as a destination path.
         file = temp / (key + Path(source).suffix)
         with file.open("xb") as out:
-            out.write(archive.read(source))
+            out.write(archive[source] if isinstance(archive, dict) else archive.read(source))
         items[channel] = import_one(tools, file, key, channel)
 
     mesh = items.pop("", None)
@@ -109,6 +109,12 @@ def create(archive, model, folder, temp, dest, inputs=None):
             sampler.SAMPLERTYPE_NORMAL if channel == "NORMAL" else sampler.SAMPLERTYPE_MASKS)
         props(sample, texture=texture, sampler_type=mode)
         output = "" if channel in ("BASE_COLOR", "NORMAL") else "R"
+        if model.startswith("Paint_Site_Tap_") and channel == "ROUGHNESS":
+            # The HDRP mask packs smoothness into alpha. Unreal expects roughness.
+            inverse = edit.create_material_expression(material, u.MaterialExpressionOneMinus, -158, i * 256)
+            if not edit.connect_material_expressions(sample, "A", inverse, ""):
+                raise RuntimeError("Missing smoothness channel")
+            sample, output = inverse, ""
         if not edit.connect_material_property(sample, output, getattr(u.MaterialProperty, "MP_" + channel)):
             raise RuntimeError("Cannot connect " + channel)
         if decal and channel == "BASE_COLOR":
@@ -179,11 +185,66 @@ def extra_packs():
            "788bbe1321dfa271a98e0bc172c8d843bd296f27e7a4ac8dba77b3ad5c2a82c7", wear)
 
 
+def surface_pngs(path):
+    """Read the nine known texture streams from the local Free Surface Decals pack."""
+    import hashlib
+    import io
+    import tarfile
+    if not path.is_file() or path.is_symlink() or path.stat().st_size != 2074986:
+        return {}
+    data = path.read_bytes()
+    if hashlib.sha256(data).hexdigest() != "8eaf06caaf5c11eb992950db1d4b6e189774f858694af3e5d0e76a2b9b35e808":
+        return {}
+    prefix = "Assets/FreeSurfaceDecals5Pack/Textures/T_Decal_"
+    allow = {prefix + key + "_" + suffix + ".png"
+             for key in ("ConcreteCrack", "LeakStain", "PaintSplatter")
+             for suffix in ("Albedo", "Normal", "MaskMap")}
+    images = {}
+    with tarfile.open(fileobj=io.BytesIO(data), mode="r:*") as package:
+        members = {obj.name.lstrip("./"): obj for obj in package.getmembers() if obj.isfile()}
+        for name, entry in members.items():
+            if not name.endswith("/pathname") or entry.size > 256:
+                continue
+            source = package.extractfile(entry).read().decode("utf8").strip()
+            if source not in allow:
+                continue
+            obj = members[name.rsplit("/", 1)[0] + "/asset"]
+            image = package.extractfile(obj).read(5 * 1024 * 1024)
+            signature = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x04\x00\x00\x00\x04\x00\x08"
+            colour = 2 if source.endswith("_Normal.png") else 6
+            if len(image) != obj.size or not image.startswith(signature + bytes([colour])):
+                raise ValueError("Unexpected surface PNG")
+            images[source[len(prefix):]] = image
+    if len(images) != len(allow):
+        raise ValueError("Incomplete surfaces")
+    return images
+
+
+def run_surfaces(dest):
+    images = surface_pngs(Path.home() / "Downloads" / "freesurfacedecals5pack.unitypackage")
+    if not images:
+        return
+    with tempfile.TemporaryDirectory(prefix="sl_surfaces_") as temp:
+        for motif in ("ConcreteCrack", "LeakStain", "PaintSplatter"):
+            model = "Paint_Site_Tap_" + motif
+            inputs = [("T_" + model + "_" + suffix, motif + "_" + suffix + ".png", channel)
+                      for channel, suffix in (("BASE_COLOR", "Albedo"), ("NORMAL", "Normal"),
+                                              ("ROUGHNESS", "MaskMap"))]
+            try:
+                create(images, model, None, Path(temp), dest, inputs)
+            except Exception as exc:
+                u.log_warning("SL_PROPS skipped " + model + " " + str(exc))
+
+
 def run_extras():
     root = Path(u.Paths.convert_relative_path_to_full(u.Paths.project_dir())).resolve()
     dest = root / "Content" / "Seekerland" / "CityProps"
     if Path(__file__).resolve().parent != root / "Content" / "Python" or dest.resolve() != dest:
         raise RuntimeError("Unexpected project location")
+    try:
+        run_surfaces(dest)
+    except Exception as exc:
+        u.log_warning("SL_PROPS skipped optional surfaces " + str(exc))
     for filename, expected, models in extra_packs():
         file = Path.home() / "Downloads" / filename
         if not file.is_file() or file.is_symlink():

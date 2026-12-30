@@ -15,6 +15,9 @@ from sl_art import material
 terrain = material("M_BernUfer", family="commons")
 if terrain.get_name() != "M_BernUfer_V3":
     raise RuntimeError("Unexpected Bern material")
+bell = material("M_BernGaskessel", family="gasbell")
+if bell.get_name() != "M_BernGaskessel_V3":
+    raise RuntimeError("Unexpected Gaskessel finish")
 for finish, kind in [("Aare","aare"), ("Vorplatz","forecourt"), ("Hallenboden","hallfloor")]:
     surface = material("M_Bern" + finish, family=kind)
     if surface.get_name() != "M_Bern" + finish + ("_V5" if kind=="aare" else "_V4"):

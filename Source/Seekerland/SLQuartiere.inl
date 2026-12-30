@@ -536,6 +536,14 @@
                 Face((I+3*J)%7?Concrete:Grey,L,R,R+E,L+E,V::UpVector);
             }
         }
+        if(Draw){
+            const V A(Door-104,560,-11),B(Door+104,560,-11),Drop(0,0,12);
+            Face(Concrete,A,B,B-Drop,A-Drop,V::RightVector);
+            for(double S:{-1.,1.}){
+                const V L(Door+104*S,529,15.-399.*2.6/43.),R(Door+104*S,560,-11);
+                Face(Concrete,L,R,R-Drop,L-Drop,V(S,0,0));
+            }
+        }
         Block(Door,74,248,154,78,10);
         Block(1358,87,51,42,38,61);
         Block(419,345,88,13,13,104);
@@ -566,6 +574,7 @@
             Box(FactoryGlass,Door-55,Door+55,14,15,Z,Z+23);
         }
         Rod(Zinc,V(Door+63,20,89),V(Door+63,20,155),1.7);
+        for(double H:{92.,152.})Rod(Zinc,V(Door+63,10,H),V(Door+63,20,H),1.55,6);
         Box(Concrete,Door-152,Door+152,-1,155,239,257);
         Box(Thyme,Door-152,Door+152,2,155,257,258);
         Box(PowderSteel,Door-19,Door+19,155,157,238,257);
@@ -591,9 +600,18 @@
         Cycle(167,125,Forged,.8,4.);
         Cycle(442,163,RedMetal,9.,-.7);
         QuartierProp(TEXT("/Game/NorwayMaple/Geometry/SimpleWind/SM_NorwayMaple_Field_02.SM_NorwayMaple_Field_02"),V(419,345,-9),483,36,485);
-        // Use the available regional shrubs as an approximation for a clipped yew.
-        for(int K=0;K<3;++K)QuartierProp(TEXT("/Game/CommonHazel/Geometry/SimpleWind/SM_CommonHazel_Field_02.SM_CommonHazel_Field_02"),V(1446,346,-11+60*K),272.-K*34.,K*136.,305.-K*62.);
-        for(int K=0;K<6;++K)QuartierProp(TEXT("/Game/PN_FoliageCollection/Meshes/groundPlantMesh/ground_05_04.ground_05_04"),V(82+138*K,461-13*(K%3),-15),44.,K*137.,106.);
+        // Irregular heights and setbacks at the front garden, each rooted on
+        // its own terrain triangle. Keep the passage and the bins clear.
+        QuartierProp(TEXT("/Game/EuropeanHornbeam/Geometry/SimpleWind/SM_EuropeanHornbeam_Sapling_02.SM_EuropeanHornbeam_Sapling_02"),V(1446,344,-6),170.,29.,155.);
+        QuartierProp(TEXT("/Game/CommonHazel/Geometry/SimpleWind/SM_CommonHazel_Seedling_01.SM_CommonHazel_Seedling_01"),V(1295,252,0),74.,144.,74.);
+        QuartierProp(TEXT("/Game/CommonHazel/Geometry/SimpleWind/SM_CommonHazel_Sapling_04.SM_CommonHazel_Sapling_04"),V(1593,243,-2),126.,249.,68.);
+        const double VergeBase[]={-20.,-15.,-12.,-13.,-11.,-11.};
+        const TCHAR* const Herbarium[]={
+            TEXT("/Game/PN_FoliageCollection/Meshes/grassMesh/lowGrass_01_01_SM.lowGrass_01_01_SM"),
+            TEXT("/Game/PN_FoliageCollection/Meshes/grassMesh/lowGrass_04_01_SM.lowGrass_04_01_SM"),
+            TEXT("/Game/PN_FoliageCollection/Meshes/groundPlantMesh/ground_05_04.ground_05_04")};
+        for(int K=0;K<6;++K)
+            QuartierProp(Herbarium[K%3],V(82+138*K,461-13*(K%3),VergeBase[K]),K%3==0?21.:K%3==1?38.:32.,K*137.,60.);
     }
 
     // Two playable interpretations behind the west-facing survey walls. Shop names
@@ -662,13 +680,21 @@
             Letter(TEXT("Sträusse  &  Kränze"),V(1648,-622,200),21,FColor(241,232,207));
             for(double X:{1828.,1931.})for(double Y:{-426.,-124.})
                 Rod(Forged,V(X,Y,Z),V(X,Y,Z+194),2.,6);
+            // Different silhouettes per row. Tall flowers only on the open top.
+            const TCHAR* const Florist[]={
+                TEXT("/Game/PN_FoliageCollection/Meshes/groundPlantMesh/ground_10_01.ground_10_01"),
+                TEXT("/Game/PN_FoliageCollection/Meshes/flowerMesh/flower_14_06.flower_14_06"),
+                TEXT("/Game/PN_FoliageCollection/Meshes/groundPlantMesh/ground_05_03.ground_05_03"),
+                TEXT("/Game/PN_FoliageCollection/Meshes/flowerMesh/flower_10_02.flower_10_02")};
+            const double FloristHeight[]={34.,19.,39.,57.};
             for(int I=0;I<3;++I){
                 const double H=Z+14.+70.*I;
                 Box(Oak,1823,1936,-430,-120,H-6,H);
                 for(int J=0;J<4;++J){
                     const double Y=-390.+75.*J;
                     Rod(Terracotta,V(1871,Y,H),V(1871,Y,H+21),15.,14);
-                    QuartierProp(TEXT("/Game/PN_FoliageCollection/Meshes/groundPlantMesh/ground_08_02.ground_08_02"),V(1871,Y,H+17),42.+J*2.,I*65.+J*114.,58.);
+                    const int Pick=(I==2 && J%2==0)?3:(I*2+J)%3;
+                    QuartierProp(Florist[Pick],V(1871,Y,H+19),FloristHeight[Pick],I*69.+J*137.,29.);
                 }
             }
             Box(Oak,1285,1605,-140,-24,Z,Z+58);
@@ -755,7 +781,7 @@
             Rod(Terracotta,V(X,68,15),V(X,68,64-K*4),31.-K,14);
             QuartierProp(TEXT("/Game/PN_FoliageCollection/Meshes/groundPlantMesh/ground_08_02.ground_08_02"),V(X,68,61-K*4),67+7*K,115*K,105.);
         }
-        Cycle(232,68,GreenCedar,-1.,.8);
+        Cycle(232,68,GreenCedar,-4.17,2.40);
     }
 
     // Bärengraben. Reuse the original rim, climbing tree and stepped stone coordinates.
