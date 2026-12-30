@@ -18,6 +18,13 @@ def numbers(pattern):
     return tuple(map(float, re.search(pattern, TOWN).groups()))
 
 
+def platform_jobs():
+    for role in ("TicketBuyer", "Timetable"):
+        route = TOWN.split('Job(TEXT("SL.' + role + '")', 1)[1].split(';', 1)[0]
+        a, b = [tuple(map(float, p.split(','))) for p in re.findall(r'Stop\(([-\d.,]+)\)', route)]
+        yield a, b
+
+
 class TownLife(unittest.TestCase):
     def test_personal_clock_survives_actor_reuse(self):
         for token in ("Routine.Paused=S.Clock.Paused", "S.Clock.Paused=Routine.Paused",
@@ -203,6 +210,86 @@ class TownLife(unittest.TestCase):
                 self.assertTrue(.42<first+math.ceil(.213*hz)/hz<1.08)
         for radius in range(60,131):
             self.assertLess(radius+min(16,max(0,123-radius)),131)
+
+    def test_line_19_waiting_routes_clear_the_predicted_step(self):
+        bus = (SRC / 'SLBus.inl').read_text()
+        boarding = (SRC / 'SLTramRide.inl').read_text()
+        ride = (SRC / 'SLRide.inl').read_text()
+        road = bus.split('const V Route[]={', 1)[1].split('};', 1)[0]
+        points = [tuple(map(float, p.split(','))) for p in re.findall(r'\{([-\d.,]+)\}', road)]
+        service = (SRC / 'SLTramService.inl').read_text()
+        shifts = re.search(r'BusShifts\[\]=\{([^}]+)\}', service)[1]
+        door = float(re.search(r'Door=Frame.TransformPosition\(FVector\(([\d.]+),', boarding)[1])
+        reach = max(abs(float(shift)) for shift in shifts.split(','))
+        speed = float(re.search(r'Delta\.GetClampedToMaxSize2D\(([\d.]+)\*Elapsed', ride)[1])
+        horizon = float(re.search(r'Crosses\(Root-To,Item\.Velocity\*([\d.]+)', ride)[1])
+        gap = (float(re.search(r'InitCapsuleSize\(([\d.]+),', RUN)[1]) +
+               float(re.search(r'WalkerRadius=([\d.]+)', ride)[1]) +
+               float(re.search(r'Gap=FMath::Square\(Radius\+WalkerRadius\+([\d.]+)', ride)[1]))
+        anchors = TOWN.split('Anchor=Southbound?', 1)[1].split(';', 1)[0]
+        origins = [tuple(map(float, p.split(','))) for p in re.findall(r'FVector\(([-\d.,]+)\)', anchors)]
+        self.assertEqual(len(origins), 2)
+        tangents = numbers(r'T=FVector\(Southbound\?([\d.]+):([\d.]+),1,0\)')
+        offsets = numbers(r'U\+\(Southbound\?([\d.]+):([\d.]+)\)')
+        for stop, (cx, cy, _), slope, offset in zip((1, -2), origins, tangents, offsets):
+            x, y, _ = points[stop]
+            centre = ((x-cx)*slope+y-cy)/math.hypot(1, slope) - offset + door
+            self.assertAlmostEqual(centre, 91.5, delta=.5)
+            for a, b in platform_jobs():
+                # A and B bound the entire walk. Even a maximal projected
+                # velocity toward the door must miss both oblique landings.
+                # Reserve 1 cm for pitch and bus / shelter tangent differences.
+                separation = max(min(a[0], b[0])-centre, centre-max(a[0], b[0]))
+                self.assertGreater(separation-reach-1, gap+speed*horizon)
+                # A player can still walk along D=-400 beside these jobs.
+                drift = speed*horizon*abs(a[1]-b[1])/math.dist(a, b)
+                self.assertGreater(-400-max(a[1], b[1])-drift, gap)
+
+    def test_line_19_shelter_furniture_and_reading_positions(self):
+        # Actual shelter and sales blocks below head height, in the same
+        # frame as the two walks. Include the extra board at Sulgenau.
+        street = (SRC / 'SLBernStreet.h').read_text()
+        shelter = street.split('void MonbijouStop(', 1)[1].split('const V Post=', 1)[0]
+        machine = street.split('void TicketMachine(', 1)[1].split('if(!FApp::CanEverRender()', 1)[0]
+        base = float(re.search(r'A=Ground\(U,([-\d.]+)\)', shelter)[1])
+        terminal = tuple(map(float, re.search(r'Sales=Ground\(U\+([\d.]+),([-\d.]+)\)', shelter).groups()))
+        seats = re.search(r'for\(double X:\{([^}]+)\}\)\{\s+const double H=X\*Grade;', shelter)[1]
+        boxes = []
+        for body, (ox, oy) in ((shelter, (0, base)), (machine, terminal)):
+            for block in re.findall(r'Block\(([^)]+)\)', body):
+                x, y, z, sx, sy, sz = block.split(',')
+                if z.isnumeric() and float(z)-float(sz) > 200:
+                    continue
+                for u in seats.split(',') if x == 'X' else [x]:
+                    boxes.append((ox+float(u), oy+float(y), float(sx), float(sy)))
+        self.assertEqual(len(boxes), 8)
+        targets = re.findall(r'ReadingPoint=Stop\((-?[\d.]+),(-?[\d.]+)\)', TOWN)
+        self.assertEqual(len(targets), 2)
+        for (a, b), (x, y) in zip(platform_jobs(), targets):
+            for i in range(101):
+                u, d = (v+(w-v)*i/100 for v, w in zip(a, b))
+                for cx, cy, sx, sy in boxes:
+                    self.assertGreater(math.hypot(max(0,abs(u-cx)-sx), max(0,abs(d-cy)-sy)), 40)
+                if i >= 90:  # up to 9.5% short of the mark
+                    self.assertLess(float(y), d)
+                    self.assertTrue(55 < math.dist((u, d), (float(x), float(y))) < 105)
+        self.assertIn('if(Back)Yaw=(Routine.ReadingPoint-Feet).Rotation().Yaw', TOWN)
+
+    def test_line_19_gaze_requires_a_visible_bus_and_time_to_turn(self):
+        gaze = TOWN.split('static bool WatchBus(', 1)[1].split('void Plan(', 1)[0]
+        for token in ('Run->Bus', 'Run->Here!=Routine.TransitStop', 'Run->Next==Routine.TransitStop',
+                      'Run->MetresTo(Routine.TransitStop)<18', 'Coach->IsHidden()', 'Now>=S.TraceAt',
+                      'S.GlanceUntil=-1.', 'Sight.AddIgnoredActor(Coach)', '(Door-Eyes)|',
+                      '!W->LineTraceTestByChannel(Eyes,Door,ECC_Visibility,Sight)',
+                      'if(Now>=S.GlanceUntil)return false', 'Yaw=(Door-Feet).Rotation().Yaw'):
+            self.assertIn(token, gaze)
+        self.assertIn('if(AtPlatform && Rest>TurnTime)', TOWN)
+        self.assertIn('else WatchingBus=WatchBus(', TOWN)
+        self.assertIn('DoGesture=!WatchingBus', TOWN)
+        self.assertIn('if(Rest<=TurnTime) Yaw=(To-From).Rotation().Yaw', TOWN)
+        turn, = numbers(r'TurnTime=AtPlatform\?([\d.]+):')
+        rate, = numbers(r'RInterpConstantTo\(A->GetActorRotation\(\),Facing,float\(Dt\),([\d.]+)f')
+        self.assertGreaterEqual((turn-1/15)*rate, 180.)
 
     def test_street_parry_impulse_and_followup(self):
         self.assertIn('Move==EMove::Parry', TOWN)

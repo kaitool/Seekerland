@@ -550,6 +550,7 @@ struct FTownLife
         EDuty Duty=EDuty::Regular;
         bool Outdoors=false,Ticket=false;
         int32 TransitStop=INDEX_NONE;
+        FVector ReadingPoint=FVector::ZeroVector;
         void SetUp(const FRoute& R,const TCHAR* Name){
             // Do not consume the placement stream when adding pauses. Duplicate
             // stop jobs (northbound/southbound) have independent seed positions.
@@ -621,6 +622,32 @@ struct FTownLife
     double PollAt=0., SpawnAt=0., NextTick=0., OutfitDeadline=0.;
     bool Active=false;
     FTownAction Action;
+
+    static bool WatchBus(UWorld* W,FSlot& S,const FRoutine& Routine,const FVector& Feet,double Now,double& Yaw)
+    {
+        if(W->GetNetMode()!=NM_Standalone)return false;
+        const auto& Run=SLBernStreet::TramLines(W).Run[2];
+        if(!Run || !Run->Bus || !Run->Path)return false;
+        const bool Arriving=Run->Next==Routine.TransitStop && Run->MetresTo(Routine.TransitStop)<18;
+        if(!Arriving && Run->Here!=Routine.TransitStop)return false;
+        const auto* Coach=Run->Car.Get();
+        if(!Coach || Coach->IsHidden())return false;
+        const FVector Door=Coach->GetActorTransform().TransformPosition(FVector(63.5,Run->Side()*128.,157.));
+        // Sample visibility at the floor probe cadence. Track the moving
+        // door smoothly between samples, from the street-facing mark only.
+        if(Now>=S.TraceAt){
+            S.GlanceUntil=-1.;
+            const FVector Eyes=Feet+FVector(0,0,157);
+            FCollisionQueryParams Sight(NAME_None,false,S.Person.Get());
+            Sight.AddIgnoredActor(Coach);
+            if(((Door-Eyes)|FRotator(0,Yaw,0).Vector())>0. &&
+               !W->LineTraceTestByChannel(Eyes,Door,ECC_Visibility,Sight))
+                S.GlanceUntil=Now+.45;
+        }
+        if(Now>=S.GlanceUntil)return false;
+        Yaw=(Door-Feet).Rotation().Yaw;
+        return true;
+    }
 
     void Plan(UWorld* W,FRandomStream& Rng)
     {
@@ -720,12 +747,16 @@ struct FTownLife
                 return Anchor+Delta+Up*((Southbound?.046:-.005)*Delta.Y);
             };
             const double Angle=T.Rotation().Yaw;
-            Job(TEXT("SL.TicketBuyer"),Stop(244,-436),Stop(633,-489),Angle+94,Angle-90,13,10);
+            // Keep the aisle at D=-400 open. Even the .85 s prediction at
+            // 185 cm/s must stay clear of both diagonal steps off the bus.
+            Job(TEXT("SL.TicketBuyer"),Stop(419,-486),Stop(633,-489),Angle+94,Angle-90,13,10);
             Diary.Last().Outdoors=true;
             Diary.Last().TransitStop=Southbound?0:1;Diary.Last().Ticket=true;
-            Job(TEXT("SL.Timetable"),Stop(-52,-458),Stop(-345,-516),Angle+87,Angle-90,7,6);
+            Diary.Last().ReadingPoint=Stop(628,-550); // TicketMachine display
+            Job(TEXT("SL.Timetable"),Stop(-236,-496),Stop(-345,-504),Angle+87,Angle-90,7,6);
             Diary.Last().Outdoors=true;
             Diary.Last().TransitStop=Southbound?0:1;
+            Diary.Last().ReadingPoint=Stop(-356,-598); // shelter timetable
         }
 
         // Restrict each visitor to a single level, including the two separate stair landings.
@@ -998,6 +1029,15 @@ struct FTownLife
                 Feet=From;Yaw=Back?R.YawB:R.YawA;Pace=Visit.Speed;
                 Rest=Hold-T;
                 const double EventTime=T-Visit.Delay;
+                const bool AtPlatform=Routine.TransitStop!=INDEX_NONE;
+                // Allow a full turn away from the arriving bus before walking.
+                const double TurnTime=AtPlatform?.78:.48;
+                bool WatchingBus=false;
+                if(AtPlatform && Rest>TurnTime){
+                    // Visits may stop short of the authored mark.
+                    if(Back)Yaw=(Routine.ReadingPoint-Feet).Rotation().Yaw;
+                    else WatchingBus=WatchBus(W,S,Routine,Feet,Now,Yaw);
+                }
                 if(Hold-Visit.Delay>=5. && EventTime>=0. && EventTime<4.45 &&
                    S.Grounded && R.Cue!=ECue::Rehearsal && R.Cue!=ECue::CheckIn && R.Cue!=ECue::Service){
                     using Motion=FTownAction::EMove;
@@ -1009,8 +1049,11 @@ struct FTownLife
                         Motion Kind=Motion::Survey;
                         bool DoGesture=true;
                         FVector AimAt=Feet+FRotator(0,Yaw,0).Vector()*430.+FVector(0,0,124);
-                        if(Routine.TransitStop!=INDEX_NONE){
+                        if(AtPlatform){
                             Kind=Back?(Routine.Ticket?Motion::Browse:Motion::Monitor):Motion::CheckTime;
+                            // Finish a gesture in progress, but don't start
+                            // checking the time while looking at the bus.
+                            DoGesture=!WatchingBus && EventTime<.2;
                         }else if(Routine.Duty==EDuty::Stock){
                             Kind=Back?Motion::Stock:Motion::Browse;
                         }else if(Routine.Duty==EDuty::Depot){
@@ -1053,16 +1096,7 @@ struct FTownLife
                         }
                     }
                 }else S.StopAmbient();
-                // Watch the approaching 19 from the waiting edge. Leave the gaze
-                // alone at the ticket machine and during the turn into the next walk.
-                if(!Back && Rest>.5 && Routine.TransitStop!=INDEX_NONE && W->GetNetMode()==NM_Standalone){
-                    const auto& Run=SLBernStreet::TramLines(W).Run[2];
-                    if(Run && Run->Path && (Run->Here==Routine.TransitStop ||
-                       (Run->Next==Routine.TransitStop && Run->MetresTo(Routine.TransitStop)<18))){
-                        if(const auto* Coach=Run->Car.Get())Yaw=(Coach->GetActorLocation()-Feet).Rotation().Yaw;
-                    }
-                }
-                if(T>=Hold-.48) Yaw=(To-From).Rotation().Yaw;
+                if(Rest<=TurnTime) Yaw=(To-From).Rotation().Yaw;
                 if(T>=Hold){
                     const double Ramp=FMath::Min(.42,Leg*.5);
                     const double U=T-Hold,Left=Leg-U;

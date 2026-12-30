@@ -623,6 +623,18 @@
         // Keep both client and server collision identical. Return the solid plinth
         // below the glazed displays, with a full-height break at the open door.
         Box(Stone,L,R,-660,8,Z-42,Z);
+        // The survey drops by up to 12 cm along these two thresholds. Run the
+        // slab down into the pavement and bevel both sides within the door bay.
+        auto ShopRamp=[&](int Id,double Lift){
+            const V Run(0,156,-14);
+            const V A(Door-Half,8,Z+Lift),B(Door+Half,8,Z+Lift);
+            Face(Id,A,B,B+Run,A+Run,V::UpVector);
+            for(double S:{-1.,1.}){
+                const V Inner=S<0.?A:B,Outer(Door+S*W*.5,8,Z+Lift-14);
+                Face(Id,Inner,Outer,Outer+Run,Inner+Run,V::UpVector);
+            }
+        };
+        ShopRamp(Stone,0.);
         Box(Stone,L,R,-660,-637,Z-3,337);
         Box(Stone,L,R,-637,3,315,334);
         Box(Stone,L,R,-14,5,297,339);
@@ -643,7 +655,8 @@
         }
         if(!FApp::CanEverRender() || Host->GetNetMode()==NM_DedicatedServer)return;
         Box(Flowers?HonedLimestone:WalnutSeat,L+18,R-18,-637,7,Z+.09,Z+.7);
-        Box(Brass,Door-Half,Door+Half,-8,10,Z+.7,Z+1.2);
+        ShopRamp(PolishedSill,.98); // same lift as the footway in ShapeLines
+        Box(Brass,Door-Half,Door+Half,-8,8,Z+.7,Z+1.2);
         Box(Flowers?AgedLime:PaintedPlaster,L+18,R-18,-637,-632,Z,315);
         Box(Chalk,L+18,R-18,-637,0,309,316);
         for(int I=0;I<4;++I){

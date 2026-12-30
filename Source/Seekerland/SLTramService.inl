@@ -29,16 +29,19 @@ inline FNorthLine ParallelLine()
 }
 struct FTramRun
 {
+    // On line 19 the tram's outer candidates land in the bench and shelter.
+    // Map arrivals and the physical step share these six clear apron positions.
+    inline static constexpr double BusShifts[]={0.,-76.,76.};
+    inline static constexpr double BusOffsets[]={240.,292.};
     TWeakObjectPtr<AActor> Car,Leaf[2];
     TWeakObjectPtr<UTextRenderComponent> Boards[2];
     int LastBoard=INDEX_NONE;
     bool Requested=false,Outward=true;
-    bool ExitBlocked=false;
+    bool ExitBlocked=false,BoardingBlocked=false;
     double ExtraDwell=0.;
-    // Only a pending, obstructed exit can extend a local stop. The allowance
-    // belongs to the stop, so cancelling and requesting again cannot stall a line.
+    // Entry and exit share one allowance per stop, even after cancellation.
     double TickDwell(double Left,double Dt){
-        if(ExitBlocked && Requested && AtDoor() && Left<=1.35 && ExtraDwell<3.){
+        if((BoardingBlocked || (ExitBlocked && Requested)) && AtDoor() && Left<=1.35 && ExtraDwell<3.){
             const double Hold=FMath::Min(Dt,3.-ExtraDwell);
             ExtraDwell+=Hold; Dt-=Hold;
         }
@@ -90,7 +93,7 @@ struct FTramRun
         Here=INDEX_NONE;
         if(Wait>0.)for(int I=0;I<=End();++I)if(FMath::Abs(D-Mark(I))<.5){Here=I;break;}
         Next=NextStop(D,Direction);
-        if(Here==INDEX_NONE){ExtraDwell=0.;ExitBlocked=false;}
+        if(Here==INDEX_NONE){ExtraDwell=0.;ExitBlocked=BoardingBlocked=false;}
         // The display also works with the screen HUD hidden. Update only on a state change.
         const int State=Here!=INDEX_NONE?Here:Next+(Requested?12:6);
         if(State!=LastBoard){

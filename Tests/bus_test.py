@@ -7,6 +7,7 @@ import unittest
 SRC = Path(__file__).resolve().parents[1] / "Source" / "Seekerland"
 BUS = (SRC / "SLBus.inl").read_text(encoding="utf-8")
 GRID = (SRC / "BernPreview.h").read_text(encoding="utf-8")
+SERVICE = (SRC / "SLTramService.inl").read_text(encoding="utf-8")
 
 
 def points(source, key):
@@ -18,6 +19,8 @@ def points(source, key):
 PATH = points(BUS, "const V Route[]={")
 AXIS = points(GRID, "MonbijouTram[]={")
 LENGTH = sum(math.dist(a[:2], b[:2]) for a, b in zip(PATH[1:-2], PATH[2:-1]))
+SHIFTS, OFFSETS = [tuple(map(float,re.search(key+r'\[\]=\{([^}]+)\}', SERVICE)[1].split(',')))
+                   for key in ('BusShifts','BusOffsets')]
 
 
 class Bus(unittest.TestCase):
@@ -41,6 +44,9 @@ class Bus(unittest.TestCase):
 
     def test_door_aprons(self):
         # Existing MonbijouStop frames, also used by the ticket buyer paths.
+        crowd=(SRC/'SLTownLife.inl').read_text()
+        waiting=[float(v) for v in re.findall(r'Job\(TEXT\("SL\.(?:TicketBuyer|Timetable)"\),Stop\((-?[\d.]+),',crowd)]
+        self.assertEqual(len(waiting),2)
         stops = [(PATH[1], -116227, 109000, .178, 2996., .046, 1000),
                  (PATH[-2], -121620.9, 67850, .122, 2056., -.005, 0)]
         for (x, y, z), x0, y0, k, base, rise, offset in stops:
@@ -53,7 +59,7 @@ class Bus(unittest.TestCase):
             # 35 cm capsule on first exit, between 334 cm kerb and 544 cm bench.
             landing = east+240.
             self.assertTrue(334.+35. < landing < 544.-35.)
-            self.assertGreater(min(abs(along+63.5-u) for u in (-52., 244.)), 130.)
+            self.assertGreater(min(abs(along+63.5-u) for u in waiting), 130.)
         for token in ("Gate.TramLeaf(K,-1.)", "Service->Leaf[K]=Leaf",
                       "TramLines(W).Run[2]=Service", "Service->Bus=true",
                       "Service->Step(D,Wait,Direction,false,Dt)", "Line.Boards[K]",
@@ -96,6 +102,62 @@ class Bus(unittest.TestCase):
         self.assertIn('PlaySeat(61,false)',ride)
         self.assertNotIn('LoadObject<UAnimSequence>',ride)
 
+    def test_door_threshold_and_short_approach(self):
+        ride=(SRC/'SLTramRide.inl').read_text()
+        traffic=(SRC/'SLRide.inl').read_text()
+        radius=float(re.search(r'InitCapsuleSize\(([\d.]+),',(SRC/'SLRunner.cpp').read_text())[1])
+        gap=radius+float(re.search(r'WalkerRadius=([\d.]+)',traffic)[1])+float(
+            re.search(r'Radius\+WalkerRadius\+([\d.]+)',traffic)[1])
+        door=radius+float(re.search(r'Side\*\(([\d.]+)\+Radius\)',ride)[1])
+        limit=float(re.search(r'Boarding && FVector::DistSquared2D\(Here,Door\)<=FMath::Square\(([\d.]+)\) && TryStep\(Door\)',ride)[1])
+        self.assertLess(ride.index('PedestrianCrossing(Fleet,Door,Door,Radius,Half)'),ride.index('auto TryStep='))
+        step=ride.split('auto TryStep=',1)[1].split('TryStep(Door)',1)[0]
+        for check in ('Floor(W,Test','OverlapBlockingTestByChannel','SweepSingleByChannel(Hit,Here,Point',
+                      'DoorCrossing(Fleet,Ground,Door,Radius,Half)','DoorCrossing(Fleet,Door,Ground,Radius,Half)',
+                      'DoorCrossing(Fleet,Foot,Ground,Radius,Half,Car)'):
+            self.assertIn(check,step)
+        # A walker centred at the threshold would be missed by the escape
+        # exception on every long exit. Every route shares that start.
+        steps=[(ds,d-door) for ds in SHIFTS for d in OFFSETS]
+        self.assertTrue(any(math.hypot(*p)>gap for p in steps))
+        # Three stationary walkers block every candidate on the outer apron.
+        # The direct 31 cm step from the hull to the door stays clear.
+        walkers=[(x,295.-door) for x in (-76.,0.,76.)]
+        def blocked(a,b):
+            dx,dy=b[0]-a[0],b[1]-a[1]
+            for x,y in walkers:
+                t=min(1.,max(0.,((x-a[0])*dx+(y-a[1])*dy)/max(.0001,dx*dx+dy*dy)))
+                if math.hypot(x-a[0]-dx*t,y-a[1]-dy*t)<gap:
+                    return True
+            return False
+        here=(0.,124.+radius-door)
+        self.assertLessEqual(math.hypot(*here),limit)
+        self.assertTrue(all(blocked((0.,0.),step) for step in steps))
+        self.assertFalse(blocked(here,(0.,0.)))
+        walkers[:]=[(0.,0.)]
+        self.assertTrue(blocked(here,(0.,0.)))
+        self.assertTrue(all(blocked((0.,0.),step) for step in steps))
+
+    def test_input_diagnostics_and_cancellation(self):
+        ride=(SRC/'SLTramRide.inl').read_text()
+        self.assertEqual(ride.count('SL_BOARD input '),1)
+        self.assertLess(ride.index('SL_BOARD input '),ride.index('Use=Use || Pending'))
+        self.assertIn('SL_BOARD blocked line=%d stop=%d reason=%s',ride)
+        self.assertIn('WalkerBlocked?TEXT("npc")',ride)
+        self.assertIn('Zum Einsteigen Karte schliessen',ride)
+        self.assertIn('Zum Einsteigen Handy schliessen',ride)
+        self.assertIn('Action=J.Queue==Ticket?TEXT("Vorgemerkt · T  Abbrechen")',ride)
+        field=(SRC/'SLField.cpp').read_text()
+        for bypass in ('if(!Player || Player->bJoinAddress){','if(SLLanes::RecoverAtHospital(Player,PC,World)){'):
+            self.assertIn('Tram::CancelWaiting(World)',field.split(bypass,1)[1].split('return;',1)[0])
+        cancel=ride.split('void CancelWaiting(',1)[1].split('void Leave(',1)[0]
+        self.assertLess(cancel.index('Line->BoardingBlocked=false'),cancel.index('Trip=FJourney()'))
+        reset=ride.index('Line->BoardingBlocked=false',ride.index('if(!J.Run){'))
+        self.assertLess(reset,ride.index('if(P->bMap'))
+        self.assertLess(reset,ride.index('if(!Close)'))
+        self.assertLess(ride.index('if(Open && J.Queue==Ticket)'),ride.index('Choice->BoardingBlocked=J.BoardingBlocked'))
+        self.assertLess(ride.index('if(Enter(J,W,P,PC,Choice'),ride.index('Choice->BoardingBlocked=J.BoardingBlocked'))
+
     def test_retry_before_doors_close(self):
         ride = (SRC/'SLTramRide.inl').read_text(encoding='utf-8')
         interval, = map(float, re.search(r'J.NextProbe=W->GetTimeSeconds\(\)\+([\d.]+);',ride).groups())
@@ -126,8 +188,8 @@ class Bus(unittest.TestCase):
             self.assertIn('Wait>0. || Service->Open>.001',line)
         self.assertIn('J.Request && J.ExitStop!=Target',ride)
         self.assertIn('Run.AtDoor() && J.ExitStop==Run.Here',ride)
-        self.assertIn('ExitBlocked && Requested && AtDoor()',service)
-        self.assertIn('if(Here==INDEX_NONE){ExtraDwell=0.;ExitBlocked=false;}',service)
+        self.assertIn('(BoardingBlocked || (ExitBlocked && Requested)) && AtDoor()',service)
+        self.assertIn('if(Here==INDEX_NONE){ExtraDwell=0.;ExitBlocked=BoardingBlocked=false;}',service)
         cut,limit=map(float,re.search(r'Left<=([\d.]+) && ExtraDwell<([\d.]+)',service).groups())
         self.assertEqual(limit,3.)
         for fps in (10,15,24,30,60,90,144):
@@ -155,18 +217,90 @@ class Bus(unittest.TestCase):
                     elif exited:self.assertTrue(0.<extra<limit)
                     else:self.assertAlmostEqual(extra,limit)
 
+    def test_late_boarding_shares_the_stop_budget(self):
+        service=(SRC/'SLTramService.inl').read_text()
+        ride=(SRC/'SLTramRide.inl').read_text()
+        cut,limit=map(float,re.search(r'Left<=([\d.]+) && ExtraDwell<([\d.]+)',service).groups())
+        delay=float(re.search(r'J.NextProbe=W->GetTimeSeconds\(\)\+([\d.]+);',ride)[1])
+        close=float(re.search(r'Wait>([\d.]+) && Open>',service)[1])
+        self.assertEqual(service.count('ExtraDwell+='),1)
+        for fps in (10,15,30,60,144):
+            for cancel in (False,True):
+                remaining,extra,retry=12.,0.,0.
+                queued,blocked,entered=True,False,False
+                for i in range(17*fps):
+                    now=i/fps
+                    if remaining<=close:
+                        break
+                    if cancel and now>=11.:
+                        queued=False
+                    if queued and now>=retry:
+                        blocked=now<12.3
+                        retry=now+delay
+                        if not blocked:
+                            queued,entered=False,True
+                    # Try to exit immediately after boarding. The very same
+                    # stop already spent part of its allowance on boarding.
+                    held=(queued and blocked) or entered
+                    hold=min(1/fps,limit-extra) if held and remaining<=cut else 0.
+                    extra+=hold
+                    remaining-=1/fps-hold
+                self.assertEqual(entered,not cancel)
+                self.assertAlmostEqual(now,12.+extra-close,delta=1/fps+.0001)
+                if cancel:self.assertTrue(0.<extra<.5)
+                else:self.assertAlmostEqual(extra,limit)
+
+    def test_missed_stop_never_moves_to_the_next_one(self):
+        ride=(SRC/'SLTramRide.inl').read_text()
+        cutoff=float(re.search(r'Run.Here!=INDEX_NONE && Run.Wait>([\d.]+)',ride)[1])
+        self.assertEqual(cutoff,float(re.search(r'Wait>([\d.]+) && Open>',SERVICE)[1]))
+        self.assertIn('const int Target=Here?Run.Here:Run.Next;',ride)
+        expire=ride.split('if(J.Request && J.ExitStop!=Target){',1)[1].split('}',1)[0]
+        self.assertIn('J.Request=Run.Requested=Run.ExitBlocked=false;',expire)
+        self.assertIn('J.ExitStop=INDEX_NONE;',expire)
+        for origin in (0,1):
+            stop=1-origin
+            for press_again in (False,True):
+                wanted=stop
+                # Incoming, opening, obstructed, closing, return trip, open at origin.
+                for here,nxt,wait,open_door in ((None,stop,0,False),(stop,origin,12,False),
+                        (stop,origin,cutoff+.01,True),(stop,origin,cutoff,False),
+                        (None,origin,0,False),(origin,stop,10,True)):
+                    target=here if here is not None and wait>cutoff else nxt
+                    if wanted!=target:
+                        wanted=None
+                    if here==stop and wait>cutoff:
+                        self.assertEqual(wanted,stop)
+                    if here is None and nxt==origin:
+                        self.assertIsNone(wanted)
+                        if press_again:
+                            wanted=target
+                    if here==origin:
+                        self.assertEqual(open_door and wanted==here,press_again)
+
     def test_oblique_exits_and_unobstructed_furniture(self):
         ride=(SRC/'SLTramRide.inl').read_text()
-        lateral,depth=re.search(r'for\(double Shift:\{([^}]+)\}\)for\(double Offset:\{([^}]+)\}',ride).groups()
-        steps=[(91.5+float(ds),195.+float(d)) for ds in lateral.split(',') for d in depth.split(',')]
-        self.assertEqual(len(steps),12)
+        self.assertIn('for(double Shift:FTramRun::BusShifts)for(double Offset:FTramRun::BusOffsets)',ride)
+        self.assertIn('Platform(W,P,Run,Landing)',ride)
+        self.assertIn('const double Side=Run.Side()',ride)
+        self.assertEqual(SHIFTS,(0.,-76.,76.))
+        self.assertEqual(OFFSETS,(240.,292.))
         self.assertIn('DoorCrossing(Fleet,Door,Ground,Radius,Half)',ride)
-        # The first two landings at each angle are before the bench.
-        for u,d in steps:
-            if d>500:continue
-            for x,y,w,h in ((-488,564,19,19),(-860,590,31,23),(130,570,123,26),
-                             (-130,570,123,26),(0,610,428,6),(-890,590,36,18)):
-                self.assertGreater(math.hypot(max(0,abs(u-x)-w),max(0,abs(d-y)-h)),35)
+        # The vehicle reverses on the same lane. Sweep the capsule from the
+        # fixed door towards each exit on both platforms, including diagonals.
+        for index,x0,y0,k,offset in ((1,-116227,109000,.178,1000),(-2,-121620.9,67850,.122,0)):
+            x,y,_=PATH[index]
+            unit=math.hypot(k,1.)
+            along=((x-x0)*k+y-y0)/unit-offset+63.5
+            east=((x-x0)-(y-y0)*k)/unit
+            for shift in SHIFTS:
+                for depth in OFFSETS:
+                    for j in range(21):
+                        u,d=along+shift*j/20,east+190+(depth-190)*j/20
+                        self.assertGreater(d-35,334)
+                        for bx,by,w,h in ((-488,564,19,19),(-860,590,31,23),(130,570,123,26),
+                                         (-130,570,123,26),(0,610,428,6),(-890,590,36,18)):
+                            self.assertGreater(math.hypot(max(0,abs(u-bx)-w),max(0,abs(d-by)-h)),35)
 
     def test_shuttle_and_braking(self):
         cap, braking = map(float, re.search(

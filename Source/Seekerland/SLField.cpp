@@ -1001,6 +1001,10 @@ void ASLGameMode::FinishRestartPlayer(AController* NewPlayer, const FRotator& St
         }
     }
     Super::FinishRestartPlayer(NewPlayer,Heading);
+    // The controller publishes each frame's pressed keys in its own tick.
+    // Read T and map clicks afterwards, including while pawn input is disabled on board.
+    if(GetNetMode()==NM_Standalone && NewPlayer->IsLocalPlayerController())
+        AddTickPrerequisiteActor(NewPlayer);
 }
 
 void ASLGameMode::PreLogin(const FString& Options, const FString& Address,
@@ -1026,6 +1030,7 @@ APlayerController* ASLGameMode::Login(UPlayer* NewPlayer, ENetRole RemoteRole, c
 
 void ASLGameMode::Logout(AController* Exiting)
 {
+    if(Exiting && GetNetMode()==NM_Standalone)RemoveTickPrerequisiteActor(Exiting);
     if (Exiting)
         for (const auto& Ref : Roster)
             if (ASLRunner* P = Ref.Get(); P && P->GetController() == Exiting) P->Rules.forfeit();
@@ -1303,7 +1308,7 @@ namespace SLPlaces
         TWeakObjectPtr<APlayerController> Owner;
         TArray<int> Order;
         int Sort=0,Offset=0,Hovered=INDEX_NONE,TabHit=INDEX_NONE,ArrowHit=0;
-        bool CloseHit=false,WasVisible=false;
+        bool CloseHit=false,BusHit=false,WasVisible=false;
         int SharedLine=3,LineHit=INDEX_NONE;
         double RetryUntil=0.,NextProbe=0.;
         int Pending=INDEX_NONE;
@@ -1319,6 +1324,13 @@ namespace SLPlaces
         bool Transit()const{return Sort==Timetable;}
         static constexpr const TCHAR* TramStops[]={TEXT("Tramperron"),TEXT("Hirschengraben"),
             TEXT("Kocherpark"),TEXT("Hasler"),TEXT("Eigerplatz"),TEXT("Wander"),TEXT("Sulgenau"),TEXT("Tramremise Weissenbühl")};
+        // The neighbourhood viewpoints are across the road from the bus stops.
+        // Keep both choices, including when the list is sorted or paged.
+        bool HasBusLink(int Place)const{
+            return !Transit() && (FCString::Strcmp(Stops[Place].Name,TramStops[5])==0 ||
+                                  FCString::Strcmp(Stops[Place].Name,TramStops[6])==0);
+        }
+        static constexpr int BusX=755,BusWidth=116;
         const SLBernStreet::FTramRun* Line(UWorld* W,int Row) const {
             if(!Transit() || Row<0 || Row>=7 || !W)return nullptr;
             // Bahnhof and Hirschengraben each have two different platforms.
@@ -1326,7 +1338,7 @@ namespace SLPlaces
             auto& Run=SLBernStreet::TramLines(W).Run[ServiceIndex];
             return Run && Run->Car.IsValid()?Run.Get():nullptr;
         }
-        FStop Destination(UWorld* W,int Row,double Side=292.)const{
+        FStop Destination(UWorld* W,int Row,double Side=292.,double Shift=0.)const{
             const FStop& Default=Stops[Order[Offset+Row]];
             auto* Service=Line(W,Row);
             if(!Service)return Default;
@@ -1338,12 +1350,24 @@ namespace SLPlaces
             const FVector Normal(-Along.Y,Along.X,0);
             // At Eigerplatz the shelter bench almost meets a 35 cm capsule 292 cm from track centre.
             if(Row==4)Side=FMath::Min(280.,Side);
-            return {Path->At(D)+Along*63.5+Normal*Service->Side()*Side,(-Normal*Service->Side()).Rotation().Yaw,Service->Name(Stop),-3.};
+            return {Path->At(D)+Along*(63.5+Shift)+Normal*Service->Side()*Side,(-Normal*Service->Side()).Rotation().Yaw,Service->Name(Stop),-3.};
         }
         bool Go(UWorld* W,APlayerController* PC,ASLRunner* P,int Target){
             const int Row=Order.IndexOfByKey(Target)-Offset;
             if(Transit() && Row>=0 && Row<7){
-                if(!Line(W,Row))return false;
+                const auto* Service=Line(W,Row);
+                if(!Service)return false;
+                if(Service->Bus){
+                    // The deeper tram offsets intersect the shelter bench or rear glass.
+                    // Move along the painted pad if a pedestrian occupies its centre.
+                    for(double Shift:Service->BusShifts){
+                        for(int K=UE_ARRAY_COUNT(Service->BusOffsets)-1;K>=0;--K){
+                            const FStop Near=Destination(W,Row,Service->BusOffsets[K],Shift);
+                            if(Visit(W,PC,P,Target,&Near))return true;
+                        }
+                    }
+                    return false;
+                }
                 for(double Side:{292.,240.,364.,435.}){
                     if(Row==4 && Side>292.)break;
                     const FStop Near=Destination(W,Row,Side);
@@ -1389,7 +1413,7 @@ namespace SLPlaces
                     if(Free)break;
                 }
             }
-            Hovered=TabHit=LineHit=INDEX_NONE;ArrowHit=0;CloseHit=false;
+            Hovered=TabHit=LineHit=INDEX_NONE;ArrowHit=0;CloseHit=BusHit=false;
             int32 Width=0,Height=0;float MX=0.f,MY=0.f;
             PC->GetViewportSize(Width,Height);
             if(Width<=0 || Height<=0 || !PC->GetMousePosition(MX,MY))return;
@@ -1399,6 +1423,10 @@ namespace SLPlaces
                 const double Top=140.+51.*J;
                 if((X>=544. && X<954. && Y>=Top && Y<Top+47.) ||
                     (Pins[J]-FVector2D(X,Y)).SizeSquared()<=14.*14.)Hovered=J;
+            }
+            if(Hovered!=INDEX_NONE && HasBusLink(Order[Offset+Hovered])){
+                const double Top=146.+51.*Hovered;
+                BusHit=X>=BusX && X<BusX+BusWidth && Y>=Top && Y<Top+35.;
             }
             for(int K=0;K<4;++K)if(X>=544.+K*104. && X<642.+K*104. && Y>=86. && Y<122.)TabHit=K;
             if(!Transit() && Y>=559. && Y<599.)ArrowHit=X>=544. && X<666.?-1:X>=832. && X<954.?1:0;
@@ -1449,7 +1477,12 @@ namespace SLPlaces
             if(Turn){Pending=INDEX_NONE;Move(Turn);Layout(PC);return true;}
             const double Now=W->GetRealTimeSeconds();
             if(Click && Hovered!=INDEX_NONE){
-                Pending=Order[Offset+Hovered];RetryUntil=Now+3.;NextProbe=Now;
+                const int Place=Order[Offset+Hovered];
+                if(BusHit){
+                    Filter(Timetable,P->GetActorLocation());
+                    Layout(PC);
+                }
+                Pending=Place;RetryUntil=Now+3.;NextProbe=Now;
             }
             if(Pending==INDEX_NONE)return false;
             if(Now>=NextProbe){
@@ -1489,6 +1522,7 @@ namespace SLPlaces
             Tram::Leave(Tram::Trip,PC,Tram::Trip.Return);
         }
         if(!Player || Player->bJoinAddress){
+            Tram::CancelWaiting(World);
             if(Atlas.Owner.IsValid() && Atlas.Owner->GetWorld()==World)Atlas.Release();
             return;
         }
@@ -1506,6 +1540,7 @@ namespace SLPlaces
 #endif
         if(World->GetNetMode()==NM_Standalone && Field->Phase==ESLRound::Explore){
             if(SLLanes::RecoverAtHospital(Player,PC,World)){
+                Tram::CancelWaiting(World);
                 if(Atlas.Owner.IsValid())Atlas.Release();
                 return;
             }
@@ -1945,7 +1980,13 @@ void ASLHud::DrawHUD()
             if(Service)Panel(588,Y+6,17,2,Service->Bus?LineBus:Service->South?LineThree:LineNine);
             float TW=0,TH=0;
             GetTextSize(Place,TW,TH,nullptr,1.f);
-            Print(Place,590,Y+7,White,FMath::Min(1.12f,264.f/FMath::Max(TW,1.f)));
+            const bool BusLink=Map.HasBusLink(I);
+            Print(Place,590,Y+7,White,FMath::Min(1.12f,(BusLink?155.f:264.f)/FMath::Max(TW,1.f)));
+            if(BusLink){
+                const bool Hot=Map.BusHit && Map.Hovered==J;
+                Panel(Map.BusX,Y+6,Map.BusWidth,35,Hot?LineBus:Base);
+                Print(TEXT("Bus 19  >"),Map.BusX+18,Y+14,Hot?Base:LineBus,.97f);
+            }
             const int Metres=FMath::RoundToInt32(FVector::Dist2D(P->GetActorLocation(),Stop.Ground)*.01);
             if(Service){
                 const int StopId=J<5?J:J-5;

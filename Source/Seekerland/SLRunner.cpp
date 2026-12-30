@@ -964,6 +964,10 @@ void ASLRunner::Tick(float Dt)
         const FName Bern(TEXT("/Game/Seekerland/Generated/Bern"));
         if(GetNetMode()!=NM_Standalone)
         {
+            if(Press(EKeys::T) || Press(EKeys::Gamepad_Special_Left)){
+                ClientNotice_Implementation(TEXT("Einsteigen ist nur in der freien Erkundung möglich"));
+                UE_LOG(LogTemp,Display,TEXT("SL_BOARD unavailable mode=LAN phase=%d"),int(Field->Phase));
+            }
             if(Press(EKeys::O)){UGameplayStatics::OpenLevel(this,Bern,true);return;}
             if(Field->Phase==ESLRound::Hunting && !Pocket.bOut && Press(EKeys::U)) ServerAction(-3);
         }

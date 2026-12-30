@@ -2253,6 +2253,8 @@ struct FGrid
             const double Len=FVector::Dist2D(Start,End);
             const FVector BasePoint(Start.X-X,Start.Y-Y,0),Dir=(End-Start).GetSafeNormal2D(),Across(-Dir.Y,Dir.X,0);
             auto Site=[&](FVector Q){Q-=BasePoint;return FVector(FVector::DotProduct(Q,Dir),FVector::DotProduct(Q,Across),Q.Z);};
+            const bool Sulgenau=Mode==42 && Start.Y==64800.;
+            constexpr double ShopEdge=1150.; // east wall 1150.56–1150.81 cm from the track axis
             for(int32 FaceOffset=0;FaceOffset<Tris.Num();FaceOffset+=3){
                 const FVector Corner0=Site(P[Tris[FaceOffset]]),Corner1=Site(P[Tris[FaceOffset+1]]),Corner2=Site(P[Tris[FaceOffset+2]]);
                 const double L=FMath::Min3(Corner0.X,Corner1.X,Corner2.X),R=FMath::Max3(Corner0.X,Corner1.X,Corner2.X),Lo=FMath::Min3(Corner0.Y,Corner1.Y,Corner2.Y),Hi=FMath::Max3(Corner0.Y,Corner1.Y,Corner2.Y);
@@ -2265,6 +2267,7 @@ struct FGrid
                 }else if(Mode && (R< -520 || L>Len+520 || Hi<(Mode==618?-4420.:-1380.) || Lo>((Mode==690 || Mode==691)?1670.:1380.))) continue;
                 if(Road){
                     const double Margin=Road->Route.GetData()==MarziliUfer?48.:
+                        Sulgenau?ShopEdge-Road->Outer+8.:
                         Mode==42 && Start.Y==106000.?212.:Mode==34 && Start.X<=-177700.?558.:8.;
                     if(R< -120. || L>Len+120. || Hi< -Road->Outer-Margin || Lo>Road->Outer+Margin)continue;
                 }
@@ -2447,7 +2450,7 @@ struct FGrid
                 }
                 if(Mode==42){
                     const bool SouthStop=Start.Y==106000.;
-                    const bool Platform=SouthStop || Start.Y==64800.;
+                    const bool Platform=SouthStop || Sulgenau;
                     const double Edge=Platform?334.:W;
                     Paint(3,0,Len,-Edge,Edge);
                     for(double Side:{-1.,1.}){
@@ -2460,6 +2463,9 @@ struct FGrid
                         const double Far=Platform?840.:Start.Y>=94500.?600.:768.;
                         const bool Shed=SouthStop && Side<0.;
                         Strip(8,0,Len,Edge,Shed?688.:Far);
+                        // Follow the terrain from the existing footway to the two shop sills.
+                        // Stop at the surveyed returns, before the neighbouring facades.
+                        if(Sulgenau && Side<0.)Strip(8,759.,2730.4,Far,ShopEdge);
                         if(Shed){
                             Strip(8,1400.,Len,688.,Far);
                             // The annex ends at 13.91 m. The recessed facade is 10.46 m off axis.

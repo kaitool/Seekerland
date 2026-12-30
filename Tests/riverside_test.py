@@ -1051,7 +1051,9 @@ class Survey(unittest.TestCase):
         field=(SRC/'SLField.cpp').read_text()
         self.assertIn('static constexpr int Rows=8;',field)
         self.assertIn('PC->GetMousePosition(MX,MY)',field)
-        self.assertIn('Pending=Order[Offset+Hovered]',field)
+        click=field.split('if(Click && Hovered!=INDEX_NONE){',1)[1].split('if(Pending==INDEX_NONE)',1)[0]
+        self.assertLess(click.index('const int Place=Order[Offset+Hovered]'),click.index('if(BusHit)'))
+        self.assertLess(click.index('Filter(Timetable,'),click.index('Pending=Place;'))
         self.assertIn('PC->SetInputMode(FInputModeGameOnly())',field)
         self.assertIn('W->GetNetMode()!=NM_Standalone',field.split('bool Handle(ASLRunner*')[1])
         self.assertIn('if(Go(W,PC,P,Target))',field)
@@ -1205,8 +1207,10 @@ class Survey(unittest.TestCase):
         offsets=list(map(float,ride.split('for(double Offset:{')[1].split('}')[0].split(',')))
         self.assertEqual(len(g),5)
         self.assertEqual(len(offsets),4)
-        self.assertIn('Platform(W,P,Car,Run.Side(),Landing)',ride)
-        self.assertNotIn('Platform(W,P,Car,J.Window',ride)
+        self.assertIn('Platform(W,P,Run,Landing)',ride)
+        platform=ride.split('bool Platform(',1)[1].split('bool Enter(',1)[0]
+        self.assertIn('const double Side=Run.Side()',platform)
+        self.assertNotIn('J.Window',platform)
         for x,y,z,u,v in g:
             for side in (-1,1):
                 for offset in offsets:
@@ -1216,6 +1220,79 @@ class Survey(unittest.TestCase):
                     self.assertGreater(offset-124,58)
             # All four landing centres must fit between carriage and far curb.
             self.assertTrue(all(202<offset<465 for offset in offsets))
+
+    def test_bus_links_from_neighbourhood_lists(self):
+        field=(SRC/'SLField.cpp').read_text()
+        page=field.split('struct FAtlas {',1)[1].split('inline FAtlas Atlas;',1)[0]
+        names=re.findall(r'TEXT\("([^"]+)"\)',field.split('static const FStop Stops[]={')[1].split('};',1)[0])
+        transit=re.findall(r'TEXT\("([^"]+)"\)',page.split('TramStops[]={')[1].split('};',1)[0])
+        self.assertIn('!Transit() &&',page.split('bool HasBusLink',1)[1].split('}',1)[0])
+        self.assertIn('HasBusLink(Order[Offset+Hovered])',page)
+        self.assertIn('BusHit=X>=BusX && X<BusX+BusWidth',page)
+        self.assertIn('Panel(Map.BusX,Y+6,Map.BusWidth,35',field)
+        left,width=map(int,re.search(r'BusX=(\d+),BusWidth=(\d+)',page).groups())
+        self.assertGreater(left,590+155)
+        self.assertLess(left+width,883)  # separate from the ordinary "Los" action
+        for order in (list(reversed(names)),sorted(names)):
+            for stop,name in enumerate(('Wander','Sulgenau')):
+                offset,row=divmod(order.index(name),8)
+                place=order[offset*8+row]
+                self.assertEqual(transit.index(place)-5,stop)
+                for w,h in ((1024,768),(1280,720),(1440,900),(3024,1964),(2560,1080)):
+                    scale=min(w/1000,h/650)
+                    for x,link in ((590,False),(left+width/2,True),(900,False)):
+                        mx=round((x-500)*scale+.5*w)
+                        my=round((163+row*51-325)*scale+.5*h)
+                        px=(mx-.5*w)/scale+500
+                        py=(my-.5*h)/scale+325
+                        self.assertEqual(int((py-140)//51),row)
+                        self.assertEqual(left<=px<left+width and 146<=py-row*51<181,link)
+        self.assertIn('GetNetMode()==NM_Standalone && NewPlayer->IsLocalPlayerController()',field)
+        self.assertIn('AddTickPrerequisiteActor(NewPlayer)',field)
+        self.assertIn('RemoveTickPrerequisiteActor(Exiting)',field)
+        solo=field.split('void Update(ASLFieldState* Field, UWorld* World)',1)[1].split('void ASLGameMode::Tick',1)[0]
+        self.assertLess(solo.index('NM_Standalone && Field->Phase==ESLRound::Explore'),solo.index('Tram::Update(Player,PC,World)'))
+        runner=(SRC/'SLRunner.cpp').read_text()
+        lan=runner.split('if(GetNetMode()!=NM_Standalone)',1)[1].split('else if(bJoinAddress)',1)[0]
+        self.assertIn('Press(EKeys::T)',lan)
+        self.assertIn('SL_BOARD unavailable mode=LAN',lan)
+        self.assertNotIn('Tram::Update',lan)
+
+    def test_line_19_map_approach_on_both_platforms(self):
+        field=(SRC/'SLField.cpp').read_text()
+        route=points('SLBus.inl','Route')
+        go=field.split('bool Go(UWorld*',1)[1].split('void Filter(',1)[0]
+        service=(SRC/'SLTramService.inl').read_text()
+        shifts,sides=[list(map(float,service.split(name+'[]={',1)[1].split('}',1)[0].split(',')))
+                       for name in ('BusShifts','BusOffsets')]
+        self.assertIn('for(double Shift:Service->BusShifts)',go)
+        self.assertIn('Destination(W,Row,Service->BusOffsets[K],Shift)',go)
+        self.assertIn('Along*(63.5+Shift)+Normal*Service->Side()*Side',field)
+        self.assertEqual(len(shifts)*len(sides),6)
+        for i in (1,len(route)-2):
+            x,y,z=route[i]
+            # FNorthLine samples an equal axle distance on each side of the stop.
+            def direction(other):
+                d=math.dist(other[:2],(x,y))
+                return (other[0]-x)/d,(other[1]-y)/d
+            a,b=direction(route[i-1]),direction(route[i+1])
+            u,v=((p-q)/math.dist(a,b) for p,q in zip(a,b))
+            for shift in shifts:
+                for side in sides:
+                    self.assertTrue(334+35 < 195+side < 544-35)  # kerb, capsule, bench
+                    self.assertLessEqual(math.hypot(shift,side-265),415)
+                    for j in range(11):
+                        # Walk each fallback back to the centre of the boarding marker.
+                        along=63.5+shift*j/10
+                        across=265+(side-265)*j/10
+                        ground,nz=self.floor(x+u*along+v*across,y+v*along-u*across)
+                        self.assertLess(abs(ground-z),10)
+                        self.assertGreater(nz,.96)
+            # A stationary walker blocking both centre choices must leave a side option.
+            for walker in sides:
+                free=[(s,d) for s in shifts for d in sides if math.hypot(s,d-walker)>=75]
+                self.assertTrue(free)
+                self.assertTrue(all(s!=0 for s,d in free))
 
     def test_transit_filter_and_positions(self):
         field=(SRC/'SLField.cpp').read_text()
