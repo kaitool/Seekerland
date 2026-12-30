@@ -90,6 +90,21 @@ class Handling(unittest.TestCase):
         self.assertNotIn("S.StopToExit=!", window)
         self.assertEqual(RIDE.count("S.Coasting=false;\n    S.JumpUntil=-1.;"), 2)
 
+    def test_fire_observation_includes_a_delayed_real_impact(self):
+        trial = (SRC / "SLRoadTrial.inl").read_text()
+        watch = trial.split("if(!Run.Fire && Run.Stage>=3 && Run.Stage<=6 && V.Ignited)", 1)[1]
+        self.assertIn('TEXT("SL.EngineFire")).Num()==2', watch.split("if(Run.Stage==2)", 1)[0])
+        self.assertIn("Run.Broke && Run.Fire && Run.Extinguished && Run.Air", trial)
+        self.assertIn('TEXT("SL.EngineFire")).IsEmpty()', trial)
+        self.assertEqual(trial.count("Run.Fire="), 1)
+        for onset in [3,4,5,6,None]:
+            live = False
+            for stage in range(3,8):
+                components = 2 if onset is not None and onset <= stage < 7 else 0
+                if not live and 3 <= stage <= 6 and components:
+                    live = components == 2
+            self.assertEqual(live, onset is not None)
+
     def test_distant_poses_only(self):
         self.assertGreaterEqual(FIELD.count("FTimerManagerTimerParameters{true,true,"), 2)
         self.assertIn("Near && Active && Fit && !Displaced", FIELD)

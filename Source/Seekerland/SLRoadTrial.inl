@@ -111,6 +111,13 @@ static void RoadTrial(ASLRunner* P,APlayerController* PC,UWorld* W)
         if(T>.4 && !FScreenshotRequest::IsScreenshotRequested())End();
         return;
     }
+    // A secondary physical contact can consume the impact cooldown
+    // just before the prescribed hit. Observe the real flame and light
+    // until dismount, independently of the exact ignition frame.
+    if(!Run.Fire && Run.Stage>=3 && Run.Stage<=6 && V.Ignited){
+        Run.Fire=A->GetComponentsByTag(USceneComponent::StaticClass(),TEXT("SL.EngineFire")).Num()==2;
+        if(Run.Fire)UE_LOG(LogTemp,Display,TEXT("SL_FIRE_OBSERVED stage=%d damage=%.2f"),Run.Stage,V.Damage);
+    }
     if(Run.Stage==2){
         if(!Run.Wall.IsValid()){
             Run.Broke=true;Shot(TEXT("Mauer.png"));Change(3);return;
@@ -118,7 +125,6 @@ static void RoadTrial(ASLRunner* P,APlayerController* PC,UWorld* W)
         if(T>3.)End();
     }else if(Run.Stage==3 && T>.77){
         RoadImpact(V,P,2050.,A->GetActorLocation()+A->GetActorForwardVector()*V.Half.X+FVector(0,0,65));
-        Run.Fire=V.Ignited && A->GetComponentsByTag(USceneComponent::StaticClass(),TEXT("SL.EngineFire")).Num()==2;
         Change(4);
     }else if(Run.Stage==4 && T>1.){
         if(!S.Chaos.IsValid()){End();return;}
