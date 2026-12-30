@@ -27,27 +27,60 @@
 namespace SLRegion
 {
     // Local Fab material dependencies are optional. A streamed-out cell cannot receive late marks.
+    inline const TCHAR* InstalledPatina(const TCHAR* Short){
+        // Native site palette. Use only the material instances referenced by this map.
+        if(FCString::Strcmp(Short,TEXT("CoffeeStain_02"))==0)return TEXT("/Game/CityDecalPack/Materials/Sidewalk/MI_Decal_Sidewalk_CoffeeStain_02");
+        if(FCString::Strcmp(Short,TEXT("ConcreteCrack_01"))==0)return TEXT("/Game/CityDecalPack/Materials/Sidewalk/MI_Decal_Sidewalk_ConcreteCrack_01");
+        if(FCString::Strcmp(Short,TEXT("ConcreteCrack_02"))==0)return TEXT("/Game/CityDecalPack/Materials/Sidewalk/MI_Decal_Sidewalk_ConcreteCrack_02");
+        if(FCString::Strcmp(Short,TEXT("FlyerTearTabs_01"))==0)return TEXT("/Game/CityDecalPack/Materials/Wall/MI_Decal_Wall_FlyerTearTabs_01");
+        if(FCString::Strcmp(Short,TEXT("GumStains_03"))==0)return TEXT("/Game/CityDecalPack/Materials/Sidewalk/MI_Decal_Sidewalk_GumStains_03");
+        if(FCString::Strcmp(Short,TEXT("LeafPile_01"))==0)return TEXT("/Game/CityDecalPack/Materials/Sidewalk/MI_Decal_Sidewalk_LeafPile_01");
+        if(FCString::Strcmp(Short,TEXT("LeafScatter_01"))==0)return TEXT("/Game/CityDecalPack/Materials/Sidewalk/MI_Decal_Sidewalk_LeafScatter_01");
+        if(FCString::Strcmp(Short,TEXT("LeafScatter_02"))==0)return TEXT("/Game/CityDecalPack/Materials/Sidewalk/MI_Decal_Sidewalk_LeafScatter_02");
+        if(FCString::Strcmp(Short,TEXT("LeafScatter_03"))==0)return TEXT("/Game/CityDecalPack/Materials/Sidewalk/MI_Decal_Sidewalk_LeafScatter_03");
+        if(FCString::Strcmp(Short,TEXT("ManholeRound_01"))==0)return TEXT("/Game/CityDecalPack/Materials/Utility/MI_Decal_Utility_ManholeRound_01");
+        if(FCString::Strcmp(Short,TEXT("ManholeRound_02"))==0)return TEXT("/Game/CityDecalPack/Materials/Utility/MI_Decal_Utility_ManholeRound_02");
+        if(FCString::Strcmp(Short,TEXT("ManholeRound_03"))==0)return TEXT("/Game/CityDecalPack/Materials/Utility/MI_Decal_Utility_ManholeRound_03");
+        if(FCString::Strcmp(Short,TEXT("MudSplash_02"))==0)return TEXT("/Game/CityDecalPack/Materials/Sidewalk/MI_Decal_Sidewalk_MudSplash_02");
+        if(FCString::Strcmp(Short,TEXT("PaperLitter_02"))==0)return TEXT("/Game/CityDecalPack/Materials/Sidewalk/MI_Decal_Sidewalk_PaperLitter_02");
+        if(FCString::Strcmp(Short,TEXT("PaverCracked_03"))==0)return TEXT("/Game/CityDecalPack/Materials/Sidewalk/MI_Decal_Sidewalk_PaverCracked_03");
+        if(FCString::Strcmp(Short,TEXT("PlasterPeelBrickM_01"))==0)return TEXT("/Game/CityDecalPack/Materials/Wall/MI_Decal_Wall_PlasterPeelBrickM_01");
+        if(FCString::Strcmp(Short,TEXT("PlasterPeelBrickM_02"))==0)return TEXT("/Game/CityDecalPack/Materials/Wall/MI_Decal_Wall_PlasterPeelBrickM_02");
+        if(FCString::Strcmp(Short,TEXT("PosterTorn_01"))==0)return TEXT("/Game/CityDecalPack/Materials/Wall/MI_Decal_Wall_PosterTorn_01");
+        if(FCString::Strcmp(Short,TEXT("PosterTorn_03"))==0)return TEXT("/Game/CityDecalPack/Materials/Wall/MI_Decal_Wall_PosterTorn_03");
+        if(FCString::Strcmp(Short,TEXT("Pothole_02"))==0)return TEXT("/Game/CityDecalPack/Materials/Asphalt/MI_Decal_Asphalt_Pothole_02");
+        if(FCString::Strcmp(Short,TEXT("RootHeave_02"))==0)return TEXT("/Game/CityDecalPack/Materials/Sidewalk/MI_Decal_Sidewalk_RootHeave_02");
+        if(FCString::Strcmp(Short,TEXT("RustRing_01"))==0)return TEXT("/Game/CityDecalPack/Materials/Sidewalk/MI_Decal_Sidewalk_RustRing_01");
+        if(FCString::Strcmp(Short,TEXT("WaterStain_01"))==0)return TEXT("/Game/CityDecalPack/Materials/Wall/MI_Decal_Wall_WaterStain_01");
+        if(FCString::Strcmp(Short,TEXT("WaterStain_02"))==0)return TEXT("/Game/CityDecalPack/Materials/Wall/MI_Decal_Wall_WaterStain_02");
+        if(FCString::Strcmp(Short,TEXT("WaterStain_03"))==0)return TEXT("/Game/CityDecalPack/Materials/Wall/MI_Decal_Wall_WaterStain_03");
+        return nullptr;
+    }
+    inline bool Usable(UMaterialInterface* M);
     inline void ApplyPatina(AActor* Host,const TCHAR* Short,const FVector& Spot,const FRotator& Angle,
                             double Width,double Height,double Depth,int32 Layer,float Amount){
         if(!Host || !FApp::CanEverRender() || Host->GetNetMode()==NM_DedicatedServer || Amount<=0.f)return;
-        const FString Base=FString(TEXT("/Game/Seekerland/CityProps/M_Paint_Site_"))+Short;
-        if(!FPackageName::DoesPackageExist(Base))return;
+        const TCHAR* Local=InstalledPatina(Short);
+        const bool Native=Local && FPackageName::DoesPackageExist(FString(Local));
+        const FString Base=Native?FString(Local):FString(TEXT("/Game/Seekerland/CityProps/M_Paint_Site_"))+Short;
+        if(!Native && !FPackageName::DoesPackageExist(Base))return;
         const FSoftObjectPath Path(Base+TEXT(".")+FPackageName::GetShortName(Base));
         const TWeakObjectPtr<AActor> Weak(Host);
-        auto Place=[Weak,Path,Spot,Angle,Width,Height,Depth,Layer,Amount](){
+        auto Place=[Weak,Path,Spot,Angle,Width,Height,Depth,Layer,Amount,Native](){
             auto* Owner=Weak.Get();
             auto* Film=Cast<UMaterialInterface>(Path.ResolveObject());
             if(!Owner || !Owner->GetRootComponent() || !Film || Owner->IsActorBeingDestroyed())return;
+            if(Native && (!Film->GetMaterial() || Film->GetMaterial()->MaterialDomain!=MD_DeferredDecal || !Usable(Film)))return;
             auto* Mark=NewObject<UDecalComponent>(Owner);
             Owner->AddInstanceComponent(Mark);
             Mark->SetupAttachment(Owner->GetRootComponent());
             Mark->SetRelativeLocationAndRotation(Spot-Owner->GetActorLocation(),Angle);
             Mark->DecalSize=FVector(Depth,Height*.5,Width*.5);
             Mark->SetSortOrder(Layer);
-            Mark->SetFadeScreenSize(.018f);
+            Mark->SetFadeScreenSize(Native?.011f:.018f);
             Mark->SetDecalMaterial(Film);
             if(auto* Instance=Mark->CreateDynamicMaterialInstance())
-                Instance->SetScalarParameterValue(TEXT("PatinaAmount"),FMath::Clamp(Amount,0.f,1.f));
+                Instance->SetScalarParameterValue(Native?TEXT("Opacity"):TEXT("PatinaAmount"),FMath::Clamp(Amount,0.f,1.f));
             Mark->RegisterComponent();
         };
         if(Path.ResolveObject())Place();
@@ -267,7 +300,7 @@ struct FGrid
     TWeakObjectPtr<UMaterialInterface> Materials[3];
     // Road sections may all be streamed out at the same time. The transient
     // shared wetness instance has no world outer and lives with this grid.
-    TStrongObjectPtr<UMaterialInterface> CarriageFinish,MarkingFinish;
+    TStrongObjectPtr<UMaterialInterface> CarriageFinish,MarkingFinish,FootwayFinish;
     // The loaded sections own their materials. Let the weak cache expire with them.
     TWeakObjectPtr<UMaterialInterface> FacadeFinish[13];
     double NextDistantWorkAt=0.;
@@ -810,8 +843,13 @@ struct FGrid
 #define SL_QUARTIER_TRIM
 #include "SLQuartiere.inl"
 #include "SLGurtenbahn.inl"
+#include "SLBahnhoefli.inl"
 #include "SLGrandPalais.inl"
 #undef SL_QUARTIER_TRIM
+            if(Foot==3829. && Site.X> -95520. && Site.X< -93200. && Site.Y> -13370. && Site.Y< -12790. &&
+               FMath::Abs(.2372165*(Site.X+94510.)+.9714568*(Site.Y+11635.)+1400.)<61.)continue;
+            if(Foot==4177. && Site.X> -148960. && Site.X< -145000. && Site.Y> -33780. && Site.Y< -32500. &&
+               (N.Y>.95 || N.X<-.95))continue;
             if((Foot==5707. && Site.X> -156050. && Site.X< -153150. && Site.Y> -46400. && Site.Y< -44300.) ||
                (Foot==5901. && Site.X> -157050. && Site.X< -156520. && Site.Y> -44880. && Site.Y< -43390.))continue;
             if(Site.Y>195298. && Site.Y<197430. && FMath::Abs(Site.X+36618.+.50468*(Site.Y-195301.))<8.)continue;
@@ -1844,6 +1882,103 @@ struct FGrid
         }
         auto* Base=Mesh->GetProcMeshSection(0); if(!Base)return;
         FCollisionQueryParams Ray; Ray.bTraceComplex=true; Ray.bReturnFaceIndex=true;
+        // Author these once in survey coordinates. Each shoe-sized receiver
+        // follows its own triangle, never a passing car, pedestrian or kerb.
+        struct FPavementSite { double E,S,H,Yaw; const TCHAR* Key; int W,L; };
+        static constexpr FPavementSite Sites[]={
+            // Schwarztor
+            {-149807,24103,2542.55,16,TEXT("LeafScatter_02"),104,80},
+            {-162556,21689,2624.97,12,TEXT("LeafScatter_03"),104,80},
+            {-179396,21975,2779.57,8,TEXT("LeafScatter_01"),104,80},
+            // Brunnmatt
+            {-187917,19118,2877.46,78,TEXT("GumStains_03"),61,55},
+            {-188606,10969,2979.98,80,TEXT("ConcreteCrack_01"),81,70},
+            // Brunnhof
+            {-186571,24061,2798.9,90,TEXT("MudSplash_02"),73,59},
+            // Ziegler
+            {-167693,23283,2660.08,78,TEXT("LeafScatter_01"),104,80},
+            {-164254,39521,2503.84,74,TEXT("LeafScatter_01"),104,80},
+            {-165891,31730,2604.55,75,TEXT("LeafPile_01"),87,65},
+            // Belp
+            {-156292,50039,2453.62,108,TEXT("LeafScatter_01"),104,80},
+            {-152224,40151,2449.21,105,TEXT("LeafScatter_01"),104,80},
+            {-144989,20142,2574.48,106,TEXT("LeafPile_01"),87,65},
+            {-149818,34277,2453.62,115,TEXT("LeafPile_01"),87,65},
+            // NydeggGasse
+            {34346,-23360,2206.16,0,TEXT("LeafPile_01"),87,65},
+            {40073,-22746,2044.38,2,TEXT("LeafScatter_01"),104,80},
+            // Bernastrasse
+            {-25416,43077,2833.64,86,TEXT("PaperLitter_02"),42,41},
+            {-23020,29754,3087.5,114,TEXT("CoffeeStain_02"),29,29},
+            // HelvetiaAchse
+            {-10720,46027,3051.61,87,TEXT("LeafScatter_02"),104,80},
+            {-8439,52729,3041.53,74,TEXT("ConcreteCrack_02"),81,70},
+            // WabTram
+            {-15246,189539,5112.71,26,TEXT("LeafScatter_03"),104,80},
+            {-26242,184707,5118.99,32,TEXT("LeafScatter_03"),104,80},
+            // WabKirch
+            {-23926,192898,5258.73,37,TEXT("LeafScatter_02"),104,80},
+            {-29648,190084,5332.52,28,TEXT("LeafScatter_02"),104,80},
+            // WabDorf
+            {-35262,194321,5760.94,121,TEXT("MudSplash_02"),73,59},
+            {-31347,186095,5263.45,133,TEXT("PaverCracked_03"),81,70},
+            // Suedbahnhof
+            {-152816,110787,4424.14,-30,TEXT("LeafPile_01"),87,65},
+            {-158049,114760,4687.69,-35,TEXT("LeafScatter_01"),104,80},
+            // Effinger
+            {-118383,8163,3534.14,-177,TEXT("RootHeave_02"),97,80},
+            {-114408,8344,3632.36,-173,TEXT("LeafPile_01"),87,65},
+            {-123249,7914,3403.69,-171,TEXT("LeafPile_01"),87,65},
+            // EffingerWest
+            {-167836,7656,2847.93,172,TEXT("LeafScatter_02"),104,80},
+            {-160957,7063,2805.58,169,TEXT("LeafScatter_02"),104,80},
+            {-150887,6448,2821.3,-169,TEXT("LeafScatter_03"),104,80},
+            // Hodler
+            {-64363,-46180,3617.47,-140,TEXT("RustRing_01"),35,35},
+            {-59518,-43167,3735.48,-136,TEXT("RustRing_01"),35,35},
+            // Laupen
+            {-137712,-8132,3891.63,-180,TEXT("LeafScatter_02"),104,80},
+            {-156173,-9135,3904.48,-175,TEXT("LeafScatter_03"),104,80},
+            {-162216,-10433,3949.81,-170,TEXT("LeafScatter_03"),104,80},
+            {-172019,-14555,4059.26,-158,TEXT("PaverCracked_03"),81,70},
+            {-118698,-8117,4036.87,-184,TEXT("MudSplash_02"),73,59},
+            // InselZufahrt
+            {-172417,2427,3196.68,-94,TEXT("RootHeave_02"),97,80},
+            {-173137,-6647,3711.7,-93,TEXT("LeafScatter_03"),104,80},
+            {-171878,6451,2930.7,-90,TEXT("RootHeave_02"),97,80},
+            // Bundesgasse
+            {-79324,1463,4117.15,-6,TEXT("RootHeave_02"),97,80},
+            {-100651,6684,3916.23,-24,TEXT("RootHeave_02"),97,80},
+            {-64557,-3121,4239.34,-18,TEXT("RootHeave_02"),97,80},
+            {-89786,4100,4028.5,-18,TEXT("RootHeave_02"),97,80},
+            // EigerTram
+            {-158835,57964,2412.98,68,TEXT("PaverCracked_03"),81,70},
+            // EigerWest
+            {-159159,61858,2470.75,82,TEXT("PaverCracked_03"),81,70},
+            // WeissenWest
+            {-190988,82588,4836.72,-145,TEXT("PaverCracked_03"),81,70},
+            {-181550,87227,4561.21,-153,TEXT("MudSplash_02"),73,59},
+            // WeissenOst
+            {-178509,91115,4566,50,TEXT("PaperLitter_02"),42,41},
+            // Brueckenstrasse
+            {-55152,20054,228.59,180,TEXT("PaperLitter_02"),42,41},
+            {-59827,21341,252.05,181,TEXT("GumStains_03"),61,55},
+            // Aarstrasse
+            {-50099,15495,224.71,124,TEXT("RustRing_01"),35,35},
+            // DalmaziWest
+            {-50146,20492,316.56,32,TEXT("PaverCracked_03"),63,55},
+        };
+        for(const auto& Site:Sites){
+            if(!Owns(Site.E,Site.S))continue;
+            FHitResult Hit;
+            const FVector Q(Site.E,Site.S,Site.H);
+            if(!Mesh->LineTraceComponent(Hit,Q+FVector(0,0,22),Q-FVector(0,0,22),Ray) ||
+               Hit.FaceIndex<0 || Hit.FaceIndex>=Base->ProcIndexBuffer.Num()/3 ||
+               Hit.ImpactNormal.Z<.992 || FMath::Abs(Hit.ImpactPoint.Z-Site.H)>2.)continue;
+            const auto Basis=FRotationMatrix::MakeFromXZ(-Hit.ImpactNormal,FRotator(0,Site.Yaw,0).Vector());
+            ApplyPatina(Host,Site.Key,Hit.ImpactPoint+Hit.ImpactNormal*1.2,Basis.Rotator(),
+                        Site.W,Site.L,3.2,2,.78f);
+        }
         // Selected local patches. Positions are dressing, not a municipal utility inventory.
         // Short traces are restricted to the original terrain section in the owning tile.
         struct FSurfaceMark { double E,S,H,Yaw; int Kind; };
@@ -1986,12 +2121,12 @@ struct FGrid
                             Batch.Crossfall.Emplace(FMath::Lerp(.35,.94,FMath::Clamp(Edge/14.,0.,1.)),.21);
                         }else Batch.Crossfall.Add(FVector2D(0.,-1.));
                     }
-                    if(Ink==3 || Ink==0 || Ink==5){
+                    if(Ink==3 || Ink==8 || Ink==0 || Ink==5){
                         // Same left and right lines as Cut(). Store a signed offset,
                         // never abs(offset) at vertices: a triangle can span both lanes.
                         const double Left=MinY-Slope*Q.X,Right=MaxY-(Slope+Tilt)*Q.X;
                         Batch.Crossfall.Emplace((Q.Y-.5*(Left+Right))*.01,FMath::Max(.001,(Right-Left)*.005));
-                        if(Ink!=3){
+                        if(Ink==0 || Ink==5){
                             const double M0=Joined?FMath::Lerp(-Entry,Exit,FMath::Clamp(MinX/Len,0.,1.)):0.;
                             const double M1=Joined?FMath::Lerp(-Entry,Exit,FMath::Clamp(MaxX/Len,0.,1.)):0.;
                             Batch.StrokeEnds.Emplace(.01*(Q.X+Q.Y*M0-MinX),.01*(MaxX-Q.X-Q.Y*M1));
@@ -2846,7 +2981,8 @@ struct FGrid
                     Mesh->SetMaterial(Section,MarkingFinish.Get());
                     continue;
                 }
-                if(Id==3 && Layer.Crossfall.Num()==Layer.Points.Num() && Usable(CarriageFinish.Get())){
+                auto* PavedSurface=Id==8?FootwayFinish.Get():CarriageFinish.Get();
+                if((Id==3 || Id==8) && Layer.Crossfall.Num()==Layer.Points.Num() && Usable(PavedSurface)){
                     for(const auto& Q:Layer.Points)Mapping.Emplace((Q.X+X)*.01,(Q.Y+Y)*.01);
                     TArray<FColor> Drain;Drain.Reserve(N.Num());
                     for(const FVector& Up:N){
@@ -2855,7 +2991,7 @@ struct FGrid
                         Drain.Emplace(uint8(Depth),255,255,255);
                     }
                     Mesh->CreateMeshSection(Section,Layer.Points,Layer.Triangles,N,Mapping,Layer.Crossfall,{},{},Drain,Frames,false);
-                    Mesh->SetMaterial(Section,CarriageFinish.Get());
+                    Mesh->SetMaterial(Section,PavedSurface);
                     continue;
                 }
                 // Use the weather-bound ground instance on the surveyed paths as well.
@@ -3419,9 +3555,32 @@ struct FGrid
 #define SL_QUARTIER_PORTAL
 #include "SLQuartiere.inl"
 #include "SLGurtenbahn.inl"
+#include "SLBahnhoefli.inl"
 #include "SLGrandPalais.inl"
 #include "SLWabernBLS.inl"
 #undef SL_QUARTIER_PORTAL
+            // Bubenbergplatz. Author the reveals inside the two survey walls.
+            // Only commit the pair of cuts together on the expected revision.
+            if(S==2 && X==-100800 && Y==-25200){
+                auto PortalSide=[&](int32 Index){
+                    const FVector Q=P[Index]+FVector(X+94510,Y+11635,0);
+                    const double U=.9714568*Q.X-.2372165*Q.Y,D=.2372165*Q.X+.9714568*Q.Y;
+                    if(U> -1. && U<975. && FMath::Abs(D)<2. && Q.Z<=5642.)return 1;
+                    if(U>303.5 && U<663. && D> -1436.5 && D< -1433. && Q.Z<=5728.)return 2;
+                    return 0;
+                };
+                TArray<int32> Kept;
+                Kept.Reserve(Indices.Num());
+                int Hits[3]={};
+                for(int J=0;J<Indices.Num();J+=3){
+                    const int32* T=Indices.GetData()+J;
+                    const int Side=PortalSide(T[0]);
+                    if(Side && PortalSide(T[1])==Side && PortalSide(T[2])==Side)++Hits[Side];
+                    else Kept.Append(T,3);
+                }
+                if(Hits[1]==7 && Hits[2]==4)Indices=MoveTemp(Kept);
+            }
+
             // Weissenbuehl. The coarse ground samples cross both rail heads.
             // Replace just the four-sided footprint with the station's profiled base.
             if(S==0 && X==-176400 && Y==113400){
@@ -4104,7 +4263,8 @@ inline bool Focus(UWorld* W,const FVector& P)
 
 inline bool BuildBern(UWorld* World, UMaterialInterface* Terrain = nullptr,
                       UMaterialInterface* Roof = nullptr, UMaterialInterface* Wall = nullptr,
-                      UMaterialInterface* StreetFinish = nullptr, UMaterialInterface* StripeFinish = nullptr)
+                      UMaterialInterface* StreetFinish = nullptr, UMaterialInterface* StripeFinish = nullptr,
+                      UMaterialInterface* Footway = nullptr)
 {
     if(!World) return false;
     auto Grid=MakeShared<SLRegion::FGrid>();
@@ -4112,6 +4272,7 @@ inline bool BuildBern(UWorld* World, UMaterialInterface* Terrain = nullptr,
     Grid->Materials[0]=Terrain; Grid->Materials[1]=Roof; Grid->Materials[2]=Wall;
     Grid->CarriageFinish.Reset(StreetFinish);
     Grid->MarkingFinish.Reset(StripeFinish);
+    Grid->FootwayFinish.Reset(Footway);
     const FString Folder=FPaths::ProjectContentDir()/TEXT("Geo/Bern");
     const bool Regional=FPaths::FileExists(Folder/TEXT("region.bin"));
     if(Regional) Grid->ReadCanopy(Folder);

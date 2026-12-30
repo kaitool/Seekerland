@@ -90,6 +90,38 @@ StoneRough=clamp(.633+.132*slGrit+.184*slDull-.477*slDamp,.19,.94);
 StoneAO=saturate(.984-.084*slTrim+.051*slChip);
 return lerp(slPigment,float3(.079,.073,.056),.81*slDull)*(1.-.157*slDamp);
 """
+    if family == 'footway':
+        return field + """
+// UV0 stays in world metres. UV1.x is signed across this strip and
+// UV1.y is half its local width, including mitres at non-square corners.
+float swHalf = max(WalkProfile.y,.01);
+float swD = max(0.,swHalf-abs(WalkProfile.x));
+float swEdge = 1.-smoothstep(.026,.23+slPx,swD+.059*slPatch+.019*slGrit);
+float swBand = smoothstep(.12,.73,swHalf) * (1.-smoothstep(.17,.54+slPx,
+               abs(WalkProfile.x+.102*slMacro+.05*slPatch)));
+float swTraffic = swBand * saturate(.64+.52*slMacro-.18*slChip);
+float swDust = saturate(.63*swEdge + .43*slChip+.22*slPatch-.28*swTraffic);
+float swStone = saturate(dot(TileColour.rgb,float3(.259,.624,.117)));
+float swChange = smoothstep(.058,.37,slPatch+.47*slMacro);
+float3 swOld = lerp(float3(.153,.155,.153),float3(.206,.193,.163),.35*swChange+.6*swDust);
+float swSpark = smoothstep(.19,.46,.73*slGrit+.32*slSand-.21*slChip);
+float swCoverage=1.-smoothstep(.035,.22,slPx);
+float swPorous = .28+.41*swStone+.16*slGrit+.18*slChip;
+float swPit = .74*slMacro-.31*slPatch+.076*slChip;
+float swSilt = swDust * (.72+.21*slGrit+.19*slPatch);
+float swDamp = slRain * saturate(.66+.42*swPit+.25*swPorous+.22*swEdge);
+float swPool = smoothstep(.85-.53*slRain,.94-.53*slRain,swPit+.17*swEdge-.13*swTraffic);
+swPool *= saturate(GradeMask) * smoothstep(.38,.92,slRain);
+float2 swN = (.56*TileRelief.xy+.61*slRelief)*(.93-.39*swTraffic);
+StoneNormal=normalize(float3(swN*(1.-.66*swPool),1.));
+StoneRough=clamp(lerp(.805+.08*slPatch-.125*swTraffic-.33*swDamp+.065*swSilt,
+                 .161+.029*slChip,swPool),.115,.96);
+StoneAO=saturate(.914+.076*swStone-.092*swEdge-.046*swSilt+.046*slChip);
+swOld *= clamp(.87+.49*swStone+.119*slMacro+.11*slPatch+.072*slChip
+         +swCoverage*(.12*swSpark+.125*slGrit+.101*slSand),.47,1.66);
+swOld=lerp(swOld,float3(.092,.069,.044),.46*swSilt);
+return swOld * (1.-.25*swDamp-.133*swPool+.043*swTraffic);
+"""
     if family == 'carriage':
         return field + """
 // UV0 stays continuous across cells. UV1 follows the clipped carriageway,
@@ -524,20 +556,27 @@ def material(name, paving=False, family="stone"):
         inputs.append(('StrokeSides', prop(node(u.MaterialExpressionTextureCoordinate, -961, 350), coordinate_index=1)))
         inputs.append(('EndGaps', prop(node(u.MaterialExpressionTextureCoordinate, -961, 539), coordinate_index=2)))
         inputs.append(('SwissYellow', node(u.MaterialExpressionVertexColor, -951, 710)))
-    if family == 'carriage':
-        inputs.append(('RoadProfile', prop(node(u.MaterialExpressionTextureCoordinate, -960, 355), coordinate_index=1)))
+    if family in ('carriage', 'footway'):
+        foot = family == 'footway'
+        inputs.append(('WalkProfile' if foot else 'RoadProfile', prop(node(u.MaterialExpressionTextureCoordinate, -960, 355), coordinate_index=1)))
         inputs.append(('GradeMask', node(u.MaterialExpressionVertexColor, -960, 485)))
-        repeat = prop(node(u.MaterialExpressionConstant, -1630, 702), r=.225)
+        repeat = prop(node(u.MaterialExpressionConstant, -1630, 702), r=.3125 if foot else .225)
         metres = node(u.MaterialExpressionMultiply, -1310, 690)
         if not (M.connect_material_expressions(uv, "", metres, "A") and
                 M.connect_material_expressions(repeat, "", metres, "B")):
             raise RuntimeError("Road texture scaling unavailable")
-        for key, suffix, row in (("RoadChips", "Diffuse", 680), ("RoadBump", "Normal", 959)):
-            asset = A.load_asset("/Game/VehicleVarietyPack/Textures/TX_Asphalt_Dry_" + suffix)
+        if foot:
+            base = "/Game/A_Surface_Footstep/Environment_Assets/Textures/T_Concrete_Tiles_"
+            maps = (("TileColour", "D", 680), ("TileRelief", "N", 959))
+        else:
+            base = "/Game/VehicleVarietyPack/Textures/TX_Asphalt_Dry_"
+            maps = (("RoadChips", "Diffuse", 680), ("RoadBump", "Normal", 959))
+        for key, suffix, row in maps:
+            asset = A.load_asset(base + suffix)
             if not isinstance(asset, u.Texture2D):
-                raise RuntimeError("Missing asphalt texture " + suffix)
+                raise RuntimeError("Missing street texture " + base + suffix)
             mode = u.MaterialSamplerType
-            source = mode.SAMPLERTYPE_NORMAL if suffix == "Normal" else (
+            source = mode.SAMPLERTYPE_NORMAL if suffix in ("Normal", "N") else (
                 mode.SAMPLERTYPE_COLOR if asset.get_editor_property("srgb") else mode.SAMPLERTYPE_LINEAR_COLOR)
             sample = prop(node(u.MaterialExpressionTextureSample, -1000, row), texture=asset, sampler_type=source)
             if not M.connect_material_expressions(metres, "", sample, "Coordinates"):
@@ -607,6 +646,7 @@ def surfaces():
     material('M_BernAare', family='aare')
     material('M_BernGaskessel', family='gasbell')
     material('M_BernFahrbahn', family='carriage')
+    material('M_BernTrottoir', family='footway')
     material('M_BernMarkierung', family='stripe')
     material('M_BernVorplatz', family='forecourt')
     material('M_BernHallenboden', family='hallfloor')

@@ -63,6 +63,10 @@ struct FBuilder
 #include "SLLanggasse.inl"
 #include "SLOstblick.inl"
 #include "SLKaWeDe.inl"
+#include "SLGenerationentor.inl"
+#include "SLKunstmuseum.inl"
+#include "SLBahnhoefli.inl"
+#include "SLWildhainLink.inl"
 #include "SLGrandPalais.inl"
 #include "SLKocherWeiher.inl"
 #include "SLRasterhof.inl"
@@ -14264,6 +14268,10 @@ inline void Build(AGameStateBase* Clock, UMaterialInterface* Paving)
         { FBuilder Eglise; Eglise.Share(B); Eglise.FranzoesischeKirche(); Eglise.Commit(StoneMat,Master,37500.f); }
         { FBuilder Ost; Ost.Share(B); Ost.Ostblick(); Ost.Commit(StoneMat,Master,18000.f); }
         { FBuilder Bad; Bad.Share(B); Bad.KaWeDe(); Bad.Commit(StoneMat,Master,22500.f); }
+        { FBuilder Zone; Zone.Share(B); Zone.Generationentor(); Zone.Commit(StoneMat,Master,32000.f); }
+        { FBuilder Zone; Zone.Share(B); Zone.Kunstmuseum(); Zone.Commit(StoneMat,Master,33500.f); }
+        { FBuilder Zone; Zone.Share(B); Zone.Bahnhoefli(); Zone.Commit(StoneMat,Master,28500.f); }
+        { FBuilder Zone; Zone.Share(B); Zone.WildhainLink(); Zone.Commit(StoneMat,Master,33000.f); }
         { FBuilder Zone; Zone.Share(B); Zone.GrandPalais(); Zone.Commit(StoneMat,Master,21500.f); }
         { FBuilder Zone; Zone.Share(B); Zone.KocherWeiher(); Zone.Commit(StoneMat,Master,19500.f); }
         { FBuilder Zone; Zone.Share(B); Zone.WildhainNord(); Zone.Commit(StoneMat,Master,34000.f); }

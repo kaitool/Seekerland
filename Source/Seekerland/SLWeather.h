@@ -17,7 +17,7 @@ namespace SLWeather
 {
 struct FSurveyBindings
 {
-    TWeakObjectPtr<UMaterialInstanceDynamic> Soil, Roof, Stone, Street, Marking;
+    TWeakObjectPtr<UMaterialInstanceDynamic> Soil, Roof, Stone, Street, Marking, Walk;
     TWeakObjectPtr<UDirectionalLightComponent> Sun;
     TWeakObjectPtr<USkyLightComponent> Sky;
 
@@ -32,6 +32,7 @@ struct FSurveyBindings
         if (auto* M = Roof.Get()) M->SetScalarParameterValue(Wetness, S.Roof);
         if (auto* M = Stone.Get()) M->SetScalarParameterValue(Wetness, S.Stone);
         if (auto* M = Street.Get()) M->SetScalarParameterValue(Wetness, .62f*S.Soil+.38f*S.Roof);
+        if (auto* M = Walk.Get()) M->SetScalarParameterValue(Wetness, .43f*S.Soil+.57f*S.Stone);
         if (auto* M = Marking.Get()) M->SetScalarParameterValue(Wetness, .62f*S.Soil+.38f*S.Roof);
         if (auto* L = Sun.Get())
         {
@@ -52,7 +53,8 @@ struct FSurveyBindings
 // Called once per Bern game state on the game thread. No replicated weather data.
 inline bool BuildSurvey(AGameStateBase* Clock, UMaterialInterface* Soil,
                         UMaterialInterface* Roof, UMaterialInterface* Stone,
-                        UMaterialInterface* Street = nullptr, UMaterialInterface* Marking = nullptr)
+                        UMaterialInterface* Street = nullptr, UMaterialInterface* Marking = nullptr,
+                        UMaterialInterface* Walk = nullptr)
 {
     UWorld* World = Clock ? Clock->GetWorld() : nullptr;
     if (!World) return false;
@@ -65,8 +67,9 @@ inline bool BuildSurvey(AGameStateBase* Clock, UMaterialInterface* Soil,
     if (Roof) B.Roof = UMaterialInstanceDynamic::Create(Roof, Clock);
     if (Stone) B.Stone = UMaterialInstanceDynamic::Create(Stone, Clock);
     if (Street) B.Street = UMaterialInstanceDynamic::Create(Street, GetTransientPackage());
+    if (Walk) B.Walk = UMaterialInstanceDynamic::Create(Walk, GetTransientPackage());
     if (Marking) B.Marking = UMaterialInstanceDynamic::Create(Marking, GetTransientPackage());
-    if (!BuildBern(World, B.Soil.Get(), B.Roof.Get(), B.Stone.Get(), B.Street.Get(), B.Marking.Get())) return false;
+    if (!BuildBern(World, B.Soil.Get(), B.Roof.Get(), B.Stone.Get(), B.Street.Get(), B.Marking.Get(), B.Walk.Get())) return false;
 
     // Only the generated map's primary atmospheric sun and movable sky.
     for (TActorIterator<ADirectionalLight> It(World); It; ++It)

@@ -7,7 +7,7 @@ static constexpr int ReitWest=-96000, ReitEast=-73800, ReitNorth=-80600;
 static constexpr double ReitGround=3390.;
 static double NorthLimit(double X)
 {
-    return X>=ReitWest+100. && X<=ReitEast-100. ? ReitNorth+100. : -49800.;
+    return X>=ReitWest+100. && X<=ReitEast-100. ? ReitNorth+100. : MuseumEdge(X);
 }
 static V HallOrigin(){return V(-83373,-71638,ReitGround);}
 void HallFrame(){Frame(HallOrigin(),HallOrigin()+V(731,-682,0));}

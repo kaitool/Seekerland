@@ -783,8 +783,12 @@ void ASLFieldState::PostInitializeComponents()
     if(FApp::CanEverRender() && GetNetMode()!=NM_DedicatedServer &&
        FPackageName::DoesPackageExist(TEXT("/Game/Seekerland/Materials/M_BernMarkierung_V3")))
         Marking=Surface(TEXT("M_BernMarkierung"));
+    UMaterialInterface* Sidewalk=nullptr;
+    if(FApp::CanEverRender() && GetNetMode()!=NM_DedicatedServer &&
+       FPackageName::DoesPackageExist(TEXT("/Game/Seekerland/Materials/M_BernTrottoir_V3")))
+        Sidewalk=Surface(TEXT("M_BernTrottoir"));
     bSurveyLoaded = SLWeather::BuildSurvey(this, GroundFinish,
-                              Surface(TEXT("M_BernClayRoof")), Surface(TEXT("M_BernSandstone")), RoadFinish, Marking);
+                              Surface(TEXT("M_BernClayRoof")), Surface(TEXT("M_BernSandstone")), RoadFinish, Marking, Sidewalk);
     if (bSurveyLoaded)
     {
         // Keep bright skies within the cached lighting range without changing camera exposure.
@@ -894,6 +898,7 @@ namespace SLPlaces
     inline int Browsing=0;
     inline int Page(APlayerController* PC){
         if(!PC)return 0;
+        if(PC->IsInputKeyDown(EKeys::Z) && (PC->IsInputKeyDown(EKeys::LeftAlt) || PC->IsInputKeyDown(EKeys::RightAlt)))return 6;
         if(PC->IsInputKeyDown(EKeys::Z) && (PC->IsInputKeyDown(EKeys::LeftShift) || PC->IsInputKeyDown(EKeys::RightShift)))return 5;
         if(PC->IsInputKeyDown(EKeys::Z))return 4;
         const bool Alt=PC->IsInputKeyDown(EKeys::LeftAlt) || PC->IsInputKeyDown(EKeys::RightAlt);
@@ -1045,17 +1050,21 @@ namespace SLPlaces
         {{-36150,196060,5923.45},-153.2,TEXT("Heitere Fahne"),7},
         {{-155918,-43037,6021.51},-55.13,TEXT("Wildhainweg 21"),14},
         {{-11562,33288,3064.69},-63.8,TEXT("Grand Palais"),8},
-        {{-146139,1241,2872},80.62,TEXT("Kocherbrunnen"),-10.92}
+        {{-146139,1241,2872},80.62,TEXT("Kocherbrunnen"),-10.92},
+        {{-149261,-31465,4462},-44.88,TEXT("Wildhainweg 7"),14.5},
+        {{-162898,116906,4898.38},-82.57,TEXT("Bahnhoefli"),8},
+        {{-67076,-49547,3524},-49.46,TEXT("Kunstmuseum"),11},
+        {{-93729,-10488,4229},-103.72,TEXT("Generationenhaus"),11}
     };
     static const TCHAR* const Codes[]={TEXT("1"),TEXT("2"),TEXT("3"),TEXT("4"),TEXT("5"),TEXT("6"),TEXT("7"),TEXT("8"),TEXT("9"),TEXT("0"),TEXT("N"),TEXT("I"),TEXT("T"),TEXT("Y"),TEXT("F6"),TEXT("F7"),TEXT("F3"),TEXT("F4"),TEXT("F5"),TEXT("F8"),TEXT("F1"),TEXT("F2"),TEXT("B"),TEXT("V"),TEXT("Shift+1"),TEXT("Shift+2"),TEXT("Shift+3"),TEXT("Shift+4"),TEXT("Shift+5"),TEXT("Shift+6"),TEXT("Shift+7"),TEXT("Shift+8"),TEXT("Shift+9"),TEXT("Shift+0"),TEXT("Shift+N"),TEXT("Shift+I"),TEXT("Shift+T"),TEXT("Shift+Y"),TEXT("Shift+B"),TEXT("Shift+V"),TEXT("Shift+F1"),TEXT("Shift+F2"),TEXT("Shift+F3"),TEXT("Shift+F4"),TEXT("Shift+F5"),TEXT("Shift+F6"),TEXT("Shift+F7"),TEXT("Shift+F8"),
         TEXT("Alt+1"),TEXT("Alt+2"),TEXT("Alt+3"),TEXT("Alt+4"),TEXT("Alt+5"),TEXT("Alt+6"),TEXT("Alt+7"),TEXT("Alt+8"),TEXT("Alt+9"),TEXT("Alt+0"),TEXT("Alt+N"),TEXT("Alt+I"),TEXT("Alt+T"),TEXT("Alt+Y"),TEXT("Alt+B"),TEXT("Alt+V"),TEXT("Alt+F1"),TEXT("Alt+F2"),TEXT("Alt+F3"),TEXT("Alt+F4"),TEXT("Alt+F5"),TEXT("Alt+F6"),TEXT("Alt+F7"),TEXT("Alt+F8"),
         TEXT("S+A+1"),TEXT("S+A+2"),TEXT("S+A+3"),TEXT("S+A+4"),TEXT("S+A+5"),TEXT("S+A+6"),TEXT("S+A+7"),TEXT("S+A+8"),TEXT("S+A+9"),TEXT("S+A+0"),TEXT("S+A+N"),TEXT("S+A+I"),TEXT("S+A+T"),TEXT("S+A+Y"),TEXT("S+A+B"),TEXT("S+A+V"),TEXT("S+A+F1"),TEXT("S+A+F2"),TEXT("S+A+F3"),TEXT("S+A+F4"),TEXT("S+A+F5"),TEXT("S+A+F6"),TEXT("S+A+F7"),TEXT("S+A+F8"),
         TEXT("Z+1"),TEXT("Z+2"),TEXT("Z+3"),TEXT("Z+4"),TEXT("Z+5"),TEXT("Z+6"),TEXT("Z+7"),TEXT("Z+8"),TEXT("Z+9"),TEXT("Z+0"),
         TEXT("Z+N"),TEXT("Z+I"),TEXT("Z+T"),TEXT("Z+Y"),TEXT("Z+B"),TEXT("Z+V"),TEXT("Z+F1"),TEXT("Z+F2"),TEXT("Z+F3"),TEXT("Z+F4"),TEXT("Z+F5"),TEXT("Z+F6"),TEXT("Z+F7"),TEXT("Z+F8"),
-        TEXT("S+Z+1"),TEXT("S+Z+2"),TEXT("S+Z+3"),TEXT("S+Z+4"),TEXT("S+Z+5"),TEXT("S+Z+6"),TEXT("S+Z+7"),TEXT("S+Z+8"),TEXT("S+Z+9"),TEXT("S+Z+0"),TEXT("S+Z+N"),TEXT("S+Z+I"),TEXT("S+Z+T"),TEXT("S+Z+Y"),TEXT("S+Z+B"),TEXT("S+Z+V"),TEXT("S+Z+F1"),TEXT("S+Z+F2"),TEXT("S+Z+F3"),TEXT("S+Z+F4"),TEXT("S+Z+F5"),TEXT("S+Z+F6"),TEXT("S+Z+F7"),TEXT("S+Z+F8")};
+        TEXT("S+Z+1"),TEXT("S+Z+2"),TEXT("S+Z+3"),TEXT("S+Z+4"),TEXT("S+Z+5"),TEXT("S+Z+6"),TEXT("S+Z+7"),TEXT("S+Z+8"),TEXT("S+Z+9"),TEXT("S+Z+0"),TEXT("S+Z+N"),TEXT("S+Z+I"),TEXT("S+Z+T"),TEXT("S+Z+Y"),TEXT("S+Z+B"),TEXT("S+Z+V"),TEXT("S+Z+F1"),TEXT("S+Z+F2"),TEXT("S+Z+F3"),TEXT("S+Z+F4"),TEXT("S+Z+F5"),TEXT("S+Z+F6"),TEXT("S+Z+F7"),TEXT("S+Z+F8"),TEXT("A+Z+1"),TEXT("A+Z+2"),TEXT("A+Z+3"),TEXT("A+Z+4")};
     static_assert(UE_ARRAY_COUNT(Codes)==UE_ARRAY_COUNT(Stops));
     inline constexpr int PageCount=(UE_ARRAY_COUNT(Stops)+PageSize-1)/PageSize;
-    static_assert(PageCount==6);
+    static_assert(PageCount==7);
     inline bool Latched(APlayerController* PC){
         return PC && PagingOwner.Get()==PC && Page(PC)==Browsing;
     }
@@ -1185,7 +1194,7 @@ namespace SLPlaces
         // Local exploration only. Advance once per key press, including after
         // walking away from the last viewpoint. A failed landing skips no steps.
         if(!Player->bMap && Field->Phase==ESLRound::Explore && PC->WasInputKeyJustPressed(EKeys::U)){
-            static constexpr int Tour[]={4,111,17,106,107,108,109,110,112,113,114,115,116,117,118,119,120,121,122,123,124,125,126,127,128,129,130,131,132,133,134,135,136,137,138,139,140,141,142,143};
+            static constexpr int Tour[]={4,111,17,106,107,108,109,110,112,113,114,115,116,117,118,119,120,121,122,123,124,125,126,127,128,129,130,131,132,133,134,135,136,137,138,139,140,141,142,143,144,145,146,147};
             static TWeakObjectPtr<ASLRunner> TourOwner;
             static int Next=0;
             if(TourOwner.Get()!=Player){TourOwner=Player;Next=0;}
@@ -1204,7 +1213,7 @@ namespace SLPlaces
             EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,EKeys::Five,EKeys::Six,EKeys::Seven,EKeys::Eight,EKeys::Nine,EKeys::Zero,EKeys::N,EKeys::I,EKeys::T,EKeys::Y,EKeys::B,EKeys::V,EKeys::F1,EKeys::F2,EKeys::F3,EKeys::F4,EKeys::F5,EKeys::F6,EKeys::F7,EKeys::F8,
             EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,EKeys::Five,EKeys::Six,EKeys::Seven,EKeys::Eight,EKeys::Nine,EKeys::Zero,
             EKeys::N,EKeys::I,EKeys::T,EKeys::Y,EKeys::B,EKeys::V,EKeys::F1,EKeys::F2,EKeys::F3,EKeys::F4,EKeys::F5,EKeys::F6,EKeys::F7,EKeys::F8,
-            EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,EKeys::Five,EKeys::Six,EKeys::Seven,EKeys::Eight,EKeys::Nine,EKeys::Zero,EKeys::N,EKeys::I,EKeys::T,EKeys::Y,EKeys::B,EKeys::V,EKeys::F1,EKeys::F2,EKeys::F3,EKeys::F4,EKeys::F5,EKeys::F6,EKeys::F7,EKeys::F8};
+            EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,EKeys::Five,EKeys::Six,EKeys::Seven,EKeys::Eight,EKeys::Nine,EKeys::Zero,EKeys::N,EKeys::I,EKeys::T,EKeys::Y,EKeys::B,EKeys::V,EKeys::F1,EKeys::F2,EKeys::F3,EKeys::F4,EKeys::F5,EKeys::F6,EKeys::F7,EKeys::F8,EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four};
         static_assert(UE_ARRAY_COUNT(Keys)==UE_ARRAY_COUNT(Stops));
         // Travel and the on-screen map must select the same range, including on macOS Option.
         const int First=Player->bMap?Page(PC)*PageSize:0;
@@ -1689,6 +1698,8 @@ void ASLHud::DrawHUD()
             const auto NorthCorner=Project({NorthGrid::ReitWest*.01,NorthGrid::ReitNorth*.01});
             const auto End=Project({NorthGrid::ReitEast*.01,-501.});
             DrawRect(FLinearColor(.12f,.19f,.18f),NorthCorner.X,NorthCorner.Y,End.X-NorthCorner.X,End.Y-NorthCorner.Y);
+            const auto MuseumA=Project({-688.,-518.}),MuseumB=Project({-650.,-501.});
+            DrawRect(FLinearColor(.12f,.19f,.18f),MuseumA.X,MuseumA.Y,MuseumB.X-MuseumA.X,MuseumB.Y-MuseumA.Y);
             auto Lane=[&](const auto& Path){
                 for(int J=1;J<int(UE_ARRAY_COUNT(Path));++J){
                     const auto A=Project({Path[J-1].X*.01,Path[J-1].Y*.01});
@@ -1786,7 +1797,7 @@ void ASLHud::DrawHUD()
         }
         if(Regional)
         {
-            const TCHAR* Quick=MapPage==5?TEXT("Shift + Z"):MapPage==4?TEXT("Z"):MapPage==3?TEXT("Shift + Alt"):
+            const TCHAR* Quick=MapPage==6?TEXT("Alt + Z"):MapPage==5?TEXT("Shift + Z"):MapPage==4?TEXT("Z"):MapPage==3?TEXT("Shift + Alt"):
                 MapPage==2?TEXT("Alt"):MapPage==1?TEXT("Shift"):TEXT("Shift / Alt / Z");
             const FString Hint=Explore?FString::Printf(TEXT("%d/%d   ·   Links / Rechts   ·   %s   ·   M zurück"),
                 MapPage+1,SLPlaces::PageCount,SLPlaces::Latched(PlayerOwner)?TEXT("Ziel wählen"):Quick):

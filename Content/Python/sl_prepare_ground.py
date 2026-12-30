@@ -21,6 +21,9 @@ if paint.get_name() != "M_BernMarkierung_V3":
 road = material("M_BernFahrbahn", family="carriage")
 if road.get_name() != "M_BernFahrbahn_V3":
     raise RuntimeError("Unexpected road finish")
+footway = material("M_BernTrottoir", family="footway")
+if footway.get_name() != "M_BernTrottoir_V3":
+    raise RuntimeError("Unexpected footway finish")
 bell = material("M_BernGaskessel", family="gasbell")
 if bell.get_name() != "M_BernGaskessel_V3":
     raise RuntimeError("Unexpected Gaskessel finish")
