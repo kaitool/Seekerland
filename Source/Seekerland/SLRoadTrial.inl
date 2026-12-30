@@ -9,7 +9,7 @@ static void RoadTrial(ASLRunner* P,APlayerController* PC,UWorld* W)
         TWeakObjectPtr<AActor> Wall;
         int Stage=0,Vehicle=INDEX_NONE;
         double Start=0.,Since=0.;
-        bool Broke=false,Fire=false,Air=false,Shot=false;
+        bool Broke=false,Fire=false,Air=false,Shot=false,Extinguished=false;
         bool Inverted=false,Landed=false;
         FVector Landing=FVector::ZeroVector;
     };
@@ -33,7 +33,7 @@ static void RoadTrial(ASLRunner* P,APlayerController* PC,UWorld* W)
                 Passed?TEXT("PASS"):TEXT("FAIL"),int(Run.Inverted),int(Run.Landed),Run.Stage);
             Run.Stage=-1;return;
         }
-        const bool Success=Run.Broke && Run.Fire && Run.Air && S.Active==INDEX_NONE && P->GetActorEnableCollision();
+        const bool Success=Run.Broke && Run.Fire && Run.Extinguished && Run.Air && S.Active==INDEX_NONE && P->GetActorEnableCollision();
         UE_LOG(LogTemp,Display,TEXT("SL_ROAD_TRIAL done result=%s break=%d fire=%d air=%d off=%d stage=%d"),
             Success?TEXT("PASS"):TEXT("FAIL"),int(Run.Broke),int(Run.Fire),int(Run.Air),int(S.Active==INDEX_NONE),Run.Stage);
         Run.Stage=-1;
@@ -118,7 +118,8 @@ static void RoadTrial(ASLRunner* P,APlayerController* PC,UWorld* W)
         if(T>3.)End();
     }else if(Run.Stage==3 && T>.77){
         RoadImpact(V,P,2050.,A->GetActorLocation()+A->GetActorForwardVector()*V.Half.X+FVector(0,0,65));
-        Run.Fire=V.Ignited;Change(4);
+        Run.Fire=V.Ignited && A->GetComponentsByTag(USceneComponent::StaticClass(),TEXT("SL.EngineFire")).Num()==2;
+        Change(4);
     }else if(Run.Stage==4 && T>1.){
         Shot(TEXT("Motor.png"));S.Speed=762.;
         Key(EKeys::LeftShift,true);Key(EKeys::Enter,true);Change(5);
@@ -128,5 +129,9 @@ static void RoadTrial(ASLRunner* P,APlayerController* PC,UWorld* W)
         Run.Air|=P->GetCharacterMovement()->IsFalling();
         if(T>.27 && !Run.Shot){Shot(TEXT("Absprung.png"));Run.Shot=true;}
         if(T>1.65){Shot(TEXT("Landung.png"));Change(7);}
-    }else if(Run.Stage==7 && T>.35 && !FScreenshotRequest::IsScreenshotRequested())End();
+    }else if(Run.Stage==7 && T>14.5 && !FScreenshotRequest::IsScreenshotRequested()){
+        // Keep ticking beyond the last flame update, including its cleanup.
+        Run.Extinguished=A->GetComponentsByTag(USceneComponent::StaticClass(),TEXT("SL.EngineFire")).IsEmpty();
+        End();
+    }
 }

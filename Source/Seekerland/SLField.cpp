@@ -858,7 +858,8 @@ namespace SLLanes
                 if(Batch->Next>=49)
                     UE_LOG(LogTemp,Display,TEXT("SL_CROWD_QUEUE seconds=%.3f max_spawn_ms=%.2f"),
                            FPlatformTime::Seconds()-Batch->Started,Batch->MaxMillis);
-                W->GetTimerManager().ClearTimer(Batch->Handle);
+                FTimerHandle Finished=Batch->Handle;
+                W->GetTimerManager().ClearTimer(Finished);
                 return;
             }
             const int32 I=Batch->Next++;

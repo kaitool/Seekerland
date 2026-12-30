@@ -36,7 +36,7 @@ FILES = {
     ],
     "Source/Seekerland/SLField.cpp": [
         "0fef59fc70fb7275bdcf61a4bd57d91dfbba2855e92f5ff87c9ba21516ae63d7",
-        "7f30361432034809aac69fc8d67752800a01bf0ad9d9ee089ea07f5f36499623"
+        "1ace720888cd411cf2a28bf5a3bae71c3833b5d24cdf5d85685a4bbb8d1c6071"
     ],
     "Source/Seekerland/SLRunner.cpp": [
         "8662b7d5712afa23ae2182b4ee64fe014065c664ad4c7747e23261c3d8c93e0f",
@@ -44,7 +44,7 @@ FILES = {
     ],
     "Tests/riverside_test.py": [
         "2756eb5633a087788da4a8910ac09f70bef2a8c745e108a75436cfbfc344553b",
-        "575e26c0ddef2d742b06a25ffacbcf7327bb35eb7a160e4256c785143540eaf7"
+        "a20c2c01c8dab60230c03ddd16e30a7170da091534842651d1bf680cd9c62633"
     ],
     "Source/Seekerland/SLBernMesh.h": [
         "d64a84392c1c53c8b06199fe411ad981e12559ae53c336247efad02aee1f8bbc",
@@ -124,7 +124,7 @@ FILES = {
     ],
     "Source/Seekerland/SLRide.inl": [
         "de2fcfb0e3664fab0c143738e95b7f8c5d83aa2e619e91bcc2660af2d3412d34",
-        "b3bfc1a1dd8057ce911a6ae7e2bc6df9796480988fb725d87ae9db8892e37fb3"
+        "ad1941e8ec9ab3c8a479d203c7935cba933df2386c2827339757607a47a1fd5d"
     ],
     "Content/Python/sl_import_city_props.py": [
         "2ceb1277529d4c502abd8039bdc459e9d5b2bd5c288613e344cc632dde7254a7",
@@ -728,11 +728,11 @@ FILES = {
     ],
     "Source/Seekerland/SLRoadTrial.inl": [
         None,
-        "a6510483069d40556835497e78993490cb5fe092b52d7d37eb217de1fdb60a1b"
+        "2ac2d8406d859a16fb330ea1a860abaf8b097de9c1d3785771f5393c78878915"
     ],
     "Source/Seekerland/SLRoadTrim.inl": [
         None,
-        "e5b18a686b83eb93b211706f8bd47906821d45fb94137e2d9d53539bb74ac802"
+        "36d26217e489b522451458cbde11974df00efcdf6259dd7c23c2c95ae33e7c45"
     ],
     "Source/Seekerland/SLWardrobe.inl": [
         None,
@@ -748,7 +748,7 @@ FILES = {
     ],
     "Tests/street_atmosphere_test.py": [
         None,
-        "62c34325f90aaa92c94e49814dd1171730ef1d2c503a091d8507f2051d69e673"
+        "9b9a4074c19bb3fb14cc62666c9608637fcda5f8961b0b9b0d692137b5d771f1"
     ]
 }
 # Also accept each previous published digest so upgrades can skip releases.
@@ -831,7 +831,8 @@ INTERMEDIATE = {
         "636a1314d621d98c68f0a2d47633331b69b8c1df799263db5cbd490b391979ea",
         "35950f8eacebe8bbc68087aa40fa0fce2a8a3bf370dddacd842ceb04061ecfcb",
         "95a64efb3a1d864fff8f85950660a89228b025c54c7c0009991ce91b50d7019e",
-        "e7be42287fab013ba83a1c76ab7cc8a5611ed52f67e86b1c086c86fb9f016251"
+        "e7be42287fab013ba83a1c76ab7cc8a5611ed52f67e86b1c086c86fb9f016251",
+        "7f30361432034809aac69fc8d67752800a01bf0ad9d9ee089ea07f5f36499623"
     ],
     "Tests/riverside_test.py": [
         "0bd8af80129aa5d2c8e57ba5ced1e67e820ed35006cfd509f5af8e59bceadd0f",
@@ -865,7 +866,8 @@ INTERMEDIATE = {
         "5138b7f2999655a0367d43fe9acba9a3c30ef8c4b50553cb9ae86ceb2e1aa591",
         "e9245f5e0dc7f9b883647bc131358c163fb9db997400908ca46bbccc46744598",
         "2541443b3a1dc996bde9af55b89bef28efd437082efd2f524b9ee56b8de89817",
-        "95b2116819f104c787943626e8abc300a1f327cc10d6b41a871f8d4f2ba676ed"
+        "95b2116819f104c787943626e8abc300a1f327cc10d6b41a871f8d4f2ba676ed",
+        "575e26c0ddef2d742b06a25ffacbcf7327bb35eb7a160e4256c785143540eaf7"
     ],
     "Source/Seekerland/SLReitschule.inl": [
         "8eeba8a8d0651eba58cf3a4b5e75e6c12257aa328ff6b9eefd97da74a3eef29b",
@@ -1016,7 +1018,8 @@ INTERMEDIATE = {
         "f1f6268cff98ef2aaa4a011f618af063ce1ad99c22ac66c7434abc6c735c84ad",
         "c41ddaec7e3ecc4427aa5bb79030e0c784b5c1676dc8a55298b1db6fb31f45a6",
         "ad37a72963bb8339734f5bb661034a2b6f5b9c3329bffbca4c35f3cfeb0465e9",
-        "fb741f3fcb8f50b428ec8eaa56337932c38d18fe289413cae9c8d1906c2741a4"
+        "fb741f3fcb8f50b428ec8eaa56337932c38d18fe289413cae9c8d1906c2741a4",
+        "b3bfc1a1dd8057ce911a6ae7e2bc6df9796480988fb725d87ae9db8892e37fb3"
     ],
     "Source/Seekerland/SLReitProps.inl": [
         "32768d8d7d12916416e590e27125c505f8b266aa7b3506efccb19b32b37807e0"
@@ -1277,6 +1280,15 @@ INTERMEDIATE = {
     ],
     "Tests/traffic_grid_test.py": [
         "b9ca71c4b5bbfab953a60270648de62d1c33532fc7a74e3c30a71f6109f6de41"
+    ],
+    "Source/Seekerland/SLRoadTrial.inl": [
+        "a6510483069d40556835497e78993490cb5fe092b52d7d37eb217de1fdb60a1b"
+    ],
+    "Source/Seekerland/SLRoadTrim.inl": [
+        "e5b18a686b83eb93b211706f8bd47906821d45fb94137e2d9d53539bb74ac802"
+    ],
+    "Tests/street_atmosphere_test.py": [
+        "62c34325f90aaa92c94e49814dd1171730ef1d2c503a091d8507f2051d69e673"
     ]
 }
 

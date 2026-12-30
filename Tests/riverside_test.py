@@ -5802,7 +5802,8 @@ class Reitschule(unittest.TestCase):
         queue=city.split('struct FStreetQueue',1)[1].split('CrowdClips->QueueGestures();',1)[0]
         self.assertIn('Batch->Next>=49',queue)
         self.assertIn('SetTimer(Batch->Handle,FTimerDelegate::CreateWeakLambda(Field,',queue)
-        self.assertIn('ClearTimer(Batch->Handle)',queue)
+        self.assertIn('FTimerHandle Finished=Batch->Handle',queue)
+        self.assertIn('ClearTimer(Finished)',queue)
         self.assertIn('FTimerManagerTimerParameters{true,true,.12f}',queue)
         self.assertIn('Batch->Kind.Get()',queue)
         self.assertIn('Batch->Looks[Style].Get()',queue)

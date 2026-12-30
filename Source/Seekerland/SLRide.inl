@@ -956,7 +956,10 @@ bool DisplaceDriver(FSession& S,FVehicle& Car,ASLRunner* P,AActor* A,const FColl
     W->GetTimerManager().SetTimer(*Timer,FTimerDelegate::CreateWeakLambda(Driver,[Driver,W,Timer,Start,Ground,Epoch](){
         const double T=FMath::Clamp(double(W->GetTimeSeconds()-Epoch)/.52,0.,1.);
         Driver->SetWorldLocation(FMath::Lerp(Start,Ground,FMath::SmoothStep(0.,1.,T)));
-        if(T>=1.)W->GetTimerManager().ClearTimer(*Timer);
+        if(T>=1.){
+            FTimerHandle Expired=*Timer;
+            W->GetTimerManager().ClearTimer(Expired);
+        }
     }),1.f/60.f,FTimerManagerTimerParameters{true,true,.01f});
     UE_LOG(LogTemp,Display,TEXT("SL_TAKEOVER model=%s driver=clear"),Car.ModelName);
     return true;

@@ -75,12 +75,14 @@ static void EngineFire(FVehicle& Car,AActor* A)
     const FVector Position(Car.Half.X*.61,0,Car.Half.Z*1.25);
     auto* W=A->GetWorld();
     auto* Light=NewObject<UPointLightComponent>(A);
+    Light->ComponentTags.Add(TEXT("SL.EngineFire"));
     A->AddInstanceComponent(Light);Light->SetupAttachment(A->GetRootComponent());
     Light->SetRelativeLocation(Position+FVector(0,0,46));
     Light->SetLightColor(FLinearColor(1.f,.17f,.013f));
     Light->SetCastShadows(false);Light->SetAttenuationRadius(430.f);
     Light->SetIntensity(3900.f);Light->RegisterComponent();
     auto* Fire=NewObject<USLBernMesh>(A);
+    Fire->ComponentTags.Add(TEXT("SL.EngineFire"));
     A->AddInstanceComponent(Fire);Fire->SetupAttachment(A->GetRootComponent());
     Fire->SetRelativeLocation(Position);
     Fire->SetGenerateOverlapEvents(false);Fire->SetCanEverAffectNavigation(false);
@@ -104,20 +106,27 @@ static void EngineFire(FVehicle& Car,AActor* A)
     const double Start=W->GetTimeSeconds();
     auto Timer=MakeShared<FTimerHandle>();
     W->GetTimerManager().SetTimer(*Timer,FTimerDelegate::CreateWeakLambda(A,
-        [Timer,A,W,Light,Fire,Start,Built=false,Vertices=TArray<FVector>(),UV=TArray<FVector2D>()]()mutable{
+        [Timer,A,W,Lamp=TWeakObjectPtr<UPointLightComponent>(Light),Flame=TWeakObjectPtr<USLBernMesh>(Fire),
+         Start,Built=false,Vertices=TArray<FVector>(),UV=TArray<FVector2D>()]()mutable{
             const double T=W->GetTimeSeconds()-Start;
-            if(T>=14. || !IsValid(Fire) || !IsValid(Light)){
-                W->GetTimerManager().ClearTimer(*Timer);
-                if(IsValid(Fire))Fire->DestroyComponent();
-                if(IsValid(Light))Light->DestroyComponent();
+            auto* Mesh=Flame.Get();
+            auto* Glow=Lamp.Get();
+            if(T>=14. || !Mesh || !Glow){
+                // ClearTimer can release this executing delegate and its last
+                // reference to the handle. Only use stack locals afterwards.
+                FTimerHandle Expired=*Timer;
+                W->GetTimerManager().ClearTimer(Expired);
+                if(Mesh)Mesh->DestroyComponent();
+                if(Glow)Glow->DestroyComponent();
+                UE_LOG(LogTemp,Display,TEXT("SL_FIRE_END seconds=%.2f"),T);
                 return;
             }
             const double Fade=FMath::SmoothStep(0.,.55,T)*(1.-FMath::SmoothStep(10.,14.,T));
-            Light->SetIntensity(float((4450.+770.*FMath::Sin(15.*T)+650.*FMath::Sin(37.*T))*Fade));
+            Glow->SetIntensity(float((4450.+770.*FMath::Sin(15.*T)+650.*FMath::Sin(37.*T))*Fade));
             const auto* PC=W->GetFirstPlayerController();
             const APlayerCameraManager* Camera=PC?PC->PlayerCameraManager.Get():nullptr;
-            if(!Camera || FVector::DistSquared(Camera->GetCameraLocation(),Fire->GetComponentLocation())>9400.*9400.)return;
-            const FVector View=Fire->GetComponentTransform().InverseTransformPosition(Camera->GetCameraLocation()).GetSafeNormal2D();
+            if(!Camera || FVector::DistSquared(Camera->GetCameraLocation(),Mesh->GetComponentLocation())>9400.*9400.)return;
+            const FVector View=Mesh->GetComponentTransform().InverseTransformPosition(Camera->GetCameraLocation()).GetSafeNormal2D();
             const FVector Right(-View.Y,View.X,0.);
             const double Wind=FMath::Clamp(FVector::DotProduct(A->GetVelocity(),A->GetActorForwardVector())*.051,-20.,118.);
             Vertices.Reset(28);UV.Reset(28);
@@ -132,8 +141,8 @@ static void EngineFire(FVehicle& Car,AActor* A)
                 UV.Append({FVector2D(U+.002,V+Edge),FVector2D(U+Edge,V+Edge),FVector2D(U+Edge,V+.002),FVector2D(U+.002,V+.002)});
                 if(!Built){const int I=4*J;Indices.Append({I,I+2,I+1,I,I+3,I+2});}
             }
-            if(Built)Fire->UpdateMeshSection(0,Vertices,{},UV,{},{});
-            else{Fire->CreateMeshSection(0,Vertices,Indices,{},UV,{},{},false);Built=true;}
+            if(Built)Mesh->UpdateMeshSection(0,Vertices,{},UV,{},{});
+            else{Mesh->CreateMeshSection(0,Vertices,Indices,{},UV,{},{},false);Built=true;}
         }),1.f/28.f,FTimerManagerTimerParameters{true,true,.01f});
     UE_LOG(LogTemp,Display,TEXT("SL_ENGINE_FIRE damage=%.2f atlas=%d tint=%d"),Car.Damage,int(Material!=nullptr),int(Atlas && Film));
 }

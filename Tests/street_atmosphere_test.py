@@ -105,9 +105,15 @@ class StreetAtmosphere(unittest.TestCase):
             self.assertIn(word, fx)
         self.assertNotIn('LoadObject', fx)
         self.assertLess(1/(.165-.033), 8.)
-        for word in ('Car.Damage<.82', 'T>=14.', 'ClearTimer(*Timer)', 'Fire->DestroyComponent()',
-                     'Light->DestroyComponent()', 'UpdateMeshSection'):
+        for word in ('Car.Damage<.82', 'T>=14.', 'FTimerHandle Expired=*Timer', 'ClearTimer(Expired)',
+                     'Mesh->DestroyComponent()', 'Glow->DestroyComponent()', 'UpdateMeshSection'):
             self.assertIn(word, source('SLRoadTrim.inl'))
+        cleanup = source('SLRoadTrim.inl').split('ClearTimer(Expired);', 1)[1].split('return;', 1)[0]
+        self.assertNotRegex(cleanup, r'\b(Timer|Light|Fire|W|A|Lamp|Flame|Start)\b')
+        trial = source('SLRoadTrial.inl')
+        self.assertIn('Run.Extinguished && Run.Air', trial)
+        self.assertIn('T>14.5', trial)
+        self.assertEqual(trial.count('TEXT("SL.EngineFire")'), 2)
         for word in ('Speed<730.', 'SetLifeSpan', 'ECC_Pawn,ECR_Ignore', 'SetSimulatePhysics(true)'):
             self.assertIn(word, source('SLBrickwork.inl'))
         self.assertIn('SL_ROAD_TRIAL done', source('SLRoadTrial.inl'))
