@@ -7,12 +7,12 @@
 #include "SeekerRules.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "SLRunner.generated.h"
-
+struct FSLContactLibrary;
 class UChildActorComponent;
 class APlayerController;
 class UCameraComponent;
 class UTexture2D;
-
+struct FSLContactPose;
 UCLASS()
 class SEEKERLAND_API USLFollowArm : public USpringArmComponent
 {
@@ -65,6 +65,10 @@ public:
     bool bInRiver = false;
     double RiverZ = 0.;
     void UpdateRiver(float Dt);
+    bool ContactRequested() const { return ContactLibrary.IsValid(); }
+    void RequestContactClips();
+    bool ContactPose(int32 Take,double Seconds,int32 Hand,FSLContactPose& Pose) const;
+    void PlayContactSound(FVector Location,int32 Variant);
     virtual void BeginPlay() override;
     virtual void CalcCamera(float DeltaTime, FMinimalViewInfo& OutResult) override;
     virtual void EndPlay(const EEndPlayReason::Type Reason) override;
@@ -110,6 +114,8 @@ public:
     UFUNCTION(Client, Reliable) void ClientClue(const FString& Body, const TArray<uint8>& Photo);
     UFUNCTION(Client, Reliable) void ClientNotice(const FString& Body);
 private:
+    TSharedPtr<FSLContactLibrary> ContactLibrary;
+    UPROPERTY(Transient) TArray<TObjectPtr<UObject>> ContactAssets;
     UPROPERTY() TArray<FSoftObjectPath> BernMotion;
     UPROPERTY(Transient) TArray<TObjectPtr<UObject>> BernLoaded;
     UPROPERTY(Transient) TObjectPtr<UChildActorComponent> StreetLook = nullptr;
@@ -187,4 +193,12 @@ private:
     void Next();
     void Confirm();
     void TagTarget();
+};
+
+// A direction-only sample can be shared by the UE4 take, the UEFN source
+// mesh and crowd bodies without copying local joint axes or limb lengths.
+struct FSLContactPose
+{
+    FVector Upper[2],Lower[2];
+    double Twist=0.,Lean=0.;
 };

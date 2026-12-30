@@ -1,9 +1,9 @@
 #include "SLField.h"
 
 #include "SLWeather.h"
-#if !UE_BUILD_SHIPPING
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
+#if !UE_BUILD_SHIPPING
 #include "HAL/FileManager.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
@@ -183,7 +183,7 @@ namespace SLLanes
             Guest->SetActorHiddenInGame(!Placed || !Close);
         }),.35f,true);
     }
-    void Passenger(UWorld* W, AActor* Owner, bool Bike, int Number)
+    void Passenger(UWorld* W, AActor* Owner, bool Bike, int Number, bool TramSeat=false)
     {
         auto* Driver=LoadObject<USkeletalMesh>(nullptr,TEXT("/Game/Characters/UEFN_Mannequin/Meshes/SKM_UEFN_Mannequin.SKM_UEFN_Mannequin"));
         auto* Clip=LoadObject<UAnimSequence>(nullptr,TEXT("/Game/Characters/UEFN_Mannequin/Animations/Interactions/Bench/M_interaction_bench_idle_loop.M_interaction_bench_idle_loop"));
@@ -193,8 +193,8 @@ namespace SLLanes
 
         auto* Pose=NewObject<USLStrokeMesh>(Owner);
         Owner->AddInstanceComponent(Pose); Pose->SetupAttachment(Owner->GetRootComponent());
-        Pose->bEnableUpdateRateOptimizations=false; Pose->TravelPose=Bike?1:2; Pose->Blend=1.;
-        const FVector Seat=Bike?FVector(-20,0,99):FVector(-12,-34,Number==0?31.:55.);
+        Pose->bEnableUpdateRateOptimizations=false; Pose->TravelPose=TramSeat?0:Bike?1:2; Pose->Blend=TramSeat?0.:1.;
+        const FVector Seat=TramSeat?FVector(-184,Number?81.:-81.,101):Bike?FVector(-20,0,99):FVector(-12,-34,Number==0?31.:55.);
         Pose->SetRelativeLocationAndRotation(Seat-FVector(0,0,56),FRotator(0,-90.,0));
         Pose->SetSkeletalMeshAsset(Driver); Pose->SetCollisionEnabled(ECollisionEnabled::NoCollision);
         Pose->SetCastShadow(false); Pose->SetHiddenInGame(true,false);
@@ -202,7 +202,7 @@ namespace SLLanes
         Pose->RegisterComponent(); Pose->PlayAnimation(Clip,true);
         if(auto* Node=Pose->GetSingleNodeInstance()){
             Node->SetRootMotionMode(ERootMotionMode::IgnoreRootMotion);
-            Node->SetPosition(8.5f,false); Node->SetPlayRate(.91f);
+            Node->SetPosition(TramSeat?float(1.3+Number*3.4):8.5f,false); Node->SetPlayRate(TramSeat?.78f:.91f);
         }
         auto* Child=NewObject<UChildActorComponent>(Owner);
         Owner->AddInstanceComponent(Child); Child->SetupAttachment(Pose); Child->SetChildActorClass(Look); Child->RegisterComponent();
@@ -224,7 +224,7 @@ namespace SLLanes
         }
         if(!Bound){return;}
         if(Fabric && Jacket && (Bike || Number==0)) Jacket->SetMaterial(0,Fabric);
-        UE_LOG(LogTemp,Display,TEXT("SL_DRIVER id=%d cycle=%d"),Number,int(Bike));
+        UE_LOG(LogTemp,Display,TEXT("SL_DRIVER id=%d cycle=%d tram=%d"),Number,int(Bike),int(TramSeat));
         FTimerHandle Adjust;
         W->GetTimerManager().SetTimer(Adjust,FTimerDelegate::CreateWeakLambda(Guest,[Guest,Pose,Seat,Owner,W,Active=true,Fit=false]()mutable{
             const auto* PC=W->GetFirstPlayerController(); const APawn* Local=PC?PC->GetPawn():nullptr;
@@ -366,7 +366,7 @@ namespace SLLanes
                             At=Start;Speed=Cruise;Queue=0.;Vehicle->SetActorLocation(Position(Start));return;
                         }
                     }
-                    if(const APawn* It=Local){
+                    if(const APawn* It=Local; It && !It->ActorHasTag(FName(TEXT("SL.TramPassenger")))){
                         const V Delta=It->GetActorLocation()-P; const double Ahead=V::DotProduct(Tangent,Delta);
                         const double Buffer=It->ActorHasTag(FName(TEXT("SLMounted")))?235.:0.;
                         if(Ahead>0. && FMath::Abs(Delta.Z)<270. && FMath::Abs(Delta.X*Tangent.Y-Delta.Y*Tangent.X)<Buffer+(Bike?85.:158.))
@@ -422,6 +422,11 @@ namespace SLLanes
     {
         UWorld* W=Field->GetWorld();
         Reader(W); StreetTraffic(Field);
+        // The driver rig is already resident. Keep the seated idle, without steering offsets.
+        if(W->GetNetMode()==NM_Standalone){
+            for(auto& Run:SLBernStreet::TramLines(W).Run)
+                if(Run && Run->Car.IsValid())Passenger(W,Run->Car.Get(),false,Run->South?1:0,true);
+        }
         auto* Type=LoadClass<AActor>(nullptr,TEXT("/MetaHumanCrowdContent/Actor_BPs/BP_MassHighRes.BP_MassHighRes_C"));
         auto* Step=LoadObject<UAnimSequence>(nullptr,TEXT("/MetaHumanCrowdContent/Animations/AS_MH_Neutral_Walk_Loop_F.AS_MH_Neutral_Walk_Loop_F"));
         if (!Type || !Step) { UE_LOG(LogTemp,Warning,TEXT("SL_CITY missing crowd assets")); return; }
@@ -1104,14 +1109,15 @@ namespace SLPlaces
         {{-32893,-23378,3860.28},-167.75,TEXT("Kornhaus Foyer"),5.},
         {{-70872,-35692,4037.3},-72.05,TEXT("Café Aarbergerhof"),5.},
         {{40046,-9825,-61.3},-53.7,TEXT("Matte-Lade"),11.2},
-        {{-17265,199185,5430},123.75,TEXT("Kirchplatz Wabern"),8.}
+        {{-17265,199185,5430},123.75,TEXT("Kirchplatz Wabern"),8.},
+        {{-142709,124182,4192.67},135.19,TEXT("Tramremise Weissenbühl"),6.}
     };
     static const TCHAR* const Codes[]={TEXT("1"),TEXT("2"),TEXT("3"),TEXT("4"),TEXT("5"),TEXT("6"),TEXT("7"),TEXT("8"),TEXT("9"),TEXT("0"),TEXT("N"),TEXT("I"),TEXT("T"),TEXT("Y"),TEXT("F6"),TEXT("F7"),TEXT("F3"),TEXT("F4"),TEXT("F5"),TEXT("F8"),TEXT("F1"),TEXT("F2"),TEXT("B"),TEXT("V"),TEXT("Shift+1"),TEXT("Shift+2"),TEXT("Shift+3"),TEXT("Shift+4"),TEXT("Shift+5"),TEXT("Shift+6"),TEXT("Shift+7"),TEXT("Shift+8"),TEXT("Shift+9"),TEXT("Shift+0"),TEXT("Shift+N"),TEXT("Shift+I"),TEXT("Shift+T"),TEXT("Shift+Y"),TEXT("Shift+B"),TEXT("Shift+V"),TEXT("Shift+F1"),TEXT("Shift+F2"),TEXT("Shift+F3"),TEXT("Shift+F4"),TEXT("Shift+F5"),TEXT("Shift+F6"),TEXT("Shift+F7"),TEXT("Shift+F8"),
         TEXT("Alt+1"),TEXT("Alt+2"),TEXT("Alt+3"),TEXT("Alt+4"),TEXT("Alt+5"),TEXT("Alt+6"),TEXT("Alt+7"),TEXT("Alt+8"),TEXT("Alt+9"),TEXT("Alt+0"),TEXT("Alt+N"),TEXT("Alt+I"),TEXT("Alt+T"),TEXT("Alt+Y"),TEXT("Alt+B"),TEXT("Alt+V"),TEXT("Alt+F1"),TEXT("Alt+F2"),TEXT("Alt+F3"),TEXT("Alt+F4"),TEXT("Alt+F5"),TEXT("Alt+F6"),TEXT("Alt+F7"),TEXT("Alt+F8"),
         TEXT("S+A+1"),TEXT("S+A+2"),TEXT("S+A+3"),TEXT("S+A+4"),TEXT("S+A+5"),TEXT("S+A+6"),TEXT("S+A+7"),TEXT("S+A+8"),TEXT("S+A+9"),TEXT("S+A+0"),TEXT("S+A+N"),TEXT("S+A+I"),TEXT("S+A+T"),TEXT("S+A+Y"),TEXT("S+A+B"),TEXT("S+A+V"),TEXT("S+A+F1"),TEXT("S+A+F2"),TEXT("S+A+F3"),TEXT("S+A+F4"),TEXT("S+A+F5"),TEXT("S+A+F6"),TEXT("S+A+F7"),TEXT("S+A+F8"),
         TEXT("Z+1"),TEXT("Z+2"),TEXT("Z+3"),TEXT("Z+4"),TEXT("Z+5"),TEXT("Z+6"),TEXT("Z+7"),TEXT("Z+8"),TEXT("Z+9"),TEXT("Z+0"),
         TEXT("Z+N"),TEXT("Z+I"),TEXT("Z+T"),TEXT("Z+Y"),TEXT("Z+B"),TEXT("Z+V"),TEXT("Z+F1"),TEXT("Z+F2"),TEXT("Z+F3"),TEXT("Z+F4"),TEXT("Z+F5"),TEXT("Z+F6"),TEXT("Z+F7"),TEXT("Z+F8"),
-        TEXT("S+Z+1"),TEXT("S+Z+2"),TEXT("S+Z+3"),TEXT("S+Z+4"),TEXT("S+Z+5"),TEXT("S+Z+6"),TEXT("S+Z+7"),TEXT("S+Z+8"),TEXT("S+Z+9"),TEXT("S+Z+0"),TEXT("S+Z+N"),TEXT("S+Z+I"),TEXT("S+Z+T"),TEXT("S+Z+Y"),TEXT("S+Z+B"),TEXT("S+Z+V"),TEXT("S+Z+F1"),TEXT("S+Z+F2"),TEXT("S+Z+F3"),TEXT("S+Z+F4"),TEXT("S+Z+F5"),TEXT("S+Z+F6"),TEXT("S+Z+F7"),TEXT("S+Z+F8"),TEXT("A+Z+1"),TEXT("A+Z+2"),TEXT("A+Z+3"),TEXT("A+Z+4"),TEXT("A+Z+5"),TEXT("A+Z+6"),TEXT("A+Z+7"),TEXT("A+Z+8"),TEXT("A+Z+9"),TEXT("A+Z+0"),TEXT("A+Z+N"),TEXT("A+Z+I"),TEXT("A+Z+T"),TEXT("A+Z+Y"),TEXT("A+Z+B"),TEXT("A+Z+V"),TEXT("A+Z+F1"),TEXT("A+Z+F2"),TEXT("A+Z+F3"),TEXT("A+Z+F4"),TEXT("A+Z+F5"),TEXT("A+Z+F6"),TEXT("A+Z+F7"),TEXT("A+Z+F8"),TEXT("Z+SA+1"),TEXT("Z+SA+2"),TEXT("Z+SA+3"),TEXT("Z+SA+4"),TEXT("Z+SA+5"),TEXT("Z+SA+6"),TEXT("Z+SA+7"),TEXT("Z+SA+8"),TEXT("Z+SA+9"),TEXT("Z+SA+0"),TEXT("Z+SA+N"),TEXT("Z+SA+I")};
+        TEXT("S+Z+1"),TEXT("S+Z+2"),TEXT("S+Z+3"),TEXT("S+Z+4"),TEXT("S+Z+5"),TEXT("S+Z+6"),TEXT("S+Z+7"),TEXT("S+Z+8"),TEXT("S+Z+9"),TEXT("S+Z+0"),TEXT("S+Z+N"),TEXT("S+Z+I"),TEXT("S+Z+T"),TEXT("S+Z+Y"),TEXT("S+Z+B"),TEXT("S+Z+V"),TEXT("S+Z+F1"),TEXT("S+Z+F2"),TEXT("S+Z+F3"),TEXT("S+Z+F4"),TEXT("S+Z+F5"),TEXT("S+Z+F6"),TEXT("S+Z+F7"),TEXT("S+Z+F8"),TEXT("A+Z+1"),TEXT("A+Z+2"),TEXT("A+Z+3"),TEXT("A+Z+4"),TEXT("A+Z+5"),TEXT("A+Z+6"),TEXT("A+Z+7"),TEXT("A+Z+8"),TEXT("A+Z+9"),TEXT("A+Z+0"),TEXT("A+Z+N"),TEXT("A+Z+I"),TEXT("A+Z+T"),TEXT("A+Z+Y"),TEXT("A+Z+B"),TEXT("A+Z+V"),TEXT("A+Z+F1"),TEXT("A+Z+F2"),TEXT("A+Z+F3"),TEXT("A+Z+F4"),TEXT("A+Z+F5"),TEXT("A+Z+F6"),TEXT("A+Z+F7"),TEXT("A+Z+F8"),TEXT("Z+SA+1"),TEXT("Z+SA+2"),TEXT("Z+SA+3"),TEXT("Z+SA+4"),TEXT("Z+SA+5"),TEXT("Z+SA+6"),TEXT("Z+SA+7"),TEXT("Z+SA+8"),TEXT("Z+SA+9"),TEXT("Z+SA+0"),TEXT("Z+SA+N"),TEXT("Z+SA+I"),TEXT("Z+SA+T")};
     static_assert(UE_ARRAY_COUNT(Codes)==UE_ARRAY_COUNT(Stops));
     inline constexpr int PageCount=(UE_ARRAY_COUNT(Stops)+PageSize-1)/PageSize;
     static_assert(PageCount==8);
@@ -1314,6 +1320,8 @@ namespace SLPlaces
         }
     };
     inline FAtlas Atlas;
+#include "SLTramRide.inl"
+#include "SLMuseumVisit.inl"
 #if !UE_BUILD_SHIPPING
 #include "SLReitRoute.inl"
 #endif
@@ -1321,6 +1329,9 @@ namespace SLPlaces
     {
         auto* PC=World->GetFirstPlayerController();
         auto* Player=PC?Cast<ASLRunner>(PC->GetPawn()):nullptr;
+        if(Tram::Trip.Run && (!Player || Tram::Trip.Rider.Get()!=Player || Player->bJoinAddress)){
+            Tram::Leave(Tram::Trip,PC,Tram::Trip.Return);
+        }
         if(!Player || Player->bJoinAddress){
             if(Atlas.Owner.IsValid() && Atlas.Owner->GetWorld()==World)Atlas.Release();
             return;
@@ -1338,7 +1349,8 @@ namespace SLPlaces
         }
 #endif
         if(World->GetNetMode()==NM_Standalone && Field->Phase==ESLRound::Explore){
-            if(SLLanes::Ride::Update(Player,PC,World)){
+            Museum::Look(Player,PC,World);
+            if(Tram::Update(Player,PC,World) || SLLanes::Ride::Update(Player,PC,World)){
                 if(Atlas.Owner.IsValid())Atlas.Release();
                 if(Player->bMap){
                     Player->bPhone=Player->bMap=false;
@@ -1347,6 +1359,8 @@ namespace SLPlaces
                 return;
             }
             if(Atlas.Handle(Player,PC,World))return;
+            // T also belongs to a legacy quick destination. A failed boarding must never teleport.
+            if(!Player->bMap && !Tram::Trip.Tip.IsEmpty() && PC->WasInputKeyJustPressed(EKeys::T))return;
         }
         // Development builds inherit view-mode shortcuts from BaseInput.ini. Reserve
         // our local exploration keys on the live input object, including after travel.
@@ -1382,7 +1396,7 @@ namespace SLPlaces
         // Local exploration only. Advance once per key press, including after
         // walking away from the last viewpoint. A failed landing skips no steps.
         if(!Player->bMap && Field->Phase==ESLRound::Explore && PC->WasInputKeyJustPressed(EKeys::U)){
-            static constexpr int Tour[]={4,111,17,106,107,108,109,110,112,113,114,115,116,117,118,119,120,121,122,123,124,125,126,127,128,129,130,131,132,133,134,135,136,137,138,139,140,141,142,143,144,145,146,147,148,149,150,151,152,153,154,155,156,157,158,159,160,161,162,163,164,165,166,167,168,169,170,171,172,173,174,175,176,177,178,179};
+            static constexpr int Tour[]={4,111,17,106,107,108,109,110,112,113,114,115,116,117,118,119,120,121,122,123,124,125,126,127,128,129,130,131,132,133,134,135,136,137,138,139,140,141,142,143,144,145,146,147,148,149,150,151,152,153,154,155,156,157,158,159,160,161,162,163,164,165,166,167,168,169,170,171,172,173,174,175,176,177,178,179,180};
             static TWeakObjectPtr<ASLRunner> TourOwner;
             static int Next=0;
             if(TourOwner.Get()!=Player){TourOwner=Player;Next=0;}
@@ -1401,7 +1415,7 @@ namespace SLPlaces
             EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,EKeys::Five,EKeys::Six,EKeys::Seven,EKeys::Eight,EKeys::Nine,EKeys::Zero,EKeys::N,EKeys::I,EKeys::T,EKeys::Y,EKeys::B,EKeys::V,EKeys::F1,EKeys::F2,EKeys::F3,EKeys::F4,EKeys::F5,EKeys::F6,EKeys::F7,EKeys::F8,
             EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,EKeys::Five,EKeys::Six,EKeys::Seven,EKeys::Eight,EKeys::Nine,EKeys::Zero,
             EKeys::N,EKeys::I,EKeys::T,EKeys::Y,EKeys::B,EKeys::V,EKeys::F1,EKeys::F2,EKeys::F3,EKeys::F4,EKeys::F5,EKeys::F6,EKeys::F7,EKeys::F8,
-            EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,EKeys::Five,EKeys::Six,EKeys::Seven,EKeys::Eight,EKeys::Nine,EKeys::Zero,EKeys::N,EKeys::I,EKeys::T,EKeys::Y,EKeys::B,EKeys::V,EKeys::F1,EKeys::F2,EKeys::F3,EKeys::F4,EKeys::F5,EKeys::F6,EKeys::F7,EKeys::F8,EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,EKeys::Five,EKeys::Six,EKeys::Seven,EKeys::Eight,EKeys::Nine,EKeys::Zero,EKeys::N,EKeys::I,EKeys::T,EKeys::Y,EKeys::B,EKeys::V,EKeys::F1,EKeys::F2,EKeys::F3,EKeys::F4,EKeys::F5,EKeys::F6,EKeys::F7,EKeys::F8,EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,EKeys::Five,EKeys::Six,EKeys::Seven,EKeys::Eight,EKeys::Nine,EKeys::Zero,EKeys::N,EKeys::I};
+            EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,EKeys::Five,EKeys::Six,EKeys::Seven,EKeys::Eight,EKeys::Nine,EKeys::Zero,EKeys::N,EKeys::I,EKeys::T,EKeys::Y,EKeys::B,EKeys::V,EKeys::F1,EKeys::F2,EKeys::F3,EKeys::F4,EKeys::F5,EKeys::F6,EKeys::F7,EKeys::F8,EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,EKeys::Five,EKeys::Six,EKeys::Seven,EKeys::Eight,EKeys::Nine,EKeys::Zero,EKeys::N,EKeys::I,EKeys::T,EKeys::Y,EKeys::B,EKeys::V,EKeys::F1,EKeys::F2,EKeys::F3,EKeys::F4,EKeys::F5,EKeys::F6,EKeys::F7,EKeys::F8,EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,EKeys::Five,EKeys::Six,EKeys::Seven,EKeys::Eight,EKeys::Nine,EKeys::Zero,EKeys::N,EKeys::I,EKeys::T};
         static_assert(UE_ARRAY_COUNT(Keys)==UE_ARRAY_COUNT(Stops));
         // Travel and the on-screen map must select the same range, including on macOS Option.
         const int First=Player->bMap?Page(PC)*PageSize:0;
@@ -1819,7 +1833,37 @@ void ASLHud::DrawHUD()
 
         if(!P->bPhone && !P->bJoinAddress && GetWorld()->GetNetMode()==NM_Standalone){
             bool Driving=false;
-            const FString Tip=SLLanes::Ride::Prompt(GetWorld(),Driving);
+            const auto& Tram=SLPlaces::Tram::Trip;
+            const auto& Guide=SLPlaces::Museum::Visit;
+            const double Age=GetWorld()->GetTimeSeconds()-Guide.Stamped;
+            if(Guide.Owner.Get()==P && (Guide.Card!=INDEX_NONE || (Age>=0. && Age<4.))){
+                const TCHAR* Exhibits[]={TEXT("647    /    Wagon-Restaurant"),TEXT("621    /    Standardtram"),TEXT("37    /    Zweiachser"),TEXT("E    Billett lochen")};
+                const TCHAR* Subtitles[]={TEXT("1935     BRe 4/4     ·     einst Wagen 147"),TEXT("1960     Be 4/4     ·     zweite Serie"),TEXT("1910     Be 2/2     ·     Berner Stadttram"),TEXT("Erinnerungsbillett     ·     gratis")};
+                const bool Printed=Age>=0. && Age<4.;
+                const float X=W-311, Y=Canvas->SizeY/S-117.f;
+                const FLinearColor Paper(.92f,.85f,.67f), Print(.029f,.044f,.042f), Seal(.61f,.062f,.023f);
+                DrawRect(Paper,X*S,Y*S,290*S,94*S);
+                DrawRect(Seal,X*S,Y*S,6*S,94*S);
+                for(int I=0;I<10;++I)DrawRect(Print,(X+255)*S,(Y+4+I*9)*S,1.3f*S,4*S);
+                Label(TEXT("TRAM-MUSEUM     WEISSENBÜHL"),X+17,Y+11,.79f,Seal);
+                if(Printed){
+                    Label(TEXT("Bern     /     Tageskarte"),X+17,Y+35,1.06f,Print);
+                    Label(TEXT("SOUVENIR      ·      kein Fahrausweis"),X+17,Y+67,.76f,Print);
+                    for(int I=0;I<3;++I)if(Age>.1*I)DrawRect(Ink,(X+268)*S,(Y+24+I*19)*S,10*S,10*S);
+                }else{
+                    Label(Exhibits[Guide.Card],X+17,Y+35,1.04f,Print);
+                    Label(Subtitles[Guide.Card],X+17,Y+67,.79f,Print);
+                }
+            }
+            if(!Tram.Tip.IsEmpty()){
+                DrawRect(Ink,18*S,76*S,538*S,34*S);
+                Label(Tram.Tip,30,85,.93f,White);
+            }
+            if(Tram.Run){
+                if(P->NoticeUntil>GetWorld()->GetRealTimeSeconds())Label(P->Notice,30,119,.94f,White);
+                return;
+            }
+            const FString Tip=Tram.Tip.IsEmpty()?SLLanes::Ride::Prompt(GetWorld(),Driving):FString();
             if(!Tip.IsEmpty()){
                 DrawRect(Ink,18*S,76*S,(Driving?512:315)*S,34*S);
                 Label(Tip,30,85,.96f,White);

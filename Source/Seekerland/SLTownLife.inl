@@ -55,7 +55,7 @@ struct FTownClock
 
 struct FTownAction
 {
-    enum class EMove : uint8 { Swing, Stagger, Down, Watch, Monitor, CheckTime, Hail, Browse, Shade };
+    enum class EMove : uint8 { Swing, Stagger, Down, Flinch, Watch, Monitor, CheckTime, Hail, Browse, Shade, Cover, Stock, Survey };
     struct FLayer {
         TWeakObjectPtr<USkeletalMeshComponent> Mesh;
         TWeakObjectPtr<AActor> Subject;
@@ -66,11 +66,13 @@ struct FTownAction
     TArray<FLayer> Layers;
     TWeakObjectPtr<ASLRunner> Attacker;
     TMap<TWeakObjectPtr<AActor>,double> Recent;
-    double Next=0., Impact=-1.;
+    double Next=0., Impact=-1., ScanAt=0., StartleAt=0.;
+    int32 Hand=0;
 
     // Both rigs expose the same major joints but use different animation
     // skeletons. Work in component space and leave the original clip installed.
-    static void Pose(USkeletalMeshComponent* Mesh,EMove Move,FVector Push,double T)
+    static void Pose(USkeletalMeshComponent* Mesh,EMove Move,FVector Push,double T,
+                     const FSLContactPose* Take=nullptr,double Beat=.18,int32 Lead=1)
     {
         const auto* Asset=Mesh->GetSkeletalMeshAsset();
         if(!Asset) return;
@@ -84,6 +86,7 @@ struct FTownAction
         const FVector Front=Frame.InverseTransformVectorNoScale(Mesh->GetOwner()->GetActorForwardVector());
         const FVector Side=Up^Front;
         const FVector Away=Frame.InverseTransformVectorNoScale(Push);
+        auto WorldDir=[&](const FVector& Local){return Front*Local.X+Side*Local.Y+Up*Local.Z;};
         // Called on the game thread after animation evaluation. Edit only the
         // finalized pose, restoring ordinary double buffering before returning.
         Mesh->SetComponentSpaceTransformsDoubleBuffering(false);
@@ -115,6 +118,39 @@ struct FTownAction
             Turn(Joint(TEXT("neck_01")),FQuat(Up,.24*FMath::Sin(1.93*T))*FQuat(Side,.21),Lean);
             Aim(Joint(TEXT("upperarm_r")),Elbow,Front*.48+Side*.28-Up*.83,Reach);
             Aim(Elbow,Joint(TEXT("hand_r")),Front-Side*.35-Up*.12,Reach);
+        }else if(Move==EMove::Cover){
+            // Duck into one shoulder, raise a forearm and pull the collar in.
+            const double W=Ramp(.12,.84)*(1.-Ramp(3.38,4.39));
+            Turn(Joint(TEXT("spine_01")),FQuat(Side,.15)*FQuat(Front,.06),W);
+            Turn(Joint(TEXT("neck_01")),FQuat(Side,.17)*FQuat(Up,-.20),W);
+            const int32 R=Joint(TEXT("lowerarm_r")),L=Joint(TEXT("lowerarm_l"));
+            Aim(Joint(TEXT("upperarm_r")),R,Front*.72+Side*.54+Up*.52,W);
+            Aim(R,Joint(TEXT("hand_r")),-Side*.89+Up*.48-Front*.17,W);
+            Aim(Joint(TEXT("upperarm_l")),L,Front*.36-Side*.19-Up*.95,W);
+            Aim(L,Joint(TEXT("hand_l")),Up+Side*.51-Front*.13,W);
+        }else if(Move==EMove::Stock){
+            // Both hands move together as the shopkeeper straightens one row.
+            const double W=Ramp(0.,.72)*(1.-Ramp(3.49,4.40));
+            const double Reach=Ramp(.58,1.34)*(1.-Ramp(2.85,3.58));
+            const double Across=Ramp(1.35,2.59)-.5;
+            Turn(Joint(TEXT("spine_02")),FQuat(Side,.17)*FQuat(Up,.27*Across),W);
+            Turn(Joint(TEXT("neck_01")),FQuat(Side,.24),W);
+            for(int32 K=0;K<2;++K){
+                const double Sign=K?1.:-1.;
+                const int32 Elbow=Joint(K?TEXT("lowerarm_r"):TEXT("lowerarm_l"));
+                Aim(Joint(K?TEXT("upperarm_r"):TEXT("upperarm_l")),Elbow,
+                    Front*(.35+.6*Reach)+Side*(Sign*.25+Across*.32)-Up*(1.-.53*Reach),W);
+                Aim(Elbow,Joint(K?TEXT("hand_r"):TEXT("hand_l")),
+                    Front+Side*(Across*.25-Sign*.38)+Up*(.88-.74*Reach),W);
+            }
+        }else if(Move==EMove::Survey){
+            // A brief double take. This follows a disturbance without tracking
+            // any particular player once the observer has lost sight of it.
+            const double W=Ramp(.1,.69)*(1.-Ramp(3.71,4.37));
+            const double Sweep=.56*Ramp(.1,.94)-.96*Ramp(1.41,2.27)+.44*Ramp(2.86,3.68);
+            Turn(Joint(TEXT("spine_02")),FQuat(Up,.44*Sweep),W);
+            Turn(Joint(TEXT("neck_01")),FQuat(Up,Sweep)*FQuat(Side,.09*FMath::Sin(4.*T)),W);
+            Turn(Joint(TEXT("head")),FQuat(Up,.21*Sweep),W);
         }else if(Move==EMove::Shade){
             // A second visitor scans the pit from below the brow.
             const double W=Ramp(.23,1.07)*(1.-Ramp(3.32,4.34));
@@ -158,18 +194,55 @@ struct FTownAction
                 Aim(Joint(TEXT("upperarm_l")),Joint(TEXT("lowerarm_l")),Front*.6-Side*.4-Up*.5,W);
                 Aim(Joint(TEXT("lowerarm_l")),Joint(TEXT("hand_l")),Front+Up*(.35+.42*FMath::Sin(6.*T)),W);
             }
+        }else if(Move==EMove::Flinch){
+            const double Lift=Ramp(0.,.16)*(1.-Ramp(.43,.93));
+            const double Look=FMath::Clamp((Away|Side)*.71,-.65,.65);
+            Turn(Joint(TEXT("spine_01")),FQuat(Up,Look*.38)*FQuat(Side,-.16),Lift);
+            Turn(Joint(TEXT("neck_01")),FQuat(Up,Look)*FQuat(Side,.17),Lift);
+            for(int32 K=0;K<2;++K){
+                const double Sign=K?1.:-1.;
+                const int32 Elbow=Joint(K?TEXT("lowerarm_r"):TEXT("lowerarm_l"));
+                Aim(Joint(K?TEXT("upperarm_r"):TEXT("upperarm_l")),Elbow,Front*.59+Side*Sign*.6-Up*.65,Lift);
+                Aim(Elbow,Joint(K?TEXT("hand_r"):TEXT("hand_l")),Front*.21-Side*Sign*.32+Up,Lift);
+            }
         }else if(Move==EMove::Swing){
-            const double Guard=Ramp(0.,.10)*(1.-Ramp(.30,.56));
-            const double Reach=Ramp(.05,.19)*(1.-Ramp(.20,.43));
-            Turn(Joint(TEXT("spine_01")),FQuat(Up,-.41),Reach);
-            Turn(Joint(TEXT("spine_04")),FQuat(Side,.15),Reach);
-            Aim(Joint(TEXT("upperarm_r")),Joint(TEXT("lowerarm_r")),Front+Side*.16-Up*(1.-Reach),Guard);
-            Aim(Joint(TEXT("lowerarm_r")),Joint(TEXT("hand_r")),Front-Side*.22+Up*(1.2-Reach),Guard);
-            Aim(Joint(TEXT("upperarm_l")),Joint(TEXT("lowerarm_l")),Front*.46-Up,Guard);
-            Aim(Joint(TEXT("lowerarm_l")),Joint(TEXT("hand_l")),Front*.5+Up,Guard);
-            for(const TCHAR* Finger:{TEXT("index_01_r"),TEXT("middle_01_r"),TEXT("ring_01_r"),TEXT("pinky_01_r")}){
+            const double Guard=Ramp(0.,Beat*.59)*(1.-Ramp(Beat+.075,.58));
+            const double Reach=Ramp(Beat*.29,Beat)*(1.-Ramp(Beat+.022,Beat+.21));
+            const double Pull=Ramp(0.,Beat*.36)*(1.-Ramp(Beat*.36,Beat*.87));
+            const double Sign=Lead?1.:-1.;
+            const double Twist=Take?Take->Twist:Sign*(.15*Pull-.47*Reach);
+            Turn(Joint(TEXT("spine_01")),FQuat(Up,Twist*.71),Guard);
+            Turn(Joint(TEXT("spine_03")),FQuat(Up,Twist*.29)*FQuat(Side,Take?Take->Lean:.14*Reach),Guard);
+            Turn(Joint(TEXT("neck_01")),FQuat(Up,-Twist*.62),Guard);
+            // Only the two directions are retargeted. Feet and pelvis remain in
+            // the locomotion clip. Blend a small contact correction at full reach.
+            for(int32 K=0;K<2;++K){
+                const bool Right=K!=0,Active=K==Lead;
+                const int32 Arm=Joint(Right?TEXT("upperarm_r"):TEXT("upperarm_l"));
+                const int32 Elbow=Joint(Right?TEXT("lowerarm_r"):TEXT("lowerarm_l"));
+                const int32 Wrist=Joint(Right?TEXT("hand_r"):TEXT("hand_l"));
+                const FVector Outside=Side*(Right?1.:-1.);
+                const FVector Upper=Active?Front*(.35-.24*Pull)+Outside*.24-Up:Front*.46+Outside*.1-Up;
+                const FVector Lower=Active?Front*.57-Outside*.3+Up:Front*.42-Outside*.51+Up;
+                const double Lock=Active?Reach*(Take?.59:1.):0.;
+                Aim(Arm,Elbow,FMath::Lerp(Take?WorldDir(Take->Upper[K]):Upper,Front+Outside*.09-Up*.08,Lock),Guard);
+                Aim(Elbow,Wrist,FMath::Lerp(Take?WorldDir(Take->Lower[K]):Lower,Front-Outside*.27+Up*.13,Lock),Guard);
+            }
+            static const TCHAR* const Fingers[2][4]={
+                {TEXT("index_01_l"),TEXT("middle_01_l"),TEXT("ring_01_l"),TEXT("pinky_01_l")},
+                {TEXT("index_01_r"),TEXT("middle_01_r"),TEXT("ring_01_r"),TEXT("pinky_01_r")}};
+            for(const TCHAR* Finger:Fingers[Lead]){
                 const int32 J=Joint(Finger);
-                if(J>=0 && J<N) Turn(J,FQuat(P[J].GetRotation().GetAxisZ(),1.13),Guard);
+                if(J>=0 && J<N) Turn(J,FQuat(P[J].GetRotation().GetAxisZ(),Sign*1.13),Guard);
+            }
+            // Keep the source rig's IK goals on the hands for the MetaHuman pass.
+            for(int32 K=0;K<2;++K){
+                const int32 Target=Joint(K?TEXT("ik_hand_r"):TEXT("ik_hand_l"));
+                const int32 Wrist=Joint(K?TEXT("hand_r"):TEXT("hand_l"));
+                if(Target>=0 && Target<N && Wrist>=0 && Wrist<N){
+                    const FTransform Initial=P[Target];
+                    P[Target].Blend(Initial,P[Wrist],Guard);
+                }
             }
         }else{
             const bool Falling=Move==EMove::Down;
@@ -178,13 +251,23 @@ struct FTownAction
             const double Rise=Falling?Ramp(3.82,4.45)*(1.-Ramp(4.50,5.30)):0.;
             Turn(Joint(TEXT("spine_01")),FQuat(Up^Away,.47),Brace);
             Turn(Joint(TEXT("neck_01")),FQuat(Up^Away,.28),Brace);
+            const double Recoil=Take?Ramp(0.,.095)*(1.-Ramp(Falling?.17:.31,Falling?.4:.60)):0.;
+            if(Take){
+                Turn(Joint(TEXT("spine_02")),FQuat(Up,Take->Twist*.46),Recoil);
+                Turn(Joint(TEXT("spine_03")),FQuat(Up^Away,FMath::Abs(Take->Lean)*.37),Recoil);
+            }
             Turn(Joint(TEXT("spine_04")),FQuat(Side,.55),Rise);
             const double Weight=FMath::Max3(Brace,Down,Rise);
             for(int K=0;K<2;++K){
                 const double S=K?1.:-1.;
                 const int32 Elbow=Joint(K?TEXT("lowerarm_r"):TEXT("lowerarm_l"));
-                Aim(Joint(K?TEXT("upperarm_r"):TEXT("upperarm_l")),Elbow,Front*.4+Side*S*.54-Up,Weight);
-                Aim(Elbow,Joint(K?TEXT("hand_r"):TEXT("hand_l")),Front*.66-Side*S*.21+Up*(.92-Down*1.3),Weight);
+                FVector Upper=Front*.4+Side*S*.54-Up,Lower=Front*.66-Side*S*.21+Up*(.92-Down*1.3);
+                if(Take){
+                    Upper=FMath::Lerp(Upper,WorldDir(Take->Upper[K]),Recoil*.81);
+                    Lower=FMath::Lerp(Lower,WorldDir(Take->Lower[K]),Recoil*.83);
+                }
+                Aim(Joint(K?TEXT("upperarm_r"):TEXT("upperarm_l")),Elbow,Upper,Weight);
+                Aim(Elbow,Joint(K?TEXT("hand_r"):TEXT("hand_l")),Lower,Weight);
                 if(Falling){
                     const int32 Knee=Joint(K?TEXT("calf_r"):TEXT("calf_l"));
                     Aim(Joint(K?TEXT("thigh_r"):TEXT("thigh_l")),Knee,-Away*(.44+S*.18)-Up,Weight);
@@ -201,7 +284,8 @@ struct FTownAction
         Mesh->SetComponentSpaceTransformsDoubleBuffering(true);
     }
 
-    void Start(USkeletalMeshComponent* Mesh,EMove Move,FVector Push,double Now)
+    void Start(USkeletalMeshComponent* Mesh,EMove Move,FVector Push,double Now,
+               ASLRunner* Source=nullptr,int32 Lead=1,double Beat=.18)
     {
         if(!Mesh || !Mesh->GetSkeletalMeshAsset()) return;
         const bool Swing=Move==EMove::Swing;
@@ -209,11 +293,23 @@ struct FTownAction
             Mesh->GetOwner()->Tags.AddUnique(FTownClock::Tag());
             if(auto* Clip=Mesh->GetSingleNodeInstance()) Clip->SetPlaying(false);
         }
-        const auto Call=FOnBoneTransformsFinalizedMultiCast::FDelegate::CreateWeakLambda(Mesh,[Mesh,Move,Push,Now](){
-            if(Mesh->GetOwner() && Mesh->GetWorld()) Pose(Mesh,Move,Push,Mesh->GetWorld()->GetTimeSeconds()-Now);
+        TWeakObjectPtr<ASLRunner> Driver=Source;
+        int32 TakeId=Swing?Lead:(Move==EMove::Stagger || Move==EMove::Down?2:INDEX_NONE);
+        // Pin the take for this action. A late async completion cannot switch
+        // from the fallback pose half way through a swing.
+        FSLContactPose Probe;
+        if(!Source || TakeId<0 || !Source->ContactPose(TakeId,0.,Lead,Probe))TakeId=INDEX_NONE;
+        const auto Call=FOnBoneTransformsFinalizedMultiCast::FDelegate::CreateWeakLambda(Mesh,[Mesh,Move,Push,Now,Driver,TakeId,Lead,Beat](){
+            if(!Mesh->GetOwner() || !Mesh->GetWorld())return;
+            const double T=Mesh->GetWorld()->GetTimeSeconds()-Now;
+            const double Offset=Move==EMove::Swing?FMath::Clamp(T-Beat,-.21,.22):T-.13;
+            FSLContactPose Sample;
+            const auto* Pawn=Driver.Get();
+            const bool Sampled=TakeId>=0 && Pawn && Pawn->ContactPose(TakeId,Offset,Lead,Sample);
+            Pose(Mesh,Move,Push,T,Sampled?&Sample:nullptr,Beat,Lead);
         });
         Layers.Add({Mesh,Mesh->GetOwner(),Mesh->RegisterOnBoneTransformsFinalizedDelegate(Call),Move,
-                    Now+(Swing?.56:Move==EMove::Stagger?.62:5.3)});
+                    Now+(Swing?.58:Move==EMove::Stagger?.62:Move==EMove::Flinch?.94:5.3)});
     }
 
     void Update(ASLFieldState* Field,FResidentMotion& Crowd,double Now)
@@ -238,17 +334,35 @@ struct FTownAction
         auto* Player=PC?Cast<ASLRunner>(PC->GetPawn()):nullptr;
         if(!Player || Field->Phase!=ESLRound::Explore || Player->bPhone || Player->bMap ||
            Player->bJoinAddress || Player->bSeated || Player->bInRiver || Player->bIsCrouched ||
-           Player->Pocket.bOut || !Player->GetCharacterMovement()->IsMovingOnGround() ||
+           Player->Pocket.bOut || Player->ActorHasTag(FName(TEXT("SLMounted"))) || !Player->GetCharacterMovement()->IsMovingOnGround() ||
            Player->GetVelocity().Size2D()>310. || Player->IsHidden()){
             Impact=-1.; return;
         }
-        if(Now>=Next && PC->WasInputKeyJustPressed(EKeys::LeftMouseButton)){
-            Start(Player->GetMesh(),EMove::Swing,FVector::ZeroVector,Now);
-            Attacker=Player; Impact=Now+.18; Next=Now+.68;
+        const bool Pressed=PC->WasInputKeyJustPressed(EKeys::LeftMouseButton);
+        if(!Player->ContactRequested()){
+            bool Near=Pressed;
+            if(!Near && Now>=ScanAt){
+                ScanAt=Now+.22;
+                for(const auto& Walker:Crowd.Pedestrians){
+                    AActor* Neighbour=Walker.Get();
+                    if(Neighbour && !Neighbour->IsHidden() &&
+                       FVector::DistSquared(Neighbour->GetActorLocation(),Player->GetActorLocation())<335.*335.){
+                        Near=true;break;
+                    }
+                }
+            }
+            if(Near)Player->RequestContactClips();
         }
-        if(Impact<0. || Now<Impact) return;
+        if(Now>=Next && Pressed){
+            Hand=Now>Next+.86?1:1-Hand;
+            const double Beat=Hand?.213:.171;
+            Start(Player->GetMesh(),EMove::Swing,FVector::ZeroVector,Now,Player,Hand,Beat);
+            Attacker=Player; Impact=Now+Beat; Next=Now+(Hand?.743:.68);
+        }
+        if(Impact<0. || Now<Impact)return;
+        const double Late=Now-Impact;
         Impact=-1.;
-        if(Attacker.Get()!=Player) return;
+        if(Attacker.Get()!=Player || Late>.21)return;
 
         const FVector From=Player->GetActorLocation(),Chest=From+FVector(0,0,33);
         const FVector Facing=Player->GetActorForwardVector().GetSafeNormal2D();
@@ -262,7 +376,8 @@ struct FTownAction
             if(!Person || Person->IsHidden() || Person->ActorHasTag(FTownClock::Tag())) continue;
             const FVector Offset=Person->GetActorLocation()-From;
             const double Range=Offset.Size2D();
-            if(Range>=Closest || (Offset|Facing)<.70*Range) continue;
+            const double Cross=Facing.X*Offset.Y-Facing.Y*Offset.X;
+            if(Range>=Closest || (Offset|Facing)<.70*Range || FMath::Abs(Cross)>48.)continue;
             TInlineComponentArray<USkeletalMeshComponent*> Parts(Person);
             for(auto* M:Parts){
                 if(!M->GetSkeletalMeshAsset() || !M->GetName().StartsWith(TEXT("VisualMesh"))) continue;
@@ -295,7 +410,34 @@ struct FTownAction
         for(auto It=Recent.CreateIterator();It;++It)
             if(!It.Key().IsValid() || It.Value()<=Now) It.RemoveCurrent();
         Recent.Add(Person,Down?0.:Now+2.6);
-        Start(Body,Down?EMove::Down:EMove::Stagger,Direction,Now);
+        Start(Body,Down?EMove::Down:EMove::Stagger,Direction,Now,Player);
+        Player->PlayContactSound(Centre+FVector(0,0,38),Down?2:Hand);
+
+        // One nearby onlooker at most. Do not interrupt another person's route
+        // through a wall or give passers-by knowledge of a hidden encounter.
+        if(Now<StartleAt)return;
+        USkeletalMeshComponent* WitnessBody=nullptr;
+        FVector Toward=FVector::ZeroVector;
+        double Limit=472.;
+        for(const auto& Candidate:Crowd.Pedestrians){
+            auto* Other=Candidate.Get();
+            if(!Other || Other==Person || Other->IsHidden() || Other->ActorHasTag(FTownClock::Tag()))continue;
+            const FVector Look=Centre-Other->GetActorLocation();
+            const double Range=Look.Size2D();
+            if(Range<165. || Range>=Limit || (Look|Other->GetActorForwardVector())<.24*Range)continue;
+            TInlineComponentArray<USkeletalMeshComponent*> Parts(Other);
+            for(auto* Part:Parts){
+                if(!Part->GetSkeletalMeshAsset() || !Part->GetName().StartsWith(TEXT("VisualMesh")))continue;
+                const FVector Eyes=Part->GetComponentLocation()+FVector(0,0,154);
+                const FVector Target=Centre+FVector(0,0,43);
+                if(FMath::Abs(Eyes.Z-Target.Z)>102. || W->LineTraceTestByChannel(Eyes,Target,ECC_Visibility,Trace))continue;
+                WitnessBody=Part;Toward=Look.GetSafeNormal2D();Limit=Range;break;
+            }
+        }
+        if(WitnessBody){
+            Start(WitnessBody,EMove::Flinch,Toward,Now);
+            StartleAt=Now+3.2;
+        }
     }
 };
 
@@ -312,6 +454,56 @@ struct FTownLife
         double YawA, YawB, WaitA, WaitB, Speed, Offset;
         ECue Cue;
     };
+    // A route outlives its current visual actor. Six visits share one closed,
+    // deterministic timetable. The last leg returns to the first visit exactly.
+    enum class EDuty : uint8 { Regular, Stock, Depot, Museum };
+    struct FVisit
+    {
+        double Begin=0., Fraction=0., Stop=0., Duration=0., Speed=0., Delay=0.;
+        int32 Choice=0;
+    };
+    struct FRoutine
+    {
+        static constexpr int32 Visits=6;
+        FVisit Day[Visits];
+        double Period=0.,Paused=0.,Welcome=-100.,AlertUntil=-100.,Voice=0.;
+        int32 Preferred=INDEX_NONE;
+        EDuty Duty=EDuty::Regular;
+        bool Outdoors=false;
+        void SetUp(const FRoute& R,const TCHAR* Name){
+            // Do not consume the placement stream when adding pauses. Duplicate
+            // stop jobs (northbound/southbound) have independent seed positions.
+            uint32 Seed=2166136261u;
+            for(const TCHAR* C=Name;*C;++C) Seed=(Seed^uint32(*C))*16777619u;
+            Seed^=uint32(FMath::RoundToInt32(R.A.X))^(uint32(FMath::RoundToInt32(R.A.Y))<<9);
+            FRandomStream Timing(int32(Seed & 0x7fffffffu));
+            Voice=Timing.FRand();
+            if(R.A.Equals(R.B,1.))return;
+            const double Run=FVector::Dist2D(R.A,R.B);
+            const double Trim=FMath::Min(.095,42./FMath::Max(1.,Run));
+            for(int J=0;J<Visits;++J){
+                auto& Visit=Day[J];
+                // First visit reaches each authored mark. Later stops can occur
+                // just short of it, always on the original surveyed segment.
+                const double Short=J<2?0.:Trim*Timing.FRand();
+                Visit.Fraction=(J&1)?1.-Short:Short;
+                const double Rest=(J&1)?R.WaitB:R.WaitA;
+                Visit.Stop=Rest*(.88+.27*Timing.FRand());
+                if(R.Cue==ECue::Rehearsal || R.Cue==ECue::CheckIn) Visit.Stop=FMath::Max(Rest,Visit.Stop);
+                Visit.Speed=R.Speed*(.92+.15*Timing.FRand());
+                Visit.Choice=Timing.RandRange(0,4);
+                Visit.Delay=FMath::Clamp(Visit.Stop-5.05,.63,1.04+Timing.FRand()*2.42);
+            }
+            for(int J=0;J<Visits;++J){
+                auto& Visit=Day[J];
+                const double Length=Run*FMath::Abs(Visit.Fraction-Day[(J+1)%Visits].Fraction);
+                Visit.Duration=Length/Visit.Speed+FMath::Min(.42,Length/Visit.Speed);
+                Visit.Begin=Period;
+                Period+=Visit.Stop+Visit.Duration;
+            }
+        }
+    };
+    TArray<FRoutine> Diary;
     struct FSlot
     {
         TWeakObjectPtr<AActor> Owner, Person;
@@ -320,13 +512,13 @@ struct FTownLife
         FTownClock Clock;
         int32 Route=INDEX_NONE, Buddy=INDEX_NONE, Attempts=0;
         double Created=0., ProbeAt=0., RetryAt=0., Height=90., Last=-1., TraceAt=-1., Floor=0.;
-        double Welcome=-100., GlanceUntil=-1., GlanceYaw=0.;
+        double AmbientStart=-100., GlanceUntil=-1., GlanceYaw=0.;
         bool Grounded=false;
         FDelegateHandle Ambient;
         void StopAmbient(){
             if(!Ambient.IsValid()) return;
             if(auto* M=Body.Get()) M->UnregisterOnBoneTransformsFinalizedDelegate(Ambient);
-            Ambient.Reset();
+            Ambient.Reset(); AmbientStart=-100.;
         }
         void Park()
         {
@@ -367,6 +559,7 @@ struct FTownLife
                      double WaitA,double WaitB,ECue Cue=ECue::Quiet){
             Routes.Add(FRoute{FName(Name),A,B,YawA,YawB,WaitA+Rng.FRand()*3.,WaitB+Rng.FRand()*4.,
                 97.+Rng.FRand()*33.,Rng.FRand()*89.,Cue});
+            Diary.AddDefaulted_GetRef().SetUp(Routes.Last(),Name);
         };
         auto Pair=[&](const TCHAR* First,const TCHAR* Second,FVector A,FVector B){
             const double Clock=Rng.FRand()*27.,Yaw=(B-A).Rotation().Yaw;
@@ -383,6 +576,7 @@ struct FTownLife
         // Western lane: the lunch/evening cases and the poster beside Roessli.
         const double Board=Rng.FRandRange(-29.f,29.f);
         Job(TEXT("SL.MenuReader"),Hall(-1918,-477+Board),Hall(-1902,1153-Board),H+180,H+180,15,12,ECue::Browse);
+        Diary.Last().Outdoors=true;
         const double Court=Rng.FRandRange(-38.f,38.f);
         Job(TEXT("SL.TableService"),Hall(-2100+Court,-1380),Hall(-2100+Court,-2913),H,H,3,4);
         Pair(TEXT("SL.TojoGuest"),TEXT("SL.TojoHost"),Hall(-2210,-3270+Court),Hall(-2062,-3300+Court));
@@ -396,8 +590,11 @@ struct FTownLife
         // Church bench, taxi shelter and departure board. Keep the crossing clear.
         const double C=Nave.Rotation().Yaw;
         Job(TEXT("SL.BenchVisitor"),Church(3460,285,4212),Church(2945,240,4203),C+87,C-133,8,14);
+        Diary.Last().Outdoors=true;
         Job(TEXT("SL.ChurchVisitor"),Church(560,245,4165),Church(1500,237,4181),C+82,C-49,7,6);
+        Diary.Last().Outdoors=true;
         Job(TEXT("SL.TaxiQueue"),Station(1520,3565,4137),Station(1915,3680,4141),77,-78,17,6,ECue::Hail);
+        Diary.Last().Outdoors=true;
         Job(TEXT("SL.Departures"),Station(1070,9640,4226),Station(1760,9593,4226),-32.59,177.32,7,12,ECue::CheckTime);
         Pair(TEXT("SL.MeetGuide"),TEXT("SL.MeetGuest"),Station(2500,6020,4175),Station(2600,6130,4175));
 
@@ -426,6 +623,7 @@ struct FTownLife
         Job(TEXT("SL.DoorVisitor"),Home(1085,613),Home(1085,101,1948),-24,155,4,7);
         Pair(TEXT("SL.Neighbour"),TEXT("SL.NeighbourGuest"),Home(290+Neighbour,642),Home(458+Neighbour,671));
         Job(TEXT("SL.Errands"),Home(1252,705),Home(1600,703),149,-21,5,11);
+        Diary.Last().Outdoors=true;
         auto Shop=[&](double X,double D,double Z){
             return Place({-120759,65414,0},{239,1957,0},X,D,Z);
         };
@@ -443,20 +641,29 @@ struct FTownLife
             };
             const double Angle=T.Rotation().Yaw;
             Job(TEXT("SL.TicketBuyer"),Stop(244,-436),Stop(633,-489),Angle+94,Angle-90,13,10);
+            Diary.Last().Outdoors=true;
             Job(TEXT("SL.Timetable"),Stop(-52,-458),Stop(-345,-516),Angle+87,Angle-90,7,6);
+            Diary.Last().Outdoors=true;
         }
 
         // Restrict each visitor to a single level, including the two separate stair landings.
         Job(TEXT("SL.RimWatch"),{59097,-17955,2029},{59710,-17990,2028},47.23,62.52,10,21,ECue::Watch);
+        Diary.Last().Outdoors=true;
         Job(TEXT("SL.PitLookout"),{60110,-18004,2031},{60821,-17664,2033},75.06,102.54,14,17,ECue::Shade);
+        Diary.Last().Outdoors=true;
         Job(TEXT("SL.ArchWatch"),{54944,-19443,910},{55572,-19423,910},88,97,14,11);
+        Diary.Last().Outdoors=true;
         Job(TEXT("SL.RiverWatch"),{54031,-16707,-8},{54320,-16705,-8},70,109,6,15);
+        Diary.Last().Outdoors=true;
         Job(TEXT("SL.BearTrail"),{54424,-12730,-8},{54495,-11355,-8},18,125,8,6);
+        Diary.Last().Outdoors=true;
         // The pickup bay is south-east of the concrete bowl. Keep the service lane
         // behind the parked vehicles clear of the through route to the hall.
         if(W->GetNetMode()==NM_Standalone){
             Job(TEXT("SL.LoadCrew"),Hall(-2380,5445),Hall(-2376,4757),H+177,H+221,14,9);
+            Diary.Last().Outdoors=true;
             Job(TEXT("SL.EventDriver"),Hall(-2305,6750),Hall(-2220,6095),H+181,H+241,12,17);
+            Diary.Last().Outdoors=true;
         }
         // Service aisles use the constructed floors. Reuse the same actor pool
         // and the existing sightline check rather than spawning permanent staff.
@@ -464,13 +671,29 @@ struct FTownLife
         Job(TEXT("SL.Vinoteca"),{-34430.34,-24513.68,3924.3},{-34266.92,-25266.14,3924.3},12.25,12.25,8,13,ECue::Service);
         Job(TEXT("SL.AarbergerService"),{-70674.45,-37786.32,4000},{-70619.29,-37956.61,4000},17.946,-72.054,13,10,ECue::Service);
         Job(TEXT("SL.MatteGrocer"),{40634,-10894,-22.8},{40826,-10750,-22.8},-53.13,-53.13,11,8,ECue::Browse);
+        Diary.Last().Duty=EDuty::Stock;
+        // Depot windows and museum wayfinding. Both visitor routes stay
+        // on the measured outside aprons, with a clear public door axis.
+        Job(TEXT("SL.DepotGuest"),{-143745,124199,4190.87},{-143391,123847,4199},135.19,-109.,14,8,ECue::Browse);
+        Diary.Last().Duty=EDuty::Depot;Diary.Last().Outdoors=true;
+        Job(TEXT("SL.MuseumGuide"),{-142761,125171,4192.85},{-142466,124901,4191.51},138.,-3.,12,8,ECue::CheckTime);
+        Diary.Last().Duty=EDuty::Museum;Diary.Last().Outdoors=true;
+        // Follow the clear service aisle, behind the chair and outside the visitor loop.
+        Job(TEXT("SL.Archivist"),{-143308.30,125663.71,4204},{-143829.07,126180.97,4204},-44.81,-134.81,16,12,ECue::Browse);
+        Job(TEXT("SL.BelpPassage"),{-142946,19694,2609},{-142404,19994,2641},29.,-151.,6,8,ECue::CheckTime);
+        Diary.Last().Outdoors=true;
         // Use the same twelve nearby actors. Every walk stays on its own pavement.
         Job(TEXT("SL.WabernReader"),{-15701,199726,5365.46},{-15900,199592,5365.98},137.6,109.9,12,9,ECue::Browse);
+        Diary.Last().Outdoors=true;
         Job(TEXT("SL.ChoirArrival"),{-43883,-28348,3953},{-44347,-25922,4031},8,-21,8,13,ECue::CheckTime);
+        Diary.Last().Outdoors=true;
         Job(TEXT("SL.CampusReader"),{-106179,-39900,6093},{-104302,-40471,6089},-106,74,11,14,ECue::CheckTime);
+        Diary.Last().Outdoors=true;
         Pair(TEXT("SL.Scholar"),TEXT("SL.Tutor"),{-105380,-39300,6070},{-105236,-39340,6070});
         Job(TEXT("SL.OldTownView"),{60740,-2600,3216.5},{60328,-950,3343.93},-168,178,18,11);
+        Diary.Last().Outdoors=true;
         Job(TEXT("SL.SkateVisitor"),{-33495,122311,1577},{-34182,122847,1544},43,59,6,12,ECue::CheckTime);
+        Diary.Last().Outdoors=true;
         Pair(TEXT("SL.SwimCoach"),TEXT("SL.SwimClub"),{-34915,123271,1490},{-35038,123392,1476});
         // Keep adjacent speakers distinct.
         for(int32 I=0;I<7;++I) Swap(Style[I],Style[Rng.RandRange(I,6)]);
@@ -534,18 +757,28 @@ struct FTownLife
         for(const FGroup& G:Groups){
             if(!Wanted[G.First] || Current[G.First]!=INDEX_NONE) continue;
             for(int32 J=G.First;J<G.First+G.Count;++J){
+                FRoutine& Routine=Diary[J];
+                // Favour the same visual actor, then the same outfit. Keep
+                // conversation partners distinct whenever the pool permits.
+                int32 SlotId=INDEX_NONE,Best=-1;
+                const int32 Partner=J>G.First?Current[G.First]:INDEX_NONE;
                 for(int32 I=0;I<Capacity;++I){
-                    FSlot& S=Slots[I];
-                    if(S.Route!=INDEX_NONE) continue;
-                    Current[J]=I;
-                    S.Route=J; S.Clock=FTownClock(); S.Welcome=-100.; S.GlanceUntil=-1.;
-                    S.Grounded=false; S.TraceAt=-1.;
-                    break;
+                    if(Slots[I].Route!=INDEX_NONE)continue;
+                    const int32 Own=Routine.Preferred;
+                    const int32 Score=(Partner==INDEX_NONE || Style[Partner]!=Style[I]?4:0)
+                        +(I==Own?2:Own!=INDEX_NONE && Style[I]==Style[Own]?1:0);
+                    if(Score>Best){SlotId=I;Best=Score;}
                 }
+                if(SlotId==INDEX_NONE)continue;
+                if(Routine.Preferred==INDEX_NONE)Routine.Preferred=SlotId;
+                FSlot& S=Slots[SlotId];
+                Current[J]=SlotId;
+                S.Route=J; S.Clock=FTownClock(); S.Clock.Paused=Routine.Paused;
+                S.GlanceUntil=-1.; S.Grounded=false; S.TraceAt=-1.;
             }
             if(G.Count==2){
                 const int32 A=Current[G.First], B=Current[G.First+1];
-                Slots[A].Buddy=B; Slots[B].Buddy=A;
+                if(A!=INDEX_NONE && B!=INDEX_NONE){Slots[A].Buddy=B;Slots[B].Buddy=A;}
             }
         }
     }
@@ -576,7 +809,8 @@ struct FTownLife
             const FTransform Site(FRotator::ZeroRotator,Routes[S.Route].A+FVector(0,0,90));
             if(AActor* A=MakeResident(Field,Class.Get(),Choice,Site,Holder,*Clips)){
                 S.Owner=Holder; S.Person=A; S.Created=Now; S.ProbeAt=Now+.32;
-                S.Clock=FTownClock(); S.Playing.Reset(); S.Last=-1.; S.TraceAt=-1.; S.Grounded=false;
+                S.Clock=FTownClock(); S.Clock.Paused=Diary[S.Route].Paused;
+                S.Playing.Reset(); S.Last=-1.; S.TraceAt=-1.; S.Grounded=false;
             }
             return nullptr;
         }
@@ -623,6 +857,8 @@ struct FTownLife
                    Camera?Camera->GetCameraRotation().Vector():FVector::ZeroVector);
         }
         if(!Active) return;
+        const double ServerSeconds=Field->GetServerWorldTimeSeconds();
+        const bool Dusk=Field->ActorHasTag(TEXT("SL_Dusk"));
         for(int32 Id=0;Id<Capacity;++Id){
             FSlot& S=Slots[Id];
             if(S.Route==INDEX_NONE) continue;
@@ -630,51 +866,93 @@ struct FTownLife
             AActor* A=S.Person.Get();
             if(!Body || !A || S.Clock.Held(A,Now)){ S.StopAmbient(); continue; }
             const FRoute& R=Routes[S.Route];
+            FRoutine& Routine=Diary[S.Route];
+            if(S.Clock.Paused>Routine.Paused+.025){
+                Routine.Paused=S.Clock.Paused;
+                Routine.AlertUntil=Now+25.;
+            }
             const double Clock=Now-S.Clock.Paused+R.Offset;
             FVector Feet=R.A;
-            double Yaw=R.YawA,Rate=0.,Cue=-1.,Rest=0.;
+            double Yaw=R.YawA,Rate=0.,Cue=-1.,Rest=0.,Pace=R.Speed;
             if(R.Cue==ECue::Greeting || R.Cue==ECue::Reply){
-                const double Beat=FMath::Fmod(Now+R.Offset,27.);
-                Cue=Beat-(R.Cue==ECue::Reply?13.:0.);
-                Yaw+=4.*FMath::Sin(Clock*.66+Id);
-            }else if(R.A.Equals(R.B,1.)){
+                // Four exchanges use the same reference clock on both sides of
+                // the conversation. A longer listening pause follows a short one.
+                const double Beat=FMath::Fmod(Now+R.Offset,57.);
+                const bool Answer=R.Cue==ECue::Reply;
+                Cue=Beat-(Answer?(Beat>=28.?41.5:12.5):(Beat>=28.?28.:0.));
+                Yaw+=4.*FMath::Sin(Clock*.66+Routine.Voice*6.28);
+            }else if(R.A.Equals(R.B,1.) || Routine.Period<=0.){
                 Rest=30.;
             }else{
-                // Analytical acceleration and braking. The clip rate follows the derivative
-                // of travel, including after a long absence from the area.
-                constexpr double Ramp=.42;
-                const double Length=FVector::Dist2D(R.A,R.B),Leg=Length/R.Speed+Ramp;
-                const double Phase=FMath::Fmod(Clock,2.*Leg+R.WaitA+R.WaitB);
-                const bool Back=Phase>=Leg+R.WaitA;
-                const double T=Back?Phase-Leg-R.WaitA:Phase;
-                const double Hold=Back?R.WaitB:R.WaitA;
-                const FVector From=Back?R.B:R.A,To=Back?R.A:R.B;
-                Feet=From; Yaw=Back?R.YawB:R.YawA;
+                // Resolve even a long absence with at most six comparisons.
+                const double Phase=FMath::Fmod(Clock,Routine.Period);
+                int32 Part=0;
+                while(Part+1<FRoutine::Visits && Routine.Day[Part+1].Begin<=Phase)++Part;
+                const auto& Visit=Routine.Day[Part];
+                const auto& Destination=Routine.Day[(Part+1)%FRoutine::Visits];
+                const bool Back=(Part&1)!=0;
+                const double T=Phase-Visit.Begin,Hold=Visit.Stop,Leg=Visit.Duration;
+                const FVector From=FMath::Lerp(R.A,R.B,Visit.Fraction);
+                const FVector To=FMath::Lerp(R.A,R.B,Destination.Fraction);
+                Feet=From;Yaw=Back?R.YawB:R.YawA;Pace=Visit.Speed;
                 Rest=Hold-T;
-                if(R.Cue==ECue::Watch || R.Cue==ECue::Monitor || R.Cue==ECue::CheckTime || R.Cue==ECue::Hail ||
-                   R.Cue==ECue::Browse || R.Cue==ECue::Shade){
-                    if(T<1. || T>=5.45 || (Back && R.Cue==ECue::Hail)) S.StopAmbient();
-                    else if(S.Grounded && !S.Ambient.IsValid()){
-                        using Motion=FTownAction::EMove;
-                        // Use arrival time so a slow frame cannot change the choice mid-gesture.
-                        const bool Alternate=Back && FMath::Fmod(Clock-T,67.)<29.;
-                        auto Kind=Motion::Monitor;
-                        if(R.Cue==ECue::CheckTime) Kind=Motion::CheckTime;
-                        else if(R.Cue==ECue::Hail) Kind=Motion::Hail;
-                        else if(R.Cue==ECue::Watch) Kind=Motion::Watch;
-                        else if(R.Cue==ECue::Shade) Kind=Alternate?Motion::Watch:Motion::Shade;
-                        else if(R.Cue==ECue::Browse) Kind=Alternate?Motion::CheckTime:Motion::Browse;
-                        const auto Call=FOnBoneTransformsFinalizedMultiCast::FDelegate::CreateWeakLambda(Body,[Body,Kind,Start=Now-T+1.](){
-                            auto* Owner=Body->GetOwner();
-                            if(!Owner || Owner->IsHidden() || !Body->GetWorld() || Owner->ActorHasTag(FTownClock::Tag())) return;
-                            const double Time=Body->GetWorld()->GetTimeSeconds()-Start;
-                            if(Time<4.45) FTownAction::Pose(Body,Kind,FVector(60539,-16396,1706)-Owner->GetActorLocation(),Time);
-                        });
-                        S.Ambient=Body->RegisterOnBoneTransformsFinalizedDelegate(Call);
+                const double EventTime=T-Visit.Delay;
+                if(Hold-Visit.Delay>=5. && EventTime>=0. && EventTime<4.45 &&
+                   S.Grounded && R.Cue!=ECue::Rehearsal && R.Cue!=ECue::CheckIn && R.Cue!=ECue::Service){
+                    using Motion=FTownAction::EMove;
+                    // Choices are tied to this stop, never to a frame or pool slot.
+                    const int32 Choice=(Visit.Choice+FMath::FloorToInt32(Clock/Routine.Period))%5;
+                    const double Entry=Now-EventTime;
+                    if(FMath::Abs(S.AmbientStart-Entry)>.04)S.StopAmbient();
+                    if(!S.Ambient.IsValid()){
+                        Motion Kind=Motion::Survey;
+                        bool DoGesture=true;
+                        FVector AimAt=Feet+FRotator(0,Yaw,0).Vector()*430.+FVector(0,0,124);
+                        if(Routine.Duty==EDuty::Stock){
+                            Kind=Back?Motion::Stock:Motion::Browse;
+                        }else if(Routine.Duty==EDuty::Depot){
+                            Kind=Back?(Choice<2?Motion::Survey:Motion::CheckTime):Motion::Browse;
+                        }else if(Routine.Duty==EDuty::Museum){
+                            Kind=Back?Motion::Watch:(Choice==2?Motion::Survey:Motion::CheckTime);
+                        }else if(R.Cue==ECue::Hail){
+                            Kind=Back?Motion::CheckTime:Motion::Hail;
+                        }else if(R.Cue==ECue::Watch || R.Cue==ECue::Shade){
+                            AimAt=FVector(60539,-16396,1706);
+                            Kind=R.Cue==ECue::Watch || Choice<2 || Dusk?Motion::Watch:Motion::Shade;
+                        }else if(R.Cue==ECue::Monitor)Kind=Choice==4?Motion::CheckTime:Motion::Monitor;
+                        else if(R.Cue==ECue::Browse)Kind=Back && Choice<2?Motion::CheckTime:Motion::Browse;
+                        else if(R.Cue==ECue::CheckTime)Kind=Choice<2?Motion::Survey:Motion::CheckTime;
+                        else DoGesture=Choice==1;
+                        if(Routine.Outdoors){
+                            // Same seven-minute sample and offset as SLWeather. Only
+                            // the shower merits cover, not the later wet pavement.
+                            const double Seconds=FMath::Max(0.,ServerSeconds-EventTime);
+                            const auto Light=SLWeather::AtPhase(float(FMath::Fmod(Seconds+232.,420.)));
+                            if(Light.SkyScale<.866f && Choice!=0){
+                                Kind=Motion::Cover;DoGesture=true;
+                            }else if(!Dusk && Light.SunLux>23700.f && Choice==3 &&
+                                     (R.Cue==ECue::Quiet || R.Cue==ECue::Shade)){
+                                Kind=Motion::Shade;DoGesture=true;
+                            }else if(Kind==Motion::Shade && Light.SunLux<16000.f)Kind=Motion::Watch;
+                        }
+                        if(Routine.AlertUntil>Entry){
+                            Kind=Motion::Survey;DoGesture=true;
+                        }
+                        if(DoGesture){
+                            S.AmbientStart=Entry;
+                            const auto Call=FOnBoneTransformsFinalizedMultiCast::FDelegate::CreateWeakLambda(Body,[Body,Kind,AimAt,Entry](){
+                                auto* Owner=Body->GetOwner();
+                                if(!Owner || Owner->IsHidden() || !Body->GetWorld() || Owner->ActorHasTag(FTownClock::Tag()))return;
+                                const double Time=Body->GetWorld()->GetTimeSeconds()-Entry;
+                                if(Time>=0. && Time<4.45)FTownAction::Pose(Body,Kind,AimAt-Owner->GetActorLocation(),Time);
+                            });
+                            S.Ambient=Body->RegisterOnBoneTransformsFinalizedDelegate(Call);
+                        }
                     }
-                }
+                }else S.StopAmbient();
                 if(T>=Hold-.48) Yaw=(To-From).Rotation().Yaw;
                 if(T>=Hold){
+                    const double Ramp=FMath::Min(.42,Leg*.5);
                     const double U=T-Hold,Left=Leg-U;
                     Rate=FMath::Clamp(FMath::Min(U,Left)/Ramp,0.,1.);
                     const double D=U<Ramp?.5*U*U/Ramp:Left<Ramp?Leg-Ramp-.5*Left*Left/Ramp:U-.5*Ramp;
@@ -717,7 +995,7 @@ struct FTownLife
                            FMath::Abs(Angle)<73. && !W->LineTraceTestByChannel(Feet+FVector(0,0,157),
                                Guest->GetActorLocation()+FVector(0,0,60),ECC_Visibility,Params)){
                             S.GlanceYaw=Yaw+Angle; S.GlanceUntil=Now+.55;
-                            if(Rest>7.6 && Now-S.Welcome>22.) S.Welcome=Now;
+                            if(Rest>7.6 && Now-Routine.Welcome>22.) Routine.Welcome=Now;
                         }
                     }
                 }
@@ -728,7 +1006,7 @@ struct FTownLife
             }
             if(R.Cue==ECue::Service && Rest>.5){
                 if(Now<S.GlanceUntil) Yaw=S.GlanceYaw;
-                if(Now-S.Welcome<7.) Cue=Now-S.Welcome;
+                if(Now-Routine.Welcome<7.) Cue=Now-Routine.Welcome;
             }
             if(A->IsHidden()){
                 TInlineComponentArray<USkeletalMeshComponent*> Parts(A);
@@ -743,12 +1021,12 @@ struct FTownLife
                 Body->PlayAnimation(Clip,!Gesture); S.Playing=Clip;
                 if(auto* Node=Body->GetSingleNodeInstance()){
                     Node->SetRootMotionMode(ERootMotionMode::IgnoreRootMotion);
-                    const double Start=Gesture?(Show?0.:5.7)+Cue:Clip->GetPlayLength()*FMath::Fmod(.237*Id+R.Offset,1.);
+                    const double Start=Gesture?(Show?0.:5.7)+Cue:Clip->GetPlayLength()*FMath::Fmod(Routine.Voice+R.Offset,1.);
                     Node->SetPosition(float(Start),false);
                 }
             }
             if(auto* Node=Body->GetSingleNodeInstance())
-                Node->SetPlayRate(Gesture?1.f:Walking?float(Rate*R.Speed/142.):.83f+.039f*(Id%6));
+                Node->SetPlayRate(Gesture?1.f:Walking?float(Rate*Pace/142.):float(.83+.195*Routine.Voice));
             FRotator Facing(0,Yaw,0);
             const double Dt=Now-S.Last;
             if(S.Last>=0. && Dt<.2){

@@ -278,11 +278,13 @@ inline const FVector Seats[]={
     {-159207,49554,2472},
     {45253,-32927,366.45},
     {-38447,69410,2168.07},{-38134,68299,2172.24},
-    {-123192,-46292,6169.48},{-123295,-46401,6167.47},{-123424,-46554,6167.0}
+    {-123192,-46292,6169.48},{-123295,-46401,6167.47},{-123424,-46554,6167.0},
+    {-144883.91,127179.38,4204},{-145612.87,126319.20,4204}
 };
 inline double SeatFacing(int Seat){
     constexpr double TreeYaw[]={130.02864,40.02864,-94.97136,-4.97136,130.02864,-139.97136,-49.97136,40.02864};
-    static_assert(UE_ARRAY_COUNT(TreeYaw)+49==UE_ARRAY_COUNT(Seats));
+    static_assert(UE_ARRAY_COUNT(TreeYaw)+51==UE_ARRAY_COUNT(Seats));
+    if(Seat==57 || Seat==58)return 135.1934;
     constexpr double LocalYaw39[]={130.1326,130.1326,130.1326,-158,-158,-158,-13,-13,-13,-13,-13,98,-130.01};
     if(Seat>=54 && Seat<=56)return -41.5;
     if(Seat==52 || Seat==53)return 15.739;
@@ -925,6 +927,8 @@ struct FGrid
 #include "SLPeleMele.inl"
 #include "SLDampfNord.inl"
 #include "SLBuchhandlung.inl"
+#include "SLHaslerMarkt.inl"
+#include "SLTramMuseum.inl"
 #include "SLMatteGasse.inl"
 #include "SLPassageLokal.inl"
 #include "SLSuedOrtskern.inl"
@@ -3992,6 +3996,7 @@ struct FGrid
 #include "SLEigerPassage.inl"
 #include "SLPeleMele.inl"
 #include "SLBuchhandlung.inl"
+#include "SLTramMuseum.inl"
 #include "SLMatteGasse.inl"
 #include "SLPassageLokal.inl"
 #include "SLSuedOrtskern.inl"

@@ -71,6 +71,8 @@ struct FBuilder
 #include "SLPeleMele.inl"
 #include "SLDampfNord.inl"
 #include "SLBuchhandlung.inl"
+#include "SLHaslerMarkt.inl"
+#include "SLTramMuseum.inl"
 #include "SLMatteGasse.inl"
 #include "SLPassageLokal.inl"
 #include "SLSuedOrtskern.inl"
@@ -5177,6 +5179,7 @@ struct FBuilder
         Rod(Alloy,V(2986,118,169),V(2986,118,170),3.5,16);
         for(int I=0;I<80;++I)Rod(Cap,V(25+50*I,30,1393),V(25+50*I,30,1526),9.,6);
     }
+#include "SLTramCab.inl"
     int TramUnit=0; // Each shell uses its own bogie frame.
     bool Route3=false;
     void Tram()
@@ -14186,17 +14189,43 @@ inline bool BearLift(AGameStateBase* Clock,UMaterialInterface* StoneMat,UMateria
     return true;
 }
 
+#include "SLTramService.inl"
+
 inline void CityTram(AGameStateBase* Clock,UMaterialInterface* StoneMat,UMaterialInterface* Master,bool South=false)
 {
     UWorld* W=Clock->GetWorld();
     static const FNorthLine North,SouthTrack(true);
     const FNorthLine& Track=South?SouthTrack:North;
+    TSharedPtr<FTramRun> Service;
+    if(Clock->GetNetMode()==NM_Standalone){
+        Service=MakeShared<FTramRun>();Service->Path=&Track;Service->South=South;
+    }
     TArray<TWeakObjectPtr<AActor>> Units;
     for(int K=0;K<7;++K){
         auto* Car=W->SpawnActor<AActor>(); if(!Car)return;
         auto* Base=NewObject<USceneComponent>(Car);Car->AddInstanceComponent(Base);Car->SetRootComponent(Base);
         Base->SetMobility(EComponentMobility::Movable);Base->RegisterComponent();
-        FBuilder Shell; Shell.Host=Car;Shell.Route3=South;Shell.TramUnit=K;Shell.Tram();Shell.Commit(StoneMat,Master,43000.f);
+        FBuilder Shell; Shell.Host=Car;Shell.Route3=South;Shell.TramUnit=K;
+        if(K==3 && Service){
+            Service->Car=Car;
+            Shell.TramSaloon();
+            for(int Sign=0;Sign<2;++Sign){
+                auto* Board=Shell.Letter(TEXT("BERNMOBIL"),V(Sign?244.:-243.,0,222),8.,FColor::White);
+                if(Board)Board->SetRelativeRotation(FRotator(0,Sign?180.:0.,0));
+                Service->Boards[Sign]=Board;
+            }
+            for(int I=0;I<2;++I){
+                // The compact shuttle reverses on the same track, keeping the same platform side.
+                Shell.TramLeaf(I,1.);
+                auto* Leaf=W->SpawnActor<AActor>();if(!Leaf)continue;
+                auto* Pivot=NewObject<USceneComponent>(Leaf);Leaf->AddInstanceComponent(Pivot);Leaf->SetRootComponent(Pivot);
+                Pivot->SetMobility(EComponentMobility::Movable);Pivot->RegisterComponent();
+                FBuilder Panel;Panel.Host=Leaf;Panel.TramLeaf(I,-1.);Panel.Commit(StoneMat,Master,43000.f);
+                Leaf->AttachToActor(Car,FAttachmentTransformRules::KeepRelativeTransform);
+                Service->Leaf[I]=Leaf;
+            }
+        }else Shell.Tram();
+        Shell.Commit(StoneMat,Master,43000.f);
         Units.Add(Car);
         SLLanes::ObserveTraffic(Car,269.,124.,155.);
     }
@@ -14208,9 +14237,13 @@ inline void CityTram(AGameStateBase* Clock,UMaterialInterface* StoneMat,UMateria
         }
     };
     Place(Track.Station);
+    if(Service){
+        Service->Step(Track.Station,6.,1.,false,0.);
+        TramLines(W).Run[South?1:0]=Service;
+    }
     FTimerHandle Timer;
     UE_LOG(LogTemp,Display,TEXT("SL_TRAM cars=7 route=%.1f line=%d"),Track.Hirsch-Track.Station,South?3:9);
-    W->GetTimerManager().SetTimer(Timer,FTimerDelegate::CreateWeakLambda(Clock,[Clock,W,Place,&Track,Served=false,D=Track.Station,Speed=0.,Dir=1.,Wait=6.,Report=0.,Last=W->GetTimeSeconds()]()mutable{
+    W->GetTimerManager().SetTimer(Timer,FTimerDelegate::CreateWeakLambda(Clock,[Clock,W,Place,&Track,Service,Served=false,D=Track.Station,Speed=0.,Dir=1.,Wait=6.,Report=0.,Last=W->GetTimeSeconds()]()mutable{
         const double Now=W->GetTimeSeconds(),Dt=FMath::Clamp(Now-Last,0.,.1);Last=Now;
         if(Clock->GetNetMode()!=NM_Standalone){
             // All peers sample the same reversible, non-blocking service, including late joins.
@@ -14226,6 +14259,7 @@ inline void CityTram(AGameStateBase* Clock,UMaterialInterface* StoneMat,UMateria
             Place(FMath::Lerp(Track.Station,Track.Hirsch,FMath::SmoothStep(4.5,67.5,Leg)));
             return;
         }
+        if(Service)Service->Step(D,Wait,Dir,Served,Dt);
         if(Wait>0.){Wait-=Dt;return;}
         const bool Approach=Track.Middle>0. && !Served;
         const double Stop=Approach?Track.Middle:Dir>0.?Track.Hirsch:Track.Station;
@@ -14234,7 +14268,7 @@ inline void CityTram(AGameStateBase* Clock,UMaterialInterface* StoneMat,UMateria
             const V Nose=Track.At(D+Dir*1860.);
             Free=SLLanes::ParkedAhead(W,Nose,(Track.At(D+Dir*1980.)-Nose).GetSafeNormal2D(),35.,124.,Free);
             auto* PC=W->GetFirstPlayerController();const APawn* Pawn=PC?PC->GetPawn():nullptr;
-            if(Pawn){
+            if(Pawn && !Pawn->ActorHasTag(FName(TEXT("SL.TramPassenger")))){
                 const V Player=Pawn->GetActorLocation();
                 const double Buffer=Pawn->ActorHasTag(FName(TEXT("SLMounted")))?235.:0.;
                 for(double S=1860.;S<4050.;S+=72.){
@@ -14327,6 +14361,7 @@ inline void Build(AGameStateBase* Clock, UMaterialInterface* Paving)
         { FBuilder Zone; Zone.Share(B); Zone.PeleMele(); Zone.Commit(StoneMat,Master,22100.f); }
         { FBuilder Zone; Zone.Share(B); Zone.DampfNord(); Zone.Commit(StoneMat,Master,23300.f); }
         { FBuilder Zone; Zone.Share(B); Zone.Buchhandlung(); Zone.Commit(StoneMat,Master,17700.f); }
+        { FBuilder Zone; Zone.Share(B); Zone.TramMuseum(); Zone.Commit(StoneMat,Master,21200.f); }
         { FBuilder Zone; Zone.Share(B); Zone.MatteGasse(); Zone.Commit(StoneMat,Master,17800.f); }
         { FBuilder Zone; Zone.Share(B); Zone.Aarbergerhof(); Zone.Commit(StoneMat,Master,18500.f); }
         { FBuilder Zone; Zone.Share(B); Zone.SuedOrtskern(); Zone.Commit(StoneMat,Master,18600.f); }
@@ -14411,7 +14446,7 @@ inline void Build(AGameStateBase* Clock, UMaterialInterface* Paving)
         FBuilder Korn; Korn.Share(B); Korn.Kornhaus(); Korn.Stadttheater(); Korn.Mosesbrunnen(true); Korn.Commit(StoneMat,Master,38000.f);
         FBuilder Civic; Civic.Share(B); Civic.Rathaus(); Civic.Commit(StoneMat,Master,39000.f);
         FBuilder Venner; Venner.Share(B); Venner.Zaehringer(true); Venner.Commit(StoneMat,Master,14500.f);
-        FBuilder HaslerStop; HaslerStop.Share(B); HaslerStop.Hasler(); HaslerStop.Commit(StoneMat,Master,37500.f);
+        FBuilder HaslerStop; HaslerStop.Share(B); HaslerStop.Hasler(); HaslerStop.HaslerMarkt(); HaslerStop.Commit(StoneMat,Master,37500.f);
         FBuilder Lab; Lab.Share(B); Lab.SitemInsel(); Lab.Commit(StoneMat,Master,33000.f);
         FBuilder Thun; Thun.Share(B); Thun.Thunplatz(); Thun.Pavillon52(); Thun.Commit(StoneMat,Master,31000.f);
         FBuilder Rose; Rose.Share(B); Rose.Rosengarten(); Rose.Commit(StoneMat,Master,27800.f);

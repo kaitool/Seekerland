@@ -617,6 +617,7 @@ def terrain():
     needed.update({(-113400,-50400),(-126000,-50400),(-75600,0),(-75600,12600),(-176400,37800),(-176400,12600),(-163800,12600)})
     needed.update({(-126000,-37800),(-113400,-37800),(-113400,-25200),(-126000,-25200),(-12600,-25200),(-75600,-25200),(-63000,-25200),(-88200,-12600),(-88200,-25200),
                    (12600,-12600),(-113400,-12600),(-37800,-25200),(-50400,-25200),(-63000,-12600)})
+    needed.update({(-88200,-12600),(-113400,0),(-138600,0),(-151200,25200),(-163800,50400)})
     needed.update({(12600,-25200),(50400,-25200),(25200,-12600),(-88200,12600),(-25200,37800),(-63000,50400),(0,-25200),(-163800,50400),(63000,-50400),(-25200,138600),(25200,138600)})
     needed.update({(-37800,-37800),(-37800,-25200)})
     needed.update({(-37800,-50400),(-25200,-50400),(-37800,37800),(50400,-37800),(-50400,12600),(-37800,0)})
@@ -1100,6 +1101,103 @@ class Survey(unittest.TestCase):
                     self.assertGreater(z-h,2.,(u,v,z,h))
         self.assertIn('Frame(V(-134000,66746,0),V(-122270,72207,0))',(SRC/'SLEigerNord.inl').read_text())
         self.assertAlmostEqual(math.hypot(11730,5461),12939,delta=2.)
+
+    def test_tram_boarding_levels(self):
+        # Reconstruct both paths including the 2 m offset at the Hirschengraben curve.
+        def unit(a,b):
+            d=math.dist(a[:2],b[:2])
+            return ((b[0]-a[0])/d,(b[1]-a[1])/d)
+        rail=(SRC/'SLBernStreet.h').read_text().split('struct FNorthLine')[1]
+        nodes=[tuple(map(float,x.split(','))) for x in re.findall(r'\{([-\d.,]+)\}',rail.split('const V Stops[]={')[1].split('};')[0])]
+        r=points('BernPreview.h','TramRoute')
+        u,v=unit((0,0),(5659,-1393));s=10858-.0859652*3000
+        g=[(-92110+3000*u-s*v,-21346+3000*v+s*u,4221,*unit((0,0),(u+.0859652*v,v-.0859652*u)))]
+        def scaled(i):
+            x,y,z=r[i]
+            a,b=unit(r[i-1],r[i])
+            c,d=unit(r[i],r[i+1])
+            f=200/(1+a*c+b*d)
+            return (x-f*(b+d),y+f*(a+c))
+        A,B,C=scaled(13),scaled(14),scaled(15)
+        g.append((*B,3962,*unit(C,A)))
+        g.append((*nodes[2],*unit(nodes[3],nodes[1])))
+        g.append((*[(a+b)/2 for a,b in zip(nodes[22],nodes[23])],*unit(nodes[23],nodes[22])))
+        k=len(nodes)-1;left=2450
+        while left>math.dist(nodes[k-1][:2],nodes[k][:2]):
+            left-=math.dist(nodes[k-1][:2],nodes[k][:2]);k-=1
+        a,b=nodes[k],nodes[k-1];alpha=left/math.dist(a[:2],b[:2])
+        g.append((*[x+(y-x)*alpha for x,y in zip(a,b)],*unit(a,b)))
+        ride=(SRC/'SLTramRide.inl').read_text()
+        offsets=list(map(float,ride.split('for(double Offset:{')[1].split('}')[0].split(',')))
+        self.assertEqual(len(g),5)
+        self.assertEqual(len(offsets),4)
+        self.assertIn('Platform(W,P,Car,-1.,Landing)',ride)
+        self.assertNotIn('Platform(W,P,Car,J.Window',ride)
+        for x,y,z,u,v in g:
+            for side in (-1,1):
+                for offset in offsets:
+                    h,nz=self.floor(x+63.5*u-v*side*offset,y+63.5*v+u*side*offset)
+                    self.assertLess(abs(h-z),25)
+                    self.assertGreater(nz,.92)
+                    self.assertGreater(offset-124,58)
+            # All four landing centres must fit between carriage and far curb.
+            self.assertTrue(all(202<offset<465 for offset in offsets))
+
+    def test_shuttle_door_interlock(self):
+        code=(SRC/'SLTramService.inl').read_text()
+        ride=(SRC/'SLTramRide.inl').read_text()
+        street=(SRC/'SLBernStreet.h').read_text()
+        self.assertIn('Service->Step(D,Wait,Dir,Served,Dt)',street)
+        self.assertIn('Wait>.85 && Open>.96',code)
+        self.assertIn('Wait>.8?1.:0.,Dt,1.7',code)
+        self.assertIn('Panel.TramLeaf(I,-1.)',street)
+        self.assertIn('Shell.TramLeaf(I,1.)',street)
+        for rate in (10,15,24,30,60,90,144):
+            for dwell in (6,9):
+                dt=1./rate
+                gap=opened=0
+                for frame in range(rate*dwell):
+                    wait=dwell-frame*dt
+                    gap=min(1,max(0,gap+(1.7 if wait>.8 else -1.7)*dt))
+                    if wait>.85 and gap>.96:
+                        opened+=dt
+                        self.assertGreater(120*gap*gap*(3-2*gap),112)
+                self.assertAlmostEqual(gap,0)
+                self.assertGreater(opened,dwell-1.65)
+        for check in ('OverlapBlockingTestByChannel','SweepSingleByChannel','DoorCrossing','Floor(W,Test',
+                      'Run.AtDoor()', 'SetActorEnableCollision(true)','P->EnableInput(PC)','MOVE_Walking'):
+            self.assertIn(check,ride)
+        self.assertIn('Previous==Ticket',ride)
+        self.assertIn('Waiting.Get()==P',ride)
+
+    def test_museum_benches_and_exhibits(self):
+        grid=(SRC/'BernPreview.h').read_text()
+        self.assertEqual(grid.count('#include "SLTramMuseum.inl"'),2)
+        self.assertIn('if(Seat==57 || Seat==58)return 135.1934;',grid)
+        for (x,y,z),u,back in zip(points('BernPreview.h','Seats')[57:],(206,1330),(-2778,-2688)):
+            dx,dy=x+142777,y-125377
+            self.assertAlmostEqual(-.704715908*dx-.709489598*dy,u,delta=.1)
+            d=.709489598*dx-.704715908*dy
+            self.assertGreater(back-(d-67),50)
+            self.assertLess(abs(d-back),20)
+            self.assertEqual(z,4204)
+        guide=(SRC/'SLMuseumVisit.inl').read_text()
+        signs=re.findall(r'\{(\d+),(-\d+)\}',guide)
+        self.assertEqual(len(signs),4)
+        for i,(u,d) in enumerate(signs):
+            for v,y in signs[:i]:
+                self.assertGreater(math.hypot(int(u)-int(v),int(d)-int(y)),316)
+        self.assertNotIn('cash',guide.split('namespace Museum')[1])
+
+    def test_belp_passage_and_foyer(self):
+        skin=(SRC/'SLHaslerMarkt.inl').read_text()
+        self.assertIn('Frame(C,A)',skin)
+        self.assertIn('HaslerStop.HaslerMarkt();',(SRC/'SLBernStreet.h').read_text())
+        self.assertAlmostEqual(math.dist((-142727,20165),(-143452,21475)),1497,delta=1)
+        for x,y,z in samples([(-142946,19694,2609),(-142404,19994,2641)],10):
+            h,nz=self.floor(x,y)
+            self.assertGreater(nz,.87)
+            self.assertLess(abs(h-z),32)
 
     def test_kornhaus_foyer_and_terrace(self):
         site=(SRC/'SLKornhausFoyer.inl').read_text()
@@ -3989,7 +4087,7 @@ class Survey(unittest.TestCase):
                      'Gerechtigkeitsgasse','Kleine Schanze','Marzilibad','Mühlenplatz','Bärengraben',
                      'Inselplatz','Mattentreppe','Kornhausplatz','Eigerplatz Süd','Schwarzenburgstr.',
                      'Französische Kirche','Uni Länggasse','Muristalden','Ka-We-De',
-                     'PROGR','Nydeggkirche','Monbijoustrasse 22','Lichtspiel','Brunnhof','BoulderBad','Schulhaus Kirchenfeld','Villa Stucki','Gaskessel','Petruskirche','Restaurant Dählhölzli','Gelateria Marzili','Wildhainweg 3','Ryfflihof','Restaurant Süder','Gurtenbahn','Restaurant Kirchenfeld','Altenbergsteg','Camping Eichholz','Wabern BLS','Kocherpark','Heitere Fahne','Wildhainweg 21','Grand Palais','Kocherbrunnen','Wildhainweg 7','Bahnhoefli','Kunstmuseum','Generationenhaus','Laeuferbrunnen','Eigerpärkli','Dreifaltigkeitskirche','Blumenkaffee Wanderer','Bellevue Palace','Kaffeehalle','Zum Zähringer','Bundesarchiv','Klösterli','Landolthof','Schifflaube','Kraftwerk Matte','Zahnklinik','Matteschulen','Spitalgasse 34','Falkenplatz','Mattesport','Brunngasse','Gymnasium','Kino Rex','Buchhandlung','Dampf Nord','Pêle-Mêle','Schanzentreppe','Schulhaus Sulgenbach','Waldbrunnen','Eigerstrasse','Von-Werdt-Passage','Kornhaus Foyer','Café Aarbergerhof','Matte-Lade','Kirchplatz Wabern'):
+                     'PROGR','Nydeggkirche','Monbijoustrasse 22','Lichtspiel','Brunnhof','BoulderBad','Schulhaus Kirchenfeld','Villa Stucki','Gaskessel','Petruskirche','Restaurant Dählhölzli','Gelateria Marzili','Wildhainweg 3','Ryfflihof','Restaurant Süder','Gurtenbahn','Restaurant Kirchenfeld','Altenbergsteg','Camping Eichholz','Wabern BLS','Kocherpark','Heitere Fahne','Wildhainweg 21','Grand Palais','Kocherbrunnen','Wildhainweg 7','Bahnhoefli','Kunstmuseum','Generationenhaus','Laeuferbrunnen','Eigerpärkli','Dreifaltigkeitskirche','Blumenkaffee Wanderer','Bellevue Palace','Kaffeehalle','Zum Zähringer','Bundesarchiv','Klösterli','Landolthof','Schifflaube','Kraftwerk Matte','Zahnklinik','Matteschulen','Spitalgasse 34','Falkenplatz','Mattesport','Brunngasse','Gymnasium','Kino Rex','Buchhandlung','Dampf Nord','Pêle-Mêle','Schanzentreppe','Schulhaus Sulgenbach','Waldbrunnen','Eigerstrasse','Von-Werdt-Passage','Kornhaus Foyer','Café Aarbergerhof','Matte-Lade','Kirchplatz Wabern','Tramremise Weissenbühl'):
             match=re.search(r'\{\{(-?\d+),(-?\d+),([-\d.]+)\},[-.\d]+,TEXT\("'+name+r'"\),([-.\d]+)\}',code)
             self.assertIsNotNone(match,name)
             x,y,z,pitch=map(float,match.groups())
@@ -4014,7 +4112,7 @@ class Survey(unittest.TestCase):
 
     def test_eichholz_standup(self):
         seats=points('BernPreview.h','Seats')
-        self.assertEqual(len(seats),57)
+        self.assertEqual(len(seats),59)
         # Seat 25 sits on a purpose-built stage, whose floor is checked separately.
         for (x,y,z),angle in ((seats[23],-135),(seats[24],-80),(seats[26],-114.29152),(seats[35],-165.96375653),(seats[36],-87.28),
                              (seats[37],118.351),(seats[38],118.351),(seats[52],15.739),(seats[53],15.739),
@@ -4383,15 +4481,15 @@ class BernDetails(unittest.TestCase):
         stops=code.split('static const FStop Stops[]={',1)[1].split('};',1)[0]
         labels=code.split('static const TCHAR* const Codes[]={',1)[1].split('};',1)[0]
         keys=code.split('static const FKey Keys[]={',1)[1].split('};',1)[0]
-        self.assertEqual(stops.count('TEXT('),180)
-        self.assertEqual(labels.count('TEXT('),180)
-        self.assertEqual(keys.count('EKeys::'),180)
+        self.assertEqual(stops.count('TEXT('),181)
+        self.assertEqual(labels.count('TEXT('),181)
+        self.assertEqual(keys.count('EKeys::'),181)
         titles=re.findall(r'TEXT\("([^"]+)"\)',stops)
         tour=list(map(int,code.split('int Tour[]={',1)[1].split('}',1)[0].split(',')))
         self.assertEqual([titles[i] for i in tour],['Bahnhofplatz','Confiserie','Welle Bern',
             'Hirschengraben','Sulgenau','Wander','Dampf · Garten','Münsterchor','Reitschule','Schweizerhof','Landoltstrasse 24',
             'Französische Kirche','Uni Länggasse','Muristalden','Ka-We-De',
-            'PROGR','Nydeggkirche','Monbijoustrasse 22','Lichtspiel','Brunnhof','BoulderBad','Schulhaus Kirchenfeld','Villa Stucki','Gaskessel','Petruskirche','Restaurant Dählhölzli','Gelateria Marzili','Wildhainweg 3','Ryfflihof','Restaurant Süder','Gurtenbahn','Restaurant Kirchenfeld','Altenbergsteg','Camping Eichholz','Wabern BLS','Kocherpark','Heitere Fahne','Wildhainweg 21','Grand Palais','Kocherbrunnen','Wildhainweg 7','Bahnhoefli','Kunstmuseum','Generationenhaus','Laeuferbrunnen','Eigerpärkli','Dreifaltigkeitskirche','Blumenkaffee Wanderer','Bellevue Palace','Kaffeehalle','Zum Zähringer','Bundesarchiv','Klösterli','Landolthof','Schifflaube','Kraftwerk Matte','Zahnklinik','Matteschulen','Spitalgasse 34','Falkenplatz','Mattesport','Brunngasse','Gymnasium','Kino Rex','Buchhandlung','Dampf Nord','Pêle-Mêle','Schanzentreppe','Schulhaus Sulgenbach','Waldbrunnen','Eigerstrasse','Von-Werdt-Passage','Kornhaus Foyer','Café Aarbergerhof','Matte-Lade','Kirchplatz Wabern'])
+            'PROGR','Nydeggkirche','Monbijoustrasse 22','Lichtspiel','Brunnhof','BoulderBad','Schulhaus Kirchenfeld','Villa Stucki','Gaskessel','Petruskirche','Restaurant Dählhölzli','Gelateria Marzili','Wildhainweg 3','Ryfflihof','Restaurant Süder','Gurtenbahn','Restaurant Kirchenfeld','Altenbergsteg','Camping Eichholz','Wabern BLS','Kocherpark','Heitere Fahne','Wildhainweg 21','Grand Palais','Kocherbrunnen','Wildhainweg 7','Bahnhoefli','Kunstmuseum','Generationenhaus','Laeuferbrunnen','Eigerpärkli','Dreifaltigkeitskirche','Blumenkaffee Wanderer','Bellevue Palace','Kaffeehalle','Zum Zähringer','Bundesarchiv','Klösterli','Landolthof','Schifflaube','Kraftwerk Matte','Zahnklinik','Matteschulen','Spitalgasse 34','Falkenplatz','Mattesport','Brunngasse','Gymnasium','Kino Rex','Buchhandlung','Dampf Nord','Pêle-Mêle','Schanzentreppe','Schulhaus Sulgenbach','Waldbrunnen','Eigerstrasse','Von-Werdt-Passage','Kornhaus Foyer','Café Aarbergerhof','Matte-Lade','Kirchplatz Wabern','Tramremise Weissenbühl'])
         self.assertIn('GetNetMode() == NM_Standalone',code.split('SLPlaces::Update(Field,GetWorld());')[0])
         self.assertIn('!Player->bMap && Field->Phase==ESLRound::Explore && PC->WasInputKeyJustPressed(EKeys::U)',code)
         self.assertIn('Next=(Next+1)%N;',code)
@@ -5676,7 +5774,7 @@ class ReitDevelopmentWalk(unittest.TestCase):
                          'Sulgenbach','Pausenplatz',
                          'Waldbrunnen','Eigerstrasse','Titanic',
                          'Werdt','WerdtPortal','Kornplatz','Kornforum','Vinoteca','AarbergerLaube',
-                         'Aarbergerhof','Matteladen','Gerberngasse','Kirchplatz','Kirchlaube'])
+                         'Aarbergerhof','Matteladen','Gerberngasse','Kirchplatz','Kirchlaube','TramMuseum','TramRemise'])
         for label,idx in re.findall(r'TEXT\("(\w+)"\).*?\.f,(\d+)\}',views):
             shown={'Hotelhalle':'Schweizerhof','Landoltstrasse24':'Landoltstrasse 24',
                 'Aare':'Bärenpark','Baerenlift':'Bärenpark','Baerengraben':'Bärengraben',
@@ -5724,7 +5822,8 @@ class ReitDevelopmentWalk(unittest.TestCase):
                 'Kornplatz':'Kornhaus Foyer','Kornforum':'Kornhaus Foyer','Vinoteca':'Kornhaus Foyer',
                 'AarbergerLaube':'Café Aarbergerhof','Aarbergerhof':'Café Aarbergerhof',
                 'Matteladen':'Matte-Lade','Gerberngasse':'Matte-Lade',
-                'Kirchplatz':'Kirchplatz Wabern','Kirchlaube':'Kirchplatz Wabern'}.get(label,label)
+                'Kirchplatz':'Kirchplatz Wabern','Kirchlaube':'Kirchplatz Wabern',
+                'TramMuseum':'Tramremise Weissenbühl','TramRemise':'Tramremise Weissenbühl'}.get(label,label)
             self.assertEqual(entries[int(idx)][2],shown)
         self.assertIn('FPlatformTime::Seconds()',walk)
         self.assertIn('SL_WALK_TIME',code)

@@ -4,6 +4,7 @@
 #include "Mac/MacSystemIncludes.h"
 #endif
 #include "Animation/AnimSequence.h"
+#include "Animation/Skeleton.h"
 #include "Animation/AnimSingleNodeInstance.h"
 #include "Components/ChildActorComponent.h"
 #include "Misc/PackageName.h"
@@ -47,6 +48,150 @@
 #include "Engine/AssetManager.h"
 #include "SeekerAtmosphere.h"
 #include "Kismet/GameplayStatics.h"
+
+// Standalone street encounters only. Extract short, body-relative motion
+// curves from the local takes once. Never feed a UE4 sequence to a UEFN rig.
+struct FSLContactLibrary
+{
+    struct FTake
+    {
+        TArray<FSLContactPose> Keys;
+        int32 Peak=0,Side=1;
+        double Best=-1.,Hz=30.;
+        bool Ready=false;
+    };
+    FTake Moves[3];
+    int32 Pending=3,Count=0,Indices[13]={};
+    FVector Ahead=FVector::ZeroVector,Lateral=FVector::ZeroVector;
+
+    bool Read(UAnimSequence* Sequence)
+    {
+        if(!Sequence || !Sequence->GetSkeleton())return true;
+        const double Duration=Sequence->GetPlayLength();
+        if(!FMath::IsFinite(Duration) || Duration<.35 || Duration>5.)return true;
+        const FReferenceSkeleton& Bones=Sequence->GetSkeleton()->GetReferenceSkeleton();
+        const auto& Rest=Bones.GetRefBonePose();
+        constexpr int32 Parent[]={-1,0,1,2,3,4,5,6,7,4,9,10,11};
+        FTake& Take=Moves[Pending];
+        if(Take.Keys.IsEmpty()){
+            static const FName Joints[]={
+                TEXT("root"),TEXT("pelvis"),TEXT("spine_01"),TEXT("spine_02"),TEXT("spine_03"),
+                TEXT("clavicle_l"),TEXT("upperarm_l"),TEXT("lowerarm_l"),TEXT("hand_l"),
+                TEXT("clavicle_r"),TEXT("upperarm_r"),TEXT("lowerarm_r"),TEXT("hand_r")};
+            FTransform Ref[13];
+            Ref[0]=FTransform::Identity;
+            for(int32 J=0;J<13;++J){
+                const int32 Bone=Bones.FindBoneIndex(Joints[J]);
+                if(!Rest.IsValidIndex(Bone) || (J>0 && Bones.GetParentIndex(Bone)!=Indices[Parent[J]]))return true;
+                Indices[J]=Bone;
+                if(J>0)Ref[J]=Rest[Bone]*Ref[Parent[J]];
+            }
+            Lateral=(Ref[10].GetLocation()-Ref[6].GetLocation()).GetSafeNormal2D();
+            if(Lateral.IsNearlyZero())return true;
+            Ahead=Lateral^FVector::UpVector;
+            Count=FMath::CeilToInt32(Duration*30.)+1;
+            Take.Hz=(Count-1.)/Duration;
+            Take.Keys.Reserve(Count);
+        }
+        auto Basis=[&](FVector V){return FVector(V|Ahead,V|Lateral,V.Z);};
+        // Fixed work ceiling per game tick. The animation callback only interpolates.
+        for(int Step=0;Step<7 && Take.Keys.Num()<Count;++Step){
+            const int32 Index=Take.Keys.Num();
+            const FAnimExtractContext Sample(FMath::Min(Duration,Index/Take.Hz));
+            FTransform Chain[13];
+            Chain[0]=FTransform::Identity;
+            for(int32 J=1;J<13;++J){
+                FTransform Local=Rest[Indices[J]];
+                Sequence->GetBoneTransform(Local,FSkeletonPoseBoneIndex(Indices[J]),Sample,false);
+                if(Local.ContainsNaN())return true;
+                Chain[J]=Local*Chain[Parent[J]];
+            }
+            FSLContactPose& Key=Take.Keys.AddDefaulted_GetRef();
+            const FVector Line=Basis(Chain[10].GetLocation()-Chain[6].GetLocation());
+            const FVector Spine=Basis(Chain[4].GetLocation()-Chain[1].GetLocation());
+            Key.Twist=FMath::Clamp(FMath::Atan2(-Line.X,Line.Y),-.78,.78);
+            Key.Lean=FMath::Clamp(FMath::Atan2(Spine.X,Spine.Z),-.42,.42);
+            for(int32 K=0;K<2;++K){
+                const int32 J=6+4*K;
+                const FVector Wrist=Chain[J+2].GetLocation(),Elbow=Chain[J+1].GetLocation();
+                Key.Upper[K]=Basis(Elbow-Chain[J].GetLocation()).GetSafeNormal();
+                Key.Lower[K]=Basis(Wrist-Elbow).GetSafeNormal();
+                if(Key.Upper[K].IsNearlyZero() || Key.Lower[K].IsNearlyZero())return true;
+                // Use one reach maximum per combo. The victim take is aligned
+                // to the fastest torso recoil, not to the first frame of its lead-in.
+                if(Index<3 || Index>=Count-3)continue;
+                const double Score=Pending==2?
+                    FMath::Abs(Key.Lean-Take.Keys[Index-3].Lean)+.24*FMath::Abs(Key.Twist-Take.Keys[Index-3].Twist):
+                    Basis(Wrist-Chain[1].GetLocation()).X+.16*Basis(Wrist-Elbow).X;
+                if(Score>Take.Best){Take.Best=Score;Take.Peak=Index;Take.Side=K;}
+            }
+        }
+        if(Take.Keys.Num()<Count)return false;
+        Take.Ready=Take.Best>(Pending==2?.013:28.);
+        UE_LOG(LogTemp,Display,TEXT("SL_CONTACT take=%s keys=%d peak=%d side=%d ready=%d"),
+            *Sequence->GetName(),Count,Take.Peak,Take.Side,int(Take.Ready));
+        return true;
+    }
+};
+
+void ASLRunner::RequestContactClips()
+{
+    if(ContactLibrary || GetNetMode()!=NM_Standalone || !IsLocallyControlled() ||
+       !FApp::CanEverRender() || !UAssetManager::IsInitialized())return;
+    ContactLibrary=MakeShared<FSLContactLibrary>();
+    TArray<FSoftObjectPath> Paths={
+        FSoftObjectPath(TEXT("/Game/RamsterZ_FreeAnims_Volume1/AnimationSequence/H2H/H2H_PunchCombo01.H2H_PunchCombo01")),
+        FSoftObjectPath(TEXT("/Game/RamsterZ_FreeAnims_Volume1/AnimationSequence/H2H/H2H_PunchCombo02.H2H_PunchCombo02")),
+        FSoftObjectPath(TEXT("/Game/RamsterZ_FreeAnims_Volume1/AnimationSequence/Paired/Paired_PushShove_Vic.Paired_PushShove_Vic")),
+        FSoftObjectPath(TEXT("/Game/Audio/Foley/SoundWaves/Combat/foley_punch_01.foley_punch_01")),
+        FSoftObjectPath(TEXT("/Game/Audio/Foley/SoundWaves/Combat/foley_punch_02.foley_punch_02")),
+        FSoftObjectPath(TEXT("/Game/Audio/Foley/SoundWaves/Combat/foley_punch_03.foley_punch_03"))
+    };
+    TArray<FSoftObjectPath> Found;
+    for(const auto& Path:Paths)if(FPackageName::DoesPackageExist(Path.GetLongPackageName()))Found.Add(Path);
+    if(Found.IsEmpty())return;
+    UAssetManager::GetStreamableManager().RequestAsyncLoad(MoveTemp(Found),
+        FStreamableDelegate::CreateWeakLambda(this,[this,Paths=MoveTemp(Paths)](){
+            if(!ContactLibrary)return;
+            ContactAssets.Reset(Paths.Num());
+            for(const auto& Path:Paths)ContactAssets.Add(Path.ResolveObject());
+            ContactLibrary->Pending=0;
+        }));
+}
+
+bool ASLRunner::ContactPose(int32 Take,double Seconds,int32 Hand,FSLContactPose& Pose) const
+{
+    if(!ContactLibrary || Take<0 || Take>=3)return false;
+    const auto& Strip=ContactLibrary->Moves[Take];
+    if(!Strip.Ready)return false;
+    const double T=FMath::Clamp(Strip.Peak+Seconds*Strip.Hz,0.,Strip.Keys.Num()-1.);
+    const int32 I=FMath::FloorToInt32(T);
+    const auto& A=Strip.Keys[I];
+    const auto& B=Strip.Keys[FMath::Min(I+1,Strip.Keys.Num()-1)];
+    const bool Mirror=Take!=2 && Hand!=Strip.Side;
+    for(int32 K=0;K<2;++K){
+        const int32 J=Mirror?1-K:K;
+        const FVector Flip(1.,Mirror?-1.:1.,1.);
+        Pose.Upper[K]=FMath::Lerp(A.Upper[J],B.Upper[J],T-I)*Flip;
+        Pose.Lower[K]=FMath::Lerp(A.Lower[J],B.Lower[J],T-I)*Flip;
+    }
+    Pose.Twist=FMath::Lerp(A.Twist,B.Twist,T-I)*(Mirror?-1.:1.);
+    Pose.Lean=FMath::Lerp(A.Lean,B.Lean,T-I);
+    return true;
+}
+
+void ASLRunner::PlayContactSound(FVector Location,int32 Variant)
+{
+    if(GetNetMode()!=NM_Standalone || !IsLocallyControlled())return;
+    for(int32 J=0;J<3;++J){
+        const int32 Id=3+(Variant+J)%3;
+        if(!ContactAssets.IsValidIndex(Id))return;
+        if(auto* Wave=Cast<USoundWave>(ContactAssets[Id].Get())){
+            UGameplayStatics::PlaySoundAtLocation(this,Wave,Location,Variant==2?.58f:.43f,Variant==2?.94f:1.f);
+            break;
+        }
+    }
+}
 
 FVector USLFollowArm::BlendLocations(const FVector& Desired, const FVector& Hit, bool bBlocked, float Dt)
 {
@@ -756,6 +901,13 @@ void ASLRunner::Tick(float Dt)
 {
     Super::Tick(Dt);
     if(ActorHasTag(FName(TEXT("SLMounted"))))return;
+    if(ContactLibrary && ContactLibrary->Pending<3){
+        const int32 Take=ContactLibrary->Pending;
+        if(ContactAssets.IsValidIndex(Take) && ContactLibrary->Read(Cast<UAnimSequence>(ContactAssets[Take].Get()))){
+            ContactAssets[Take]=nullptr;
+            ++ContactLibrary->Pending;
+        }
+    }
     UpdateRiver(Dt);
     if(SlideDuration>0. && (!IsSliding() || GetVelocity().Size2D()<110. || !AllowsMovement())) SlideDuration=0.;
     if (StreetLook && bHasAvatar) UpdateStreetMotion();
@@ -1038,6 +1190,8 @@ void ASLRunner::SetLocalOcclusion(APlayerController* Viewer)
 void ASLRunner::EndPlay(const EEndPlayReason::Type Reason)
 {
     SetLocalOcclusion(nullptr);
+    ContactLibrary.Reset();
+    ContactAssets.Reset();
     Super::EndPlay(Reason);
 }
 
