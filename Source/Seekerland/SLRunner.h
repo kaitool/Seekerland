@@ -65,6 +65,9 @@ public:
     bool bInRiver = false;
     double RiverZ = 0.;
     void UpdateRiver(float Dt);
+    void BeginCabinRide();
+    void SetCabinHidden(bool Hide);
+    class UAnimSequence* CabinSeatClip(int32 Slot) const;
     bool ContactRequested() const { return ContactLibrary.IsValid(); }
     void RequestContactClips();
     bool ContactPose(int32 Take,double Seconds,int32 Hand,FSLContactPose& Pose) const;

@@ -342,11 +342,23 @@ void Contact(FSession& S,ASLRunner* P,double Dt,double Now)
         }
         if(!Touch(T,Foot,FVector::ForwardVector,Bounds,Motion-Delta))continue;
         const FVector Along=Delta.GetSafeNormal2D(),Side(-Along.Y,Along.X,0);
-        const double Push=T.Half.X>250.?405.:T.Half.X>140.?305.:160.;
+        // Resolve a glancing side brush differently from a frontal impact.
+        // Raw actor motion is measured in cm/frame. Cap outliers after hitches.
+        const FVector Incoming=(Delta-Motion).GetClampedToMaxSize2D(1800.*Dt)/Dt;
         const double Sign=((Here-Pos)|Side)<0.?-1.:1.;
-        S.NextHit=Now+1.7;
-        P->LaunchCharacter((Along*.6+Side*Sign)*Push+FVector::UpVector*(Push*.72),true,true);
-        P->ClientNotice(T.Half.X>250.?TEXT("Vom Tram erfasst"):T.Half.X>140.?TEXT("Vom Auto erfasst"):TEXT("Vom Velo gestreift"));
+        const double Nose=(Here-Pos)|Along;
+        const double Front=FMath::SmoothStep(T.Half.X*.55,T.Half.X,Nose);
+        const FVector Normal=(Along*Front+Side*(Sign*(1.-Front))).GetSafeNormal2D();
+        const double Closing=FMath::Max(0.,Incoming|Normal);
+        if(Closing<36.)continue;
+        const double Force=FMath::SmoothStep(36.,840.,Closing);
+        const double Peak=T.Half.X>250.?405.:T.Half.X>140.?305.:160.;
+        const double Push=FMath::Lerp(48.,Peak,Force);
+        S.NextHit=Now+FMath::Lerp(.55,1.7,Force);
+        const FVector Deflect=(Normal+Side*(.38*Sign)).GetSafeNormal2D();
+        P->LaunchCharacter(Deflect*Push+FVector::UpVector*(Push*.42*Force),true,true);
+        P->ClientNotice(T.Half.X>500.?TEXT("Vom Bus erfasst"):T.Half.X>250.?TEXT("Vom Tram erfasst"):
+            T.Half.X>140.?TEXT("Vom Auto erfasst"):TEXT("Vom Velo gestreift"));
     }
 }
 
@@ -491,11 +503,15 @@ void Leave(FSession& S,ASLRunner* P,APlayerController* PC,const FVector& At)
 
 // Sweep the full path between pavement and seat, then reserve the destination
 // for the next half-second. A cyclist may arrive after the door itself clears.
-bool DoorCrossing(const FSession& S,const FVector& From,const FVector& To,double Radius,double Half)
+bool DoorCrossing(const FSession& S,const FVector& From,const FVector& To,double Radius,double Half,
+                  const AActor* OpenVehicle=nullptr)
 {
     if(PedestrianCrossing(S,From,To,Radius,Half))return true;
     const FVector Size(Radius+8.,Radius+8.,Half);
     for(const auto& T:S.Traffic){
+        // Entry can start touching the stationary door. Its safety margin
+        // must not veto the path away from it. Keep every other hull active.
+        if(OpenVehicle && T.Unit.Get()==OpenVehicle)continue;
         if(Touch(T,From,FVector::ForwardVector,Size,T.Velocity*.35-(To-From)) ||
            Touch(T,To,FVector::ForwardVector,Size,T.Velocity*.85))return true;
     }
@@ -623,8 +639,17 @@ void Step(FSession& S,FVehicle& Car,UWorld* W,ASLRunner* P,double Dt,double Thro
     const bool Slowing=Brake || Opposite || S.ShiftDelay>0.;
     const double MaxSpeed=Throttle<0.?(Car.Bike?80.:340.):(Car.Bike?680.:1230.);
     const double Target=Slowing?0.:Throttle*MaxSpeed;
-    const double Rate=Slowing?Car.Decel*Grip:Throttle==0.?(Car.Bike?86.:128.):Car.Accel;
+    const double Rate=Slowing?Car.Decel*Grip:Throttle==0.?(Car.Bike?86.:128.):Car.Accel*Grip;
     S.Speed=FMath::FInterpConstantTo(Initial,Target,Dt,Rate);
+    // Pitch comes from the two sampled tyre contacts. Keep brake/hold
+    // authoritative and blend gravity away near zero to avoid idle creep.
+    const double Grade=FMath::Clamp(A->GetActorForwardVector().Z,-.18,.18);
+    if(!Slowing && FMath::Abs(S.Speed)>1.){
+        const double Gravity=981.*Grade*FMath::SmoothStep(1.,68.,FMath::Abs(S.Speed));
+        const double Cap=Initial<0.?(Car.Bike?80.:340.):(Car.Bike?680.:1230.);
+        const double Adjusted=FMath::Clamp(S.Speed-Gravity*Dt,-Cap,Cap);
+        S.Speed=Adjusted*S.Speed>0.?Adjusted:0.;
+    }
     if(Opposite && S.Speed==0.)S.ShiftDelay=Car.Bike?.08:.18;
     S.Steer+=(Turn-S.Steer)*(1.-FMath::Exp(-Dt*(Turn==0.?10.:7.5)));
 
@@ -633,7 +658,7 @@ void Step(FSession& S,FVehicle& Car,UWorld* W,ASLRunner* P,double Dt,double Thro
     const double Arc=(Initial+S.Speed)*.5*Dt;
     if(FMath::Abs(Arc)<.0001){
         if(Car.Bike && FMath::Abs(Face.Roll)>.001){
-            Face.Roll=0.;A->SetActorRotation(Face);
+            Face.Roll*=FMath::Exp(-13.*Dt);A->SetActorRotation(Face);
         }
         return;
     }
@@ -642,7 +667,10 @@ void Step(FSession& S,FVehicle& Car,UWorld* W,ASLRunner* P,double Dt,double Thro
     // Front wheel angle and lean follow the same curvature. At road speeds the
     // available lateral acceleration limits steering, not the camera heading.
     const double Speed2=FMath::Square(S.Speed);
-    const double GripLimit=(Car.Bike?330.:630.)*Grip/FMath::Max(1.,Speed2);
+    // Braking and steering share the tyre's available grip. A small reserve
+    // keeps emergency steering possible under full braking.
+    const double Demand=FMath::Min(.92,FMath::Abs(S.Speed-Initial)/(Dt*Car.Decel*Grip));
+    const double GripLimit=(Car.Bike?330.:630.)*Grip*FMath::Sqrt(1.-Demand*Demand)/FMath::Max(1.,Speed2);
     const double Lock=FMath::Tan(FMath::DegreesToRadians(Car.Bike?33.:34.))/Car.Axles;
     const double Curve=S.Steer*FMath::Min(Lock,GripLimit);
     const double Steering=FMath::RadiansToDegrees(FMath::Atan(Curve*Car.Axles));

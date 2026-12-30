@@ -14,9 +14,15 @@ struct FJourney
     FRotator Facing=FRotator::ZeroRotator;
     bool Request=false,WasHidden=false,Sitting=false;
     FTransform MeshHome=FTransform::Identity;
-    double SeatAlpha=0.;
+    double SeatAlpha=0.,SeatEnd=0.;
+    bool Rising=false;
     double Window=1.,Yaw=0.,Pitch=-5.,Retry=0.;
     FString Tip;
+    FVector Marker=FVector::ZeroVector;
+    double NextProbe=0.,Sway=0.,PitchLag=0.;
+    bool HasMarker=false;
+    TWeakObjectPtr<ASLRunner> LandingPawn;
+    double BufferedUntil=-1.;
 };
 inline FJourney Trip;
 
@@ -30,15 +36,23 @@ void Leave(FJourney& J,APlayerController* PC,const FVector& Target)
         P->Tags.Remove(FName(TEXT("SL.TramPassenger")));
         P->Tags.Remove(FName(TEXT("SLMounted")));
         P->SetActorEnableCollision(true);
-        P->SetActorHiddenInGame(J.WasHidden);
+        P->SetCabinHidden(J.WasHidden);
+        P->StopJumping();
+        P->ConsumeMovementInputVector();
+        P->GetCharacterMovement()->StopMovementImmediately();
         P->GetCharacterMovement()->SetMovementMode(MOVE_Walking);
+        P->GetCharacterMovement()->bJustTeleported=true;
+        P->GetCharacterMovement()->bForceNextFloorCheck=true;
+        P->UpdateRiver(.95f);
         if(PC && PC->GetPawn()==P){
             P->EnableInput(PC);
+            PC->RotationInput=FRotator::ZeroRotator;
             PC->SetControlRotation(J.Facing);
+            if(PC->PlayerCameraManager)PC->PlayerCameraManager->SetGameCameraCutThisFrame();
             PC->SetViewTarget(J.Previous.IsValid()?J.Previous.Get():static_cast<AActor*>(P));
         }
         auto& Fleet=SLLanes::Ride::Session(P->GetWorld());
-        Fleet.PreviousFoot=Target-FVector::UpVector*P->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+        Fleet.PreviousFoot=P->GetActorLocation()-FVector::UpVector*P->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
     }
     if(auto* View=J.View.Get())View->Destroy();
     J=FJourney();
@@ -46,7 +60,7 @@ void Leave(FJourney& J,APlayerController* PC,const FVector& Target)
 
 // A clear doorway alone does not guarantee that the pavement behind it is free.
 // Test the entire capsule path and predict traffic across the step.
-bool Platform(UWorld* W,ASLRunner* P,const AActor* Car,double Side,FVector& Exit)
+bool Platform(UWorld* W,ASLRunner* P,const AActor* Car,double Side,FVector& Exit,bool Boarding=false)
 {
     auto& Fleet=SLLanes::Ride::Session(W);
     const auto* Shape=P->GetCapsuleComponent();
@@ -54,6 +68,8 @@ bool Platform(UWorld* W,ASLRunner* P,const AActor* Car,double Side,FVector& Exit
     FCollisionQueryParams Q(NAME_None,false,P);Q.AddIgnoredActor(Car);
     const FTransform Frame=Car->GetActorTransform();
     const FVector Door=Frame.TransformPosition(FVector(63.5,Side*(155.+Radius),0.));
+    const FVector Here=P->GetActorLocation();
+    const FVector Foot=Here-FVector::UpVector*Half;
     for(double Offset:{240.,292.,364.,435.}){
         const FVector Test=Frame.TransformPosition(FVector(63.5,Side*Offset,0.));
         FVector Ground;
@@ -64,6 +80,17 @@ bool Platform(UWorld* W,ASLRunner* P,const AActor* Car,double Side,FVector& Exit
         if(W->SweepSingleByChannel(Hit,Door+FVector(0,0,Half+46),Point,FQuat::Identity,
             ECC_Pawn,Shape->GetCollisionShape(),Q))continue;
         if(SLLanes::Ride::DoorCrossing(Fleet,Door,Ground,Radius,Half))continue;
+        if(Boarding){
+            // The first valid landing may be on the far side of a bench.
+            // Check the entire approach for each candidate before accepting it.
+            if(W->SweepSingleByChannel(Hit,Here,Point,FQuat::Identity,ECC_Pawn,Shape->GetCollisionShape(),Q)){
+                if(Hit.bStartPenetrating || !P->GetCharacterMovement()->IsWalkable(Hit))continue;
+                const FVector Lift(0,0,10.);
+                if(W->SweepSingleByChannel(Hit,Here+Lift,Point+Lift,FQuat::Identity,
+                    ECC_Pawn,Shape->GetCollisionShape(),Q))continue;
+            }
+            if(SLLanes::Ride::DoorCrossing(Fleet,Foot,Ground,Radius,Half,Car))continue;
+        }
         Exit=Point;return true;
     }
     return false;
@@ -74,16 +101,7 @@ bool Enter(FJourney& J,UWorld* W,ASLRunner* P,APlayerController* PC,const TShare
     auto* Car=Run->Car.Get();
     if(!Car || !Run->AtDoor())return false;
     FVector Step;
-    if(!Platform(W,P,Car,Side,Step)){P->ClientNotice(TEXT("Einstieg versperrt"));return false;}
-    const auto* Capsule=P->GetCapsuleComponent();
-    FCollisionQueryParams Q(NAME_None,false,P); Q.AddIgnoredActor(Car);
-    FHitResult Hit;
-    if(W->SweepSingleByChannel(Hit,P->GetActorLocation(),Step,FQuat::Identity,
-        ECC_Pawn,Capsule->GetCollisionShape(),Q))return false;
-    const double Half=Capsule->GetScaledCapsuleHalfHeight();
-    const FVector Foot=P->GetActorLocation()-FVector::UpVector*Half;
-    if(SLLanes::Ride::PedestrianCrossing(SLLanes::Ride::Session(W),Foot,Step-FVector::UpVector*Half,
-        Capsule->GetScaledCapsuleRadius(),Half)){P->ClientNotice(TEXT("Bitte zuerst aussteigen lassen"));return false;}
+    if(!Platform(W,P,Car,Side,Step,true))return false;
     auto* Eye=W->SpawnActor<ACameraActor>();
     if(!Eye)return false;
     if(!Eye->AttachToActor(Car,FAttachmentTransformRules::KeepRelativeTransform)){Eye->Destroy();return false;}
@@ -97,12 +115,13 @@ bool Enter(FJourney& J,UWorld* W,ASLRunner* P,APlayerController* PC,const TShare
     J.WasHidden=P->IsHidden();J.Window=Side;J.Yaw=Side*86.;
     P->Tags.AddUnique(FName(TEXT("SLMounted")));
     P->Tags.AddUnique(FName(TEXT("SL.TramPassenger")));
+    P->BeginCabinRide();
     P->GetCharacterMovement()->StopMovementImmediately();
     P->GetCharacterMovement()->DisableMovement();
     P->DisableInput(PC);
     P->SetActorEnableCollision(false);
-    P->SetActorHiddenInGame(true);
     PC->SetViewTarget(Eye);
+    UE_LOG(LogTemp,Display,TEXT("SL_BOARD entered line=%d stop=%d"),Run->Number(),Run->Here);
     return true;
 }
 
@@ -110,48 +129,114 @@ bool Update(ASLRunner* P,APlayerController* PC,UWorld* W)
 {
     auto& J=Trip;
     auto& Fleet=SLLanes::Ride::Session(W);
-    const bool Use=PC->WasInputKeyJustPressed(EKeys::T) || PC->WasInputKeyJustPressed(EKeys::Gamepad_Special_Left);
+    bool Use=PC->WasInputKeyJustPressed(EKeys::T) || PC->WasInputKeyJustPressed(EKeys::Gamepad_Special_Left);
     if(J.Run && (J.Rider.Get()!=P || !J.View.IsValid() || !J.Run->Car.IsValid())){
+        if(J.Rider.Get()==P)SLRegion::Focus(W,J.Return);
         Leave(J,PC,J.Return);
         return true;
     }
     if(!J.Run){
-        J.Tip.Reset();
+        J.Tip.Reset(); J.HasMarker=false;
         const int Previous=J.Waiting.Get()==P?J.Queue:INDEX_NONE;
         J.Queue=INDEX_NONE; J.Waiting.Reset();
-        if(P->bMap || P->bPhone || P->Pocket.bOut || P->IsHidden() || P->bSeated || P->bInRiver || P->bIsCrouched || Fleet.Active!=INDEX_NONE ||
-           !P->GetCharacterMovement()->IsMovingOnGround() || W->GetTimeSeconds()<Fleet.NextHit)return false;
-        const FVector Here=P->GetActorLocation();
-        for(auto& Run:SLBernStreet::TramLines(W).Run){
-            if(!Run || !Run->Car.IsValid())continue;
-            for(int Stop=0;Stop<=Run->End();++Stop){
-                const double D=Run->Mark(Stop);
-                const FVector Delta=Here-Run->Path->At(D);
-                if(Delta.SizeSquared2D()>FMath::Square(3400.) || FMath::Abs(Delta.Z)>230.)continue;
-                const FVector Along=(Run->Path->At(D-269.)-Run->Path->At(D+269.)).GetSafeNormal2D();
-                const double Cross=FVector::DotProduct(Delta,FVector(-Along.Y,Along.X,0));
-                if(FMath::Abs(Cross)>1500. || Cross*Run->Side()<0.)continue;
-                const double ToDoor=FVector::DotProduct(Delta,Along)-63.5;
-                const double ToEdge=Cross-Run->Side()*265.;
-                const int Away=FMath::RoundToInt(FMath::Sqrt(ToDoor*ToDoor+ToEdge*ToEdge)/100.);
-                const int Ticket=Run->Number()*10+Stop;
-                const bool Close=FMath::Abs(ToDoor)<185. && Cross*Run->Side()<465. && Cross*Run->Side()>202.;
-                if(Run->Here==Stop && Run->AtDoor()){
-                    const FString Hint=Close?FString(TEXT("T  Einsteigen")):FString::Printf(TEXT("Mittlere Tür  %d m"),Away);
-                    J.Tip=FString::Printf(TEXT("%d   %s  ·  %s  ·  %d s"),Run->Number(),Run->Name(Run->Next),
-                        *Hint,FMath::CeilToInt32(Run->Wait-.8));
-                    if(Close && (Use || Previous==Ticket) && Enter(J,W,P,PC,Run,Run->Side()))return true;
-                }else{
-                    const int Metres=Run->MetresTo(Stop);
-                    // Leave the waiting zone, open the map, press T again or change pawns to cancel.
-                    if(Close && ((Previous==Ticket)!=Use)){J.Queue=Ticket;J.Waiting=P;}
-                    const FString Hint=Close?FString(J.Queue==Ticket?TEXT("T  Warten abbrechen"):TEXT("T  Bei Ankunft einsteigen")):
-                        FMath::Abs(Cross)<202.?FString(TEXT("Gleise freihalten")):
-                        FString::Printf(TEXT("Einstieg  %d m"),Away);
-                    J.Tip=FString::Printf(TEXT("%d   %s  ·  %s  ·  Anfahrt %d m"),Run->Number(),Run->Name(Stop),*Hint,Metres);
+        const double Clock=W->GetTimeSeconds();
+        const bool Pending=J.LandingPawn.Get()==P && Clock<=J.BufferedUntil;
+        if(P->bMap || P->bPhone || P->Pocket.bOut || P->IsHidden() || Fleet.Active!=INDEX_NONE ||
+           P->ActorHasTag(TEXT("SLKnockedOut")) || P->bSeated || P->bInRiver || P->bIsCrouched || Clock<Fleet.NextHit){
+            J.LandingPawn.Reset();
+            if(Use && Fleet.Active==INDEX_NONE && !P->bPhone && !P->bMap)
+                P->ClientNotice(TEXT("Zum Einsteigen auf dem Perron stehen"));
+            return false;
+        }
+        // A curb can put CharacterMovement into Falling for a frame. Recheck
+        // the platform and the door on landing, never board in mid-air.
+        if(!P->GetCharacterMovement()->IsMovingOnGround()){
+            if(P->GetCharacterMovement()->IsFalling() && P->GetVelocity().Z<=0.){
+                if(Use){J.LandingPawn=P;J.BufferedUntil=Clock+.30;}
+                if(Previous!=INDEX_NONE){
+                    if(J.BufferedUntil<0.)J.BufferedUntil=Clock+.30;
+                    if(Clock<=J.BufferedUntil){J.Queue=Previous;J.Waiting=P;}
                 }
-                return false;
+            }else J.LandingPawn.Reset();
+            return false;
+        }
+        Use=Use || Pending;
+        J.LandingPawn.Reset(); J.BufferedUntil=-1.;
+
+        // Score every stop. Platform side, actual door centre and proximity
+        // take precedence over array order at Bahnhof and Hirschengraben.
+        const FVector Here=P->GetActorLocation();
+        const double HullEdge=124.+P->GetCapsuleComponent()->GetScaledCapsuleRadius()-2.;
+        TSharedPtr<FTramRun> Choice;
+        double Best=1.e12,Range=0.,Edge=0.;
+        int StopId=INDEX_NONE;
+        bool Close=false;
+        for(const auto& Line:SLBernStreet::TramLines(W).Run){
+            if(!Line || !Line->Path || !Line->Car.IsValid())continue;
+            for(int Stop=0;Stop<=Line->End();++Stop){
+                const double D=Line->Mark(Stop);
+                const FVector Base=Line->Path->At(D), Delta=Here-Base;
+                if(Delta.SizeSquared2D()>FMath::Square(3400.) || FMath::Abs(Delta.Z)>230.)continue;
+                const double Axle=Line->Bus?334.:269.;
+                const FVector Along=(Line->Path->At(D-Axle)-Line->Path->At(D+Axle)).GetSafeNormal2D();
+                const FVector Out=FVector(-Along.Y,Along.X,0.)*Line->Side();
+                const double Across=Delta|Out;
+                if(FMath::Abs(Across)>1500.)continue;
+                const FVector Pad=Base+Along*63.5+Out*265.;
+                const double Distance=FVector::Dist2D(Here,Pad);
+                const int Ticket=Line->Number()*10+Stop;
+                const bool Eligible=Across>=HullEdge && Across<=565. && Distance<=415.;
+                const double Rank=Distance+(Eligible?0.:Across<HullEdge?8000.:4000.)-
+                    (Eligible && Previous==Ticket?600.:0.);
+                if(Rank>=Best)continue;
+                Best=Rank; Choice=Line; StopId=Stop; Range=Distance; Edge=Across;
+                Close=Eligible; J.Marker=Pad+FVector(0,0,115.);
             }
+        }
+        if(!Choice){
+            if(Use)P->ClientNotice(TEXT("ÖV   ·   Auf der Karte eine Haltestelle wählen"));
+            return false;
+        }
+        const int Ticket=Choice->Number()*10+StopId;
+        const bool Queued=Previous==Ticket;
+        const bool Open=Choice->Here==StopId && Choice->AtDoor();
+        const int Metres=FMath::CeilToInt32(Range*.01);
+        J.HasMarker=!Close;
+        if(!Close){
+            const TCHAR* Hint=Edge<0.?TEXT("Zum gegenüberliegenden Perron"):
+                              Edge<HullEdge?TEXT("Gleis freihalten"):TEXT("Zur markierten Tür");
+            J.Tip=FString::Printf(TEXT("%d   %s  ·  %s  ·  %d m"),Choice->Number(),Choice->Name(StopId),Hint,Metres);
+            if(Use)P->ClientNotice(J.Tip);
+            return false;
+        }
+        if(Queued!=Use){
+            J.Queue=Ticket; J.Waiting=P;
+            if(!Queued)J.NextProbe=0.;
+        }
+        if(Open && J.Queue==Ticket){
+            // A pedestrian walking past the door must not consume a T press.
+            if(W->GetTimeSeconds()>=J.NextProbe){
+                if(Enter(J,W,P,PC,Choice,Choice->Side()))return true;
+                J.NextProbe=W->GetTimeSeconds()+.22;
+                UE_LOG(LogTemp,Verbose,TEXT("SL_BOARD blocked line=%d stop=%d"),Choice->Number(),StopId);
+            }
+            J.HasMarker=true;
+            J.Tip=FString::Printf(TEXT("%d   Durchgang belegt  ·  näher zur Tür  ·  T  Abbrechen"),Choice->Number());
+        }else if(Open){
+            J.Tip=FString::Printf(TEXT("%d   %s  ·  T  Einsteigen  ·  %d s"),Choice->Number(),
+                Choice->Name(Choice->Next),FMath::CeilToInt32(Choice->Wait-.85));
+        }else if(Edge<190. && Choice->Here!=StopId){
+            // At this distance an approaching driver has to brake for the player.
+            J.Tip=FString::Printf(TEXT("%d   1 m zurücktreten   ·   %s"),Choice->Number(),
+                J.Queue==Ticket?TEXT("Vorgemerkt · T  Abbrechen"):TEXT("T  Bei Ankunft einsteigen"));
+            J.HasMarker=true;
+        }else{
+            J.Tip=FString::Printf(TEXT("%d   %s  ·  %s  ·  %d m"),Choice->Number(),Choice->Name(StopId),
+                J.Queue==Ticket?TEXT("Vorgemerkt · T  Abbrechen"):TEXT("T  Bei Ankunft einsteigen"),Choice->MetresTo(StopId));
+        }
+        if(Use){
+            P->ClientNotice(J.Queue==Ticket?TEXT("Einstieg vorgemerkt · hier warten"):TEXT("Vormerkung aufgehoben"));
+            UE_LOG(LogTemp,Display,TEXT("SL_BOARD queue=%d line=%d stop=%d"),int(J.Queue==Ticket),Choice->Number(),StopId);
         }
         return false;
     }
@@ -161,30 +246,51 @@ bool Update(ASLRunner* P,APlayerController* PC,UWorld* W)
     const double Dt=FMath::Clamp(double(W->GetDeltaSeconds()),0.,.12);
     const FRotator Yaw(0.,Car->GetActorRotation().Yaw,0.);
     P->SetActorLocationAndRotation(Car->GetActorLocation()+FVector(0,0,142),Yaw,false,nullptr,ETeleportType::TeleportPhysics);
-    if(PC->WasInputKeyJustPressed(EKeys::E) || PC->WasInputKeyJustPressed(EKeys::Gamepad_FaceButton_Bottom)){
-        auto* Pose=Cast<USLStrokeMesh>(P->GetMesh());
-        auto* Node=Pose?Pose->GetSingleNodeInstance():nullptr;
+    auto* Pose=Cast<USLStrokeMesh>(P->GetMesh());
+    auto* Node=Pose?Pose->GetSingleNodeInstance():nullptr;
+    const double Now=W->GetTimeSeconds();
+    auto PlaySeat=[&](int32 Slot,bool Loop){
+        auto* Clip=P->CabinSeatClip(Slot);
+        if(!Node || !Clip)return false;
+        const float Length=Clip->GetPlayLength();
+        const float Rate=Loop?1.f:FMath::Clamp(Length/.84f,.85f,2.5f);
+        Pose->TravelPose=0; Pose->Blend=0.;
+        Node->SetAnimationAsset(Clip,Loop,Rate);
+        Node->SetRootMotionMode(ERootMotionMode::IgnoreRootMotion);
+        Node->SetPosition(0.f,false);Node->SetPlaying(true);
+        J.SeatEnd=Loop?0.:Now+Length/Rate;
+        return true;
+    };
+    auto Stand=[&](){
+        J.Rising=J.Sitting=false; J.SeatEnd=0.;
+        P->SetCabinHidden(true);
+        P->GetMesh()->SetRelativeTransform(J.MeshHome);
+        J.Yaw=J.Window*86.;J.Pitch=-5.;
+    };
+    if(J.SeatEnd>0. && Now>=J.SeatEnd){
+        if(J.Rising || !PlaySeat(11,true))Stand();
+    }
+    if(J.SeatEnd==0. && (PC->WasInputKeyJustPressed(EKeys::E) ||
+       PC->WasInputKeyJustPressed(EKeys::Gamepad_FaceButton_Bottom))){
         if(J.Sitting){
-            J.Sitting=false; P->SetActorHiddenInGame(true);
-            P->GetMesh()->SetRelativeTransform(J.MeshHome);
-            J.Yaw=J.Window*86.;J.Pitch=-5.;
-        }else if(Node){
-            auto* Clip=LoadObject<UAnimSequence>(nullptr,TEXT("/Game/Characters/UEFN_Mannequin/Animations/Interactions/Bench/M_interaction_bench_idle_loop.M_interaction_bench_idle_loop"));
-            if(Clip){
-                Pose->TravelPose=0; Pose->Blend=0.;
-                Node->SetAnimationAsset(Clip,true,1.f);Node->SetRootMotionMode(ERootMotionMode::IgnoreRootMotion);
-                Node->SetPosition(1.25f,false);Node->SetPlaying(true);
-                J.Sitting=true;J.Yaw=-24.;J.Pitch=-12.;
-            }
-        }
+            J.Rising=PlaySeat(61,false);
+            if(!J.Rising)Stand();
+        }else if(Node && P->CabinSeatClip(11) && (PlaySeat(60,false) || PlaySeat(11,true))){
+            J.Sitting=true;J.Yaw=-24.;J.Pitch=-12.;
+        }else P->ClientNotice(TEXT("Sitzanimation fehlt"));
     }
     J.SeatAlpha=FMath::FInterpConstantTo(J.SeatAlpha,J.Sitting?1.:0.,Dt,3.8);
-    if(J.Sitting)if(auto* Pose=Cast<USLStrokeMesh>(P->GetMesh())){
+    if(J.Sitting && Pose){
         const FVector Hip=Pose->GetSocketTransform(FName(TEXT("pelvis")),RTS_Component).GetLocation();
-        const FVector Local=Yaw.UnrotateVector(Car->GetActorTransform().TransformPosition(FVector(184,-81,101))-P->GetActorLocation());
+        FVector Anchor=FVector(184,-81,101);
+        if(J.SeatEnd>0.){
+            Anchor.Z=FMath::Clamp(Hip.Z+41.,101.,147.);
+            Anchor.Y+=FMath::SmoothStep(101.,144.,Anchor.Z)*46.;
+        }
+        const FVector Local=Yaw.UnrotateVector(Car->GetActorTransform().TransformPosition(Anchor)-P->GetActorLocation());
         const FQuat Rotation=Yaw.Quaternion().Inverse()*Car->GetActorQuat()*FRotator(0,-90,0).Quaternion();
         Pose->SetRelativeLocationAndRotation(Local-Rotation.RotateVector(Hip),Rotation);
-        P->SetActorHiddenInGame(J.SeatAlpha<.25);
+        P->SetCabinHidden(J.SeatAlpha<.25);
     }
     SLLanes::Ride::Contact(Fleet,P,Dt,W->GetTimeSeconds());
     float DX=0,DY=0;PC->GetInputMouseDelta(DX,DY);
@@ -193,9 +299,14 @@ bool Update(ASLRunner* P,APlayerController* PC,UWorld* W)
     if(PC->WasInputKeyJustPressed(EKeys::C) || PC->WasInputKeyJustPressed(EKeys::Gamepad_RightThumbstick)){
         J.Window*=-1.;J.Yaw=J.Window*86.;J.Pitch=-5.;
     }
-    J.View->SetActorRelativeLocation(FMath::Lerp(FVector(-47,23*J.Window,185),FVector(32,-11,190),
-        FMath::SmoothStep(0.,1.,J.SeatAlpha)));
-    J.View->SetActorRelativeRotation(FRotator(J.Pitch,J.Yaw,0.));
+    // Use the vehicle timer, not render frames that can repeat the same transform.
+    const double Spring=1.-.52*J.SeatAlpha;
+    J.PitchLag=FMath::FInterpTo(J.PitchLag,-Run.Accel*.003*Spring,Dt,5.);
+    J.Sway=FMath::FInterpTo(J.Sway,-Run.Accel*.009*Spring,Dt,6.);
+    const FVector Seat=FMath::Lerp(FVector(-47,23*J.Window,185),FVector(32,-11,190),
+        FMath::SmoothStep(0.,1.,J.SeatAlpha));
+    J.View->SetActorRelativeLocation(Seat+FVector(J.Sway,0.,0.));
+    J.View->SetActorRelativeRotation(FRotator(J.Pitch+J.PitchLag,J.Yaw,0.));
     if(Use){
         J.Request=Run.AtDoor() || !J.Request;
         Run.Requested=J.Request;
@@ -208,6 +319,7 @@ bool Update(ASLRunner* P,APlayerController* PC,UWorld* W)
             J.Facing=(Car->GetActorRightVector()*Run.Side()).Rotation();
             P->SetActorRotation(FRotator(0.,J.Facing.Yaw,0.));
             const FString Stop(Run.Name(Run.Here));
+            UE_LOG(LogTemp,Display,TEXT("SL_BOARD exited line=%d stop=%d"),Run.Number(),Run.Here);
             Leave(J,PC,Landing);
             P->ClientNotice(Stop);
             return true;

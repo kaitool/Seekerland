@@ -61,6 +61,63 @@ class Bus(unittest.TestCase):
                       "Signs.Towards(*Service,Direction>0.?1:0)"):
             self.assertIn(token, BUS)
 
+    def test_board_from_the_actual_front_of_the_door(self):
+        ride = (SRC/'SLTramRide.inl').read_text(encoding='utf-8')
+        traffic = (SRC/'SLRide.inl').read_text(encoding='utf-8')
+        x, y, _ = PATH[1]
+        nx, ny, _ = PATH[0]
+        axis = math.hypot(nx-x, ny-y)
+        u, v = (nx-x)/axis, (ny-y)/axis
+        # Regression at Wander. The old >202 cm gate rejected a character
+        # standing flush with the stopped vehicle (124 cm hull + 35 cm radius).
+        dx, dy = -115690.04-x, 109997.15-y
+        across, along = dx*v-dy*u, dx*u+dy*v-63.5
+        self.assertAlmostEqual(across, 159., delta=.1)
+        self.assertLess(abs(along), 16.)
+        body, pad = map(float, re.search(
+            r'HullEdge=([\d.]+)\+P->GetCapsuleComponent\(\)->GetScaledCapsuleRadius\(\)-([\d.]+)',ride).groups())
+        near = body+35.-pad
+        far, radius = map(float, re.search(
+            r'Across>=HullEdge && Across<=([\d.]+) && Distance<=([\d.]+)', ride).groups())
+        def eligible(side, offset):
+            return near <= side <= far and math.hypot(side-265., offset) <= radius
+        self.assertTrue(eligible(across, along))
+        for side in (240.,292.,364.,435.):
+            self.assertTrue(eligible(side,0.))
+        for side, offset in ((-265.,0.), (124.,0.), (265.,538.), (610.,0.)):
+            self.assertFalse(eligible(side,offset))
+        self.assertIn('DoorCrossing(Fleet,Foot,Ground,Radius,Half,Car)',ride)
+        self.assertIn('if(OpenVehicle && T.Unit.Get()==OpenVehicle)continue;',traffic)
+        self.assertIn('if(PedestrianCrossing(S,From,To,Radius,Half))return true;',traffic)
+        self.assertIn('if(Rank>=Best)continue;',ride)
+        self.assertIn('if(!Car || !Run->AtDoor())return false;',ride)
+        self.assertIn('P->BeginCabinRide()',ride)
+        self.assertIn('PlaySeat(60,false)',ride)
+        self.assertIn('PlaySeat(61,false)',ride)
+        self.assertNotIn('LoadObject<UAnimSequence>',ride)
+
+    def test_retry_before_doors_close(self):
+        ride = (SRC/'SLTramRide.inl').read_text(encoding='utf-8')
+        interval, = map(float, re.search(r'J.NextProbe=W->GetTimeSeconds\(\)\+([\d.]+);',ride).groups())
+        self.assertIn('if(Queued!=Use)',ride)
+        self.assertIn('if(Open && J.Queue==Ticket)',ride)
+        self.assertLess(ride.index('J.Queue=Ticket;'),ride.index('Enter(J,W,P,PC,Choice'))
+        for fps in (15, 30, 60, 90, 144):
+            for cancel in (True,False):
+                queued, retry, probes, entered = False, 0., 0, False
+                for k in range(6*fps):
+                    t = k/fps
+                    use = (k==0 or (cancel and k==fps))
+                    queued = queued != use
+                    if queued and .57<t<5.15 and t>=retry:
+                        probes += 1
+                        if t>=1.6:
+                            entered=True
+                            break
+                        retry=t+interval
+                self.assertEqual(entered, not cancel)
+                self.assertLessEqual(probes, 7)
+
     def test_shuttle_and_braking(self):
         cap, braking = map(float, re.search(
             r"Goal=FMath::Min\(([\d.]+),FMath::Sqrt\(2\.\*([\d.]+)\*Free", BUS).groups())

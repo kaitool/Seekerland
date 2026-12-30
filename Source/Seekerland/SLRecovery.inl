@@ -18,7 +18,7 @@ static void CounterHit(ASLRunner* Player,FVector Away,bool Knockout)
     if(IncidentState.Victim.Get()==Player && Now<IncidentState.Grace)return;
     if(!Knockout){
         Player->LaunchCharacter(Away.GetSafeNormal2D()*212.+FVector(0,0,55.),true,true);
-        Player->ClientNotice(TEXT("Treffer   ·   Ausweichen mit U und A oder D"));
+        Player->ClientNotice(TEXT("Treffer   ·   N für Parade oder U + A/D ausweichen"));
         return;
     }
     IncidentState=FRecovery();IncidentState.Victim=Player;IncidentState.Started=Now;

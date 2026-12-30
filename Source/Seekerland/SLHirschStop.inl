@@ -205,7 +205,10 @@
                 Box(Zinc,-104,104,10,10.5,293,294);
                 Letter(Anchor.Y<0.?TEXT("Kante C"):TEXT("Kante B"),V(0,7,358),23,FColor::White);
                 Letter(TEXT("Hirschengraben"),V(0,11,309),20,FColor(236,236,232));
-                Letter(Anchor.Y<0.?TEXT("9   Wankdorf Bhf"):TEXT("9   Wabern"),V(0,11,270),21,FColor(255,177,54));
+                const TCHAR* Direction=Anchor.Y<0.?TEXT("9   Wankdorf Bhf"):TEXT("9   Wabern");
+                if(Host->GetNetMode()==NM_Standalone)
+                    Direction=Anchor.Y<0.?TEXT("9   Bahnhof"):TEXT("3   Bahnhof / Eigerplatz");
+                Letter(Direction,V(0,11,270),Anchor.Y>0.?15.:21.,FColor(255,177,54));
                 for(double Z:{241.,326.})Box(Lead,-112,112,9,12,Z,Z+1.5);
                 Box(Canvas,-33,33,9,10,90,185);
                 Box(Vermilion,-32,32,10,10.6,174,185);

@@ -12,6 +12,8 @@ struct FResponse
     EResponse Mode=EResponse::Flee;
     double Height=0., Stop=0., Until=0., Saw=0., LookAt=0., StepAt=0., Blocked=-1.;
     double Contact=-1., AttackAt=0.;
+    double RecoilTime=-1., RecoilDone=0.;
+    FVector RecoilDir=FVector::ZeroVector;
     float Position=0.f, Rate=1.f;
     bool Loop=false, Playing=false, Visible=false;
     int32 Lead=0;
@@ -21,6 +23,7 @@ TMap<TWeakObjectPtr<AActor>,TWeakObjectPtr<AActor>> Companions;
 TWeakObjectPtr<ASLRunner> Opponent;
 double NextCounter=0., NextSlip=0., Evading=-1., LastBlow=-20.;
 int32 SlipSide=1;
+double ChainUntil=-1., SwingEnd=-1., ParryAt=-1., NextParry=0.;
 
 FResponse* FindResponse(const AActor* Person)
 {
@@ -108,7 +111,7 @@ void Respond(USkeletalMeshComponent* Mesh,ASLRunner* Player,bool Group,bool Down
     R->LastSeen=Player->GetActorLocation();
     R->Visible=true; R->Saw=Now; R->LookAt=Now;
     R->Stop=R->StepAt=Now+Recovery; R->Until=R->Stop+(Group?8.5:3.15);
-    R->Contact=-1.; R->Blocked=-1.; R->AttackAt=R->Stop+.16;
+    R->RecoilTime=-1.; R->Contact=-1.; R->Blocked=-1.; R->AttackAt=R->Stop+.16;
     Person->Tags.AddUnique(FTownClock::Tag());
 }
 
@@ -148,11 +151,19 @@ void TrySlip(APlayerController* PC,ASLRunner* Player,const FResidentMotion& Crow
     if(Now<NextSlip || Now<Next || Player->bInRiver || Player->bSeated || Player->bPhone ||
        Player->bMap || Player->bJoinAddress || Player->bIsCrouched || Player->Pocket.bOut ||
        !Player->GetCharacterMovement()->IsMovingOnGround() ||
-       (!PC->WasInputKeyJustPressed(EKeys::U) && !PC->WasInputKeyJustPressed(EKeys::MiddleMouseButton)))return;
+       (!PC->WasInputKeyJustPressed(EKeys::U) && !PC->WasInputKeyJustPressed(EKeys::MiddleMouseButton) &&
+        !PC->WasInputKeyJustPressed(EKeys::N)))return;
     const bool Threat=Responses.ContainsByPredicate([Now](const FResponse& R){
         return R.Mode==EResponse::Pursue && R.Visible && Now-R.Saw<.35;
     });
     if(!Threat)return;
+    if(PC->WasInputKeyJustPressed(EKeys::N)){
+        if(Now<NextParry || Player->GetVelocity().Size2D()>385.)return;
+        Start(Player->GetMesh(),EMove::Parry,FVector::ZeroVector,Now,Player);
+        ParryAt=Now; NextParry=Now+.92; Next=Now+.46;
+        ChainUntil=SwingEnd=-1.;
+        return;
+    }
     const int32 Side=PC->IsInputKeyDown(EKeys::A)?-1:PC->IsInputKeyDown(EKeys::D)?1:-SlipSide;
     const FVector Across=FRotator(0,PC->GetControlRotation().Yaw+90.,0).Vector()*double(Side);
     const auto* Capsule=Player->GetCapsuleComponent();
@@ -165,6 +176,7 @@ void TrySlip(APlayerController* PC,ASLRunner* Player,const FResidentMotion& Crow
     // CharacterMovement resolves the real displacement against its own capsule.
     Player->GetCharacterMovement()->Velocity=Across*714.;
     Start(Player->GetMesh(),EMove::Slip,Across,Now);
+    ChainUntil=SwingEnd=ParryAt=-1.;
     SlipSide=Side; Evading=Now+.28; NextSlip=Now+1.02; Next=Now+.42;
 }
 
@@ -177,7 +189,7 @@ void TakeBlow(ASLRunner* Player,FVector Away,double Now,const FResidentMotion& C
     }
     const bool Knockout=Now-LastBlow<5.;
     LastBlow=Knockout?-20.:Now;
-    Impact=-1.; Next=Now+(Knockout?2.25:.62);
+    Impact=ChainUntil=SwingEnd=ParryAt=-1.; Next=Now+(Knockout?2.25:.62);
     Player->PlayContactSound(Player->GetActorLocation()+FVector(0,0,38),Knockout?2:0);
     EMove Reaction=EMove::Stagger;
     FVector Fall=Away;
@@ -211,7 +223,7 @@ void Encounter(UWorld* W,APlayerController* PC,ASLRunner* Player,FResidentMotion
                !Player->ActorHasTag(TEXT("SL.TramPassenger")) && !Player->bInRiver && !Player->bSeated;
     };
     if(Active())TrySlip(PC,Player,Crowd,Now);
-    else LastBlow=-20.;
+    else {LastBlow=-20.; ParryAt=-1.;}
     for(int32 I=Responses.Num()-1;I>=0;--I){
         FResponse& R=Responses[I];
         auto* A=R.Actor.Get();
@@ -245,8 +257,32 @@ void Encounter(UWorld* W,APlayerController* PC,ASLRunner* Player,FResidentMotion
             if(ActiveNow && Late<=.15 && Now>=Evading && Range<132. && (ToPlayer|Face)>.76*Range &&
                FMath::Abs(Miss)<46. && FMath::Abs(Feet.Z+90.-Player->GetActorLocation().Z)<62. &&
                ClearSight(W,A,Player,Eyes)){
-                TakeBlow(Player,ToPlayer.GetSafeNormal2D(),Now,Crowd);
+                const double GuardAge=Now-ParryAt;
+                if(GuardAge>=.065 && GuardAge<=.30 && !Player->bPhone && !Player->bMap &&
+                   Player->GetCharacterMovement()->IsMovingOnGround() &&
+                   (Player->GetActorForwardVector() | -ToPlayer.GetSafeNormal2D())>.55){
+                    ParryAt=-1.; R.AttackAt=Now+2.15;
+                    NextCounter=FMath::Max(NextCounter,Now+1.08);
+                    Player->PlayContactSound(Eyes,0);
+                    Player->ClientNotice(TEXT("Pariert   ·   Linksklick für Konter"));
+                }else TakeBlow(Player,ToPlayer.GetSafeNormal2D(),Now,Crowd);
             }
+        }
+        // Test the full body, street traffic and support at each recoil step.
+        if(R.RecoilTime>=0. && Now<R.Stop && ActiveNow){
+            const double U=FMath::Clamp((Now-R.RecoilTime)/.19,0.,1.);
+            const double Desired=24.*U*(2.-U);
+            FVector At=Feet;
+            while(Desired-R.RecoilDone>.001){
+                const double StepCm=FMath::Min(8.,Desired-R.RecoilDone);
+                FVector Target=At+R.RecoilDir*StepCm;
+                if(!GroundStep(Crowd,A,Player,At,Target)){R.RecoilTime=-1.; break;}
+                if(R.RecoilDone==0. && (R.Trail.IsEmpty() || !R.Trail.Last().Equals(Here,.25)))
+                    R.Trail.Add(Here);
+                At=Target; R.RecoilDone+=StepCm;
+            }
+            if(!At.Equals(Feet,.001))A->SetActorLocation(At+FVector(0,0,R.Height),false);
+            if(U>=1.)R.RecoilTime=-1.;
         }
         if(Now<R.Stop || Now<R.StepAt+.016)continue;
         const double Dt=FMath::Min(.054,Now-R.StepAt);
@@ -264,6 +300,17 @@ void Encounter(UWorld* W,APlayerController* PC,ASLRunner* Player,FResidentMotion
         FVector Goal=R.LastSeen;
         if(Return)Goal=R.Trail.IsEmpty()?R.Home:R.Trail.Last();
         else if(!Pursue)Goal=Here+(Here-R.LastSeen).GetSafeNormal2D()*440.;
+        // Lead only a visible target. Partners fan out before closing to strike.
+        if(Pursue && R.Visible && Range>125.){
+            const double Blend=FMath::Clamp((Range-125.)/155.,0.,1.);
+            const FVector LeadMotion=Player->GetVelocity().GetClampedToMaxSize2D(360.);
+            Goal+=FVector(LeadMotion.X,LeadMotion.Y,0.)*(.16*Blend);
+            if(const auto* Mate=FindResponse(Companions.FindRef(A).Get());
+               Mate && Mate->Mode==EResponse::Pursue && Mate->Actor.IsValid()){
+                const double SideSign=A->GetUniqueID()<Mate->Actor->GetUniqueID()?1.:-1.;
+                Goal+=(FVector::UpVector^ToPlayer.GetSafeNormal2D())*(SideSign*92.*Blend);
+            }
+        }
         const FVector Dir=(Goal-Here).GetSafeNormal2D();
         const FRotator Aim=Dir.IsNearlyZero()?A->GetActorRotation():Dir.Rotation();
         const FRotator Turn=FMath::RInterpConstantTo(A->GetActorRotation(),Aim,float(Dt),Pursue?485.f:385.f);

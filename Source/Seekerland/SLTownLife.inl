@@ -56,7 +56,7 @@ struct FTownClock
 
 struct FTownAction
 {
-    enum class EMove : uint8 { Swing, Slip, Stagger, Fold, Down, Flinch, Watch, Monitor, CheckTime, Hail, Browse, Shade, Cover, Stock, Survey };
+    enum class EMove : uint8 { Swing, Slip, Parry, Stagger, Fold, Down, Flinch, Watch, Monitor, CheckTime, Hail, Browse, Shade, Cover, Stock, Survey };
     struct FLayer {
         TWeakObjectPtr<USkeletalMeshComponent> Mesh;
         TWeakObjectPtr<AActor> Subject;
@@ -69,7 +69,7 @@ struct FTownAction
     TWeakObjectPtr<ASLRunner> Attacker;
     TMap<TWeakObjectPtr<AActor>,double> Recent;
     double Next=0., Impact=-1., ScanAt=0., StartleAt=0.;
-    int32 Hand=0;
+    int32 Hand=0, ComboStep=0;
 
     // Both rigs expose the same major joints but use different animation
     // skeletons. Work in component space and leave the original clip installed.
@@ -111,7 +111,17 @@ struct FTownAction
             if(!D.IsNearlyZero()) Turn(I,FQuat::FindBetweenNormals(D,Goal.GetSafeNormal()),Weight);
         };
         auto Ramp=[T](double Begin,double End){return FMath::SmoothStep(Begin,End,T);};
-        if(Move==EMove::Slip){
+        if(Move==EMove::Parry){
+            const double Raise=Ramp(0.,.08)*(1.-Ramp(.30,.46));
+            Turn(Joint(TEXT("spine_02")),FQuat(Side,.19)*FQuat(Up,-.16),Raise);
+            Turn(Joint(TEXT("neck_01")),FQuat(Side,.13),Raise);
+            for(int32 K=0;K<2;++K){
+                const FVector Out=Side*(K?1.:-1.);
+                const int32 Elbow=Joint(K?TEXT("lowerarm_r"):TEXT("lowerarm_l"));
+                Aim(Joint(K?TEXT("upperarm_r"):TEXT("upperarm_l")),Elbow,Front*.81+Out*.21-Up*.63,Raise);
+                Aim(Elbow,Joint(K?TEXT("hand_r"):TEXT("hand_l")),Front*.19-Out*.36+Up,Raise);
+            }
+        }else if(Move==EMove::Slip){
             const double Dip=Ramp(0.,.11)*(1.-Ramp(.19,.42));
             const double Lean=FMath::Clamp(Away|Side,-1.,1.);
             Turn(Joint(TEXT("spine_01")),FQuat(Front,-.38*Lean)*FQuat(Side,.19),Dip);
@@ -310,7 +320,7 @@ struct FTownAction
     }
 
     void Start(USkeletalMeshComponent* Mesh,EMove Move,FVector Push,double Now,
-               ASLRunner* Source=nullptr,int32 Lead=1,double Beat=.18)
+               ASLRunner* Source=nullptr,int32 Lead=1,double Beat=.18,bool FinishCombo=false)
     {
         if(!Mesh || !Mesh->GetSkeletalMeshAsset()) return;
         const bool Swing=Move==EMove::Swing;
@@ -324,7 +334,8 @@ struct FTownAction
         // Pin the take for this action. A late async completion cannot switch
         // from the fallback pose half way through a swing.
         FSLContactPose Probe;
-        if(!Source || TakeId<0 || !Source->ContactPose(TakeId,0.,Lead,Probe))TakeId=INDEX_NONE;
+        if(Swing && FinishCombo && Source && Source->ContactPose(3,0.,Lead,Probe))TakeId=3;
+        else if(!Source || TakeId<0 || !Source->ContactPose(TakeId,0.,Lead,Probe))TakeId=INDEX_NONE;
         const auto Call=FOnBoneTransformsFinalizedMultiCast::FDelegate::CreateWeakLambda(Mesh,[Mesh,Move,Push,Now,Driver,TakeId,Lead,Beat](){
             if(!Mesh->GetOwner() || !Mesh->GetWorld())return;
             const double T=Mesh->GetWorld()->GetTimeSeconds()-Now;
@@ -336,7 +347,7 @@ struct FTownAction
         });
         Layers.Add({Mesh,Mesh->GetOwner(),Mesh->RegisterOnBoneTransformsFinalizedDelegate(Call),Move,
                     Now+(Swing?.58:Move==EMove::Stagger?.62:Move==EMove::Flinch?.94:
-                         Move==EMove::Slip?.42:HoldsRoute?5.3:2.),HoldsRoute});
+                         Move==EMove::Parry?.46:Move==EMove::Slip?.42:HoldsRoute?5.3:2.),HoldsRoute});
     }
 
 #include "SLStreetEncounter.inl"
@@ -366,8 +377,8 @@ struct FTownAction
            Player->ActorHasTag(TEXT("SLKnockedOut")) || Player->ActorHasTag(TEXT("SL.TramPassenger")) ||
            Player->bJoinAddress || Player->bSeated || Player->bInRiver || Player->bIsCrouched ||
            Player->Pocket.bOut || Player->ActorHasTag(FName(TEXT("SLMounted"))) || !Player->GetCharacterMovement()->IsMovingOnGround() ||
-           Player->GetVelocity().Size2D()>310. || Player->IsHidden()){
-            Impact=-1.; return;
+           Player->GetVelocity().Size2D()>385. || Player->IsHidden()){
+            Impact=ChainUntil=SwingEnd=ParryAt=-1.; return;
         }
         const bool Pressed=PC->WasInputKeyJustPressed(EKeys::LeftMouseButton);
         if(!Player->ContactRequested()){
@@ -384,11 +395,17 @@ struct FTownAction
             }
             if(Near)Player->RequestContactClips();
         }
-        if(Now>=Next && Pressed){
-            Hand=Now>Next+.86?1:1-Hand;
+        // Buffer one fresh follow-up during the end of this player's swing only.
+        if(Pressed && Now<Next && Next-Now<=.18 && Attacker.Get()==Player && Now<=SwingEnd)
+            ChainUntil=Next+.09;
+        if(Now>=Next && (Pressed || (Now<=ChainUntil && Attacker.Get()==Player))){
+            ChainUntil=-1.;
+            const bool Continuing=SwingEnd>0. && Now<=SwingEnd+.44 && Attacker.Get()==Player;
+            ComboStep=Continuing?(ComboStep+1)%3:0;
+            Hand=Continuing?1-Hand:1;
             const double Beat=Hand?.213:.171;
-            Start(Player->GetMesh(),EMove::Swing,FVector::ZeroVector,Now,Player,Hand,Beat);
-            Attacker=Player; Impact=Now+Beat; Next=Now+(Hand?.743:.68);
+            Start(Player->GetMesh(),EMove::Swing,FVector::ZeroVector,Now,Player,Hand,Beat,ComboStep==2);
+            Attacker=Player; Impact=Now+Beat; Next=Now+(Hand?.743:.68); SwingEnd=Next;
         }
         if(Impact<0. || Now<Impact)return;
         const double Late=Now-Impact;
@@ -477,6 +494,14 @@ struct FTownAction
         const bool Joined=WitnessBody && WitnessBody->GetOwner()==Friend;
         const bool Group=Joined || (Current && Current->Mode==EResponse::Pursue);
         Respond(Body,Player,Group,Down,Now,Down?5.3:.62);
+        if(!Down){
+            if(auto* Impacted=FindResponse(Person)){
+                Impacted->RecoilDir=Direction;
+                Impacted->RecoilTime=Now;
+                Impacted->RecoilDone=0.;
+            }
+        }
+        if(Joined)Player->ClientNotice(TEXT("N   Parade   ·   U + A/D   Ausweichen"));
         Start(Body,Down?EMove::Down:EMove::Stagger,Direction,Now,Player);
         Player->PlayContactSound(Centre+FVector(0,0,38),Down?2:Hand);
         if(WitnessBody){

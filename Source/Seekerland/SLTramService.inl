@@ -35,6 +35,7 @@ struct FTramRun
     bool Requested=false,Outward=true;
     const FNorthLine* Path=nullptr;
     double Distance=0.,Wait=0.,Open=0.;
+    double Accel=0.,LastSpeed=0.,SampleTime=0.,SampleD=0.;
     int Here=INDEX_NONE,Next=0;
     bool South=false,Bus=false;
     double Side() const {return South || Bus?-1.:1.;}
@@ -66,6 +67,14 @@ struct FTramRun
     bool AtDoor() const {return Here!=INDEX_NONE && Wait>.85 && Open>.96 && Leaf[0].IsValid() && Leaf[1].IsValid();}
     void Step(double D,double Dwell,double Direction,bool Served,double Dt)
     {
+        // The car's forward axis points towards decreasing track distance.
+        if(Dt<=0. || Dt>.15 || FMath::Abs(D-Distance)>180.){
+            SampleTime=Accel=LastSpeed=0.; SampleD=D;
+        }else if((SampleTime+=Dt)>=.10){
+            const double Speed=(SampleD-D)/SampleTime;
+            Accel=FMath::Clamp((Speed-LastSpeed)/SampleTime,-215.,215.);
+            LastSpeed=Speed; SampleD=D; SampleTime=0.;
+        }
         Outward=Direction>0.;Distance=D; Wait=FMath::Max(0.,Dwell);
         Here=INDEX_NONE;
         if(Wait>0.)for(int I=0;I<=End();++I)if(FMath::Abs(D-Mark(I))<.5){Here=I;break;}

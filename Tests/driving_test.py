@@ -96,6 +96,28 @@ class Driving(unittest.TestCase):
                     radius = math.hypot(x-pivot*math.cos(2*half)+pivot, y-pivot*math.sin(2*half)-1/curve)
                     self.assertAlmostEqual(radius, abs(1/curve), places=7)
 
+    def test_shared_grip_slopes_and_grazing(self):
+        self.assertIn('FMath::Sqrt(1.-Demand*Demand)', STEP)
+        self.assertIn('if(!Slowing && FMath::Abs(S.Speed)>1.)', STEP)
+        self.assertIn('if(Closing<36.)continue;', RIDE)
+        self.assertIn('T.Half.X>500.?TEXT("Vom Bus erfasst")', RIDE)
+        for grip in (1.,.80):
+            for load in (0.,.2,.65,.92):
+                lateral = grip*math.sqrt(1-load*load)
+                self.assertAlmostEqual(math.hypot(grip*load,lateral),grip)
+        for fps in (15,30,60,90,120):
+            count = fps*math.ceil(60/fps)
+            for grade in (-.06,.06):
+                velocity = 645.
+                for _ in range(count):
+                    velocity -= (128.+981.*grade)/count
+                self.assertAlmostEqual(velocity,517.-981.*grade)
+        for closing in (-110.,0.,35.,100.,405.,840.,1550.):
+            t = min(1.,max(0.,(closing-36.)/804.))
+            force = t*t*(3.-2.*t)
+            self.assertTrue(0. <= force <= 1.)
+            self.assertEqual(force==0., closing<=36.)
+
     def test_traffic_and_doors(self):
         self.assertIn('Relative.X)+FMath::Abs(Relative.Y)', RIDE)
         self.assertIn('Side,FVector::UpVector}', RIDE)

@@ -60,8 +60,9 @@ struct FSLContactLibrary
         double Best=-1.,Hz=30.;
         bool Ready=false;
     };
-    FTake Moves[3];
-    int32 Pending=3,Count=0,Indices[13]={};
+    static constexpr int32 MotionCount=4;
+    FTake Moves[MotionCount];
+    int32 Pending=MotionCount,Count=0,Indices[13]={};
     FVector Ahead=FVector::ZeroVector,Lateral=FVector::ZeroVector;
 
     bool Read(UAnimSequence* Sequence)
@@ -143,6 +144,7 @@ void ASLRunner::RequestContactClips()
         FSoftObjectPath(TEXT("/Game/RamsterZ_FreeAnims_Volume1/AnimationSequence/H2H/H2H_PunchCombo01.H2H_PunchCombo01")),
         FSoftObjectPath(TEXT("/Game/RamsterZ_FreeAnims_Volume1/AnimationSequence/H2H/H2H_PunchCombo02.H2H_PunchCombo02")),
         FSoftObjectPath(TEXT("/Game/RamsterZ_FreeAnims_Volume1/AnimationSequence/Paired/Paired_PushShove_Vic.Paired_PushShove_Vic")),
+        FSoftObjectPath(TEXT("/Game/RamsterZ_FreeAnims_Volume1/AnimationSequence/H2H/H2H_PunchCombo03.H2H_PunchCombo03")),
         FSoftObjectPath(TEXT("/Game/Audio/Foley/SoundWaves/Combat/foley_punch_01.foley_punch_01")),
         FSoftObjectPath(TEXT("/Game/Audio/Foley/SoundWaves/Combat/foley_punch_02.foley_punch_02")),
         FSoftObjectPath(TEXT("/Game/Audio/Foley/SoundWaves/Combat/foley_punch_03.foley_punch_03"))
@@ -161,7 +163,7 @@ void ASLRunner::RequestContactClips()
 
 bool ASLRunner::ContactPose(int32 Take,double Seconds,int32 Hand,FSLContactPose& Pose) const
 {
-    if(!ContactLibrary || Take<0 || Take>=3)return false;
+    if(!ContactLibrary || Take<0 || Take>=FSLContactLibrary::MotionCount)return false;
     const auto& Strip=ContactLibrary->Moves[Take];
     if(!Strip.Ready)return false;
     const double T=FMath::Clamp(Strip.Peak+Seconds*Strip.Hz,0.,Strip.Keys.Num()-1.);
@@ -184,7 +186,7 @@ void ASLRunner::PlayContactSound(FVector Location,int32 Variant)
 {
     if(GetNetMode()!=NM_Standalone || !IsLocallyControlled())return;
     for(int32 J=0;J<3;++J){
-        const int32 Id=3+(Variant+J)%3;
+        const int32 Id=FSLContactLibrary::MotionCount+(Variant+J)%3;
         if(!ContactAssets.IsValidIndex(Id))return;
         if(auto* Wave=Cast<USoundWave>(ContactAssets[Id].Get())){
             UGameplayStatics::PlaySoundAtLocation(this,Wave,Location,Variant==2?.58f:.43f,Variant==2?.94f:1.f);
@@ -367,7 +369,9 @@ ASLRunner::ASLRunner(const FObjectInitializer& Initializer)
         FSoftObjectPath(TEXT("/Game/Characters/UEFN_Mannequin/Animations/Jump/M_Neutral_Jump_F_Land_Walk_Heavy_Rfoot.M_Neutral_Jump_F_Land_Walk_Heavy_Rfoot")),
         FSoftObjectPath(TEXT("/Game/Characters/UEFN_Mannequin/Animations/Idle/M_Neutral_Crouch_Idle_Break_v01.M_Neutral_Crouch_Idle_Break_v01")),
         FSoftObjectPath(TEXT("/Game/Characters/UEFN_Mannequin/Animations/Idle/M_Neutral_Crouch_Idle_Break_v02.M_Neutral_Crouch_Idle_Break_v02")),
-        FSoftObjectPath(TEXT("/Game/Characters/UEFN_Mannequin/Animations/Idle/M_Neutral_Crouch_Idle_Break_v04.M_Neutral_Crouch_Idle_Break_v04"))
+        FSoftObjectPath(TEXT("/Game/Characters/UEFN_Mannequin/Animations/Idle/M_Neutral_Crouch_Idle_Break_v04.M_Neutral_Crouch_Idle_Break_v04")),
+        FSoftObjectPath(TEXT("/Game/Characters/UEFN_Mannequin/Animations/Interactions/Bench/M_interaction_bench_into_F_Lfoot.M_interaction_bench_into_F_Lfoot")),
+        FSoftObjectPath(TEXT("/Game/Characters/UEFN_Mannequin/Animations/Interactions/Bench/M_interaction_bench_out_to_stand.M_interaction_bench_out_to_stand"))
     };
     StepSources = {
         FSoftObjectPath(TEXT("/Game/A_Surface_Footstep/Niagara_FX/ParticleSystems/PSN_Grass_Surface.PSN_Grass_Surface")),
@@ -928,7 +932,7 @@ void ASLRunner::Tick(float Dt)
         }
     }
     if(ActorHasTag(FName(TEXT("SLMounted"))) || ActorHasTag(FName(TEXT("SLKnockedOut"))))return;
-    if(ContactLibrary && ContactLibrary->Pending<3){
+    if(ContactLibrary && ContactLibrary->Pending<FSLContactLibrary::MotionCount){
         const int32 Take=ContactLibrary->Pending;
         if(ContactAssets.IsValidIndex(Take) && ContactLibrary->Read(Cast<UAnimSequence>(ContactAssets[Take].Get()))){
             ContactAssets[Take]=nullptr;
@@ -1193,6 +1197,35 @@ void ASLRunner::UpdateCameraRig(float Dt)
         LastGait=Gait;
     }
 #endif
+}
+
+void ASLRunner::BeginCabinRide()
+{
+    StopJumping();
+    BufferedJump=0.f; SlideDuration=0.; SeatOffset=0.; LastTravelSpeed=0.;
+    GestureClip=IdleVariant=StreetClip=StopTake=-1;
+    bSprintIntent=bSlowIntent=bFocusHeld=false;
+    SetLocalOcclusion(nullptr);
+    if(StreetLook && bHasAvatar)StreetLook->SetRelativeTransform(FTransform::Identity);
+    if(auto* Driver=Cast<USLStrokeMesh>(GetMesh())){
+        Driver->TravelPose=0; Driver->Blend=Driver->Pace=0.;
+    }
+    SetCabinHidden(true);
+}
+
+// The cabin camera does not run CalcCamera on the character. Explicitly
+// update its separate retargeted actor even when boarding in first person.
+void ASLRunner::SetCabinHidden(bool Hide)
+{
+    if(IsHidden()!=Hide)SetActorHiddenInGame(Hide);
+    if(StreetLook && bHasAvatar)
+        if(auto* Human=StreetLook->GetChildActor())
+            if(Human->IsHidden()!=Hide)Human->SetActorHiddenInGame(Hide);
+}
+
+UAnimSequence* ASLRunner::CabinSeatClip(int32 Slot) const
+{
+    return BernLoaded.IsValidIndex(Slot)?Cast<UAnimSequence>(BernLoaded[Slot].Get()):nullptr;
 }
 
 void ASLRunner::CalcCamera(float DeltaTime, FMinimalViewInfo& OutResult)

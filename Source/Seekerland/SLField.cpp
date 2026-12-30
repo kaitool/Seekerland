@@ -439,6 +439,58 @@ namespace SLLanes
 #include "SLRecovery.inl"
 #include "SLTownLife.inl"
 
+    // Time spent giving way is deducted from the route, even after leaving the area.
+    struct FFootCourtesy
+    {
+        double Delay=0., Probe=0., Pace=1., Want=1.;
+        FVector Last=FVector::ZeroVector, Shift=FVector::ZeroVector, Aim=FVector::ZeroVector;
+        bool Valid=false;
+        void Advance(double Dt,bool Active){
+            if(!Active || Dt<=0. || Dt>.25){
+                Valid=false; Probe=0.; Pace=Want=1.; Shift=Aim=FVector::ZeroVector;
+                return;
+            }
+            if(!Valid)return;
+            Pace=FMath::FInterpConstantTo(Pace,Want,Dt,Want<Pace?4.4:2.6);
+            Delay+=Dt*(1.-Pace);
+        }
+        void Guide(AActor* A,ASLRunner* Guest,const FResidentMotion& Crowd,double Age,double Dt,
+                   double Speed,FVector& Feet,FRotator& Facing,double& Rate){
+            if(!Valid){Last=Feet; Valid=true; return;}
+            const FVector Forward=Facing.Vector(), Right(-Forward.Y,Forward.X,0.);
+            auto Free=[&](FVector From,FVector& To){
+                return FTownAction::GroundStep(Crowd,A,Guest,From,To,31.);
+            };
+            if(Age>=Probe){
+                Probe=Age+.115;
+                FVector Ahead=Feet+Forward*108., Centre=Feet;
+                if((Shift.IsNearlyZero() || Free(Last,Centre)) && Free(Centre,Ahead)){
+                    Aim=FVector::ZeroVector; Want=1.;
+                }else{
+                    // Keep the chosen side until the route ahead and the return are free.
+                    Want=0.;
+                    const double First=(Aim|Right)<0.?-1.:1.;
+                    for(double Sign:{First,-First}){
+                        const FVector Offset=Right*(Sign*90.);
+                        FVector Side=Feet+Offset, Pass=Side+Forward*124.;
+                        if(!Free(Last,Side) || !Free(Side,Pass))continue;
+                        Aim=Offset; Want=.56; break;
+                    }
+                    if(Want==0.)Aim=Shift;
+                }
+            }
+            const FVector Step=Shift+(Aim-Shift).GetClampedToMaxSize(97.*Dt);
+            FVector Next=Feet+Step;
+            if((Want<1. || !Step.IsNearlyZero() || !Shift.IsNearlyZero()) && !Free(Last,Next)){
+                Delay+=Pace*Dt; Pace=0.; Want=0.; Rate=0.; Feet=Last; return;
+            }
+            const FVector Travel=Next-Last;
+            Rate=FMath::Clamp(Travel.Size2D()/FMath::Max(.001,Speed*Dt),0.,1.38);
+            if(Rate>.16 && !Step.Equals(Shift,.01))Facing=Travel.GetSafeNormal2D().Rotation();
+            Shift=Step; Last=Feet=Next;
+        }
+    };
+
     // Population on measured paths. Tree batches now belong to streamed survey cells.
     void Residents(ASLFieldState* Field)
     {
@@ -631,7 +683,7 @@ namespace SLLanes
             if(!A) return;
             const double Start=W->GetTimeSeconds();
             FTimerHandle Timer;
-            FTimerDelegate Move=FTimerDelegate::CreateWeakLambda(A,[A,HolderWeak=TWeakObjectPtr<AActor>(Holder),AliveWorld,CrowdClips,Road,Speed,Start,Epoch,W,I,Centre,Social,StartOffset,Visual=TWeakObjectPtr<USkeletalMeshComponent>(),Ready=false,Reported=false,Gesturing=false,ProbeAt=.3,Height=90.,LastTime=-1.,WalkClock=FTownClock()]() mutable
+            FTimerDelegate Move=FTimerDelegate::CreateWeakLambda(A,[A,HolderWeak=TWeakObjectPtr<AActor>(Holder),AliveWorld,CrowdClips,Road,Speed,Start,Epoch,W,I,Centre,Social,StartOffset,Visual=TWeakObjectPtr<USkeletalMeshComponent>(),Ready=false,Reported=false,Gesturing=false,ProbeAt=.3,Height=90.,LastTime=-1.,WalkClock=FTownClock(),Courtesy=FFootCourtesy()]() mutable
             {
                 if(!AliveWorld.IsValid() || !HolderWeak.IsValid()) return;
                 if(WalkClock.Held(A,W->GetTimeSeconds())) return;
@@ -708,17 +760,34 @@ namespace SLLanes
                 }
                 // Pause the path clock with the feet. Integrate two 0.5 s braking ramps
                 // analytically so returning from distance culling never skips a stop.
-                double Journey=Age;
+                const double FrameDt=Age-LastTime;
+                auto* Guest=PC?Cast<ASLRunner>(PC->GetPawn()):nullptr;
+                const bool NearbyWalker=!Social && LastTime>=0. && !A->IsHidden() && Guest &&
+                    W->GetNetMode()==NM_Standalone &&
+                    (FVector::DistSquared(A->GetActorLocation(),Guest->GetActorLocation())<2400.*2400. ||
+                     !Courtesy.Shift.IsNearlyZero());
+                Courtesy.Advance(FrameDt,NearbyWalker);
+                double Journey=Age-Courtesy.Delay, Rate=1.;
                 if(I>=35 && I<=40){
                     const double Period=I>=39?23.:31., Hold=I>=39?5.:7., Ramp=.5;
-                    const double Clock=Age+(I-34)*3.37, Phase=FMath::Fmod(Clock,Period);
+                    const double Clock=Journey+(I-34)*3.37, Phase=FMath::Fmod(Clock,Period);
                     const double Cruise=Period-Hold-2.*Ramp, Leg=Cruise+Ramp;
                     const double Brake=FMath::Clamp(Phase-Cruise,0.,Ramp);
                     const double Resume=FMath::Clamp(Phase-(Period-Ramp),0.,Ramp);
-                    const double Rate=1.-Brake/Ramp+Resume/Ramp;
+                    Rate=1.-Brake/Ramp+Resume/Ramp;
                     Journey=FMath::FloorToDouble(Clock/Period)*Leg+FMath::Min(Phase,Cruise)
                         +Brake-Brake*Brake/(2.*Ramp)+Resume*Resume/(2.*Ramp);
-                    const bool Waiting=Rate<.16;
+                }
+                FVector Feet; FRotator Facing;
+                if(!Road(Journey,Feet,Facing)) {
+                    Courtesy.Valid=false;
+                    if(LastTime<0. || Age-LastTime>.35)A->SetActorHiddenInGame(true);
+                    return;
+                }
+                if(NearbyWalker && FrameDt>0. && FrameDt<=.25)
+                    Courtesy.Guide(A,Guest,*CrowdClips,Age,FrameDt,Speed,Feet,Facing,Rate);
+                if(!Social){
+                    const bool Waiting=Rate<(Gesturing?.22:.12);
                     if(auto* M=Visual.Get()){
                         if(Waiting!=Gesturing || A->IsHidden()){
                             auto* Action=Waiting?CrowdClips->Idle.Get():CrowdClips->Walk.Get();
@@ -733,11 +802,6 @@ namespace SLLanes
                         }
                         if(auto* Node=M->GetSingleNodeInstance())Node->SetPlayRate(Gesturing?(.85f+.04f*(I%5)):float(Rate*Speed/142.));
                     }
-                }
-                FVector Feet; FRotator Facing;
-                if(!Road(Journey,Feet,Facing)) {
-                    if(LastTime<0. || Age-LastTime>.35)A->SetActorHiddenInGame(true);
-                    return;
                 }
                 if(auto* M=Visual.Get(); M && LastTime>=0 && Age-LastTime<.15)
                 {
@@ -1213,6 +1277,7 @@ namespace SLPlaces
         TArray<int> Order;
         int Sort=0,Offset=0,Hovered=INDEX_NONE,TabHit=INDEX_NONE,ArrowHit=0;
         bool CloseHit=false,WasVisible=false;
+        int SharedLine=3,LineHit=INDEX_NONE;
         double RetryUntil=0.,NextProbe=0.;
         int Pending=INDEX_NONE;
         FVector2D Pins[Rows],Anchors[Rows];
@@ -1229,7 +1294,9 @@ namespace SLPlaces
             TEXT("Kocherpark"),TEXT("Hasler"),TEXT("Eigerplatz"),TEXT("Wander"),TEXT("Sulgenau"),TEXT("Tramremise Weissenbühl")};
         const SLBernStreet::FTramRun* Line(UWorld* W,int Row) const {
             if(!Transit() || Row<0 || Row>=7 || !W)return nullptr;
-            auto& Run=SLBernStreet::TramLines(W).Run[Row>=5?2:1];
+            // Bahnhof and Hirschengraben each have two different platforms.
+            const int ServiceIndex=Row>=5?2:(Row<2 && SharedLine==9?0:1);
+            auto& Run=SLBernStreet::TramLines(W).Run[ServiceIndex];
             return Run && Run->Car.IsValid()?Run.Get():nullptr;
         }
         FStop Destination(UWorld* W,int Row,double Side=292.)const{
@@ -1239,7 +1306,8 @@ namespace SLPlaces
             const int Stop=Row<5?Row:Row-5;
             const double D=Service->Mark(Stop);
             const auto* Path=Service->Path;
-            const FVector Along=(Path->At(D-269.)-Path->At(D+269.)).GetSafeNormal2D();
+            const double HalfAxle=Service->Bus?334.:269.;
+            const FVector Along=(Path->At(D-HalfAxle)-Path->At(D+HalfAxle)).GetSafeNormal2D();
             const FVector Normal(-Along.Y,Along.X,0);
             // At Eigerplatz the shelter bench almost meets a 35 cm capsule 292 cm from track centre.
             if(Row==4)Side=FMath::Min(280.,Side);
@@ -1294,7 +1362,7 @@ namespace SLPlaces
                     if(Free)break;
                 }
             }
-            Hovered=TabHit=INDEX_NONE;ArrowHit=0;CloseHit=false;
+            Hovered=TabHit=LineHit=INDEX_NONE;ArrowHit=0;CloseHit=false;
             int32 Width=0,Height=0;float MX=0.f,MY=0.f;
             PC->GetViewportSize(Width,Height);
             if(Width<=0 || Height<=0 || !PC->GetMousePosition(MX,MY))return;
@@ -1307,6 +1375,10 @@ namespace SLPlaces
             }
             for(int K=0;K<4;++K)if(X>=544.+K*104. && X<642.+K*104. && Y>=86. && Y<122.)TabHit=K;
             if(!Transit() && Y>=559. && Y<599.)ArrowHit=X>=544. && X<666.?-1:X>=832. && X<954.?1:0;
+            if(Transit() && Y>=558. && Y<594.){
+                if(X>=786. && X<866.)LineHit=3;
+                if(X>=874. && X<954.)LineHit=9;
+            }
             CloseHit=X>=826. && X<954. && Y>=30. && Y<72.;
         }
         void Release(){
@@ -1341,6 +1413,10 @@ namespace SLPlaces
 
                 Filter(TabHit,P->GetActorLocation());Layout(PC);return true;
             }
+            if(Click && Transit() && LineHit!=INDEX_NONE){
+                Pending=INDEX_NONE; SharedLine=LineHit;
+                Layout(PC);return true;
+            }
             const int Turn=Transit()?0:Click?ArrowHit:int(PC->WasInputKeyJustPressed(EKeys::MouseScrollDown))-
                 int(PC->WasInputKeyJustPressed(EKeys::MouseScrollUp));
             if(Turn){Pending=INDEX_NONE;Move(Turn);Layout(PC);return true;}
@@ -1352,8 +1428,15 @@ namespace SLPlaces
             if(Now>=NextProbe){
                 const int Target=Pending;
                 if(Go(W,PC,P,Target)){
-                    const FString Arrival=Transit() && Order.IndexOfByKey(Target)<7?
-                        FString(TEXT("T  ·  Bei Ankunft einsteigen")):FString(Stops[Target].Name);
+                    const int Row=Order.IndexOfByKey(Target);
+                    const auto* Service=Line(W,Row);
+                    FString Arrival(Stops[Target].Name);
+                    if(Service){
+                        const int StopId=Row<5?Row:Row-5;
+                        const bool Open=Service->AtDoor() && Service->Here==StopId;
+                        Arrival=FString::Printf(TEXT("%d   %s   ·   T  %s"),Service->Number(),Service->Name(StopId),
+                            Open?TEXT("Einsteigen"):TEXT("Bei Ankunft einsteigen"));
+                    }
                     Release();P->ClientNotice(Arrival);return true;
                 }
                 NextProbe=Now+.24;
@@ -1848,15 +1931,22 @@ void ASLHud::DrawHUD()
             Print(Map.Pending==I?TEXT("Lädt ..."):Active?TEXT("Los  >"):TEXT(">"),Active?883:928,Y+15,Active?Accent:Pale);
         }
         if(Map.Transit()){
-            Print(TEXT("Haltestelle anklicken und am Perron starten"),546,558,White,.92f);
-            Print(TEXT("T   Ein- und Aussteigen     E   Sitzen     C   Fenster"),546,581,Pale,.90f);
+            Print(TEXT("Bahnhof / Hirschengraben"),546,559,White,.94f);
+            Print(TEXT("Perron wählen, dann Halt anklicken"),546,578,Pale,.78f);
+            for(int Number:{3,9}){
+                const int X=Number==3?786:874;
+                const bool Selected=Number==Map.SharedLine;
+                const FLinearColor Tint=Number==3?LineThree:LineNine;
+                Panel(X,558,80,36,Selected?Tint:Map.LineHit==Number?Focus:Sea);
+                Print(Number==3?TEXT("Tram 3"):TEXT("Tram 9"),X+13,568,Selected?Base:White,.98f);
+            }
         }else{
             Panel(544,559,122,40,Map.ArrowHit<0?Focus:Sea);Panel(832,559,122,40,Map.ArrowHit>0?Focus:Sea);
             Print(TEXT("<   Zurück"),566,571,White);Print(TEXT("Weiter   >"),857,571,White);
             Print(FString::Printf(TEXT("%d   /   %d"),1+Map.Offset/Map.Rows,Map.Pages()),722,571,Pale);
         }
         if(P->NoticeUntil>GetWorld()->GetRealTimeSeconds())Print(P->Notice,46,595,Accent,.91f);
-        else Print(Map.Transit()?TEXT("Markierungen zeigen Tram und Bus im Spiel"):TEXT("Ort oder Nummer anklicken   ·   Mausrad blättert"),46,595,Pale,.92f);
+        else Print(Map.Transit()?TEXT("T   Einstieg / Ausstieg     E   Sitzen     C   Fenster"):TEXT("Ort oder Nummer anklicken   ·   Mausrad blättert"),46,595,Pale,.92f);
         Print(TEXT("© swisstopo"),872,606,Pale,.72f);
         return;
     }
@@ -1891,6 +1981,19 @@ void ASLHud::DrawHUD()
             if(!Tram.Tip.IsEmpty()){
                 DrawRect(Ink,18*S,76*S,538*S,34*S);
                 Label(Tram.Tip,30,85,.93f,White);
+                if(Tram.HasMarker && !Tram.Run){
+                    FVector2D Pixel;
+                    if(PlayerOwner->ProjectWorldLocationToScreen(Tram.Marker,Pixel,true) &&
+                       Pixel.X>42.*S && Pixel.X<Canvas->SizeX-42.*S &&
+                       Pixel.Y>154.*S && Pixel.Y<Canvas->SizeY-74.*S){
+                        const float X=float(Pixel.X/S), Y=float(Pixel.Y/S);
+                        const FLinearColor Gold(1.f,.72f,.13f);
+                        DrawRect(Ink,(X-39)*S,(Y-29)*S,78*S,23*S);
+                        Label(TEXT("EINSTIEG"),X-30,Y-26,.83f,Gold);
+                        DrawLine((X-7)*S,(Y-5)*S,X*S,(Y+2)*S,Gold,2.f*S);
+                        DrawLine((X+7)*S,(Y-5)*S,X*S,(Y+2)*S,Gold,2.f*S);
+                    }
+                }
             }
             if(Tram.Run){
                 Label(Tram.Sitting?TEXT("E   Aufstehen"):TEXT("E   Hinsetzen"),30,150,.94f,White);

@@ -168,10 +168,54 @@ class TownLife(unittest.TestCase):
             self.assertGreater(math.dist((u,d),(1228,49)), 160)  # cycle
             self.assertTrue(800 < u < 1100 and 135 < d < 220)
 
+    def test_street_parry_impulse_and_followup(self):
+        self.assertIn('Move==EMove::Parry', TOWN)
+        self.assertIn('EKeys::N', FIGHT)
+        low, high = map(float, re.search(r'GuardAge>=([\d.]+) && GuardAge<=([\d.]+)', FIGHT).groups())
+        self.assertIn('Mate->Mode==EResponse::Pursue', FIGHT)
+        self.assertIn('if(!GroundStep(Crowd,A,Player,At,Target))', FIGHT)
+        self.assertIn('Impact=ChainUntil=SwingEnd=ParryAt=-1.', FIGHT)
+        speed, = numbers(r'Player->GetVelocity\(\).Size2D\(\)>([\d.]+)')
+        self.assertLess(345., speed)
+        self.assertLess(speed, 828.)
+        self.assertIn('Source->ContactPose(3,0.,Lead,Probe)', TOWN)
+        self.assertIn('ComboStep==2', TOWN)
+        self.assertIn('Id=FSLContactLibrary::MotionCount+(Variant+J)%3', RUN)
+        self.assertIn('MotionCount=4;', RUN)
+        for fps in (15, 24, 30, 60, 90, 144):
+            for beat in (.33, .38):
+                age = (math.ceil(beat*fps)-math.ceil(.18*fps))/fps
+                self.assertTrue(low <= age <= high)
+            for window in (.68, .743):
+                self.assertLessEqual(math.ceil(window*fps)/fps, window+.09)
+            done = 0.
+            for frame in range(1, math.ceil(.19*fps)+1):
+                u = min(1., frame/fps/.19)
+                goal = 24.*u*(2.-u)
+                self.assertTrue(done <= goal <= 24.)
+                while goal-done > .001:
+                    done += min(8.,goal-done)
+            self.assertAlmostEqual(done,24.,delta=.0011)
+
+    def test_pedestrian_wait_and_pass(self):
+        city = (SRC / 'SLField.cpp').read_text(encoding='utf-8')
+        flow = city.split('struct FFootCourtesy', 1)[1].split('void Residents(', 1)[0]
+        for token in ('FTownAction::GroundStep(', 'Free(Last,Centre)', 'Free(Centre,Ahead)',
+                      'Free(Last,Side)', 'Free(Side,Pass)', 'Delay+=Pace*Dt', 'Travel.Size2D()'):
+            self.assertIn(token, flow)
+        self.assertIn('Journey=Age-Courtesy.Delay', city)
+        self.assertIn('Courtesy.Guide(', city)
+        for fps in (15, 30, 60, 120):
+            delay = 0.
+            for k in range(1, 3*fps+1):
+                delay += 1./fps
+                self.assertAlmostEqual(k/fps-delay, 0.)
+            self.assertAlmostEqual((3.+1./fps-delay)*142.,142./fps)
+
     def test_contact_cook_contract(self):
         clips = RUN.split("void ASLRunner::RequestContactClips()", 1)[1].split("bool ASLRunner::ContactPose", 1)[0]
         paths = re.findall(r'FSoftObjectPath\(TEXT\("([^"]+)"', clips)
-        expected = ["H2H_PunchCombo01", "H2H_PunchCombo02", "Paired_PushShove_Vic",
+        expected = ["H2H_PunchCombo01", "H2H_PunchCombo02", "Paired_PushShove_Vic", "H2H_PunchCombo03",
                     "foley_punch_01", "foley_punch_02", "foley_punch_03"]
         self.assertEqual([p.rsplit(".", 1)[1] for p in paths], expected)
         for path in paths:

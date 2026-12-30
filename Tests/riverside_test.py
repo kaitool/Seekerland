@@ -95,7 +95,9 @@ class MaterialAndMotion(unittest.TestCase):
         config=(ROOT/'Config/DefaultEditor.ini').read_text().splitlines()
         clips=runner.split('BernMotion = {',1)[1].split('};',1)[0]
         names=re.findall(r'FSoftObjectPath\(TEXT\("([^"]+)"',clips)
-        self.assertEqual(len(names),60)
+        self.assertEqual(len(names),62)
+        self.assertIn('M_interaction_bench_into_F_Lfoot',names[60])
+        self.assertIn('M_interaction_bench_out_to_stand',names[61])
         self.assertIn('Slope_up',names[34])
         self.assertIn('Slope_down',names[35])
         for i,mode in enumerate(('Walk','Run','Sprint')):
@@ -1177,6 +1179,27 @@ class Survey(unittest.TestCase):
             left-=math.dist(nodes[k-1][:2],nodes[k][:2]);k-=1
         a,b=nodes[k],nodes[k-1];alpha=left/math.dist(a[:2],b[:2])
         g.append((*[x+(y-x)*alpha for x,y in zip(a,b)],*unit(a,b)))
+        self.assertIn('SL_BOARDING_GUIDES platforms=%d',rail)
+        # Validate nine door sides against the local survey. Hirschengraben
+        # has a separate elevated deck, not captured by the bare earth file.
+        pads=[(*p,-1) for p in g]
+        pads.extend((x-v*400,y+u*400,z,u,v,1) for x,y,z,u,v in g[:2])
+        bus=points('SLBus.inl','Route')
+        for j in (1,len(bus)-2):
+            pads.append((*bus[j],*unit(bus[j+1],bus[j-1]),-1))
+        self.assertEqual(len(pads),9)
+        layout=rail.split('Rise[9][10]={',1)[1].split('};',1)[0]
+        rises=[tuple(map(float, row.split(','))) for row in re.findall(r'\{([-\d.,]+)\}',layout)]
+        self.assertEqual([len(row) for row in rises],[10]*9)
+        for idx,(x,y,z,u,v,side) in enumerate(pads):
+            for i,dx in enumerate((-84,-42,0,42,84)):
+                for j,dy in enumerate((210,264) if idx==4 else (250,304)):
+                    a=63.5+side*dx
+                    h,nz=self.floor(x+u*a-v*dy*side,y+v*a+u*dy*side)
+                    self.assertLess(abs(z-h),30.)
+                    self.assertGreater(nz,.94)
+                    if idx!=1:
+                        self.assertAlmostEqual(z+rises[idx][2*i+j],h,delta=1.)
         ride=(SRC/'SLTramRide.inl').read_text()
         offsets=list(map(float,ride.split('for(double Offset:{')[1].split('}')[0].split(',')))
         self.assertEqual(len(g),5)
@@ -1203,6 +1226,17 @@ class Survey(unittest.TestCase):
         self.assertIn('Sort==Timetable',field)
         self.assertIn('Transit() && Row>=0 && Row<7',field)
         self.assertIn('!Transit() && Y>=559.',field)
+        self.assertIn('Row>=5?2:(Row<2 && SharedLine==9?0:1)',field)
+        self.assertIn('Pending=INDEX_NONE; SharedLine=LineHit;',field)
+        for line in (3,9):
+            routes=[2 if i>=5 else 0 if i<2 and line==9 else 1 for i in range(7)]
+            self.assertEqual(routes[:2],[0,0] if line==9 else [1,1])
+            self.assertEqual(routes[2:],[1,1,1,2,2])
+            for i,run in enumerate(routes):
+                self.assertLessEqual(i if i<5 else i-5,(1,4,1)[run])
+        for left in (786,874):
+            self.assertIn('X>='+str(left)+'. && X<'+str(left+80)+'.',field)
+        self.assertIn('Panel(X,558,80,36',field)
         self.assertIn('DoorCrossing(SLLanes::Ride::Session(W),Hit.ImpactPoint',field)
         self.assertIn('if(Row==4)Side=FMath::Min(280.,Side)',field)
         self.assertIn('if(Row==4 && Side>292.)break',field)

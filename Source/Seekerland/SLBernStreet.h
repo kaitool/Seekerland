@@ -2906,6 +2906,19 @@ struct FBuilder
             Box(Honey,-335,335,177,184,247,250);
             Letter(Name,V(-318,189,256),15,FColor::White);
             Letter(TEXT("9   Wankdorf Bahnhof"),V(285,189,256),13,FColor::White);
+            // The local shuttle shares the east-side shelter with the tram.
+            if(Host->GetNetMode()==NM_Standalone){
+                Box(RailBlue,-131,131,188,190,246,266);
+                Letter(South?TEXT("19   Sulgenau"):TEXT("19   Wander"),V(0,191,256),16,FColor::White);
+                Box(PowderSteel,19,122,4,11,130,205);
+                Box(Chalk,22,119,11,12,133,202);
+                Box(RailBlue,22,119,12,13,182,202);
+                Letter(TEXT("BUS   19"),V(70,14,192),14,FColor::White);
+                Box(RailBlue,104,107,12,13,145,170);
+                for(double Z:{145.,170.})Rod(RailBlue,V(105.5,13,Z),V(105.5,14,Z),4.,14);
+                Letter(Name,V(65,14,170),12,FColor(23,43,70));
+                Letter(South?TEXT("Sulgenau"):TEXT("Wander"),V(65,14,145),12,FColor(23,43,70));
+            }
             for(int J=-3;J<=3;++J){
                 const double X=141.*J;
                 Box(PowderSteel,X-5,X+5,-6,6,X*Grade-13,255);
@@ -2945,7 +2958,7 @@ struct FBuilder
             }
         }
         const V Sales=Ground(U+645.,-590.);
-        Frame(Sales,Sales+T*100.);TicketMachine(Name,TEXT("9"));
+        Frame(Sales,Sales+T*100.);TicketMachine(Name,Host->GetNetMode()==NM_Standalone?TEXT("19"):TEXT("9"));
         const V Post=Ground(South?-480.:1830.,575.);
         Frame(Post,Post-T*100.);
         Block(0,0,144,29,12,154);Block(95,8,44,22,22,51);
@@ -4706,7 +4719,12 @@ struct FBuilder
             Letter(TEXT("Bern Bahnhof"),V(0,17,352),20,FColor::White);
             const FColor Led(255,183,63);
             Letter(K.One,V(0,17,324),15,Led); Letter(K.Two,V(0,17,298),15,Led);
-            if(K.Three)Letter(K.Three,V(0,17,272),15,Led);
+            if(K.Three){
+                const TCHAR* ActiveLine=K.Three;
+                if(Host->GetNetMode()==NM_Standalone)
+                    ActiveLine=K.View>0.?TEXT("3   Eigerplatz"):TEXT("9   Hirschengraben");
+                Letter(ActiveLine,V(0,17,272),15,Led);
+            }
             Origin=O;Along=A;Out=B;Span=Len;
         }
     }
@@ -14518,6 +14536,58 @@ inline void Build(AGameStateBase* Clock, UMaterialInterface* Paving)
         Fog->SetFogInscatteringColor(FLinearColor(.33f,.48f,.66f));
         Fog->SetVolumetricFog(false); Fog->RegisterComponent();
         FBuilder Water; Water.Share(B); Water.River(); Water.CommitRiver(StoneMat,Master);
+    }
+    // Surveyed boarding pads need no active landscape tile during startup.
+    if(FApp::CanEverRender() && World->GetNetMode()==NM_Standalone){
+        int PaintedStops=0;
+        for(const auto& Service:TramLines(World).Run){
+            if(!Service || !Service->Path || !Service->Car.IsValid())continue;
+            const auto& Path=*Service->Path;
+            for(int Stop=0;Stop<=Service->End();++Stop){
+                const double D=Service->Mark(Stop),Half=Service->Bus?334.:269.;
+                const V Along=(Path.At(D-Half)-Path.At(D+Half)).GetSafeNormal2D();
+                const V Right=Along*Service->Side(),Away(-Right.Y,Right.X,0);
+                const V Door=Path.At(D)+Along*63.5;
+                const double Edge=Service->South && Stop==4?210.:250.;
+                // Local rail-relative heights in cm, including the raised
+                // Hirschengraben deck. Rows cover 3, 9 and 19 in service order.
+                static constexpr double Rise[9][10]={
+                    {14.3,14.7,14.6,15.1,15.0,15.4,15.3,15.7,15.6,15.7},
+                    {31.2,30.7,30.0,29.5,28.8,28.3,27.5,27.0,26.3,25.7},
+                    {4.2,4.4,2.7,2.8,1.1,1.2,-.5,-.4,-2.1,-2.0},
+                    {4.5,7.8,2.8,6.1,1.1,4.4,.2,2.7,-.6,1.1},
+                    {4.5,6.9,4.4,6.9,4.4,6.9,4.4,6.9,4.4,6.9},
+                    {18.5,18.6,18.3,18.2,17.9,17.8,17.5,17.4,17.0,17.0},
+                    {5.6,7.2,6.0,8.3,6.4,8.9,7.0,9.5,7.6,10.1},
+                    {4.7,4.2,2.8,2.3,.8,.4,-1.1,-1.5,-3.0,-3.4},
+                    {-.6,-.6,-.4,-.4,-.2,-.2,0.,.1,.2,.3}
+                };
+                const int Row=(Service->Bus?7:Service->South?0:5)+Stop;
+                if(Row>=9)continue;
+                V Grid[5][2];
+                for(int I=0;I<5;++I)for(int J=0;J<2;++J)
+                    Grid[I][J]=Door+Right*((I-2)*42.)+Away*(Edge+J*54.)+V(0,0,Rise[Row][2*I+J]+(Row==1?1.45:3.35));
+                FBuilder Guide;Guide.Share(B);
+                const int Ink=Service->Bus?RailBlue:Service->South?Myrtle:Oxblood;
+                for(int I=1;I<=2;++I)
+                    Guide.Face(Ink,Grid[I][0],Grid[I+1][0],Grid[I+1][1],Grid[I][1],V::UpVector);
+                for(int I:{0,3}){
+                    auto Mark=[&](double U,double T){
+                        return FMath::Lerp(FMath::Lerp(Grid[I][0],Grid[I+1][0],U),FMath::Lerp(Grid[I][1],Grid[I+1][1],U),T);
+                    };
+                    for(double T:{.04,.53})for(double U:{.04,.96})
+                        Guide.Face(TrafficYellow,Mark(U,T+.22),Mark(.5,T),Mark(.5,T+.18),Mark(U,T+.40),V::UpVector);
+                }
+                const V Centre=(Grid[2][0]+Grid[2][1])*.5;
+                const V N=V::CrossProduct(Grid[3][0]-Grid[1][0],Grid[2][1]-Grid[2][0]).GetSafeNormal();
+                if(auto* Label=Guide.Letter(*FString::FromInt(Service->Number()),Centre+V(0,0,1.25),38.,FColor::White)){
+                    Label->SetRelativeRotation(FRotationMatrix::MakeFromXZ(N,-Away).Rotator());
+                    Label->SetCastShadow(false);Label->SetCullDistance(2850.f);
+                }
+                Guide.Commit(StoneMat,Master,4700.f,true);++PaintedStops;
+            }
+        }
+        UE_LOG(LogTemp,Display,TEXT("SL_BOARDING_GUIDES platforms=%d"),PaintedStops);
     }
     for(const V& Q : {V(2500,-10000,3389),V(3200,-8400,3365),V(3400,-8000,3379)})
     {
