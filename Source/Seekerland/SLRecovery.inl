@@ -1,0 +1,77 @@
+// Local exploration only. Round ownership, travel fees and capture rules remain authoritative.
+struct FRecovery
+{
+    TWeakObjectPtr<ASLRunner> Victim;
+    double Started=0.,NextProbe=0.,Grace=0.;
+    bool Fade=false;
+};
+static FRecovery IncidentState;
+
+static void CounterHit(ASLRunner* Player,FVector Away,bool Knockout)
+{
+    if(!Player || Player->GetNetMode()!=NM_Standalone || !Player->IsLocallyControlled() ||
+       Player->ActorHasTag(TEXT("SLKnockedOut")) || Player->ActorHasTag(TEXT("SLMounted")))return;
+    auto* PC=Cast<APlayerController>(Player->GetController());
+    auto* World=Player->GetWorld();
+    if(!PC || !World)return;
+    const double Now=World->GetTimeSeconds();
+    if(IncidentState.Victim.Get()==Player && Now<IncidentState.Grace)return;
+    if(!Knockout){
+        Player->LaunchCharacter(Away.GetSafeNormal2D()*212.+FVector(0,0,55.),true,true);
+        Player->ClientNotice(TEXT("Treffer   ·   Ausweichen mit U und A oder D"));
+        return;
+    }
+    IncidentState=FRecovery();IncidentState.Victim=Player;IncidentState.Started=Now;
+    Player->Tags.AddUnique(TEXT("SLKnockedOut"));
+    Player->bMap=Player->bPhone=Player->bJoinAddress=false;
+    Player->StopJumping();
+    Player->GetCharacterMovement()->StopMovementImmediately();
+    Player->GetCharacterMovement()->DisableMovement();
+    Player->DisableInput(PC);
+}
+
+static bool RecoverAtHospital(ASLRunner* P,APlayerController* PC,UWorld* W)
+{
+    if(!P->ActorHasTag(TEXT("SLKnockedOut")))return false;
+    const double Now=W->GetTimeSeconds(),Age=Now-IncidentState.Started;
+    if(IncidentState.Victim.Get()==P && Age<1.37)return true;
+    if(!IncidentState.Fade){
+        IncidentState.Fade=true;
+        if(PC->PlayerCameraManager)PC->PlayerCameraManager->StartCameraFade(0.f,1.f,.63f,FLinearColor::Black,false,true);
+    }
+    if(Age<2.22 || Now<IncidentState.NextProbe)return true;
+    IncidentState.NextProbe=Now+.2;
+    const FVector U=FVector(818,-369,0).GetSafeNormal(),Out(-U.Y,U.X,0.);
+    const FRotator Facing=Out.Rotation();
+    const auto* Cap=P->GetCapsuleComponent();
+    const double Half=Cap->GetScaledCapsuleHalfHeight();
+    const FCollisionQueryParams Query(NAME_None,false,P);
+    bool Success=false;
+    for(double X:{450.,344.,555.}){
+        const FVector Point=FVector(-192288,-12271,4448)+U*X-Out*330.;
+        if(!SLRegion::Focus(W,Point))break;
+        FHitResult Hit;
+        if(!W->LineTraceSingleByChannel(Hit,Point+FVector(0,0,54),Point-FVector(0,0,24),ECC_Pawn,Query) ||
+           Hit.bStartPenetrating || Hit.ImpactNormal.Z<.96 || FMath::Abs(Hit.ImpactPoint.Z-4448)>4.)continue;
+        const FVector Landing=Hit.ImpactPoint+FVector(0,0,Half+5.);
+        if(W->OverlapBlockingTestByChannel(Landing,FQuat::Identity,ECC_Pawn,Cap->GetCollisionShape(),Query) ||
+           Ride::PedestrianCrossing(Ride::Session(W),Hit.ImpactPoint,Hit.ImpactPoint,Cap->GetScaledCapsuleRadius(),Half))continue;
+        if(P->TeleportTo(Landing,Facing)){Success=true;break;}
+    }
+    if(!Success && Age<5.)return true;
+    P->Tags.Remove(TEXT("SLKnockedOut"));
+    P->GetCharacterMovement()->SetMovementMode(MOVE_Walking);
+    P->EnableInput(PC);
+    P->GetCharacterMovement()->StopMovementImmediately();
+    PC->RotationInput=FRotator::ZeroRotator;
+    if(Success)PC->SetControlRotation(Facing);
+    else SLRegion::Focus(W,P->GetActorLocation());
+    if(PC->PlayerCameraManager){
+        PC->PlayerCameraManager->SetGameCameraCutThisFrame();
+        PC->PlayerCameraManager->StartCameraFade(1.f,0.f,.82f,FLinearColor::Black,false,false);
+    }
+    IncidentState.Grace=Now+5.;
+    Ride::Session(W).NextHit=Now+1.;
+    P->ClientNotice(Success?TEXT("Inselspital    ·    Ausgang Freiburgstrasse"):TEXT("Ausgang blockiert   ·   vor Ort erholt"));
+    return true;
+}

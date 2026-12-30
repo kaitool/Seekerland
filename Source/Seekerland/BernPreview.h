@@ -927,6 +927,7 @@ struct FGrid
 #include "SLPeleMele.inl"
 #include "SLDampfNord.inl"
 #include "SLBuchhandlung.inl"
+#include "SLInselExit.inl"
 #include "SLHaslerMarkt.inl"
 #include "SLTramMuseum.inl"
 #include "SLMatteGasse.inl"
@@ -2561,6 +2562,9 @@ struct FGrid
                         Paint(2,0,Len,T-3,T+3,Taper);
                     }
                 }
+#define SL_GLEIS_BELAG
+#include "SLGleisKnoten.inl"
+#undef SL_GLEIS_BELAG
                 if(Mode==15 && Start.X==0.)for(double T:{-410.,-310.,-50.,50.,310.,410.})Paint(0,95.,495.,T-24.,T+24.);
                 if(Mode==25 && (Start.X==-127800. || Start.X==-133000.)){
                     const double U=Start.X==-127800.?1600.:3541.;
@@ -2642,9 +2646,9 @@ struct FGrid
                     if(Mode==25 && Sign>0. && End.X==-171200.)EndU-=369.;
                     if(Mode==25 && Sign>0. && Start.X==-171200.)Begin=371.;
                     if(Mode==26 && Start.X==-171200.)Begin=610.;
-                    if(Mode==25 && Sign<0. && End.X==-138900.)EndU-=535.;
-                    if(Mode==25 && Sign<0. && Start.X==-138900.)Begin=880.;
-                    if(Mode==28 && Start.Y<(Sign<0.?7969.:8612.))continue;
+#define SL_GLEIS_KANTE
+#include "SLGleisKnoten.inl"
+#undef SL_GLEIS_KANTE
                     if(Mode==28 && Start.X==-155242.)
                         for(double U=95.;U<Len-225.;U+=410.)Paint(0,U,U+208.,Sign*304.-6.,Sign*304.+6.);
                     if(Mode==25 && Sign<0. && Start.X<=-110232. && Start.X> -110880.)continue;
@@ -3051,6 +3055,9 @@ struct FGrid
                 continue;
             }
             if(Mode==1){
+#define SL_GLEIS_GEHRAND
+#include "SLGleisKnoten.inl"
+#undef SL_GLEIS_GEHRAND
                 Paint(3,0,Len,-470,470);
                 for(double D:{-200.,200.})for(double S:{-50.,50.}){
                     const double T=D+S;
@@ -3996,6 +4003,7 @@ struct FGrid
 #include "SLEigerPassage.inl"
 #include "SLPeleMele.inl"
 #include "SLBuchhandlung.inl"
+#include "SLInselExit.inl"
 #include "SLTramMuseum.inl"
 #include "SLMatteGasse.inl"
 #include "SLPassageLokal.inl"

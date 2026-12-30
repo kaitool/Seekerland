@@ -198,7 +198,7 @@ class MaterialAndMotion(unittest.TestCase):
             self.assertIn(name,setts)
         self.assertIn('B.Setts.Get()', (SRC/'SLWeather.h').read_text())
         self.assertIn('Ink==3 || Ink==8 || Ink==6',(SRC/'BernPreview.h').read_text())
-        self.assertIn('M_BernGassen_V4',(ROOT/'Content/Python/sl_prepare_ground.py').read_text())
+        self.assertIn('M_BernGassen_V5',(ROOT/'Content/Python/sl_prepare_ground.py').read_text())
         self.assertIn('T_Rock_Slate_N',(ROOT/'Config/DefaultEditor.ini').read_text())
         hlsl=env['shader'](False,'footway')
         self.assertEqual(hlsl.count('{'),hlsl.count('}'))
@@ -214,7 +214,7 @@ class MaterialAndMotion(unittest.TestCase):
         cfg=(ROOT/'Config/DefaultEditor.ini').read_text().splitlines()
         for key in ('D','N'):
             self.assertIn('+Map=/Game/A_Surface_Footstep/Environment_Assets/Textures/T_Concrete_Tiles_'+key,cfg)
-        self.assertIn('M_BernTrottoir_V3',(ROOT/'Content/Python/sl_prepare_ground.py').read_text())
+        self.assertIn('M_BernTrottoir_V4',(ROOT/'Content/Python/sl_prepare_ground.py').read_text())
 
     def test_zone_paint_material_and_generation(self):
         code=(SRC/'BernPreview.h').read_text()
@@ -257,7 +257,7 @@ class MaterialAndMotion(unittest.TestCase):
         target=next(n.value for n in ast.walk(updater) if isinstance(n,ast.Assign)
                     and any(getattr(t,'id','')=='generated' for t in n.targets) and isinstance(n.value,ast.SetComp))
         generated=eval(compile(ast.Expression(target),'bern_update.py','eval'),{'__builtins__':{}})
-        pane='/Game/Seekerland/Materials/M_BernFenstertiefe_V3'
+        pane='/Game/Seekerland/Materials/M_BernFenstertiefe_V4'
         self.assertIn(pane,generated)
         self.assertIn('+Map='+pane,cfg)
         self.assertIn(pane,(SRC/'SLField.cpp').read_text())
@@ -1104,6 +1104,54 @@ class Survey(unittest.TestCase):
         self.assertIn('Frame(V(-134000,66746,0),V(-122270,72207,0))',(SRC/'SLEigerNord.inl').read_text())
         self.assertAlmostEqual(math.hypot(11730,5461),12939,delta=2.)
 
+    def test_insel_entry_and_escape(self):
+        # Only the measured façade can be cut. Keep a full capsule clear
+        # through the centre, including both ends of the threshold.
+        axis=math.hypot(818,369)
+        u,v=818/axis,-369/axis
+        def belongs(pt):
+            x,y,z=pt
+            x+=192288;y+=12271
+            return abs(y*u-x*v)<.5 and -.5<=x*u+y*v<=898 and 4120<=z<=5440
+        hits=[sum(all(belongs(pt) for pt in tri) for tri in survey_section((-201600,y),2))
+              for y in (-25200,-12600)]
+        self.assertEqual(sorted(hits),[0,2])
+        corridor=(SRC/'SLInselExit.inl').read_text()
+        self.assertIn('if(Removed==2)Indices=MoveTemp(Clean)',corridor)
+        self.assertIn('306,594',corridor)
+        for depth in range(-330,319,6):
+            z=4446-(depth+300)/16 if depth<-300 else 4420-depth*(26/300 if depth<0 else 28/318)
+            for x in (344,450,555):
+                ground,nz=self.floor(-192288+u*x-v*depth,-12271+v*x+u*depth)
+                self.assertLess(ground,z+2,(depth,x,ground,z))
+                if depth==318:self.assertLess(abs(ground-z),24)
+        recovery=(SRC/'SLRecovery.inl').read_text()
+        for bit in ('SLRegion::Focus','OverlapBlockingTestByChannel','EnableInput(PC)','Age<5.', 'Grace=Now+5.'):
+            self.assertIn(bit,recovery)
+
+    def test_lighting_and_ridership(self):
+        controller=(SRC/'SLRunner.cpp').read_text()
+        transit=(SRC/'SLTramRide.inl').read_text()
+        weather=(SRC/'SLWeather.h').read_text()
+        network=(SRC/'SLBernStreet.h').read_text()
+        field=(SRC/'SLField.cpp').read_text()
+        self.assertIn('PostProcessSettings=P->View->PostProcessSettings',transit)
+        self.assertIn('Grade.AutoExposureMinBrightness=4.f',controller)
+        self.assertIn('Grade.AutoExposureMaxBrightness=13.5f',controller)
+        self.assertIn('ContactShadowLength=12.f',network)
+        for code in (weather,network):self.assertIn('FRotator(-24.,-47.,0.)',code)
+        for token in ('MeshHome','SeatAlpha','FVector(184,-81,101)','GetSocketTransform','Run.Side()'):
+            self.assertIn(token,transit)
+        self.assertIn('Service->NextStop(D,Dir)',network)
+        self.assertIn('ConnectTracks(Link)',(SRC/'SLTramService.inl').read_text())
+        starts=list(map(float,field.split('Begins[Moving]={')[1].split('}')[0].split(',')))
+        self.assertEqual(len(starts),10)
+        for k in (0,1):
+            row=sorted(v for i,v in enumerate(starts) if i%2==k and i not in (2,3))
+            self.assertEqual([b-a for a,b in zip(row,row[1:]+[row[0]+30800])],[7700]*4)
+        self.assertIn('Ahead-585.',field)
+        self.assertIn('EntryClear && (End-At)*Dir<40.',field)
+
     def test_tram_boarding_levels(self):
         # Reconstruct both paths including the 2 m offset at the Hirschengraben curve.
         def unit(a,b):
@@ -1133,7 +1181,7 @@ class Survey(unittest.TestCase):
         offsets=list(map(float,ride.split('for(double Offset:{')[1].split('}')[0].split(',')))
         self.assertEqual(len(g),5)
         self.assertEqual(len(offsets),4)
-        self.assertIn('Platform(W,P,Car,-1.,Landing)',ride)
+        self.assertIn('Platform(W,P,Car,Run.Side(),Landing)',ride)
         self.assertNotIn('Platform(W,P,Car,J.Window',ride)
         for x,y,z,u,v in g:
             for side in (-1,1):
@@ -1149,11 +1197,11 @@ class Survey(unittest.TestCase):
         field=(SRC/'SLField.cpp').read_text()
         labels=re.findall(r'TEXT\("([^"]+)"\)',field.split('TramStops[]={')[1].split('};',1)[0])
         names=re.findall(r'TEXT\("([^"]+)"\)',field.split('static const FStop Stops[]={')[1].split('};',1)[0])
-        self.assertEqual(labels,['Tramperron','Hirschengraben','Kocherpark','Hasler','Eigerplatz','Tramremise Weissenbühl'])
+        self.assertEqual(labels,['Tramperron','Hirschengraben','Kocherpark','Hasler','Eigerplatz','Wander','Sulgenau','Tramremise Weissenbühl'])
         for name in labels:
             self.assertEqual(names.count(name),1)
-        self.assertIn('Sort==Timetable && ShortcutBank<0',field)
-        self.assertIn('Transit() && Row>=0 && Row<5',field)
+        self.assertIn('Sort==Timetable',field)
+        self.assertIn('Transit() && Row>=0 && Row<7',field)
         self.assertIn('!Transit() && Y>=559.',field)
         self.assertIn('DoorCrossing(SLLanes::Ride::Session(W),Hit.ImpactPoint',field)
         self.assertIn('if(Row==4)Side=FMath::Min(280.,Side)',field)
@@ -1195,8 +1243,8 @@ class Survey(unittest.TestCase):
         self.assertIn('Service->Step(D,Wait,Dir,Served,Dt)',street)
         self.assertIn('Wait>.85 && Open>.96',code)
         self.assertIn('Wait>.8?1.:0.,Dt,1.7',code)
-        self.assertIn('Panel.TramLeaf(I,-1.)',street)
-        self.assertIn('Shell.TramLeaf(I,1.)',street)
+        self.assertIn('Panel.TramLeaf(I,Service->Side())',street)
+        self.assertIn('Shell.TramLeaf(I,-Service->Side())',street)
         for rate in (10,15,24,30,60,90,144):
             for dwell in (6,9):
                 dt=1./rate
@@ -4521,58 +4569,32 @@ class BernDetails(unittest.TestCase):
         self.assertIn(points('BernPreview.h','Laupen')[-1],points('BernPreview.h','InselZufahrt'))
         self.assertIn(points('BernPreview.h','Bundesgasse')[0],points('BernPreview.h','Effinger'))
 
-    def test_map_pages(self):
-        code=(SRC/'SLField.cpp').read_text()
-        stops=code.split('static const FStop Stops[]={',1)[1].split('};',1)[0]
-        labels=code.split('static const TCHAR* const Codes[]={',1)[1].split('};',1)[0]
-        keys=code.split('static const FKey Keys[]={',1)[1].split('};',1)[0]
+    def test_click_travel_without_place_keys(self):
+        field=(SRC/'SLField.cpp').read_text()
+        runner=(SRC/'SLRunner.cpp').read_text()
+        stops=field.split('static const FStop Stops[]={',1)[1].split('};',1)[0]
         self.assertEqual(stops.count('TEXT('),181)
-        self.assertEqual(labels.count('TEXT('),181)
-        self.assertEqual(keys.count('EKeys::'),181)
-        titles=re.findall(r'TEXT\("([^"]+)"\)',stops)
-        tour=list(map(int,code.split('int Tour[]={',1)[1].split('}',1)[0].split(',')))
-        self.assertEqual([titles[i] for i in tour],['Bahnhofplatz','Confiserie','Welle Bern',
-            'Hirschengraben','Sulgenau','Wander','Dampf · Garten','Münsterchor','Reitschule','Schweizerhof','Landoltstrasse 24',
-            'Französische Kirche','Uni Länggasse','Muristalden','Ka-We-De',
-            'PROGR','Nydeggkirche','Monbijoustrasse 22','Lichtspiel','Brunnhof','BoulderBad','Schulhaus Kirchenfeld','Villa Stucki','Gaskessel','Petruskirche','Restaurant Dählhölzli','Gelateria Marzili','Wildhainweg 3','Ryfflihof','Restaurant Süder','Gurtenbahn','Restaurant Kirchenfeld','Altenbergsteg','Camping Eichholz','Wabern BLS','Kocherpark','Heitere Fahne','Wildhainweg 21','Grand Palais','Kocherbrunnen','Wildhainweg 7','Bahnhoefli','Kunstmuseum','Generationenhaus','Laeuferbrunnen','Eigerpärkli','Dreifaltigkeitskirche','Blumenkaffee Wanderer','Bellevue Palace','Kaffeehalle','Zum Zähringer','Bundesarchiv','Klösterli','Landolthof','Schifflaube','Kraftwerk Matte','Zahnklinik','Matteschulen','Spitalgasse 34','Falkenplatz','Mattesport','Brunngasse','Gymnasium','Kino Rex','Buchhandlung','Dampf Nord','Pêle-Mêle','Schanzentreppe','Schulhaus Sulgenbach','Waldbrunnen','Eigerstrasse','Von-Werdt-Passage','Kornhaus Foyer','Café Aarbergerhof','Matte-Lade','Kirchplatz Wabern','Tramremise Weissenbühl'])
-        self.assertIn('GetNetMode() == NM_Standalone',code.split('SLPlaces::Update(Field,GetWorld());')[0])
-        self.assertIn('!Player->bMap && Field->Phase==ESLRound::Explore && PC->WasInputKeyJustPressed(EKeys::U)',code)
-        self.assertIn('Next=(Next+1)%N;',code)
-        self.assertEqual(re.findall(r'Shift\+(\d)',labels),list('1234567890'))
-        self.assertIn('PageSize=24',code)
-        self.assertEqual(re.findall(r'Shift\+([A-Z])"',labels),list('NITYBV'))
-        self.assertEqual(re.findall(r'Shift\+F(\d)',labels),list('12345678'))
-        self.assertEqual(re.findall(r'Alt\+(\d)',labels),list('1234567890'))
-        self.assertIn('MapPage=Explore?SLPlaces::Page(PlayerOwner):0',code)
-        self.assertIn('Player->bMap?Page(PC)*PageSize:0',code)
-        parts=re.findall(r'EKeys::(\w+)',keys)
-        for i in range(0,len(parts),24):
-            self.assertEqual(len(parts[i:i+24]),len(set(parts[i:i+24])))
-        self.assertEqual(parts[48:72],parts[24:48])
-        self.assertEqual(parts[72:96],parts[24:48])
-        self.assertEqual(parts[96:120],parts[24:48])
-        self.assertEqual(parts[120:144],parts[24:48])
-        self.assertEqual(parts[144:168],parts[24:48])
-        self.assertEqual(parts[168:],parts[24:24+len(parts)-168])
-        self.assertIn('EKeys::RightAlt)))return 7;',code)
-        self.assertEqual(re.findall(r'Z\+SA\+([A-Z0-9]+)"',labels),
-                         re.findall(r'Shift\+([A-Z0-9]+)"',labels)[:len(parts)-168])
-        self.assertIn('static_assert(PageCount==8);',code)
-        self.assertIn('EKeys::RightAlt)))return 6;',code)
-        self.assertEqual(re.findall(r'A\+Z\+([A-Z0-9]+)"',labels),
-                         re.findall(r'Shift\+([A-Z0-9]+)"',labels)[:len(parts)-144])
-        self.assertIn('EKeys::RightShift)))return 5;',code)
-        self.assertEqual(re.findall(r'S\+Z\+([A-Z0-9]+)"',labels),
-                         re.findall(r'Shift\+([A-Z0-9]+)"',labels)[:len(parts)-120])
-        self.assertIn('if(PC->IsInputKeyDown(EKeys::Z))return 4;',code)
-        self.assertIn('Browsing=(Page(PC)+PageCount+Step)%PageCount;',code)
-        self.assertIn('if(!Player->bMap || PagingOwner.Get()!=PC)',code)
-        self.assertEqual(re.findall(r'"Z\+([0-9])"',labels),list('1234567890'))
-        self.assertEqual(re.findall(r'S\+A\+([A-Z0-9]+)"',labels),
-                         re.findall(r'Shift\+([A-Z0-9]+)"',labels)[:len(parts)-72])
-        self.assertIn('return (Alt?2:0)+(Shift?1:0)',code)
-        self.assertEqual(re.findall(r'Alt\+([A-Z0-9]+)"',labels),
-                         re.findall(r'Shift\+([A-Z0-9]+)"',labels))
+        for legacy in ('FKey Keys[]={','int Tour[]={','DisplayCode(', 'ShortcutBank','PagingOwner',
+                       'if(Visit(World,PC,Player,I))','U   Tour','1–9   Fahrt','Latched('):
+            self.assertNotIn(legacy,field)
+        self.assertNotIn('FKey Places[]',runner)
+        self.assertIn('PC->WasInputKeyJustPressed(EKeys::LeftMouseButton)',runner)
+        self.assertIn('ServerAction(100+I)',runner)
+        self.assertIn('Click && Hovered!=INDEX_NONE',field)
+        self.assertIn('Sender->Rules.cash<10',field)
+        self.assertIn('Now-Sender->LastTravel<75.',field)
+        for row in range(9):
+            x,y=22+164*(row//5)+75,453+21*(row%5)+7
+            self.assertEqual([i for i in range(9) if -3<=x-(22+164*(i//5))<156 and -3<=y-(453+21*(i%5))<16],[row])
+
+    def test_running_second_jump_impulse(self):
+        runner=(SRC/'SLRunner.cpp').read_text()
+        self.assertIn('JumpCurrentCount==2',runner)
+        self.assertIn('SprintHopTime=.45f',runner)
+        self.assertIn('Motor->MaxWalkSpeed=828.f',runner)
+        for speed in (680,750,825,828):
+            self.assertAlmostEqual((min(speed+100./3.6,828+100./3.6)-speed)*.036,1.)
+        self.assertIn('Motor->IsMovingOnGround() || bInRiver',runner)
 
     def test_cook_and_fallbacks(self):
         config=(ROOT/'Config'/'DefaultEditor.ini').read_text().splitlines()
@@ -5466,7 +5488,7 @@ class Reitschule(unittest.TestCase):
         for a,b,c,d,e,f in re.findall(r'Box\((?:Stone|Slate),([-\d.]+),([-\d.]+),([-\d.]+),([-\d.]+),([-\d.]+),([-\d.]+)\)',self.model.split('void ReitCourt()')[1]):
             a,b,c,d,e,f=map(float,(a,b,c,d,e,f))
             self.assertFalse(a-55<u<b+55 and c<v and d>-3400 and e<200 and f>0)
-        self.assertIn('TEXT("Z+F1")',self.game)
+        self.assertNotIn('TEXT("Z+F1")',self.game)
 
     def test_hall_and_railway(self):
         w,h,r=map(float,re.search(r'Half=([\d.]+),End=([\d.]+),Door=([\d.]+)',self.model).groups())
@@ -5688,7 +5710,7 @@ class ReitDevelopmentWalk(unittest.TestCase):
         self.assertNotIn('Block(X,0,Z+159,255,114,147)',facade)
         self.assertIn('ParkedAhead(W,Nose',facade)
         self.assertIn('ParkedAhead(W,P,',field)
-        self.assertIn('Ride::ModelPath(Number-4)',field)
+        self.assertIn('Ride::ModelPath(Number-Moving)',field)
         self.assertIn('Driven.Half+FVector(3.)',ride)
         nearest=ride.split('int Nearest(')[1].split('const FVector Local=')[0]
         self.assertLess(nearest.index('!Clear(W,Car,Point'),nearest.index('Q.AddIgnoredActor(P)'))

@@ -9,6 +9,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "Source" / "Seekerland"
 TOWN = (SRC / "SLTownLife.inl").read_text(encoding="utf-8")
+FIGHT = (SRC / "SLStreetEncounter.inl").read_text(encoding="utf-8")
 RUN = (SRC / "SLRunner.cpp").read_text(encoding="utf-8")
 CONFIG = (ROOT / "Config" / "DefaultEditor.ini").read_text(encoding="utf-8").splitlines()
 
@@ -96,6 +97,76 @@ class TownLife(unittest.TestCase):
         self.assertIn("Start(WitnessBody,EMove::Flinch", action)
         self.assertIn("FMath::Clamp(T-Beat", TOWN)
         self.assertIn("Sampled?&Sample:nullptr", TOWN)
+
+    def test_only_a_witnessed_friendship_starts_pursuit(self):
+        self.assertIn('GetNetMode()==NM_Standalone) Action.Update(', TOWN)
+        self.assertIn('Action.Companions.Reset()', TOWN)
+        self.assertIn('Action.Companions.Add(S.Person,Slots[S.Buddy].Person)', TOWN)
+        self.assertIn('Friend=Companions.FindRef(Person).Get()', TOWN)
+        self.assertIn('Partner && !ClearSight(W,Other,Player,Eyes)', TOWN)
+        self.assertIn('if(Joined)Respond(WitnessBody', TOWN)
+        self.assertIn('Group?EResponse::Pursue:EResponse::Flee', FIGHT)
+        for tag in ('SLMounted', 'SLKnockedOut', 'SL.TramPassenger'):
+            self.assertIn(tag, TOWN)
+            self.assertIn(tag, FIGHT)
+        self.assertIn('Range<1360.', FIGHT)
+        self.assertIn('if(Now-R.Saw>.85)', FIGHT)
+        self.assertIn('R.Contact=-1.', FIGHT)
+        self.assertIn('Responses.Num()>=4', FIGHT)
+        self.assertIn('Capacity=12', TOWN)
+
+    def test_counter_timing_and_retreat(self):
+        # Recreate the contact checks at the slowest supported update and after
+        # a hitch. A wind-up must finish before recovery and allow a sidestep.
+        beats = tuple(map(float, re.search(r"WindUp=R.Lead\?([\d.]+):([\d.]+)", FIGHT).groups()))
+        late = float(re.search(r"Late<=([\d.]+)", FIGHT)[1])
+        avoid = float(re.search(r"Evading=Now\+([\d.]+)", FIGHT)[1])
+        cooldown = float(re.search(r"NextCounter=Now\+([\d.]+)", FIGHT)[1])
+        repeat = float(re.search(r"Now-LastBlow<([\d.]+)", FIGHT)[1])
+        for fps in (15, 20, 24, 30, 60, 120, 144):
+            for beat in beats:
+                contact = math.ceil(beat * fps) / fps
+                self.assertLess(contact, .58)
+                self.assertLess(contact - beat, late)
+                self.assertGreater(contact + .32 - beat, late)
+                self.assertGreater(math.ceil(.18 * fps) / fps + avoid, contact)
+                self.assertTrue(avoid < cooldown < repeat)
+        branch = FIGHT.split('if(R.Contact>=0.', 1)[1].split('TakeBlow(Player', 1)[0]
+        for check in ("Late<=", "Now>=Evading", "Range<132.", "FMath::Abs(Miss)<46.", "ClearSight("):
+            self.assertIn(check, branch)
+        self.assertIn('CounterHit(Player,Away,Knockout)', FIGHT)
+        self.assertIn('HoldsRoute?5.3:2.', TOWN)
+        self.assertIn('Move!=EMove::Slip', TOWN)
+
+    def test_ground_and_rejoin(self):
+        for token in ('Ground.ImpactNormal.Z<.82', 'Ground.ImpactPoint.Z-A.Z)>16.',
+                      'SLRegion::Aare::Surface', 'Ride::Touch', 'FCollisionShape::MakeCapsule',
+                      'Node->SetPosition(R.Position,false)', 'R.Trail.Pop(', 'Tags.Remove(FTownClock::Tag())'):
+            self.assertIn(token, FIGHT)
+        self.assertLess(FIGHT.index('!GroundStep(Crowd,A,Player'), FIGHT.index('A->SetActorLocationAndRotation'))
+        self.assertLess(FIGHT.index('!GroundStep(Crowd,Player,Player'), FIGHT.index('Velocity=Across'))
+        self.assertNotIn('SpawnActor', FIGHT)
+        # Even at low frame rates, no proposed NPC step skips the width of a foot.
+        dt = float(re.search(r'Dt=FMath::Min\(([\d.]+),Now-R.StepAt', FIGHT)[1])
+        speeds = map(float, re.search(r'Speed=Return\?([\d.]+):Pursue\?([\d.]+):([\d.]+)', FIGHT).groups())
+        self.assertLess(max(speeds)*dt, 16.)
+
+    def test_matte_pavement(self):
+        def local(job):
+            row = next(s for s in TOWN.splitlines() if '"' + job + '"' in s)
+            for xyz in re.findall(r'\{([-\d.,]+)\}', row):
+                x, y, z = map(float, xyz.split(','))
+                yield (-.6*(x-40510)+.8*(y+11332), -.8*(x-40510)-.6*(y+11332))
+                self.assertTrue(-54 < z < -35)
+        a, b = local('SL.MatteLocal')
+        self.assertTrue(110 < math.dist(a, b) < 180)
+        self.assertTrue(max(a[0], b[0]) < -100)
+        start, end = local('SL.MatteShopper')
+        for i in range(51):
+            u, d = [x+(y-x)*i/50 for x,y in zip(start, end)]
+            self.assertGreater(math.dist((u,d),(701,62)), 100)   # high table
+            self.assertGreater(math.dist((u,d),(1228,49)), 160)  # cycle
+            self.assertTrue(800 < u < 1100 and 135 < d < 220)
 
     def test_contact_cook_contract(self):
         clips = RUN.split("void ASLRunner::RequestContactClips()", 1)[1].split("bool ASLRunner::ContactPose", 1)[0]

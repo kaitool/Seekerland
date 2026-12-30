@@ -176,6 +176,9 @@ private:
     int32 LastGait = -1;
     void DetectStep(double Speed, bool MovingOnFloor, bool Touchdown, bool Cadence);
     float BufferedJump = 0.f;
+    float SprintHopTime=0.f;
+    bool bTripCursor=false;
+    bool bPreviousCursor=false;
     void PlayContact(int32 Shoe, float Amount, bool bLanding);
     void YawInput(float Value);
     void PitchInput(float Value);

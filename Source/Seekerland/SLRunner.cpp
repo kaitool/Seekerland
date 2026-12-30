@@ -436,48 +436,62 @@ ASLRunner::ASLRunner(const FObjectInitializer& Initializer)
     // Protect sunlit limestone and allow a slower return into shadow.
     FPostProcessSettings& Grade = View->PostProcessSettings;
     Grade.bOverride_AutoExposureBias = true;
-    Grade.AutoExposureBias = -.43f;
+    // Extended luminance range in DefaultEngine.ini. Keep the dusk and station
+    // interiors readable, and let sunlit façades meter without chasing the sky.
+    Grade.bOverride_AutoExposureMethod=true;
+    Grade.AutoExposureMethod=AEM_Histogram;
+    Grade.bOverride_AutoExposureMinBrightness=true;
+    Grade.AutoExposureMinBrightness=4.f;
+    Grade.bOverride_AutoExposureMaxBrightness=true;
+    Grade.AutoExposureMaxBrightness=13.5f;
+    Grade.bOverride_HistogramLogMin=true;
+    Grade.HistogramLogMin=-4.f;
+    Grade.bOverride_HistogramLogMax=true;
+    Grade.HistogramLogMax=16.f;
+    Grade.AutoExposureBias = -.30f;
     Grade.bOverride_ScreenSpaceReflectionQuality=true;
     Grade.ScreenSpaceReflectionQuality=85.f;
     Grade.bOverride_ScreenSpaceReflectionMaxRoughness=true;
     Grade.ScreenSpaceReflectionMaxRoughness=.68f;
     Grade.bOverride_AmbientOcclusionIntensity=true;
-    Grade.AmbientOcclusionIntensity=.92f;
+    Grade.AmbientOcclusionIntensity=.66f;
     Grade.bOverride_AmbientOcclusionRadiusInWS=true;
     Grade.AmbientOcclusionRadiusInWS=true;
     Grade.bOverride_AmbientOcclusionRadius=true;
-    Grade.AmbientOcclusionRadius=56.f;
+    Grade.AmbientOcclusionRadius=38.f;
     Grade.bOverride_AmbientOcclusionQuality=true;
     Grade.AmbientOcclusionQuality=82.f;
     Grade.bOverride_AutoExposureSpeedUp = true;
-    Grade.AutoExposureSpeedUp = 5.f;
+    Grade.AutoExposureSpeedUp = 3.5f;
     Grade.bOverride_AutoExposureSpeedDown = true;
-    Grade.AutoExposureSpeedDown = 1.8f;
+    Grade.AutoExposureSpeedDown = 1.4f;
     Grade.bOverride_LocalExposureHighlightContrastScale = true;
-    Grade.LocalExposureHighlightContrastScale = .64f;
+    Grade.LocalExposureHighlightContrastScale = .61f;
     Grade.bOverride_LocalExposureShadowContrastScale=true;
-    Grade.LocalExposureShadowContrastScale=.60f;
+    Grade.LocalExposureShadowContrastScale=.68f;
     Grade.bOverride_ColorGammaShadows=true;
-    Grade.ColorGammaShadows=FVector4(1.,1.,1.,1.11);
+    Grade.ColorGammaShadows=FVector4(1.,1.,1.,1.045);
     Grade.bOverride_AutoExposureLowPercent=true;
-    Grade.AutoExposureLowPercent=30.f;
+    Grade.AutoExposureLowPercent=62.f;
     Grade.bOverride_AutoExposureHighPercent=true;
-    Grade.AutoExposureHighPercent=91.f;
+    Grade.AutoExposureHighPercent=89.f;
     Grade.bOverride_WhiteTemp = true;
-    Grade.WhiteTemp = 6490.f;
+    Grade.WhiteTemp = 6620.f;
     Grade.bOverride_ColorSaturation=true;
-    Grade.ColorSaturation=FVector4(1.04f,1.045f,1.035f,1.155f);
+    Grade.ColorSaturation=FVector4(1.f,1.f,1.f,1.13f);
     // Keep daylight neutral on stone, cool indirect fill and warm window highlights.
     Grade.bOverride_ColorContrast=true;
-    Grade.ColorContrast=FVector4(1.f,1.f,1.f,1.045f);
+    Grade.ColorContrast=FVector4(1.f,1.f,1.f,1.025f);
+    Grade.bOverride_ColorContrastMidtones=true;
+    Grade.ColorContrastMidtones=FVector4(1.f,1.f,1.f,1.055f);
     Grade.bOverride_ColorGainShadows=true;
-    Grade.ColorGainShadows=FVector4(.991f,1.015f,1.04f,1.055f);
+    Grade.ColorGainShadows=FVector4(.992f,1.006f,1.023f,1.04f);
     Grade.bOverride_ColorGainHighlights=true;
-    Grade.ColorGainHighlights=FVector4(1.018f,1.008f,.986f,.984f);
+    Grade.ColorGainHighlights=FVector4(1.026f,1.006f,.972f,.98f);
     Grade.bOverride_VignetteIntensity=true;
-    Grade.VignetteIntensity=.225f;
+    Grade.VignetteIntensity=.16f;
     Grade.bOverride_BloomIntensity = true;
-    Grade.BloomIntensity = .18f;
+    Grade.BloomIntensity = .26f;
     CreateDefaultSubobject<USLFootstepComponent>(TEXT("Footsteps"));
 }
 
@@ -900,7 +914,20 @@ void ASLRunner::UpdateStreetMotion()
 void ASLRunner::Tick(float Dt)
 {
     Super::Tick(Dt);
-    if(ActorHasTag(FName(TEXT("SLMounted"))))return;
+    if(SprintHopTime>0.f){
+        auto* Motor=GetCharacterMovement();
+        SprintHopTime=FMath::Max(0.f,SprintHopTime-Dt);
+        if(Motor->IsMovingOnGround() || bInRiver || bSeated || !AllowsMovement() ||
+           ActorHasTag(FName(TEXT("SLMounted"))) || (IsLocallyControlled() && !bSprintIntent))SprintHopTime=0.f;
+        if(SprintHopTime<=0.f && !bInRiver){
+            Motor->MaxWalkSpeed=828.f;
+            if(Motor->Velocity.Size2D()>828. && Motor->Velocity.Size2D()<857.){
+                const FVector Flat=Motor->Velocity.GetSafeNormal2D()*828.;
+                Motor->Velocity.X=Flat.X;Motor->Velocity.Y=Flat.Y;
+            }
+        }
+    }
+    if(ActorHasTag(FName(TEXT("SLMounted"))) || ActorHasTag(FName(TEXT("SLKnockedOut"))))return;
     if(ContactLibrary && ContactLibrary->Pending<3){
         const int32 Take=ContactLibrary->Pending;
         if(ContactAssets.IsValidIndex(Take) && ContactLibrary->Read(Cast<UAnimSequence>(ContactAssets[Take].Get()))){
@@ -1058,11 +1085,31 @@ void ASLRunner::Tick(float Dt)
         }
     }
 #endif
-    if(bMap && Field && Field->Phase==ESLRound::Hunting)
-    {
-        const FKey Places[]={EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,EKeys::Five,EKeys::Six,EKeys::Seven,EKeys::Eight,EKeys::Nine};
-        if(auto* PC=Cast<APlayerController>(GetController())) for(int I=0;I<9;++I)
-            if(PC->WasInputKeyJustPressed(Places[I])) {ServerAction(100+I); bPhone=bMap=false; break;}
+    // Paid destinations in a network hunt stay behind an explicit click and a server check.
+    if(auto* PC=Cast<APlayerController>(GetController())){
+        const bool Travel=bMap && bPhone && Field && Field->Phase==ESLRound::Hunting &&
+            Field->bSurveyLoaded && GetNetMode()!=NM_Standalone && !Pocket.bOut;
+        if(Travel && !bTripCursor){
+            bPreviousCursor=PC->bShowMouseCursor;
+            FInputModeGameAndUI Mode;
+            Mode.SetHideCursorDuringCapture(false).SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
+            PC->SetInputMode(Mode);PC->bShowMouseCursor=true;bTripCursor=true;
+        }else if(Travel && PC->WasInputKeyJustPressed(EKeys::LeftMouseButton)){
+            int W=0,H=0;float MX=0.,MY=0.;PC->GetViewportSize(W,H);
+            const float Scale=FMath::Min(W/1000.f,H/650.f);
+            if(Scale>.01f && PC->GetMousePosition(MX,MY)){
+                const float MouseX=MX/Scale-W/Scale+387.f,MouseY=MY/Scale;
+                for(int I=0;I<9;++I){
+                    const float X=22.f+164.f*(I/5),Y=453.f+21.f*(I%5);
+                    if(MouseX>=X-3.f && MouseX<X+156.f && MouseY>=Y-3.f && MouseY<Y+16.f){
+                        ServerAction(100+I);bPhone=bMap=false;break;
+                    }
+                }
+            }
+        }
+        if(bTripCursor && (!Travel || !bMap)){
+            PC->SetInputMode(FInputModeGameOnly());PC->bShowMouseCursor=bPreviousCursor;bTripCursor=false;
+        }
     }
     if (!bSentReady && bHasAvatar && Field && Field->bSurveyLoaded)
     {
@@ -1245,7 +1292,7 @@ void ASLRunner::SetupPlayerInputComponent(UInputComponent* Input)
 bool ASLRunner::AllowsMovement() const
 {
     const ASLFieldState* State = GetWorld()->GetGameState<ASLFieldState>();
-    return State && State->bSurveyLoaded && !Pocket.bOut &&
+    return State && State->bSurveyLoaded && !Pocket.bOut && !ActorHasTag(FName(TEXT("SLKnockedOut"))) &&
         (State->Phase == ESLRound::Hunting || State->Phase == ESLRound::Explore);
 }
 
@@ -1293,6 +1340,17 @@ void ASLRunner::Forward(float V)
 void ASLRunner::OnJumped_Implementation()
 {
     Super::OnJumped_Implementation();
+    // A single short horizontal impulse on take two, never a vertical launch or a stacked bonus.
+    auto* Motor=GetCharacterMovement();
+    const double FlatSpeed=Motor->Velocity.Size2D();
+    if(JumpCurrentCount==2 && SprintHopTime<=0.f && !bInRiver && !bSeated && !bPhone &&
+       FlatSpeed>=640. && FlatSpeed<=828.1 && (bSprintIntent || (HasAuthority() && !IsLocallyControlled()))){
+        constexpr double Bonus=100./3.6;
+        const FVector Flat=Motor->Velocity.GetSafeNormal2D()*FMath::Min(FlatSpeed+Bonus,828.+Bonus);
+        Motor->MaxWalkSpeed=float(828.+Bonus);
+        Motor->Velocity.X=Flat.X;Motor->Velocity.Y=Flat.Y;
+        SprintHopTime=.45f;
+    }
     SlideDuration=0.;
     GroundedAt=-20.; FallRate=0.; HadImpact=0.;
     StreetClip=-1;

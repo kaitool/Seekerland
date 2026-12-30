@@ -42,16 +42,16 @@ struct FSurveyBindings
         }
         if (auto* L = Sun.Get())
         {
-            const FRotator Angle = bDusk ? FRotator(-5.5,7.,0.) : FRotator(-37.,-47.,0.);
+            const FRotator Angle = bDusk ? FRotator(-5.5,7.,0.) : FRotator(-24.,-47.,0.);
             if(auto* Owner=L->GetOwner())
                 if(!Owner->GetActorRotation().Equals(Angle,.05)) Owner->SetActorRotation(Angle);
-            L->SetLightColor(bDusk ? FLinearColor(1.f,.55f,.32f) : FLinearColor(1.f,.913f,.797f));
-            L->SetIntensity(bDusk ? 260.f : S.SunLux*.78f);
+            L->SetLightColor(bDusk ? FLinearColor(1.f,.55f,.32f) : FLinearColor(1.f,.915f,.816f));
+            L->SetIntensity(bDusk ? 260.f : S.SunLux*.86f);
         }
         if (auto* L = Sky.Get())
         {
-            L->SetLightColor(bDusk ? FLinearColor(.52f,.68f,1.f) : FLinearColor(.87f,.94f,1.f));
-            L->SetIntensity(S.SkyScale*(bDusk ? .214f : 1.82f));
+            L->SetLightColor(bDusk ? FLinearColor(.52f,.68f,1.f) : FLinearColor(.95f,.976f,1.f));
+            L->SetIntensity(S.SkyScale*(bDusk ? .24f : 1.89f));
         }
     }
 };

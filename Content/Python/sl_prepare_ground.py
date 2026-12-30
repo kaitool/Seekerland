@@ -15,6 +15,9 @@ from sl_art import material
 terrain = material("M_BernUfer", family="commons")
 if terrain.get_name() != "M_BernUfer_V3":
     raise RuntimeError("Unexpected Bern material")
+tram = material("M_BernTramlack", family="tram")
+if tram.get_name() != "M_BernTramlack_V4":
+    raise RuntimeError("Unexpected tram paint")
 paint = material("M_BernMarkierung", family="stripe")
 if paint.get_name() != "M_BernMarkierung_V4":
     raise RuntimeError("Unexpected traffic marking")
@@ -22,10 +25,10 @@ road = material("M_BernFahrbahn", family="carriage")
 if road.get_name() != "M_BernFahrbahn_V3":
     raise RuntimeError("Unexpected road finish")
 footway = material("M_BernTrottoir", family="footway")
-if footway.get_name() != "M_BernTrottoir_V3":
+if footway.get_name() != "M_BernTrottoir_V4":
     raise RuntimeError("Unexpected footway finish")
 paving = material("M_BernGassen", family="gasse")
-if paving.get_name() != "M_BernGassen_V4":
+if paving.get_name() != "M_BernGassen_V5":
     raise RuntimeError("Unexpected cobblestone finish")
 basin = material("M_BernBecken", family="basin")
 if basin.get_name() != "M_BernBecken_V3":
@@ -34,7 +37,7 @@ wall = material("M_BernHaustein", family="facade")
 if wall.get_name() != "M_BernHaustein_V3":
     raise RuntimeError("Unexpected wall finish")
 windows = material("M_BernFenstertiefe", family="interior")
-if windows.get_name() != "M_BernFenstertiefe_V3":
+if windows.get_name() != "M_BernFenstertiefe_V4":
     raise RuntimeError("Unexpected window finish")
 bell = material("M_BernGaskessel", family="gasbell")
 if bell.get_name() != "M_BernGaskessel_V3":

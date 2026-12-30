@@ -9,6 +9,33 @@ P = u.MaterialProperty
 
 
 def shader(paving, family="stone"):
+    if family in ("tram", "tramcoat"):
+        # Local, metre-scaled UVs on the vehicle. The clear outer layer is
+        # dielectric, not red chrome. Light direction and Fresnel come from UE.
+        finish = """
+float trWet = saturate(RainAmount);
+float trPx = max(length(ddx(StoneUV)),length(ddy(StoneUV)));
+float trDetail = 1.-smoothstep(.0018,.012,trPx);
+float2 trCell = float2(dot(StoneUV,float2(287.,173.)),dot(StoneUV,float2(-163.,311.)));
+float2 trPeel = sin(trCell + .57*sin(trCell.yx*.71));
+float trBreakup = trPeel.x*trPeel.y*trDetail;
+float trHaze = saturate(.38+.19*trBreakup-.23*trWet);
+StoneNormal = normalize(float3(.006*trPeel*trDetail,1.));
+StoneAO = 1.;
+"""
+        if family == "tramcoat":
+            finish += """
+StoneRough = .343+.058*trHaze;
+Lacquer = .915-.082*trHaze;
+LacquerRough = .132+.092*trHaze-.032*trWet+.036*(1.-trDetail);
+"""
+        else:
+            finish += """
+StoneRough = .207+.097*trHaze-.031*trWet+.042*(1.-trDetail);
+"""
+        return finish + """
+return float3(.564,.013,.019)*(.993+.012*trBreakup-.018*trWet);
+"""
     if family == "basin":
         # Calm, shallow water in small stone basins; no river transport.
         # Each drop lives inside its cell and dies before crossing a boundary.
@@ -105,13 +132,26 @@ float2 margin = min(pn,1.-pn)*sizeM;
 float gasket = 1.-smoothstep(.008,.046+scalePx,min(margin.x,margin.y));
 float dirt = saturate(GrimeTex.r*.87+gasket*.13);
 float wetDrops = smoothstep(.24,.71,DropTex.r)*rain*nearDetail;
-float stain = dirt*(.37+gasket*.56+.37*(1.-smoothstep(.01,.19,margin.y)));
+// Wind-blown dust sticks below the bottom gasket. Runoff cleans narrow
+// tracks in this band. Leave the centre of shop windows comparatively clear.
+float sill = 1.-smoothstep(.018,.142+scalePx,pn.y*sizeM.y);
+float track = abs(frac((StoneUV.x+.011*GrimeTex.r)*8.17+seed)-.5);
+float wash = (1.-smoothstep(.021,.114,track))*nearDetail*rain;
+float deposit = sill*saturate(.24+GrimeTex.r*.91)*(1.-.69*wash);
+float stain = saturate(dirt*(.27+gasket*.56+.15*retail)+.42*deposit);
 float2 warp = .004*float2(sin(StoneUV.x*3.11),cos(StoneUV.y*2.54));
-float2 rim = clamp(float2(ddx(wetDrops),ddy(wetDrops)),-.24,.24);
-StoneNormal=normalize(float3(warp+.26*rim,1.));
-StoneAO=1.-.43*gasket;
-StoneRough=clamp(.091+.204*stain+.09*gasket-.029*rain+.071*wetDrops,.061,.49);
-float transmission = litOpening*(.41+.59*incidence)*(1.-.79*gasket)*(1.-.35*stain);
+// Transform screen derivatives back to the pane's metric tangents. A camera
+// orbit must not make the highlights rotate with the display axes.
+float2 paneDx = ddx(StoneUV), paneDy = ddy(StoneUV);
+float determinantUV = paneDx.x*paneDy.y-paneDx.y*paneDy.x;
+float2 dh = float2(ddx(wetDrops),ddy(wetDrops));
+float2 paneGrad = float2(dh.x*paneDy.y-dh.y*paneDx.y,paneDx.x*dh.y-paneDy.x*dh.x);
+paneGrad *= sign(determinantUV)/max(abs(determinantUV),1.e-8);
+float2 rim = clamp(-.00038*paneGrad,-.071,.071)*nearDetail;
+StoneNormal=normalize(float3(warp+rim,1.));
+StoneAO=1.-.36*gasket-.076*deposit;
+StoneRough=clamp(.099+.238*stain+.1*gasket-.026*rain+.041*wetDrops,.071,.49);
+float transmission = litOpening*(.32+.68*incidence)*(1.-.79*gasket)*(1.-.45*stain);
 float3 opaque = lerp(room*.29,float3(.027,.044,.059),.32+.33*shade);
 float3 haze = float3(.081,.091,.092)*(.24+.76*stain);
 Radiance=glow*(.03+.97*dusk)*lightOn*transmission*(room*1.52+lamp*1.3*rearWall*(1.-covering));
@@ -272,9 +312,18 @@ float3 bcBody=lerp(float3(.163,.159,.154),float3(.228,.183,.128),.55*bcOxide);
 bcBody=lerp(bcBody,float3(.275,.245,.191)+.07*bcOxide,bcFan*.77);
 bcBody*=clamp(1.+.59*bcGrain+.24*slPatch+.19*slChip+.25*slGrit+.15*slSand-.15*bcChip,.49,1.66);
 float3 bcStone=lerp(bcBody,float3(.068,.059,.047),.49*bcDirt+.42*bcJoint);
+// Lichen takes hold in sheltered, dirt-filled joints. Central crowns are
+// burnished first. Stable per-block variation reuses the existing stone hash.
+float bcCrown = smoothstep(4.,25.,bcEdge)*bcNear;
+float bcWear = bcCrown*bcScuff*(.39+.56*float((bcHash>>8u)&255u)*(1./255.));
+float bcVegetation = bcGully*bcJoint*smoothstep(.07,.38,slMacro+.54*slPatch-.25*slChip);
+float bcSalt = bcNear*(1.-bcJoint)*smoothstep(.21,.48,.72*slGrit-.29*slPatch+.43*slChip);
+bcStone = lerp(bcStone,float3(.043,.057,.026),.67*bcVegetation);
+bcStone = lerp(bcStone,float3(.33,.313,.27),.18*bcSalt*(1.-bcWet));
+bcSlope *= 1.-.31*bcWear;
 StoneNormal=normalize(float3(bcSlope*(1.-.93*bcPool),1.));
-StoneRough=lerp(clamp(.77-.34*bcWet-.14*bcScuff+.13*bcJoint+.12*slSand,.21,.94),.109,bcPool);
-StoneAO=saturate(.984-.43*bcJoint-.084*bcDirt+.043*slGrit);
+StoneRough=lerp(clamp(.76-.32*bcWet-.072*bcScuff-.17*bcWear+.13*bcJoint+.12*slSand,.225,.94),.109,bcPool);
+StoneAO=saturate(.984-.43*bcJoint-.084*bcDirt+.043*slGrit-.052*bcVegetation);
 return bcStone*(1.-.42*bcWet-.12*bcPool);
 """
     if family == 'footway':
@@ -299,14 +348,23 @@ float swSilt = swDust * (.72+.21*slGrit+.19*slPatch);
 float swDamp = slRain * saturate(.66+.42*swPit+.25*swPorous+.22*swEdge);
 float swPool = smoothstep(.85-.53*slRain,.94-.53*slRain,swPit+.17*swEdge-.13*swTraffic);
 swPool *= saturate(GradeMask) * smoothstep(.38,.92,slRain);
-float2 swN = (.56*TileRelief.xy+.61*slRelief)*(.93-.39*swTraffic);
-StoneNormal=normalize(float3(swN*(1.-.66*swPool),1.));
-StoneRough=clamp(lerp(.805+.08*slPatch-.125*swTraffic-.33*swDamp+.065*swSilt,
+// Concrete spalls on exposed margins and along sparse stress seams.
+// The cut width grows with the pixel footprint, the contrast fades out.
+float swVein = abs(.52*slMacro+.31*slPatch+.027*slChip);
+float swCrack = swCoverage*(1.-smoothstep(.001,.005+.31*slPx,swVein));
+swCrack *= smoothstep(.13,.37,slPatch-.37*slChip)*(.32+.68*swEdge);
+float swFlake = swCoverage*smoothstep(.165,.397,.52*slChip-.76*slGrit+.25*slSand);
+float swExposed = saturate(swFlake*(.15+.74*swEdge+.66*swCrack)+swCrack);
+float swWick = swExposed*slRain;
+float2 swN = (.56*TileRelief.xy+.61*slRelief)*(.93-.39*swTraffic+.34*swExposed);
+StoneNormal=normalize(float3(swN*(1.-.84*swPool),1.));
+StoneRough=clamp(lerp(.805+.08*slPatch-.125*swTraffic-.33*swDamp+.065*swSilt+.09*swExposed-.18*swWick,
                  .161+.029*slChip,swPool),.115,.96);
-StoneAO=saturate(.914+.076*swStone-.092*swEdge-.046*swSilt+.046*slChip);
+StoneAO=saturate(.914+.076*swStone-.092*swEdge-.046*swSilt+.046*slChip-.25*swExposed);
 swOld *= clamp(.87+.49*swStone+.119*slMacro+.11*slPatch+.072*slChip
          +swCoverage*(.12*swSpark+.125*slGrit+.101*slSand),.47,1.66);
 swOld=lerp(swOld,float3(.092,.069,.044),.46*swSilt);
+swOld=lerp(swOld,float3(.068,.061,.052),.46*swExposed+.29*swWick);
 return swOld * (1.-.25*swDamp-.133*swPool+.043*swTraffic);
 """
     if family == 'carriage':
@@ -755,7 +813,8 @@ def prop(obj, **settings):
 
 
 def material(name, paving=False, family="stone"):
-    name += "_V5" if family == "aare" else "_V4" if family in ("forecourt","hallfloor","stripe","gasse") else "_V3"
+    name += ("_V5" if family in ("aare","gasse") else "_V4" if family in
+             ("forecourt","hallfloor","stripe","tram","interior","footway") else "_V3")
     path = ROOT + "/" + name
     if A.does_asset_exist(path):
         asset = A.load_asset(path)
@@ -772,7 +831,7 @@ def material(name, paving=False, family="stone"):
 
     uv = node(u.MaterialExpressionTextureCoordinate, -960, -180)
     rain = prop(node(u.MaterialExpressionScalarParameter, -960, 120),
-                parameter_name="Wetness", default_value=.84)
+                parameter_name="Wetness", default_value=.08 if family == "tram" else .84)
     inputs = [("StoneUV", uv), ("RainAmount", rain)]
     if family in ('river', 'aare', 'basin'):
         inputs.append(('FlowTime', node(u.MaterialExpressionTime, -960, 380)))
@@ -870,6 +929,22 @@ def material(name, paving=False, family="stone"):
     outputs = [("StoneNormal", T.CMOT_FLOAT3, P.MP_NORMAL),
                ("StoneRough", T.CMOT_FLOAT1, P.MP_ROUGHNESS),
                ("StoneAO", T.CMOT_FLOAT1, P.MP_AMBIENT_OCCLUSION)]
+    # MP_CustomData0/1 are the two clear-coat inputs on UE 5.9. Older
+    # editor Python bindings may hide them or split the numeric suffix.
+    if family == "tram":
+        models = getattr(u, "MaterialShadingModel", None)
+        coat = getattr(models, "MSM_CLEAR_COAT", None)
+        base_lit = getattr(models, "MSM_DEFAULT_LIT", None)
+        pins = [getattr(P, f"MP_CUSTOM_DATA{i}", getattr(P, f"MP_CUSTOM_DATA_{i}", None)) for i in (0, 1)]
+        if coat is not None and base_lit is not None and all(pin is not None for pin in pins):
+            try:
+                prop(mat, shading_model=coat)
+                family = "tramcoat"
+            except (AttributeError, TypeError, RuntimeError):
+                u.log_warning("SL_TRAM_DEFAULT_LIT: coat model unavailable")
+        if family == "tramcoat":
+            outputs.extend([("Lacquer", T.CMOT_FLOAT1, pins[0]),
+                            ("LacquerRough", T.CMOT_FLOAT1, pins[1])])
     if family == "stripe":
         outputs.append(("PaintMask", T.CMOT_FLOAT1, P.MP_OPACITY_MASK))
     if family == "gasbell":
@@ -886,7 +961,16 @@ def material(name, paving=False, family="stone"):
         if not M.connect_material_expressions(src, output, graph, key):
             raise RuntimeError("Cannot connect " + key)
     for key, _, target in [("", None, P.MP_BASE_COLOR)] + outputs:
-        if not M.connect_material_property(graph, key, target):
+        if family == "tramcoat" and key in ("Lacquer", "LacquerRough"):
+            try:
+                linked = M.connect_material_property(graph, key, target)
+            except (AttributeError, TypeError, RuntimeError):
+                linked = False
+            if not linked:
+                prop(mat, shading_model=base_lit)
+                u.log_warning("SL_TRAM_DEFAULT_LIT: clear-coat pins unavailable")
+                break
+        elif not M.connect_material_property(graph, key, target):
             raise RuntimeError("Cannot bind " + str(target))
     if family in ("pane", "pane2", "shop", "iron"):
         metal = prop(node(u.MaterialExpressionConstant, -345, 560), r=.71 if family == "iron" else .33)
@@ -932,6 +1016,7 @@ def surfaces():
     material('M_BernGaskessel', family='gasbell')
     material('M_BernFahrbahn', family='carriage')
     material('M_BernTrottoir', family='footway')
+    material('M_BernTramlack', family='tram')
     material('M_BernGassen', family='gasse')
     material('M_BernMarkierung', family='stripe')
     material('M_BernFenstertiefe', family='interior')

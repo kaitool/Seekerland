@@ -56,13 +56,14 @@ struct FTownClock
 
 struct FTownAction
 {
-    enum class EMove : uint8 { Swing, Stagger, Down, Flinch, Watch, Monitor, CheckTime, Hail, Browse, Shade, Cover, Stock, Survey };
+    enum class EMove : uint8 { Swing, Slip, Stagger, Fold, Down, Flinch, Watch, Monitor, CheckTime, Hail, Browse, Shade, Cover, Stock, Survey };
     struct FLayer {
         TWeakObjectPtr<USkeletalMeshComponent> Mesh;
         TWeakObjectPtr<AActor> Subject;
         FDelegateHandle Handle;
         EMove Move;
         double End;
+        bool HoldsRoute;
     };
     TArray<FLayer> Layers;
     TWeakObjectPtr<ASLRunner> Attacker;
@@ -110,7 +111,18 @@ struct FTownAction
             if(!D.IsNearlyZero()) Turn(I,FQuat::FindBetweenNormals(D,Goal.GetSafeNormal()),Weight);
         };
         auto Ramp=[T](double Begin,double End){return FMath::SmoothStep(Begin,End,T);};
-        if(Move==EMove::Browse){
+        if(Move==EMove::Slip){
+            const double Dip=Ramp(0.,.11)*(1.-Ramp(.19,.42));
+            const double Lean=FMath::Clamp(Away|Side,-1.,1.);
+            Turn(Joint(TEXT("spine_01")),FQuat(Front,-.38*Lean)*FQuat(Side,.19),Dip);
+            Turn(Joint(TEXT("neck_01")),FQuat(Front,.15*Lean),Dip);
+            for(int32 K=0;K<2;++K){
+                const double Sign=K?1.:-1.;
+                const int32 Elbow=Joint(K?TEXT("lowerarm_r"):TEXT("lowerarm_l"));
+                Aim(Joint(K?TEXT("upperarm_r"):TEXT("upperarm_l")),Elbow,Front*.6+Side*(Sign*.23)-Up*.76,Dip);
+                Aim(Elbow,Joint(K?TEXT("hand_r"):TEXT("hand_l")),Front*.29-Side*(Sign*.28)+Up,Dip);
+            }
+        }else if(Move==EMove::Browse){
             // Scan the display, lean towards a choice, then draw the hand back.
             const double Lean=Ramp(0.,.82)*(1.-Ramp(3.52,4.40));
             const double Reach=Ramp(1.29,1.97)*(1.-Ramp(2.80,3.53));
@@ -195,6 +207,18 @@ struct FTownAction
                 Aim(Joint(TEXT("upperarm_l")),Joint(TEXT("lowerarm_l")),Front*.6-Side*.4-Up*.5,W);
                 Aim(Joint(TEXT("lowerarm_l")),Joint(TEXT("hand_l")),Front+Up*(.35+.42*FMath::Sin(6.*T)),W);
             }
+        }else if(Move==EMove::Fold){
+            // No room to stretch out. Drop onto both knees, chin to the chest.
+            const double Bend=Ramp(.03,.57);
+            Turn(Joint(TEXT("spine_01")),FQuat(Side,.66),Bend);
+            Turn(Joint(TEXT("neck_01")),FQuat(Side,.46),Bend);
+            for(int32 K=0;K<2;++K){
+                const int32 Knee=Joint(K?TEXT("calf_r"):TEXT("calf_l"));
+                Aim(Joint(K?TEXT("thigh_r"):TEXT("thigh_l")),Knee,Front*.44-Up,Bend);
+                Aim(Knee,Joint(K?TEXT("foot_r"):TEXT("foot_l")),-Front-Up*.12,Bend);
+            }
+            for(int32 K=Hip;K<N;++K)
+                if(K==Hip || Ref.BoneIsChildOf(K,Hip)) P[K].AddToTranslation(-Up*(44.*Bend));
         }else if(Move==EMove::Flinch){
             const double Lift=Ramp(0.,.16)*(1.-Ramp(.43,.93));
             const double Look=FMath::Clamp((Away|Side)*.71,-.65,.65);
@@ -290,7 +314,8 @@ struct FTownAction
     {
         if(!Mesh || !Mesh->GetSkeletalMeshAsset()) return;
         const bool Swing=Move==EMove::Swing;
-        if(!Swing){
+        const bool HoldsRoute=!Swing && Move!=EMove::Slip && Mesh->GetOwner()!=Source;
+        if(HoldsRoute){
             Mesh->GetOwner()->Tags.AddUnique(FTownClock::Tag());
             if(auto* Clip=Mesh->GetSingleNodeInstance()) Clip->SetPlaying(false);
         }
@@ -310,8 +335,11 @@ struct FTownAction
             Pose(Mesh,Move,Push,T,Sampled?&Sample:nullptr,Beat,Lead);
         });
         Layers.Add({Mesh,Mesh->GetOwner(),Mesh->RegisterOnBoneTransformsFinalizedDelegate(Call),Move,
-                    Now+(Swing?.58:Move==EMove::Stagger?.62:Move==EMove::Flinch?.94:5.3)});
+                    Now+(Swing?.58:Move==EMove::Stagger?.62:Move==EMove::Flinch?.94:
+                         Move==EMove::Slip?.42:HoldsRoute?5.3:2.),HoldsRoute});
     }
+
+#include "SLStreetEncounter.inl"
 
     void Update(ASLFieldState* Field,FResidentMotion& Crowd,double Now)
     {
@@ -319,12 +347,12 @@ struct FTownAction
             const FLayer& Layer=Layers[I];
             if(Now<Layer.End && Layer.Mesh.IsValid()) continue;
             // The outfit may replace its body component while a reaction is active.
-            if(Layer.Move!=EMove::Swing){
+            if(Layer.HoldsRoute && !FindResponse(Layer.Subject.Get())){
                 if(auto* Actor=Layer.Subject.Get()) Actor->Tags.Remove(FTownClock::Tag());
             }
             if(auto* Mesh=Layer.Mesh.Get()){
                 Mesh->UnregisterOnBoneTransformsFinalizedDelegate(Layer.Handle);
-                if(Layer.Move!=EMove::Swing){
+                if(Layer.HoldsRoute && !FindResponse(Layer.Subject.Get())){
                     if(auto* Clip=Mesh->GetSingleNodeInstance()) Clip->SetPlaying(true);
                 }
             }
@@ -333,7 +361,9 @@ struct FTownAction
         UWorld* W=Field->GetWorld();
         auto* PC=W->GetFirstPlayerController();
         auto* Player=PC?Cast<ASLRunner>(PC->GetPawn()):nullptr;
+        Encounter(W,PC,Player,Crowd,Now,Field->Phase==ESLRound::Explore);
         if(!Player || Field->Phase!=ESLRound::Explore || Player->bPhone || Player->bMap ||
+           Player->ActorHasTag(TEXT("SLKnockedOut")) || Player->ActorHasTag(TEXT("SL.TramPassenger")) ||
            Player->bJoinAddress || Player->bSeated || Player->bInRiver || Player->bIsCrouched ||
            Player->Pocket.bOut || Player->ActorHasTag(FName(TEXT("SLMounted"))) || !Player->GetCharacterMovement()->IsMovingOnGround() ||
            Player->GetVelocity().Size2D()>310. || Player->IsHidden()){
@@ -374,7 +404,11 @@ struct FTownAction
         FVector Direction=Facing;
         for(const auto& Candidate:Crowd.Pedestrians){
             auto* Person=Candidate.Get();
-            if(!Person || Person->IsHidden() || Person->ActorHasTag(FTownClock::Tag())) continue;
+            if(!Person || Person->IsHidden())continue;
+            if(Person->ActorHasTag(FTownClock::Tag())){
+                const auto* R=FindResponse(Person);
+                if(!R || (Now<R->Stop && R->Contact<0.))continue;
+            }
             const FVector Offset=Person->GetActorLocation()-From;
             const double Range=Offset.Size2D();
             const double Cross=Facing.X*Offset.Y-Facing.Y*Offset.X;
@@ -407,35 +441,46 @@ struct FTownAction
             !W->SweepTestByChannel(Centre,End,FQuat::Identity,ECC_Visibility,
                 FCollisionShape::MakeSphere(34.f),Trace) &&
             W->LineTraceSingleByChannel(Floor,End,End-FVector(0,0,135),ECC_Visibility,Trace) &&
-            Floor.ImpactNormal.Z>.82 && FMath::Abs(Centre.Z-Floor.ImpactPoint.Z-90.)<23.;
+            Floor.ImpactNormal.Z>.82 && FMath::Abs(Centre.Z-Floor.ImpactPoint.Z-90.)<23. &&
+            LaneFree(Crowd,Person,Player,Centre-FVector(0,0,90),Mid-FVector(0,0,90),36.) &&
+            LaneFree(Crowd,Person,Player,Mid-FVector(0,0,90),End-FVector(0,0,90),36.);
         for(auto It=Recent.CreateIterator();It;++It)
             if(!It.Key().IsValid() || It.Value()<=Now) It.RemoveCurrent();
         Recent.Add(Person,Down?0.:Now+2.6);
-        Start(Body,Down?EMove::Down:EMove::Stagger,Direction,Now,Player);
-        Player->PlayContactSound(Centre+FVector(0,0,38),Down?2:Hand);
-
-        // One nearby onlooker at most. Do not interrupt another person's route
-        // through a wall or give passers-by knowledge of a hidden encounter.
-        if(Now<StartleAt)return;
+        // Only the struck resident's actual conversation partner will intervene.
+        // A passer-by who sees it can recoil, but is never enlisted as a fighter.
+        AActor* Friend=Companions.FindRef(Person).Get();
         USkeletalMeshComponent* WitnessBody=nullptr;
         FVector Toward=FVector::ZeroVector;
         double Limit=472.;
         for(const auto& Candidate:Crowd.Pedestrians){
             auto* Other=Candidate.Get();
             if(!Other || Other==Person || Other->IsHidden() || Other->ActorHasTag(FTownClock::Tag()))continue;
+            const bool Partner=Other==Friend;
+            if(!Partner && Now<StartleAt)continue;
             const FVector Look=Centre-Other->GetActorLocation();
             const double Range=Look.Size2D();
-            if(Range<165. || Range>=Limit || (Look|Other->GetActorForwardVector())<.24*Range)continue;
+            if(Range<75. || Range>472. || (!Partner && Range>=Limit) ||
+               (Look|Other->GetActorForwardVector())<.24*Range)continue;
             TInlineComponentArray<USkeletalMeshComponent*> Parts(Other);
             for(auto* Part:Parts){
                 if(!Part->GetSkeletalMeshAsset() || !Part->GetName().StartsWith(TEXT("VisualMesh")))continue;
                 const FVector Eyes=Part->GetComponentLocation()+FVector(0,0,154);
                 const FVector Target=Centre+FVector(0,0,43);
-                if(FMath::Abs(Eyes.Z-Target.Z)>102. || W->LineTraceTestByChannel(Eyes,Target,ECC_Visibility,Trace))continue;
+                if(FMath::Abs(Eyes.Z-Target.Z)>102. || W->LineTraceTestByChannel(Eyes,Target,ECC_Visibility,Trace) ||
+                   (Partner && !ClearSight(W,Other,Player,Eyes)))continue;
                 WitnessBody=Part;Toward=Look.GetSafeNormal2D();Limit=Range;break;
             }
+            if(Partner && WitnessBody && WitnessBody->GetOwner()==Friend)break;
         }
+        const auto* Current=FindResponse(Person);
+        const bool Joined=WitnessBody && WitnessBody->GetOwner()==Friend;
+        const bool Group=Joined || (Current && Current->Mode==EResponse::Pursue);
+        Respond(Body,Player,Group,Down,Now,Down?5.3:.62);
+        Start(Body,Down?EMove::Down:EMove::Stagger,Direction,Now,Player);
+        Player->PlayContactSound(Centre+FVector(0,0,38),Down?2:Hand);
         if(WitnessBody){
+            if(Joined)Respond(WitnessBody,Player,true,false,Now,.94);
             Start(WitnessBody,EMove::Flinch,Toward,Now);
             StartleAt=Now+3.2;
         }
@@ -683,6 +728,14 @@ struct FTownLife
         Job(TEXT("SL.Archivist"),{-143308.30,125663.71,4204},{-143829.07,126180.97,4204},-44.81,-134.81,16,12,ECue::Browse);
         Job(TEXT("SL.BelpPassage"),{-142946,19694,2609},{-142404,19994,2641},29.,-151.,6,8,ECue::CheckTime);
         Diary.Last().Outdoors=true;
+        // Gerberngasse 21, in the surveyed frame of the two shop arches.
+        // The friends stand in front of the neighbouring wall at u=-290/-168.
+        // The customer stays between the high table and the bicycle, outside
+        // both openings. These three jobs reuse existing nearby pool slots.
+        Pair(TEXT("SL.MatteLocal"),TEXT("SL.MatteFriend"),{40565.6,-11652.8,-39.04},{40458.8,-11580.4,-39.63});
+        Diary.Last(1).Outdoors=Diary.Last().Outdoors=true;
+        Job(TEXT("SL.MatteShopper"),{39882.6,-10768.8,-42.8},{39741.,-10615.,-50.2},-95.,-151.,7,12,ECue::Browse);
+        Diary.Last().Outdoors=true;
         // Use the same twelve nearby actors. Every walk stays on its own pavement.
         Job(TEXT("SL.WabernReader"),{-15701,199726,5365.46},{-15900,199592,5365.98},137.6,109.9,12,9,ECue::Browse);
         Diary.Last().Outdoors=true;
@@ -850,12 +903,17 @@ struct FTownLife
         NextTick=Now+.014;
         if(Now>=PollAt){
             PollAt=Now+.3;
+            Action.Companions.Reset();
             auto* PC=W->GetFirstPlayerController();
             const APawn* Pawn=PC?PC->GetPawn():nullptr;
             const FVector Location=Pawn?Pawn->GetActorLocation():FVector::ZeroVector;
             const auto* Camera=PC?PC->PlayerCameraManager.Get():nullptr;
             Nearby(Location,Camera?Camera->GetCameraLocation():Location,
                    Camera?Camera->GetCameraRotation().Vector():FVector::ZeroVector);
+            for(const auto& S:Slots){
+                if(S.Route!=INDEX_NONE && S.Buddy!=INDEX_NONE && S.Person.IsValid() &&
+                   Slots[S.Buddy].Person.IsValid())Action.Companions.Add(S.Person,Slots[S.Buddy].Person);
+            }
         }
         if(!Active) return;
         const double ServerSeconds=Field->GetServerWorldTimeSeconds();

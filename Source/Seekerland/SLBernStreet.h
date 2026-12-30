@@ -70,7 +70,9 @@ struct FBuilder
 #include "SLSulgenbach.inl"
 #include "SLPeleMele.inl"
 #include "SLDampfNord.inl"
+#include "SLGleisKnoten.inl"
 #include "SLBuchhandlung.inl"
+#include "SLInselExit.inl"
 #include "SLHaslerMarkt.inl"
 #include "SLTramMuseum.inl"
 #include "SLMatteGasse.inl"
@@ -5180,6 +5182,7 @@ struct FBuilder
         for(int I=0;I<80;++I)Rod(Cap,V(25+50*I,30,1393),V(25+50*I,30,1526),9.,6);
     }
 #include "SLTramCab.inl"
+    UMaterialInterface* BodyFinish=nullptr;
     int TramUnit=0; // Each shell uses its own bogie frame.
     bool Route3=false;
     void Tram()
@@ -6469,7 +6472,18 @@ struct FBuilder
             Rod(Brass,V(X,-2188,209),V(X,-2188,227),18.,16);
             Rod(Honey,V(X,-2188,211),V(X,-2188,205),16.,16);
         }
-        Glow(V(2887,-2185,183),17400.f,525.f,2930.f);
+        // Pool the three pendants in one short, warm practical. A second,
+        // cooler source catches the handrail without washing out the menu.
+        Glow(V(2880,-2198,190),10400.f,334.f,2860.f,2350.f);
+        Glow(V(2880,-2735,433),7200.f,536.f,4930.f,2830.f);
+        for(int K=0;K<4;++K){
+            const double X=2814.+38.*K;
+            Rod(Brass,V(X,-2317,118),V(X,-2317,120),8.,18);
+            Rod(Linen,V(X,-2317,120),V(X,-2317,131),5.1,16);
+            Rod(WalnutSeat,V(X,-2317,131),V(X,-2317,131.3),4.1,15);
+            Rod(Linen,V(X+4,-2317,128),V(X+8,-2317,126),.89,5);
+            Rod(Linen,V(X+8,-2317,126),V(X+4,-2317,122),.89,5);
+        }
         // White oval by the rear stairs, plan after the 2012 SBB customer centre refurbishment.
         auto Oval=[](double A,double Z){return V(2400.+226.*FMath::Cos(A),-5150.+543.*FMath::Sin(A),Z);};
         for(int I=0;I<48;++I){
@@ -13827,6 +13841,7 @@ struct FBuilder
                 if(Cache)Palette->Swatches[Id]=Paint;
                 Mesh->SetMaterial(Id,Paint);
             };
+            if(Id==Vermilion && BodyFinish){Apply(BodyFinish);continue;}
             if(Id>=Lamella && Id<=HonedLimestone && FApp::CanEverRender()){
                 // Only use packages already resident after warm-up. Do not stall on a missing library.
                 const TCHAR* const Pal[]={
@@ -14020,6 +14035,8 @@ struct FNorthLine
         Points.Add(P);Dist.Add(S);
     }
     double Middle=0.;
+    double City=0.,Park=0.;
+    explicit FNorthLine(decltype(nullptr)) {}
     explicit FNorthLine(bool South=false){
         if(South){
             // Additional vertical samples keep the seven sections on the downhill rail through Hasler.
@@ -14189,13 +14206,15 @@ inline bool BearLift(AGameStateBase* Clock,UMaterialInterface* StoneMat,UMateria
     return true;
 }
 
+#include "SLGleisLink.inl"
 #include "SLTramService.inl"
 
-inline void CityTram(AGameStateBase* Clock,UMaterialInterface* StoneMat,UMaterialInterface* Master,bool South=false)
+inline void CityTram(AGameStateBase* Clock,UMaterialInterface* StoneMat,UMaterialInterface* Master,bool South=false,UMaterialInterface* Paint=nullptr)
 {
     UWorld* W=Clock->GetWorld();
     static const FNorthLine North,SouthTrack(true);
-    const FNorthLine& Track=South?SouthTrack:North;
+    static const FNorthLine Through=ThroughLine(),Parallel=ParallelLine();
+    const FNorthLine& Track=Clock->GetNetMode()==NM_Standalone?(South?Through:Parallel):(South?SouthTrack:North);
     TSharedPtr<FTramRun> Service;
     if(Clock->GetNetMode()==NM_Standalone){
         Service=MakeShared<FTramRun>();Service->Path=&Track;Service->South=South;
@@ -14205,7 +14224,7 @@ inline void CityTram(AGameStateBase* Clock,UMaterialInterface* StoneMat,UMateria
         auto* Car=W->SpawnActor<AActor>(); if(!Car)return;
         auto* Base=NewObject<USceneComponent>(Car);Car->AddInstanceComponent(Base);Car->SetRootComponent(Base);
         Base->SetMobility(EComponentMobility::Movable);Base->RegisterComponent();
-        FBuilder Shell; Shell.Host=Car;Shell.Route3=South;Shell.TramUnit=K;
+        FBuilder Shell; Shell.Host=Car;Shell.BodyFinish=Paint;Shell.Route3=South;Shell.TramUnit=K;
         if(K==3 && Service){
             Service->Car=Car;
             Shell.TramSaloon();
@@ -14216,11 +14235,11 @@ inline void CityTram(AGameStateBase* Clock,UMaterialInterface* StoneMat,UMateria
             }
             for(int I=0;I<2;++I){
                 // The compact shuttle reverses on the same track, keeping the same platform side.
-                Shell.TramLeaf(I,1.);
+                Shell.TramLeaf(I,-Service->Side());
                 auto* Leaf=W->SpawnActor<AActor>();if(!Leaf)continue;
                 auto* Pivot=NewObject<USceneComponent>(Leaf);Leaf->AddInstanceComponent(Pivot);Leaf->SetRootComponent(Pivot);
                 Pivot->SetMobility(EComponentMobility::Movable);Pivot->RegisterComponent();
-                FBuilder Panel;Panel.Host=Leaf;Panel.TramLeaf(I,-1.);Panel.Commit(StoneMat,Master,43000.f);
+                FBuilder Panel;Panel.Host=Leaf;Panel.BodyFinish=Paint;Panel.TramLeaf(I,Service->Side());Panel.Commit(StoneMat,Master,43000.f);
                 Leaf->AttachToActor(Car,FAttachmentTransformRules::KeepRelativeTransform);
                 Service->Leaf[I]=Leaf;
             }
@@ -14261,8 +14280,10 @@ inline void CityTram(AGameStateBase* Clock,UMaterialInterface* StoneMat,UMateria
         }
         if(Service)Service->Step(D,Wait,Dir,Served,Dt);
         if(Wait>0.){Wait-=Dt;return;}
-        const bool Approach=Track.Middle>0. && !Served;
-        const double Stop=Approach?Track.Middle:Dir>0.?Track.Hirsch:Track.Station;
+        if(!Service)return;
+        const int Target=Service->NextStop(D,Dir);
+        const bool Approach=Target>0 && Target<Service->End();
+        const double Stop=Service->Mark(Target);
         double Free=FMath::Abs(Stop-D);
         if(Clock->GetNetMode()==NM_Standalone){
             const V Nose=Track.At(D+Dir*1860.);
@@ -14279,7 +14300,11 @@ inline void CityTram(AGameStateBase* Clock,UMaterialInterface* StoneMat,UMateria
                 }
             }
         }
-        const double CapSpeed=Track.Middle>0.?((D<13000. || D>56000.)?389.:745.):D-Track.Station>16500. && D-Track.Station<24200.?408.:685.;
+        const double Join=D-Track.City,SouthD=D-Track.Park;
+        const double CapSpeed=Track.City<=0. || Join<0.?
+            (D-Track.Station>16500. && D-Track.Station<24200.?408.:685.):
+            SouthD<0.?(Join>4100. && Join<10700.?330.:660.):
+            (SouthD<9500. || SouthD>52000.?389.:745.);
         const double Goal=FMath::Min(CapSpeed,FMath::Sqrt(2.*147.*Free));
         Speed=FMath::FInterpConstantTo(Speed,Goal,Dt,Goal<Speed?160.:111.);
         D+=Dir*FMath::Min(Free,Speed*Dt);Place(D);
@@ -14287,6 +14312,7 @@ inline void CityTram(AGameStateBase* Clock,UMaterialInterface* StoneMat,UMateria
         if(Now>=Report){Report=Now+9.;UE_LOG(LogTemp,Display,TEXT("SL_TRAM metre=%.2f speed=%.1f wait=%.1f dir=%.0f"),(D-Track.Station)*.01,Speed,Wait,Dir);}
     }),1.f/90.f,FTimerManagerTimerParameters{true,true,.02f});
 }
+#include "SLBus.inl"
 inline void Build(AGameStateBase* Clock, UMaterialInterface* Paving)
 {
     UWorld* World=Clock->GetWorld();
@@ -14323,8 +14349,14 @@ inline void Build(AGameStateBase* Clock, UMaterialInterface* Paving)
     Square.Commit(StoneMat,Master,27600.f);
     FBuilder Towpath; Towpath.Share(B); Towpath.AareWalk(); Towpath.Schwelle(); Towpath.MatteGates(); Towpath.Tychsteg(); Towpath.CommitBands(StoneMat,Master,47800.f,-20000.);
     FBuilder RailHall; RailHall.Share(B); RailHall.Station(); RailHall.Concourse(); RailHall.BahnhofFlanks(); RailHall.Neuengasse(); RailHall.NeuengassPassage(); RailHall.Christoffel(); RailHall.Commit(StoneMat,Master,36500.f);
-    CityTram(Clock,StoneMat,Master,true);
-    CityTram(Clock,StoneMat,Master);
+    UMaterialInstanceDynamic* Enamel=nullptr;
+    if(FApp::CanEverRender()){
+        auto* Finish=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Seekerland/Materials/M_BernTramlack_V4.M_BernTramlack_V4"),nullptr,LOAD_NoWarn|LOAD_Quiet);
+        if(SLRegion::Usable(Finish))Enamel=UMaterialInstanceDynamic::Create(Finish,Clock);
+    }
+    CityTram(Clock,StoneMat,Master,true,Enamel);
+    CityTram(Clock,StoneMat,Master,false,Enamel);
+    CityBus(Clock,StoneMat,Master,Enamel);
     FBuilder Tracks; Tracks.Share(B); Tracks.Platforms(); Tracks.ThroughPerrons(); Tracks.EastPerrons(); Tracks.WestPassage49(); Tracks.FinishRails(); Tracks.CommitBands(StoneMat,Master,36500.f,-120500.);
     FBuilder Gates; Gates.Share(B); Gates.ClockGates(); Gates.ZytWest(); Gates.KaefigWest(); Gates.Baerenhof(); Gates.Commit(StoneMat,Master,29000.f);
     {
@@ -14361,6 +14393,7 @@ inline void Build(AGameStateBase* Clock, UMaterialInterface* Paving)
         { FBuilder Zone; Zone.Share(B); Zone.PeleMele(); Zone.Commit(StoneMat,Master,22100.f); }
         { FBuilder Zone; Zone.Share(B); Zone.DampfNord(); Zone.Commit(StoneMat,Master,23300.f); }
         { FBuilder Zone; Zone.Share(B); Zone.Buchhandlung(); Zone.Commit(StoneMat,Master,17700.f); }
+        { FBuilder Zone; Zone.Share(B); Zone.InselExit(); Zone.Commit(StoneMat,Master,19000.f); }
         { FBuilder Zone; Zone.Share(B); Zone.TramMuseum(); Zone.Commit(StoneMat,Master,21200.f); }
         { FBuilder Zone; Zone.Share(B); Zone.MatteGasse(); Zone.Commit(StoneMat,Master,17800.f); }
         { FBuilder Zone; Zone.Share(B); Zone.Aarbergerhof(); Zone.Commit(StoneMat,Master,18500.f); }
@@ -14454,7 +14487,7 @@ inline void Build(AGameStateBase* Clock, UMaterialInterface* Paving)
         FBuilder Low; Low.Share(B); Low.ValleyBridge(false); Low.Commit(StoneMat,Master,30700.f);
         FBuilder Viaduct; Viaduct.Share(B); Viaduct.ValleyBridge(true); Viaduct.Commit(StoneMat,Master,41000.f);
         FBuilder Tower; Tower.Share(B); Tower.WKS(); Tower.Commit(StoneMat,Master,36600.f);
-        FBuilder West; West.Share(B); West.Kocherpark(); West.Commit(StoneMat,Master,33000.f);
+        FBuilder West; West.Share(B); West.Kocherpark(); West.GleisKnoten(); West.Commit(StoneMat,Master,33000.f);
         FBuilder Schoenau; Schoenau.Share(B); Schoenau.Schoenausteg(); Schoenau.SchoenauBrunnen(); Schoenau.Commit(StoneMat,Master,44000.f);
         FBuilder Grove; Grove.Share(B); Grove.Eichholz(); Grove.Commit(StoneMat,Master,21000.f);
         FBuilder Park; Park.Share(B); Park.Baerenpark(); Park.BearSteps(BearLift(Clock,StoneMat,Master)); Park.AltesDepot(); Park.Commit(StoneMat,Master,42500.f);
@@ -14480,9 +14513,9 @@ inline void Build(AGameStateBase* Clock, UMaterialInterface* Paving)
         B.Host->AddInstanceComponent(Fog);
         Fog->SetupAttachment(B.Host->GetRootComponent());
         Fog->SetRelativeLocation(V(0,0,4200));
-        Fog->SetFogHeightFalloff(.15f); Fog->SetFogDensity(.022f);
-        Fog->SetStartDistance(7550.f); Fog->SetFogMaxOpacity(.62f);
-        Fog->SetFogInscatteringColor(FLinearColor(.32f,.47f,.57f));
+        Fog->SetFogHeightFalloff(.19f); Fog->SetFogDensity(.017f);
+        Fog->SetStartDistance(5200.f); Fog->SetFogMaxOpacity(.52f);
+        Fog->SetFogInscatteringColor(FLinearColor(.33f,.48f,.66f));
         Fog->SetVolumetricFog(false); Fog->RegisterComponent();
         FBuilder Water; Water.Share(B); Water.River(); Water.CommitRiver(StoneMat,Master);
     }
@@ -14506,29 +14539,32 @@ inline void Build(AGameStateBase* Clock, UMaterialInterface* Paving)
         auto* L=Cast<UDirectionalLightComponent>(It->GetLightComponent());
         if(L && L->IsUsedAsAtmosphereSunLight() && L->GetMobility()==EComponentMobility::Movable)
         {
-            It->SetActorRotation(FRotator(-37.,-47.,0.));
-            L->SetLightSourceAngle(1.12f);
+            It->SetActorRotation(FRotator(-24.,-47.,0.));
+            L->SetLightSourceAngle(1.35f);
+            L->SetIndirectLightingIntensity(1.12f);
             L->SetDynamicShadowDistanceMovableLight(9800.f);
             L->SetDynamicShadowCascades(2);
             L->SetShadowBias(.54f);
             L->SetShadowSlopeBias(.72f);
             L->ContactShadowLengthInWS=true;
-            L->ContactShadowLength=0.f;
-            L->ContactShadowCastingIntensity=0.f;
+            L->ContactShadowLength=12.f;
+            L->ContactShadowCastingIntensity=.32f;
+            L->ContactShadowNonCastingIntensity=0.f;
             L->MarkRenderStateDirty();
             break;
         }
     }
-    if(((Wet && Paved) || Palette.PoolFinish.IsValid()) && World->GetNetMode()!=NM_DedicatedServer)
+    if(((Wet && Paved) || Enamel || Palette.PoolFinish.IsValid()) && World->GetNetMode()!=NM_DedicatedServer)
     {
         TWeakObjectPtr<UMaterialInstanceDynamic> Weak=Wet;
-        auto Refresh=[Clock,Weak,Bedroom=Palette.Bedroom,Living=Palette.LivingRoom,Yard=Palette.SchuetzenmatteWet,Pool=Palette.PoolFinish]()
+        auto Refresh=[Clock,Weak,Body=TWeakObjectPtr<UMaterialInstanceDynamic>(Enamel),Bedroom=Palette.Bedroom,Living=Palette.LivingRoom,Yard=Palette.SchuetzenmatteWet,Pool=Palette.PoolFinish]()
         {
             const double Time=FMath::Max(0.,double(Clock->GetServerWorldTimeSeconds()));
             const float Phase=static_cast<float>(FMath::Fmod(Time+232.,420.));
             const bool Dusk=Clock->ActorHasTag(TEXT("SL_Dusk"));
             if(auto* M=Bedroom.Get()) M->SetScalarParameterValue(TEXT("Wetness"),Dusk?18.f:0.f);
             if(auto* M=Living.Get()) M->SetScalarParameterValue(TEXT("Wetness"),Dusk?46.f:0.f);
+            if(auto* M=Body.Get()) M->SetScalarParameterValue(TEXT("Wetness"),SLWeather::AtPhase(Phase).Roof);
             if(auto* M=Pool.Get()) M->SetScalarParameterValue(TEXT("Wetness"),SLWeather::AtPhase(Phase).Roof);
             if(auto* M=Yard.Get()) M->SetScalarParameterValue(TEXT("Wetness"),SLWeather::AtPhase(Phase).Soil);
             if(auto* M=Weak.Get()) M->SetScalarParameterValue(TEXT("Wetness"),SLWeather::AtPhase(Phase).Soil);

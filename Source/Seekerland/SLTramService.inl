@@ -1,5 +1,32 @@
 // Station distances come from the actual rail path, including the sloped Hasler section.
 // The visible doors, stop display and boarding gate all use this single clock.
+inline FNorthLine ThroughLine()
+{
+    FNorthLine North,South(true),Link(nullptr),Path(nullptr);
+    ConnectTracks(Link);
+    for(int I=0;I<North.Points.Num() && North.Dist[I]<=North.Hirsch+.01;++I)Path.Push(North.Points[I]);
+    Path.Station=North.Station;
+    Path.City=Path.Dist.Last();
+    for(int I=1;I<Link.Points.Num();++I)Path.Push(Link.Points[I]);
+    Path.Park=Path.Dist.Last();
+    for(int I=3;I<South.Points.Num();++I)Path.Push(South.Points[I]);
+    Path.Middle=Path.Park+(South.Middle-South.Station);
+    Path.Hirsch=Path.Park+(South.Hirsch-South.Station);
+    return Path;
+}
+// The 9 uses the other pair of rails. Use the same mitres as the street mesh.
+inline FNorthLine ParallelLine()
+{
+    FNorthLine North,Path(nullptr);
+    const auto& R=SLRegion::FGrid::TramRoute;
+    for(int I=0;I<North.Points.Num();++I){
+        const V B=I<2?(North.Points[1]-North.Points[0]).GetSafeNormal2D():(R[I-1]-R[I-2]).GetSafeNormal2D();
+        const V A=I<=2?B:(R[I-2]-R[I-3]).GetSafeNormal2D();
+        Path.Push(North.Points[I]-V(-A.Y-B.Y,A.X+B.X,0)*(400./(1.+V::DotProduct(A,B))));
+    }
+    Path.Station=Path.Dist[1];Path.Hirsch=Path.Dist[16];
+    return Path;
+}
 struct FTramRun
 {
     TWeakObjectPtr<AActor> Car,Leaf[2];
@@ -9,13 +36,25 @@ struct FTramRun
     const FNorthLine* Path=nullptr;
     double Distance=0.,Wait=0.,Open=0.;
     int Here=INDEX_NONE,Next=0;
-    bool South=false;
-    int Number() const {return South?3:9;}
-    int End() const {return South?2:1;}
-    double Mark(int Index) const {return Index==0?Path->Station:Index==End()?Path->Hirsch:Path->Middle;}
+    bool South=false,Bus=false;
+    double Side() const {return South || Bus?-1.:1.;}
+    int Number() const {return Bus?19:South?3:9;}
+    int End() const {return South?4:1;}
+    double Mark(int Index) const {
+        if(Index==0)return Path->Station;
+        if(Index==End())return Path->Hirsch;
+        return Index==1?Path->City:Index==2?Path->Park:Path->Middle;
+    }
+    int NextStop(double D,double Direction) const {
+        const int StepIndex=Direction>0.?1:-1;
+        for(int I=Direction>0.?0:End();I>=0 && I<=End();I+=StepIndex)
+            if((Mark(I)-D)*StepIndex>.001)return I;
+        return Direction>0.?End():0;
+    }
     const TCHAR* Name(int Index) const {
-        if(!South)return Index==0?TEXT("Bahnhof"):TEXT("Hirschengraben");
-        return Index==0?TEXT("Kocherpark"):Index==1?TEXT("Hasler"):TEXT("Eigerplatz");
+        if(Bus)return Index==0?TEXT("Wander"):TEXT("Sulgenau");
+        if(Index<=1)return Index==0?TEXT("Bahnhof"):TEXT("Hirschengraben");
+        return Index==2?TEXT("Kocherpark"):Index==3?TEXT("Hasler"):TEXT("Eigerplatz");
     }
     int MetresTo(int Index) const {
         if(Here==Index)return 0;
@@ -28,10 +67,11 @@ struct FTramRun
     void Step(double D,double Dwell,double Direction,bool Served,double Dt)
     {
         Outward=Direction>0.;Distance=D; Wait=FMath::Max(0.,Dwell);
-        Here=Wait>0.?(FMath::Abs(D-Path->Station)<1.?0:FMath::Abs(D-Path->Hirsch)<1.?End():1):INDEX_NONE;
-        Next=South && !Served?1:Direction>0.?End():0;
+        Here=INDEX_NONE;
+        if(Wait>0.)for(int I=0;I<=End();++I)if(FMath::Abs(D-Mark(I))<.5){Here=I;break;}
+        Next=NextStop(D,Direction);
         // The display also works with the screen HUD hidden. Update only on a state change.
-        const int State=Here!=INDEX_NONE?Here:Next+(Requested?6:3);
+        const int State=Here!=INDEX_NONE?Here:Next+(Requested?12:6);
         if(State!=LastBoard){
             LastBoard=State;
             const bool AtStop=Here!=INDEX_NONE;
@@ -53,7 +93,7 @@ struct FTramRun
 struct FTramLines
 {
     TWeakObjectPtr<UWorld> Owner;
-    TSharedPtr<FTramRun> Run[2];
+    TSharedPtr<FTramRun> Run[3];
 };
 inline FTramLines& TramLines(UWorld* W)
 {
