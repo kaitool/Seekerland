@@ -83,7 +83,7 @@ void StreetTrial(ASLRunner* P,APlayerController* PC,UWorld* World)
                 // actor origin, follows a lean or fall across the sight line.
                 for(const auto& Item:SLLanes::Ride::Session(World).Walkers){
                     auto* Other=Item.Body.Get();
-                    if(!Other || Other==P || Other==T.Target->GetOwner() || Other->IsHidden() ||
+                    if(!Other || Other==P || Other==T.Target->GetOwner() || Other->IsHidden() || PC->HiddenActors.Contains(Other) ||
                        FMath::PointDistToSegmentSquared(Other->GetActorLocation(),Eye,End)>250.*250.)continue;
                     TInlineComponentArray<USkeletalMeshComponent*> Parts(Other);
                     for(auto* M:Parts){

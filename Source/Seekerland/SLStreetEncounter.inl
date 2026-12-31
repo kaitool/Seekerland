@@ -55,6 +55,27 @@ static bool ClearSight(UWorld* W,AActor* Observer,ASLRunner* Player,const FVecto
            !W->LineTraceTestByChannel(Eyes,Target,ECC_Visibility,Params);
 }
 
+static USkeletalMeshComponent* FindMesh(AActor* A)
+{
+    TInlineComponentArray<USkeletalMeshComponent*> Parts(A);
+    for(auto* M:Parts)
+        if(M->GetSkeletalMeshAsset() && M->GetName().StartsWith(TEXT("VisualMesh")))return M;
+    return nullptr;
+}
+
+// Use the evaluated spine of the visible rig. Keep a neutral torso on the
+// first frame after pooling, missing bones or an unevaluated distant LOD.
+static FVector PunchTorso(USkeletalMeshComponent* Body)
+{
+    const FVector Neutral=Body->GetComponentLocation()+FVector(0,0,123);
+    static const FName Spine(TEXT("spine_03"));
+    if(Body->DoesSocketExist(Spine)){
+        const FVector Joint=Body->GetSocketLocation(Spine);
+        if(FVector::DistSquared(Joint,Neutral)<34.*34.)return Joint;
+    }
+    return Neutral;
+}
+
 // Sight can pass over a low railing. A fist needs an open chest-height
 // corridor, including the crowd bodies whose cosmetic meshes have no collision.
 bool ClearPunch(const FResidentMotion& Crowd,AActor* Source,AActor* Target,
@@ -64,13 +85,17 @@ bool ClearPunch(const FResidentMotion& Crowd,AActor* Source,AActor* Target,
     const double Length2=Line.SizeSquared();
     if(Length2<1.)return false;
     for(const auto& Item:Crowd.Pedestrians){
-        const auto* Other=Item.Get();
+        auto* Other=Item.Get();
         if(!Other || Other==Source || Other==Target || Other->IsHidden())continue;
-        const FVector D=Other->GetActorLocation()-A;
+        // Avoid component lookups for residents beyond the segment and
+        // torso radii. The cheap bound follows (a+b)^2 <= 2a^2+2b^2.
+        if(FVector::DistSquared2D(Other->GetActorLocation(),A)>2.*Length2+2.*68.*68.)continue;
+        auto* Body=FindMesh(Other);
+        const FVector D=(Body?PunchTorso(Body):Other->GetActorLocation())-A;
         const double T=(D|Line)/Length2;
         if(T<=0. || T>=1. || (D-Line*T).SizeSquared2D()>34.*34.)continue;
         const double Height=(B.Z-A.Z)*T-D.Z;
-        if(Height < -42. || Height>173.)continue;
+        if(Body?FMath::Abs(Height)>62.:(Height < -42. || Height>173.))continue;
         if(Layers.ContainsByPredicate([Other](const FLayer& L){
             return L.Move==EMove::Down && L.Subject.Get()==Other;
         }))continue;
@@ -188,11 +213,6 @@ bool VehicleHit(FResidentMotion& Crowd,AActor* Walker,ASLRunner* Driver,FVector 
     for(const FLayer& L:Layers){
         if(L.Subject.Get()==Walker && L.End>Now && (L.Move==EMove::Down || L.Move==EMove::Hurt))return false;
     }
-    auto FindMesh=[](AActor* A)->USkeletalMeshComponent*{
-        TInlineComponentArray<USkeletalMeshComponent*> Parts(A);
-        for(auto* M:Parts)if(M->GetSkeletalMeshAsset() && M->GetName().StartsWith(TEXT("VisualMesh")))return M;
-        return nullptr;
-    };
     auto* Mesh=FindMesh(Walker);
     if(!Mesh || !Mesh->GetSingleNodeInstance())return false;
     const FVector Feet=Mesh->GetComponentLocation();
@@ -550,17 +570,22 @@ void TrySlip(APlayerController* PC,ASLRunner* Player,const FResidentMotion& Crow
     SlipSide=Side; Evading=Now+.28; NextSlip=Now+1.02; Next=Now+.42;
 }
 
-void TakeBlow(ASLRunner* Player,FVector Away,double Now,const FResidentMotion& Crowd)
+void ClearPlayerPose(ASLRunner* Player)
 {
-    // The hospital grace period also covers the hit animation and the
-    // two-hit timer. CounterHit alone would only suppress displacement.
-    if(IncidentState.Victim.Get()==Player && Now<IncidentState.Grace)return;
     LowerGuard();
     for(int32 I=Layers.Num()-1;I>=0;--I){
         if(Layers[I].Subject.Get()!=Player)continue;
         if(auto* Mesh=Layers[I].Mesh.Get())Mesh->UnregisterOnBoneTransformsFinalizedDelegate(Layers[I].Handle);
         Layers.RemoveAtSwap(I);
     }
+}
+
+void TakeBlow(ASLRunner* Player,FVector Away,double Now,const FResidentMotion& Crowd)
+{
+    // The hospital grace period also covers the hit animation and the
+    // two-hit timer. CounterHit alone would only suppress displacement.
+    if(IncidentState.Victim.Get()==Player && Now<IncidentState.Grace)return;
+    ClearPlayerPose(Player);
     const bool Knockout=Now-LastBlow<5.;
     LastBlow=Knockout?-20.:Now;
     DefenceUntil=-1.;

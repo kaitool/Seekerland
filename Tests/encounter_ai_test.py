@@ -357,8 +357,14 @@ class Encounter(unittest.TestCase):
         for code, actor, seconds in ((AI, "Body", "1.35"), (TOWN, "Player->GetMesh()", "1.45,true")):
             self.assertEqual(code.count("Player->FrameMelee("), 2 if code==TOWN else 1)
             call = "Player->FrameMelee(" + seconds + ");"
-            before = code.split(call, 1)[0].rstrip().splitlines()[-1]
-            self.assertIn("Start(" + actor + ",EMove::Swing,", before)
+            before, after = code.split(call, 1)
+            if code == TOWN:
+                # Player animation consumes the captured aim in this same tick.
+                lines = [line.strip() for line in after.strip().splitlines()[:2]]
+                self.assertEqual(lines[0], "AimBlow(Player,Crowd,Now);")
+                self.assertTrue(lines[1].startswith("Start(" + actor + ",EMove::Swing,InitialOffset,"))
+            else:
+                self.assertIn("Start(" + actor + ",EMove::Swing,", before.rstrip().splitlines()[-1])
         waits = values(TOWN, r"Next=Now\+\(Hand\?([\d.]+):([\d.]+)\)")
         beats = values(TOWN, r"Beat=Hand\?([\d.]+):([\d.]+);")
         swing, stun = values(TOWN, r"Swing\?([\d.]+):Move==EMove::Stagger\?([\d.]+)")

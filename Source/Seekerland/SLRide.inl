@@ -2,6 +2,9 @@
 #include "GameFramework/SpringArmComponent.h"
 #include "MaterialShared.h"
 #include "Materials/MaterialParameters.h"
+#include "Kismet/GameplayStatics.h"
+#include "Sound/SoundWaveProcedural.h"
+#include "Components/AudioComponent.h"
 
 namespace SLLanes
 {
@@ -40,7 +43,9 @@ struct FVehicle
     double TopSpeed=0.,SteerLock=0.,LateralGrip=0.,Damage=0.,ImpactAfter=0.;
     uint8 Scuffs=0;
     int Package=0,Chassis=INDEX_NONE;
-    bool Ignited=false;
+    bool Ignited=false,Exploded=false;
+    double BlastAt=0.,FireStarted=-1.;
+    bool Wrecked()const{return !Bike && Damage>=1.;}
     TWeakObjectPtr<USLBernMesh> Accent;
     bool Occupied=false, Kerbside=false;
     TWeakObjectPtr<USceneComponent> Driver;
@@ -157,6 +162,7 @@ struct FSession
     double Overturned=0.;
     TArray<FKerb> Kerbs;
     TArray<FVehicle> Vehicles;
+    TArray<int32> Fuses;
     TArray<FTraffic> Traffic;
     TArray<FWalker> Walkers;
     TWeakObjectPtr<ASLRunner> Pilot;
@@ -724,6 +730,7 @@ int Nearest(FSession& S,UWorld* W,ASLRunner* P)
     for(int I:S.Candidates(Here)){
         if(I==S.Active || S.Runouts.ContainsByPredicate([I](const FRunout& R){return R.Index==I;}))continue;
         auto& Car=S.Vehicles[I];
+        if(Car.Wrecked())continue;
         AActor* A=Car.Object.Get();
         if(!A || !Car.Block.IsValid() || FVector::DistSquared2D(A->GetActorLocation(),Here)>FMath::Square(4700.))continue;
         if(Car.Ready && (A->IsHidden() || S.Active!=INDEX_NONE || FVector::DistSquared2D(A->GetActorLocation(),Here)>FMath::Square(1900.)))continue;
@@ -810,7 +817,10 @@ void Leave(FSession& S,ASLRunner* P,APlayerController* PC,const FVector& At)
     P->Arm->TargetOffset=S.Boom;P->Arm->SocketOffset=S.Shoulder;
     P->Arm->TargetArmLength=S.Length;P->Arm->bEnableCameraLag=S.Lag;
     UE_LOG(LogTemp,Display,TEXT("SL_RIDE leave=%d"),Car.BayIndex);
-    if(Car.BayIndex==INDEX_NONE){
+    if(Car.Wrecked()){
+        Car.Borrowed=false;
+        if(!Car.Exploded)P->ClientNotice(TEXT("Explosionsgefahr · Abstand gewinnen!"));
+    }else if(Car.BayIndex==INDEX_NONE){
         P->ClientNotice(FString::Printf(TEXT("%s abgestellt"),Car.ModelName));
     }else if(auto* Vehicle=Car.Object.Get()){
         const auto& Home=Bays[Car.BayIndex];
@@ -874,7 +884,8 @@ void Exit(FSession& S,UWorld* W,ASLRunner* P,APlayerController* PC)
         Leave(S,P,PC,Landing);
         return;
     }
-    P->ClientNotice(TEXT("Ausstieg blockiert · etwas weiterfahren"));
+    P->ClientNotice(Car.Wrecked()?TEXT("Ausstieg blockiert · erneut versuchen"):
+        TEXT("Ausstieg blockiert · etwas weiterfahren"));
 }
 
 // Check the way out and the airborne capsule before restoring collision.
@@ -1036,7 +1047,9 @@ bool DisplaceDriver(FSession& S,FVehicle& Car,ASLRunner* P,AActor* A,const FColl
 
 void Enter(FSession& S,ASLRunner* P,APlayerController* PC)
 {
+    if(!S.Vehicles.IsValidIndex(S.Nearby))return;
     auto& Car=S.Vehicles[S.Nearby];
+    if(Car.Wrecked())return;
     auto* Pose=Cast<USLStrokeMesh>(P->GetMesh());
     auto* Node=Pose?Pose->GetSingleNodeInstance():nullptr;
     auto* Clip=P->CabinSeatClip(11);
@@ -1409,6 +1422,8 @@ void Step(FSession& S,FVehicle& Car,UWorld* W,ASLRunner* P,double Dt,double Thro
     }
 }
 
+#include "SLCarBlast.inl"
+
 bool Update(ASLRunner* P,APlayerController* PC,UWorld* W)
 {
     auto& S=Session(W);
@@ -1444,6 +1459,15 @@ bool Update(ASLRunner* P,APlayerController* PC,UWorld* W)
     }else if(!S.Vehicles[S.Active].Object.IsValid()){
         Leave(S,P,PC,P->GetActorLocation()+FVector(0,0,8));
         return true;
+    }else if(Use && S.Vehicles[S.Active].Wrecked()){
+        // One press is enough. If a jump would cross traffic or a wall,
+        // keep braking and use the normal door sweep as soon as we stop.
+        S.JumpUntil=-1.;
+        const FVector Motion=S.Chaos.IsValid()?S.Chaos->Velocity:
+            S.Vehicles[S.Active].Object->GetActorForwardVector()*S.Speed;
+        if(S.BodyRoll.Duration<=0. && (!S.Chaos.IsValid() || S.Chaos->Grounded>=2) &&
+            Motion.Size2D()>=100. && JumpOff(S,W,P,PC,Motion,false))return true;
+        S.StopToExit=true;
     }else if(S.JumpUntil>=0. || (Use && WantsJump && S.Chaos.IsValid() &&
                                 S.Chaos->Grounded<2 && S.Chaos->Velocity.Size2D()>=100.)){
         // A short loss of wheel contact must not turn Shift+Enter into
@@ -1499,7 +1523,7 @@ bool Update(ASLRunner* P,APlayerController* PC,UWorld* W)
             return !Item.IsValid() || FVector::DistSquared2D(Item->GetActorLocation(),Origin)>ClearRange;
         });
     }
-    if(!Car.Bike && FMath::Abs(S.Speed)<1. && !Car.Ignited){
+    if(!Car.Bike && FMath::Abs(S.Speed)<1. && !Car.Ignited && !Car.Wrecked()){
         const int Change=int(PC->WasInputKeyJustPressed(EKeys::PageUp))-int(PC->WasInputKeyJustPressed(EKeys::PageDown));
         if(Change && (!S.Chaos.IsValid() || (S.Chaos->Grounded>=3 && S.Chaos->Velocity.Size()<12.))){
             Trim(Car,Car.Package+Change,P);
@@ -1522,7 +1546,7 @@ bool Update(ASLRunner* P,APlayerController* PC,UWorld* W)
     const bool PadPush=Car.Bike && PC->IsInputKeyDown(EKeys::Gamepad_RightShoulder);
     if(SteerKeys!=0. || Pedals!=0. || KeyBrake || Push || Low)S.UsingPad=false;
     else if(Wheel!=0. || Triggers!=0. || PadBrake || PadPush || PadLow)S.UsingPad=true;
-    const double Turn=SteerKeys!=0.?SteerKeys:Wheel,Throttle=Pedals!=0.?Pedals:Triggers;
+    const double Turn=SteerKeys!=0.?SteerKeys:Wheel,Throttle=Car.Wrecked()?0.:Pedals!=0.?Pedals:Triggers;
     const double Grip=StreetGrip(W);
     const double Now=W->GetTimeSeconds();
     if(S.BodyRoll.Duration<=0. && !KeyBrake && !PadBrake && Now>=S.BrakeUntil &&
@@ -1532,7 +1556,7 @@ bool Update(ASLRunner* P,APlayerController* PC,UWorld* W)
     // Keep S/LT held to stop without unexpectedly rolling backwards. A
     // fresh press from rest is an explicit request to walk the bike back.
     S.BikeStop=Car.Bike && (Reverse || Triggers<0.) && (S.Speed>0. || S.BikeStop);
-    const bool Brake=KeyBrake || PadBrake || Now<S.BrakeUntil || S.BikeStop || S.StopToExit;
+    const bool Brake=Car.Wrecked() || KeyBrake || PadBrake || Now<S.BrakeUntil || S.BikeStop || S.StopToExit;
     S.Manoeuvre=Low || PadLow;
     S.Effort=(Push || PadPush) && !S.Manoeuvre && !Brake && Throttle>0. && S.Speed>=0.;
     // Keep tyre probes close enough on fast uphill runs. At 300 km/h a
@@ -1596,6 +1620,12 @@ bool Update(ASLRunner* P,APlayerController* PC,UWorld* W)
     P->Arm->TargetArmLength=float(S.ViewDistance);
     PC->SetControlRotation(FRotator((S.LookingBack?-16.:-12.)-15.*S.ParkingView,
         Face.Yaw+(S.LookingBack?180.:S.LookAhead),0.));
+    // Don't strand the driver on a slight slope waiting for the last
+    // centimetres of suspension creep. The 3D speed check below still applies.
+    if(Car.Wrecked() && S.StopToExit && FMath::Abs(S.Speed)<=18.){
+        if(Now<Car.DriverClearAt)return true;
+        S.Speed=0.;
+    }
     // The rider capsule now matches the final bike location. Try the
     // normal checked landing once, so there is no surprise later exit.
     if(S.StopToExit && S.Speed==0. && S.BodyRoll.Duration<=0.){
@@ -1639,6 +1669,7 @@ FString Prompt(UWorld* W,bool& Driving)
     if(Driving){
         const auto& Car=S.Vehicles[S.Active];
         auto* A=Car.Object.Get(); if(!A)return {};
+        if(Car.Wrecked())return S.UsingPad?TEXT("L3 · Sofort aussteigen!"):TEXT("Enter · Sofort aussteigen!");
         const TCHAR* Mode=S.Speed<-.1?TEXT("R "):TEXT("");
         const bool Parked=FMath::Abs(S.Speed)<=24.;
         if(W->GetTimeSeconds()<S.BrakeUntil)

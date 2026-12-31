@@ -37,11 +37,11 @@ FILES = {
     ],
     "Source/Seekerland/SLField.cpp": [
         "0fef59fc70fb7275bdcf61a4bd57d91dfbba2855e92f5ff87c9ba21516ae63d7",
-        "0f959137d4ba306cd6780897dcc4c68348b8d59f14e79d4659a7154383a10aa5"
+        "5626b613c24877cac4d5666c75e70f5523c52e0a4a04c34e50c5ba1df43f0a15"
     ],
     "Source/Seekerland/SLRunner.cpp": [
         "8662b7d5712afa23ae2182b4ee64fe014065c664ad4c7747e23261c3d8c93e0f",
-        "1a59d6f6763ef4fc81233ea2b10070b08cc54edc591528d96fb9e30ce4bfb937"
+        "e26b791063203b061359bb206f831291468835a2655c7eaa49cdaf22d905fad3"
     ],
     "Tests/riverside_test.py": [
         "2756eb5633a087788da4a8910ac09f70bef2a8c745e108a75436cfbfc344553b",
@@ -57,7 +57,7 @@ FILES = {
     ],
     "Source/Seekerland/SLRunner.h": [
         "e9bfa6fc7a7b0eca42e46fb103b67e782eaae1977e9439118debbcb0b9912547",
-        "6b9442b721a5f4755ec4d43c31262e86bcaeffb36789fa6d833790b360e5713f"
+        "37d1089c1597edc334755288ee3ab00e13027085ff1bf0f9c7728d684845bf78"
     ],
     "Source/Seekerland/Seekerland.Build.cs": [
         "ceba7a3ec197feba35eae94c4e8df42713d8589f584a490179621420bf0e078e",
@@ -125,7 +125,7 @@ FILES = {
     ],
     "Source/Seekerland/SLRide.inl": [
         "de2fcfb0e3664fab0c143738e95b7f8c5d83aa2e619e91bcc2660af2d3412d34",
-        "3329bd56f57b5fffa2ed6586130174a38083300bc1f854c539f27c518b9a6c4f"
+        "0f11e1f7e11e8b1a24cb416a8170528a1444b16b9e6d1b9f58095caac6fb4e90"
     ],
     "Content/Python/sl_import_city_props.py": [
         "2ceb1277529d4c502abd8039bdc459e9d5b2bd5c288613e344cc632dde7254a7",
@@ -133,7 +133,7 @@ FILES = {
     ],
     "Source/Seekerland/SLTownLife.inl": [
         "05b540a14148930dbfb28cbb16d401dfc562fbc850b9431d9a395268ca4d6aa4",
-        "e0491d5319650109e7842fe438bd953809cd9cba4fb3a56e182c18cd33648a02"
+        "18a484612f8f407d6e39b71c6f09dbf0128ada54ed7d29ab96d2e529472874ec"
     ],
     "Source/Seekerland/SLReitProps.inl": [
         "c6c7b8c972246881ad16f64905c168d3790bc18fbcc7c262cf34a7fc286cffb3",
@@ -473,7 +473,7 @@ FILES = {
     ],
     "Source/Seekerland/SLRecovery.inl": [
         None,
-        "81a6fc15bb585976022469d5069ceefe8d9e0189f395dd8a188ca19a6bdee7ec"
+        "2b676dd8577030617a0ccf4899005b812940b4abcb083cc69f83449efe616c09"
     ],
     "Source/Seekerland/SLBus.inl": [
         None,
@@ -505,7 +505,7 @@ FILES = {
     ],
     "Source/Seekerland/SLStreetEncounter.inl": [
         None,
-        "76027520db12baa67bcb91216533c56a392969fa0d4236944cc57f843b0708ba"
+        "2a964b2bd26b7945209f2a4003142c90a4595b945041e4717375f03018415533"
     ],
     "Source/Seekerland/SLGleisLink.inl": [
         None,
@@ -541,7 +541,7 @@ FILES = {
     ],
     "Tests/runtime_test.py": [
         None,
-        "81c866d97ab1d060b97e9b102bf7431b36816769becdfb58e6d4b06166e564dc"
+        "57089e13ec5b694aa00263c48ffe409584a831cb7ee27662c3cd0a0cffbaf599"
     ],
     "Tests/street_detail_test.py": [
         None,
@@ -609,7 +609,7 @@ FILES = {
     ],
     "Source/Seekerland/SLDriveDynamics.inl": [
         None,
-        "0b45b93705969b559537cf2cbe0b640c45a1710d47043026345075de8503e69c"
+        "ca34ede355dc4c2f05b067c8b5dd06e69fe46d41fa9e6224b7ef855686fc570f"
     ],
     "Source/Seekerland/SLDriveTrial.inl": [
         None,
@@ -621,7 +621,7 @@ FILES = {
     ],
     "Source/Seekerland/SLStreetTrial.inl": [
         None,
-        "59b477ff8cde82b3e75807225e787232ac60679783b4fa8f69baaa69bec70668"
+        "b4a4fe61b2780553e703758f786bcac930cba3fa666684afe3470576e19a458a"
     ],
     "Tests/drive_dynamics_test.py": [
         None,
@@ -653,11 +653,11 @@ FILES = {
     ],
     "Tests/encounter_ai_test.py": [
         None,
-        "0d144b27cbbf409cccaad3d8995e13cf985fbdc9d61a213343f4669eb8208674"
+        "6f5d7f83080acc545179b28ab39e60f66f62f1a87451fb59ea6ee8304abfcefd"
     ],
     "Tests/melee_camera_test.py": [
         None,
-        "854d40b675865113d968c5437e426fdfbd39d681fa8f147a44f4ce2e76ecb46a"
+        "0ad5af25e1888121152c2ad9934d79ee614a804282fab95c9eb519a996ce0f81"
     ],
     "Tests/region_perf_test.py": [
         None,
@@ -781,7 +781,7 @@ FILES = {
     ],
     "Source/Seekerland/SLChaosRide.inl": [
         None,
-        "9ab3a3e997d87e906a5736db9be01b05e0fbc256e19bdb38bc0ce27eb9704863"
+        "a07534e250a4c3c16f3308765332a2e09163c664879ddd4cd75011c0ca3f34cd"
     ],
     "Source/Seekerland/SLChaosTraffic.inl": [
         None,
@@ -838,6 +838,38 @@ FILES = {
     "Tests/npc_city_test.py": [
         None,
         "6ffe3af8db3468ea44c094498226d37bcb49e7922667eb43838dd917d1565b8d"
+    ],
+    "Source/Seekerland/SLBlastTrial.inl": [
+        None,
+        "a78edf2b0270cc756e21b0099bc6c53045c7edbfd40985e5ad6f4d2d7a7ec8c6"
+    ],
+    "Source/Seekerland/SLCarBlast.inl": [
+        None,
+        "8b77e42b2dd0c084c4a258f0d021b443b5ad8874768607877b0ef5aefd45d7e6"
+    ],
+    "Source/Seekerland/SLMeleeTrial.inl": [
+        None,
+        "6f8d04414a322fd3151998adc9e1cf3981384db3e219a47ecf478ee834b47884"
+    ],
+    "Source/Seekerland/SLStrikeArc.inl": [
+        None,
+        "e6ea9875f892a755e506e25af4cfe96c27904422a13f9f8006fbfbc24fb9cb32"
+    ],
+    "Tests/explosion_recovery_test.py": [
+        None,
+        "851100e79e0b2cbba1d5c8715301eacdeaf3c574f92abe9056b9b43b713e49d0"
+    ],
+    "Tests/melee_contact_test.py": [
+        None,
+        "2daf1343bd76e6bcaab95aa3e0fa993192d106c9261f2e12598cb3a56e78b7f5"
+    ],
+    "Tests/melee_trial_test.py": [
+        None,
+        "a29f9aec237389a77060e06a155f1986f43aeaf3dea7dbf51fbf5cf13d782701"
+    ],
+    "Tests/vehicle_blast_test.py": [
+        None,
+        "e6bc4a84bcc11d36fac9997b45ca4f4617366430bf022092f4fc4fd5e9fcb07a"
     ]
 }
 # Also accept each previous published digest so upgrades can skip releases.
@@ -929,7 +961,8 @@ INTERMEDIATE = {
         "7f30361432034809aac69fc8d67752800a01bf0ad9d9ee089ea07f5f36499623",
         "1ace720888cd411cf2a28bf5a3bae71c3833b5d24cdf5d85685a4bbb8d1c6071",
         "b65bbae1ed5f05db89011b7817c44a3812e05cafaca5299517904efbdc2c9f18",
-        "1cedad5ade14956ac35eb110e23a537f83864554bc740938f6d4c4a8358ba879"
+        "1cedad5ade14956ac35eb110e23a537f83864554bc740938f6d4c4a8358ba879",
+        "0f959137d4ba306cd6780897dcc4c68348b8d59f14e79d4659a7154383a10aa5"
     ],
     "Tests/riverside_test.py": [
         "0bd8af80129aa5d2c8e57ba5ced1e67e820ed35006cfd509f5af8e59bceadd0f",
@@ -996,7 +1029,8 @@ INTERMEDIATE = {
         "8c037ec90abc5604f6ab5ad509fe268030c59816c2c0132e0f4dcd93b7ccf025",
         "3d4d985ebd5a83a445e56195c3deabbaa7b407df802d42817a17ccbc4b7c55df",
         "9a6dca583727c570fbe9bce36e9e27d880b1aedf164d26f2ec93825ef071f907",
-        "90d1d91c681389d23e93083b0a1b77c8c1580b9e0e6c99e10418026c4a41bddc"
+        "90d1d91c681389d23e93083b0a1b77c8c1580b9e0e6c99e10418026c4a41bddc",
+        "e0491d5319650109e7842fe438bd953809cd9cba4fb3a56e182c18cd33648a02"
     ],
     "Source/Seekerland/SLReitRoute.inl": [
         "0cab07aa33d0db6175ff0d1280d3dcea3931888d9e3e55c1f1ad8941d3a84a5f",
@@ -1125,7 +1159,8 @@ INTERMEDIATE = {
         "ad1941e8ec9ab3c8a479d203c7935cba933df2386c2827339757607a47a1fd5d",
         "2ea89d3d525ab467f0e9f200ae07a421a0a63c75b796292815092a857b427fdb",
         "2c33d8e08001093c5040c45378728a79cf830da97bd71bd053d0df38a0edd666",
-        "ae78574af354eb058e8abf6c27ea8522631be6201a0a0529e61b3b8f6a3379c9"
+        "ae78574af354eb058e8abf6c27ea8522631be6201a0a0529e61b3b8f6a3379c9",
+        "3329bd56f57b5fffa2ed6586130174a38083300bc1f854c539f27c518b9a6c4f"
     ],
     "Source/Seekerland/SLReitProps.inl": [
         "32768d8d7d12916416e590e27125c505f8b266aa7b3506efccb19b32b37807e0",
@@ -1219,7 +1254,8 @@ INTERMEDIATE = {
         "20bb898e52c49306cb1a28e8f6df06a0ff0e1216756afdb7e02f341848709031",
         "36761e3e34d68d9d15d69df710678d001c731c3910a9fd8ff0dba05ee5684ae0",
         "4f663e2eccc15b1350415397ccf9190f44818cc97775e53674dae72c8f448ec9",
-        "263442aa734a8889a9394a09af9a6614c986fb5b6579191ebb998ace4d43d91c"
+        "263442aa734a8889a9394a09af9a6614c986fb5b6579191ebb998ace4d43d91c",
+        "6b9442b721a5f4755ec4d43c31262e86bcaeffb36789fa6d833790b360e5713f"
     ],
     "Source/Seekerland/SLRunner.cpp": [
         "b9de3cf4ffe4adefcf566c23b6676fba96f3b63ba623b4b3a64e62e75b687e7a",
@@ -1234,7 +1270,8 @@ INTERMEDIATE = {
         "c998706f44a0b9408aee2e32a6894177bc3a5d20d895ef5958c2135723a1714e",
         "8970dfce35310540230ed37406d19ab694ec6890b8b61740615ede942fef9603",
         "a19cd9e4df346d5a7abd6c476e83035c79b1213d8b07e2ed687979ed57be3764",
-        "86c7f8f33695796720bfa1962dedb1951148f403a8553cd4a48eea4d5b840275"
+        "86c7f8f33695796720bfa1962dedb1951148f403a8553cd4a48eea4d5b840275",
+        "1a59d6f6763ef4fc81233ea2b10070b08cc54edc591528d96fb9e30ce4bfb937"
     ],
     "Tests/town_life_test.py": [
         "108d5c3ebd61f22fe4a7e69f989e72947d3855e4b12c418d70d1c25f79b5b1b6",
@@ -1260,11 +1297,13 @@ INTERMEDIATE = {
         "09e327b5322c5cba674272943978c62e6a7290afad00f9652b67a8fbfa1d231b",
         "eb12232a5c9304d7f293c49ae0f27049ee32b98005d46c0cc9ec35769249302d",
         "d2e4a9839db7ed0d5e12645591f9745ffd8468b6c01bff7d06d3a4c3f78bec02",
-        "6844b6f1bd5dfd96f570fa85e4221de03bd8f9f6a162a1ee3fde84e6cc29c5f1"
+        "6844b6f1bd5dfd96f570fa85e4221de03bd8f9f6a162a1ee3fde84e6cc29c5f1",
+        "76027520db12baa67bcb91216533c56a392969fa0d4236944cc57f843b0708ba"
     ],
     "Source/Seekerland/SLRecovery.inl": [
         "ff20c31ccaa2aa476fbb511cfc2cc6b26099facec6685483f434e8f2939e65cb",
-        "f6cce3f368d21cc573cca02a0a7547fdda6da4174ba28e47c5b211c6ee140c27"
+        "f6cce3f368d21cc573cca02a0a7547fdda6da4174ba28e47c5b211c6ee140c27",
+        "81a6fc15bb585976022469d5069ceefe8d9e0189f395dd8a188ca19a6bdee7ec"
     ],
     "Source/Seekerland/SLHirschStop.inl": [
         "4ac412ee38be9e733cb564055473f9c8e527cbd45dcc653ce192163cef6a750f"
@@ -1323,7 +1362,8 @@ INTERMEDIATE = {
     "Tests/runtime_test.py": [
         "37bef26fe3aac16fa47f65c3edb8fa92376c4407739eb8070b891fc26099f07d",
         "6ab4e1a76952f8e88f0e2a8e1c42b5ad2467234d721cab3ed8aab82cd2d862bd",
-        "61ba768a010e3459254a82f815668aac1600a9ffd30ec0533bc0b11515c144cc"
+        "61ba768a010e3459254a82f815668aac1600a9ffd30ec0533bc0b11515c144cc",
+        "81c866d97ab1d060b97e9b102bf7431b36816769becdfb58e6d4b06166e564dc"
     ],
     "Tests/station_walk_test.py": [
         "4a628ec8dfa6653984a95c90b4191e934cb7b6b364ab78bb08d2578ae1fccac5"
@@ -1356,7 +1396,8 @@ INTERMEDIATE = {
         "4e1d6689b4f29ff2b82e4c8203c620cab3fe445c5b785eb171e96d4d2c82323a",
         "c73bb607793e65c6bf1de4f64fd38894ac0ccfa0d5b563f718fd084ce333a78a",
         "2a6978d281a746df57edc2a169ff52554cccce32e02316dd0b810437b3ea184d",
-        "2a149fcb0926e538a9264e3a43513eee1418d0e60c3d6093d5a8d436e3c78418"
+        "2a149fcb0926e538a9264e3a43513eee1418d0e60c3d6093d5a8d436e3c78418",
+        "59b477ff8cde82b3e75807225e787232ac60679783b4fa8f69baaa69bec70668"
     ],
     "Tests/fleet_test.py": [
         "06d1a5078961071ad9e7271fb7dc1e3cf114171ef7a039b33bd7cf4ffcb9ec93"
@@ -1372,18 +1413,21 @@ INTERMEDIATE = {
     "Tests/encounter_ai_test.py": [
         "3ab1c760126c20d9ef2fb2c9f5ee91f7429b8ea0482abc4554e1f8a3dbba5eed",
         "8a772f41ded58ab25f5ea396886e7ecf093eb72262f083f4e2bd592ed3ac85ee",
-        "0fe27c325d2fc790163b12345b5264443d4cc04ddff7b819d8e8943945cfaa9f"
+        "0fe27c325d2fc790163b12345b5264443d4cc04ddff7b819d8e8943945cfaa9f",
+        "0d144b27cbbf409cccaad3d8995e13cf985fbdc9d61a213343f4669eb8208674"
     ],
     "Tests/region_perf_test.py": [
         "d53f018a2532ea64bf59c1ff50fe4a7e7a995765193e6d7d9c733099277076e6",
         "25c72e19c9fac8e99abc66478253d1a0dbf07c5980b0435bfc2f92dd7e86b607"
     ],
     "Tests/melee_camera_test.py": [
-        "e5ed7af16b27769209bdcca769941d7927fd115f548b0dea5d60a17414e54831"
+        "e5ed7af16b27769209bdcca769941d7927fd115f548b0dea5d60a17414e54831",
+        "854d40b675865113d968c5437e426fdfbd39d681fa8f147a44f4ce2e76ecb46a"
     ],
     "Source/Seekerland/SLDriveDynamics.inl": [
         "c03135ee54b9155b11cf9c88cded0558f241c0032d3f8d992ac8ef90802d1650",
-        "43191886c07a9889dbcb4400e9fafaab41ea39e7bdd8c88d86d7aed268c87120"
+        "43191886c07a9889dbcb4400e9fafaab41ea39e7bdd8c88d86d7aed268c87120",
+        "0b45b93705969b559537cf2cbe0b640c45a1710d47043026345075de8503e69c"
     ],
     "Source/Seekerland/SLDriveTrial.inl": [
         "e5890d7c18ba9a01ed828465d1bbef915889c6a15e67956d9dba7fc215e5da0c",
@@ -1469,6 +1513,9 @@ INTERMEDIATE = {
     "Tests/chaos_handling_test.py": [
         "dab6b942e5b3903d14dd0814b169ba051ff490e4fd5ad8fcaec5cbdffc534810",
         "4f7e4eb659382601b65d9c2c928a6bf2d34893c53cace219f50801982c259ec6"
+    ],
+    "Source/Seekerland/SLChaosRide.inl": [
+        "9ab3a3e997d87e906a5736db9be01b05e0fbc256e19bdb38bc0ce27eb9704863"
     ]
 }
 
@@ -1558,7 +1605,8 @@ def verify_exploration(root):
                   "first_response_test", "street_atmosphere_test",
                   "chaos_vehicles_test", "chaos_traffic_test", "fab_altstadt_test",
                   "fab_stadtleben_test", "fab_weiher_test", "bern_nord_fab_test",
-                  "bern_sued_fab_test", "npc_city_test", "chaos_handling_test"):
+                  "bern_sued_fab_test", "npc_city_test", "chaos_handling_test",
+                  "melee_contact_test", "melee_trial_test", "vehicle_blast_test", "explosion_recovery_test"):
         run(root, "Tests/" + suite + ".py")
 
 

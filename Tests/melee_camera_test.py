@@ -1,5 +1,5 @@
 """Melee camera and trial. Centimetres, landscape horizontal field of view."""
-from math import radians, exp, sin, cos, tan, atan2, hypot
+from math import radians, exp, sin, cos, tan, hypot
 from pathlib import Path
 import re
 import unittest
@@ -14,11 +14,11 @@ AI = (SRC / 'SLStreetEncounter.inl').read_text()
 
 def projection(length, shoulder, frame, x, z):
     a = radians(-8)
-    lift = 48*frame
-    side = shoulder*(1+.0074*length*frame)
+    lift = 0
+    side = shoulder*(1+max(48,min(72,.17*length))/38*frame)
     back = length*cos(a)+lift*sin(a)
     eye = 150-length*sin(a)+lift*cos(a)
-    pitch = a-atan2(1.36*lift, length)
+    pitch = a
     forward = (x+back)*cos(pitch)+(z-eye)*sin(pitch)
     vertical = (z-eye)*cos(pitch)-(x+back)*sin(pitch)
     half = forward*tan(radians(78)/2)
@@ -65,10 +65,17 @@ class MeleeCamera(unittest.TestCase):
         self.assertIn('Now>WindupUntil || V>=95.', RUNNER)
         self.assertNotIn('SetControlRotation', RUNNER.split('void ASLRunner::CalcCamera', 1)[1].split('\n}', 1)[0])
 
+    def test_melee_never_overrides_lens_rotation(self):
+        lens = RUNNER.split('void ASLRunner::CalcCamera', 1)[1].split('\n}', 1)[0]
+        self.assertNotIn('MeleeBlend', lens)
+        self.assertNotIn('OutResult.Rotation.Pitch=', lens)
+        self.assertNotIn('MirrorBlend', RUNNER)
+        self.assertIn('PC->HiddenActors.Contains(Other)', TRIAL)
+
     def test_obstruction_zoom_and_ground_priority(self):
         for token in ('(1.-Enclosure)*Space*(1.-Rig.focus)', 'Frame=bCloseView?0.',
-                      'FMath::SmoothStep(140.,245.', 'FMath::SmoothStep(-80.,-56.,Pitch)',
-                      '.0074*Arm->TargetArmLength*Frame', 'Arm->SocketOffset.Z=Frame*48.',
+                      'FMath::SmoothStep(140.,245.', 'FMath::Clamp(.17*double(Arm->TargetArmLength),48.,72.)',
+                      'Clearance/38.*Frame', 'Arm->SocketOffset.Z=0.',
                       'OnGround && !bPhone && !bMap && !bSeated && !bIsCrouched && !Rolling'):
             self.assertIn(token, RUNNER)
 

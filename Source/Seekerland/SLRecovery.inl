@@ -3,9 +3,24 @@ struct FRecovery
 {
     TWeakObjectPtr<ASLRunner> Victim;
     double Started=0.,NextProbe=0.,Grace=0.;
-    bool Fade=false;
+    bool Fade=false,Fatal=false,Posed=false;
 };
 static FRecovery IncidentState;
+
+static void BeginRecovery(ASLRunner* Player,APlayerController* PC,double Now,bool Fatal)
+{
+    if(Fatal && Player->ActorHasTag(TEXT("SLBlastDeath")))return;
+    IncidentState=FRecovery();IncidentState.Victim=Player;IncidentState.Started=Now;
+    IncidentState.Fatal=Fatal;
+    if(Fatal)Player->Tags.AddUnique(TEXT("SLBlastDeath"));
+    Player->bSeated=false;
+    Player->Tags.AddUnique(TEXT("SLKnockedOut"));
+    Player->bMap=Player->bPhone=Player->bJoinAddress=false;
+    Player->StopJumping();
+    Player->GetCharacterMovement()->StopMovementImmediately();
+    Player->GetCharacterMovement()->DisableMovement();
+    Player->DisableInput(PC);
+}
 
 static void CounterHit(ASLRunner* Player,FVector Away,bool Knockout)
 {
@@ -21,13 +36,7 @@ static void CounterHit(ASLRunner* Player,FVector Away,bool Knockout)
         Player->ClientNotice(TEXT("Treffer   ·   N für Parade oder U + A/D ausweichen"));
         return;
     }
-    IncidentState=FRecovery();IncidentState.Victim=Player;IncidentState.Started=Now;
-    Player->Tags.AddUnique(TEXT("SLKnockedOut"));
-    Player->bMap=Player->bPhone=Player->bJoinAddress=false;
-    Player->StopJumping();
-    Player->GetCharacterMovement()->StopMovementImmediately();
-    Player->GetCharacterMovement()->DisableMovement();
-    Player->DisableInput(PC);
+    BeginRecovery(Player,PC,Now,false);
 }
 
 // This entrance is closer to the Zahnklinik map pin than the main hospital.
@@ -59,7 +68,8 @@ static bool RecoverAtHospital(ASLRunner* P,APlayerController* PC,UWorld* W)
     const double Half=Cap->GetScaledCapsuleHalfHeight();
     const FCollisionQueryParams Query(NAME_None,false,P);
     bool Success=false;
-    for(double X:{450.,344.,555.}){
+    // Spread probes across the covered foyer, never drop through unloaded tiles.
+    for(double X:{450.,344.,555.,233.,666.,140.,748.}){
         const FVector Point=FVector(-192288,-12271,4448)+U*X-Out*330.;
         if(!SLRegion::Focus(W,Point))break;
         FHitResult Hit;
@@ -71,6 +81,20 @@ static bool RecoverAtHospital(ASLRunner* P,APlayerController* PC,UWorld* W)
         if(P->TeleportTo(Landing,Facing)){Success=true;break;}
     }
     if(!Success && Age<5.)return true;
+    if(IncidentState.Fatal){
+        // An occupied doorway is possible. Give streaming additional time,
+        // then ask UE to resolve a free capsule position at the lobby centre.
+        if(!Success){
+            if(Age<8.)return true;
+            const FVector Lobby=FVector(-192288,-12271,4448)+U*450.-Out*176.+FVector(0,0,Half+5.);
+            Success=SLRegion::Focus(W,Lobby) && P->TeleportTo(Lobby,Facing);
+            if(!Success && Age<12.)return true;
+        }
+        P->Tags.Remove(TEXT("SLBlastDeath"));
+        P->UnCrouch();
+        UE_LOG(LogTemp,Display,TEXT("SL_BLAST_WAKE hospital=%d seconds=%.2f"),
+            int(Success && AtHospitalExit(P->GetActorLocation())),Age);
+    }
     P->Tags.Remove(TEXT("SLKnockedOut"));
     P->GetCharacterMovement()->SetMovementMode(MOVE_Walking);
     P->EnableInput(PC);

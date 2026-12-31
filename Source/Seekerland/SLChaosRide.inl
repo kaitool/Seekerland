@@ -157,6 +157,8 @@ static void DriveCar(FSession& S,FVehicle& Car,ASLRunner* P,double Dt,double Ped
     BodyImpact(S,Car,Sim,P);
     CarWalkers(S,Car,Sim,P,Old,Pose);
     const double Speed=Sim.Velocity.Size2D();
+    // Contact may have armed the fuse after the input sample above.
+    if(Car.Wrecked()){Pedal=0.;Brake=true;}
     Sim.Control(CarTune(Car),Pedal,Turn,Grip,Brake,Hand,S.Manoeuvre);
     const bool Roof=A->GetActorUpVector().Z<.48 && Sim.Velocity.Size()<75.;
     const bool HighCentred=S.StopToExit && Sim.Grounded<2 && Sim.Velocity.Size()<75.;

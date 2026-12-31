@@ -207,10 +207,19 @@ namespace DriftFx
     void Impact(ASLRunner* Driver,const FVector& Point,double Speed);
 }
 
+static void ArmBlast(FVehicle& Car);
+
+static void Ignite(FVehicle& Car,AActor* A)
+{
+    if(Car.Ignited || !FApp::CanEverRender() || A->GetNetMode()==NM_DedicatedServer)return;
+    Car.FireStarted=A->GetWorld()->GetTimeSeconds();
+    if(!TryBonnetFire(Car,A))EngineFire(Car,A);
+}
+
 void RoadImpact(FVehicle& Car,ASLRunner* P,double Speed,const FVector& ContactPoint)
 {
     auto* A=Car.Object.Get();
-    if(!A || Speed<175.)return;
+    if(!A || Speed<175. || Car.Wrecked())return;
     const double Now=A->GetWorld()->GetTimeSeconds();
     if(Now<Car.ImpactAfter)return;
     Car.ImpactAfter=Now+.55;
@@ -223,10 +232,10 @@ void RoadImpact(FVehicle& Car,ASLRunner* P,double Speed,const FVector& ContactPo
     }else{
         ScuffPanel(Car,A,Local,Force);
         DriftFx::Impact(P,ContactPoint,Speed);
-        if(!Car.Ignited && Car.Damage>=.82 && FApp::CanEverRender() && A->GetNetMode()!=NM_DedicatedServer &&
-           !TryBonnetFire(Car,A))EngineFire(Car,A);
+        if(Car.Wrecked())ArmBlast(Car);
+        else if(Car.Damage>=.82)Ignite(Car,A);
         if(P && Speed>500.)P->Burst(6,ContactPoint,FMath::Lerp(.36,.9,Force));
     }
-    if(P)P->ClientNotice(FString::Printf(TEXT("%s · Aufprall · Schaden %.0f %%"),Car.ModelName,Car.Damage*100.));
+    if(P)P->ClientNotice(FString::Printf(TEXT("%s · Aufprall · Schaden %d %%"),Car.ModelName,FMath::FloorToInt32(Car.Damage*100.)));
     UE_LOG(LogTemp,Display,TEXT("SL_IMPACT vehicle=%s kmh=%.1f damage=%.2f panel=%d"),Car.ModelName,Speed*.036,Car.Damage,int(Car.Scuffs));
 }

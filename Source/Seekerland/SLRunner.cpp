@@ -1273,7 +1273,7 @@ void ASLRunner::Tick(float Dt)
 #endif
     if(Mounted || Down || GetCharacterMovement()->bJustTeleported){
         MeleeUntil=WindupUntil=-1.;MeleeBlend=0.;
-        MirrorBlend=0.;bMirrorMelee=bManualMelee=false;
+        ClearMeleeView();
         if(Down)Arm->SocketOffset.Z=0.;
     }
     if(Mounted)return;
@@ -1438,7 +1438,6 @@ void ASLRunner::FrameMelee(double Hold,bool bPlayerAttack)
     if(GetNetMode()!=NM_Standalone || !IsLocallyControlled())return;
     const double Now=GetWorld()->GetTimeSeconds();
     if(Now>=MeleeUntil){
-        bMirrorMelee=bManualMelee=false;
         MeleeCheckAt=Now;
     }
     MeleeUntil=FMath::Max(MeleeUntil,Now+Hold);
@@ -1453,42 +1452,53 @@ void ASLRunner::FrameMelee(double Hold,bool bPlayerAttack)
     }
 }
 
+FVector ASLRunner::StrikeFacing() const
+{
+    const double Yaw=GetWorld()->GetTimeSeconds()<WindupUntil?StrikeYaw:GetActorRotation().Yaw;
+    return FRotator(0,Yaw,0).Vector();
+}
+
+void ASLRunner::ClearMeleeView()
+{
+    if(auto* PC=MeleeViewer.Get()){
+        for(const auto& Weak:MeleeForeground)
+            if(auto* Actor=Weak.Get())PC->HiddenActors.RemoveSingleSwap(Actor);
+    }
+    MeleeForeground.Reset();
+    MeleeViewer.Reset();
+}
+
 void ASLRunner::CheckMeleeView(const TArray<TWeakObjectPtr<AActor>>& Crowd,double Now)
 {
-    // Crowd visuals do not block engine traces. Check the horizontal corridor to
-    // a standing opponent and to the space behind them where they might fall.
-    // Once chosen, keep this side until the exchange ends or the player overrides it.
-    if(Now>=MeleeUntil || bMirrorMelee || bManualMelee || Now<MeleeCheckAt ||
-       bCloseView || IsFocusing() || Arm->TargetArmLength<245.f || !IsLocallyControlled())return;
-    MeleeCheckAt=Now+.10;
+    // A passer-by behind our shoulder can fill the screen. Mask just that
+    // foreground in this view, without ever changing sides or moving the NPC.
+    if(Now<MeleeCheckAt)return;
+    ClearMeleeView();
+    if(Now>=MeleeUntil || bCloseView || IsFocusing() || !IsLocallyControlled())return;
+    MeleeCheckAt=Now+.06;
+    auto* PC=Cast<APlayerController>(GetController());
+    if(!PC || PC->GetViewTarget()!=this)return;
     const FRotator Look=GetControlRotation().GetNormalized();
     if(FMath::Abs(Look.Pitch)>40.)return;
     const FVector Forward=FRotator(0,Look.Yaw,0).Vector();
     const FVector Right(-Forward.Y,Forward.X,0.);
     const FVector Centre=GetActorLocation();
-    const double Boom=Arm->TargetArmLength;
-    const double Lateral=(Rig.right?38.:-38.)*(1.+.0074*Boom);
-    bool Blocked=false;
+    const FVector Eye=View->GetComponentLocation()-Centre;
+    const double Boom=-(Eye|Forward),Lateral=Eye|Right;
+    if(Boom<105.)return;
     for(const auto& Weak:Crowd){
         AActor* Other=Weak.Get();
         if(!Other || Other->IsHidden() || Other==this)continue;
         const FVector Delta=Other->GetActorLocation()-Centre;
         if(FMath::Abs(Delta.Z)>145. || Delta.SizeSquared2D()>FMath::Square(Boom+65.))continue;
-        const double X=Delta|Forward,Y=(Delta|Right)*(Rig.right?1.:-1.);
-        if(X>32. || X< -Boom)continue;
-        const double Near=FMath::Abs(Lateral)*(85.-X)/(85.+Boom);
-        const double Far=FMath::Abs(Lateral)*(155.-X)/(155.+Boom);
-        if(Y>=-Far-36. && Y<=-Near+36.)return;
-        if(Y>=Near-36. && Y<=Far+36.)Blocked=true;
+        const double X=Delta|Forward,Y=Delta|Right;
+        if(X>=0. || X< -Boom)continue;
+        const double Side=Lateral*(125.-X)/(125.+Boom);
+        if(FMath::Abs(Y-Side)>36. || PC->HiddenActors.Contains(Other))continue;
+        PC->HiddenActors.Add(Other);
+        MeleeViewer=PC;
+        MeleeForeground.Add(Other);
     }
-    if(!Blocked)return;
-    const FVector Pivot=Arm->GetComponentLocation()+Arm->TargetOffset;
-    const FVector Opposite=Pivot-Look.Vector()*Boom+Look.RotateVector(FVector(0,-Lateral,48));
-    FCollisionQueryParams Trace(NAME_None,false,this);
-    if(GetWorld()->SweepTestByChannel(Pivot,Opposite,FQuat::Identity,ECC_Camera,
-        FCollisionShape::MakeSphere(Arm->ProbeSize),Trace))return;
-    bMirrorMelee=true;
-    UE_LOG(LogTemp,Display,TEXT("SL_MELEE_VIEW other_shoulder=1 side=%.1f"),-Lateral);
 }
 
 void ASLRunner::UpdateCameraRig(float Dt)
@@ -1598,15 +1608,12 @@ void ASLRunner::UpdateCameraRig(float Dt)
         Frame=bCloseView?0.:MeleeBlend*(1.-Enclosure)*Space*(1.-Rig.focus)
             *FMath::SmoothStep(140.,245.,double(Arm->TargetArmLength));
     }
-    // The avatar uses a longer boom than the default rig. Keep approximately
-    // the same angle past its shoulders at either distance.
-    const double Mirror=Fighting && bMirrorMelee && !bCloseView && !IsFocusing()?1.:0.;
-    if(MirrorBlend>0. || Mirror>0.){
-        MirrorBlend+=(Mirror-MirrorBlend)*(1.-FMath::Exp(-(Mirror>0.?21.:6.)*Dt));
-        if(Mirror==0. && MirrorBlend<.001)MirrorBlend=0.;
-    }
-    Arm->SocketOffset.Y = (bCloseView ? 0. : Rig.shoulder*(1.-2.*MirrorBlend)*(1.-.57*Enclosure+.0074*Arm->TargetArmLength*Frame))+Sway;
-    Arm->SocketOffset.Z=Frame*48.;
+    if((!Fighting || bCloseView || IsFocusing()) && MeleeViewer.IsValid())ClearMeleeView();
+    // Preserve the chosen shoulder and optical axis. Scale only the sideways
+    // clearance for the avatar's longer boom, never tilt towards the victim.
+    const double Clearance=FMath::Clamp(.17*double(Arm->TargetArmLength),48.,72.);
+    Arm->SocketOffset.Y = (bCloseView ? 0. : Rig.shoulder*(1.-.57*Enclosure+Clearance/38.*Frame))+Sway;
+    Arm->SocketOffset.Z=0.;
     // Do not drag the previous camera origin across a survey jump.
     Arm->bEnableCameraLag = Rig.damped && !GetCharacterMovement()->bJustTeleported;
     Arm->CameraLagSpeed = float((bCloseView ? 29 : 17) + 20*Rig.focus);
@@ -1625,7 +1632,7 @@ void ASLRunner::UpdateCameraRig(float Dt)
 void ASLRunner::BeginCabinRide()
 {
     MeleeUntil=WindupUntil=-1.;MeleeBlend=0.;
-    MirrorBlend=0.;bMirrorMelee=bManualMelee=false;
+    ClearMeleeView();
     Arm->SocketOffset.Z=0.;
     EndRoll();
     StopJumping();
@@ -1672,13 +1679,6 @@ void ASLRunner::CalcCamera(float DeltaTime, FMinimalViewInfo& OutResult)
     }
     const FVector Offset = OutResult.Location - GetActorLocation();
     const double Half = GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
-    if(MeleeBlend>.001 && Arm->SocketOffset.Z>0. && !bCloseView && FallBlend<=0.){
-        // Keep hands and the floor in frame without changing the control rotation.
-        const double Back=FMath::SmoothStep(65.,160.,Offset.Size2D());
-        const double Tilt=FMath::RadiansToDegrees(FMath::Atan2(Arm->SocketOffset.Z*1.36,double(Arm->TargetArmLength)));
-        const double Pitch=FRotator::NormalizeAxis(OutResult.Rotation.Pitch);
-        OutResult.Rotation.Pitch=Pitch-Back*Tilt*FMath::SmoothStep(-80.,-56.,Pitch);
-    }
     if(FallBlend>0. && Offset.SizeSquared2D()>FMath::Square(65.)){
         const FRotator Look=(-Offset-FVector(0,0,Half*.58)).Rotation();
         OutResult.Rotation=FQuat::Slerp(OutResult.Rotation.Quaternion(),Look.Quaternion(),FallBlend).Rotator();
@@ -1707,6 +1707,7 @@ void ASLRunner::SetLocalOcclusion(APlayerController* Viewer)
 
 void ASLRunner::EndPlay(const EEndPlayReason::Type Reason)
 {
+    ClearMeleeView();
     SetLocalOcclusion(nullptr);
     ContactLibrary.Reset();
     ContactAssets.Reset();
@@ -1943,10 +1944,8 @@ void ASLRunner::Further()
 void ASLRunner::Fov() { if(bMap)return; Rig.wideFov = Rig.wideFov < 80 ? 90 : 74; }
 void ASLRunner::Shoulder()
 {
-    if(GetWorld()->GetTimeSeconds()<MeleeUntil){
-        bManualMelee=true;
-        if(bMirrorMelee){bMirrorMelee=false;return;}
-    }
+    ClearMeleeView();
+    MeleeCheckAt=0.;
     Rig.right=!Rig.right;
 }
 void ASLRunner::ToggleCrouch()

@@ -2027,6 +2027,8 @@ namespace SLPlaces
 #include "SLDriveTrial.inl"
 #include "SLChaosTrial.inl"
 #include "SLStreetTrial.inl"
+#include "SLMeleeTrial.inl"
+#include "SLBlastTrial.inl"
 #include "SLCabinTrial.inl"
 #endif
     void Update(ASLFieldState* Field, UWorld* World)
@@ -2035,6 +2037,12 @@ namespace SLPlaces
         auto* Player=PC?Cast<ASLRunner>(PC->GetPawn()):nullptr;
         if(Tram::Trip.Run && (!Player || Tram::Trip.Rider.Get()!=Player || Player->bJoinAddress)){
             Tram::Leave(Tram::Trip,PC,Tram::Trip.Return);
+        }
+        // Absolute fuses also run on foot, while a menu is open and on public transport.
+        if(Player && World->GetNetMode()==NM_Standalone && Field->Phase==ESLRound::Explore &&
+           SLLanes::Ride::UpdateBlasts(Player,PC,World)){
+            if(Tram::Trip.Run)Tram::Leave(Tram::Trip,PC,Tram::Trip.Return);
+            SLLanes::BeginRecovery(Player,PC,World->GetTimeSeconds(),true);
         }
         if(!Player || Player->bJoinAddress){
 #if !UE_BUILD_SHIPPING
@@ -2050,11 +2058,15 @@ namespace SLPlaces
         static const bool DrivingRun=FParse::Param(FCommandLine::Get(),TEXT("SLDriveTrial"));
         static const bool StreetRun=FParse::Param(FCommandLine::Get(),TEXT("SLStreetTrial"));
         static const bool CabinRun=FParse::Param(FCommandLine::Get(),TEXT("SLCabinTrial"));
-        if((ChassisRun || DrivingRun || StreetRun || CabinRun) && World->WorldType==EWorldType::Game && World->GetNetMode()==NM_Standalone &&
+        static const bool MeleeRun=FParse::Param(FCommandLine::Get(),TEXT("SLMeleeTrial"));
+        static const bool BlastRun=FParse::Param(FCommandLine::Get(),TEXT("SLBlastTrial"));
+        if((ChassisRun || DrivingRun || StreetRun || CabinRun || MeleeRun || BlastRun) && World->WorldType==EWorldType::Game && World->GetNetMode()==NM_Standalone &&
            Field->Phase==ESLRound::Explore && World->GetMapName().EndsWith(TEXT("Bern")) && World->GetTimeSeconds()>(CabinRun?3.5:5.)){
             if(ChassisRun)ChaosTrial(World);
             else if(DrivingRun)DriveTrial(Player,PC,World);
             else if(StreetRun)StreetTrial(Player,PC,World);
+            else if(MeleeRun)MeleeTrial(Player,PC,World);
+            else if(BlastRun)BlastTrial(Player,PC,World);
             else CabinTrial(Player,PC,World);
         }
         static const bool ReitRun=FParse::Param(FCommandLine::Get(),TEXT("SLReitTest")) ||
@@ -2438,12 +2450,36 @@ void ASLHud::DrawHUD()
     const bool Explore = Field->Phase == ESLRound::Explore && Field->bSurveyLoaded;
     const FLinearColor Quiet(.64f,.71f,.73f);
     if(Explore && P->ActorHasTag(TEXT("SLKnockedOut"))){
+        if(P->ActorHasTag(TEXT("SLBlastDeath"))){
+            const float Left=W*.5f-145.f;
+            DrawRect(Ink,Left*S,456*S,290*S,72*S);
+            DrawRect(Red,Left*S,456*S,4*S,72*S);
+            Label(TEXT("Gestorben"),Left+18,466,1.52f,White);
+            Label(TEXT("Rettung zum Inselspital"),Left+19,498,.96f,Quiet);
+            return;
+        }
         const float X0=W*.5f-129;
         DrawRect(Ink,X0*S,482*S,258*S,56*S);
         DrawRect(Red,X0*S,482*S,4*S,56*S);
         Label(TEXT("K. O.    /    Inselspital"),X0+20,496,1.33f,White);
         return;
     }
+    SLLanes::Ride::FBlastWarning Alarm;
+    const bool Warning=Explore && GetWorld()->GetNetMode()==NM_Standalone && SLLanes::Ride::BlastWarning(P,Alarm);
+    const auto ShowAlarm=[&](){
+        if(!Warning)return;
+        const float X=W*.5f-146.f;
+        const FLinearColor Tint=Alarm.Danger?Red:FLinearColor(.24f,.91f,.72f);
+        const float Time=float(Alarm.Seconds/SLLanes::Ride::BlastDelay);
+        const int Radius=FMath::RoundToInt(SLLanes::Ride::BlastRadius*.01);
+        DrawRect(Ink,X*S,76*S,292*S,66*S);
+        DrawRect(Tint,X*S,139*S,292*S*Time,3*S);
+        Label(FString::Printf(TEXT("Explosion in %.1f s"),FMath::Max(.1,Alarm.Seconds)),X+14,85,1.19f,Tint);
+        const FString Action=Alarm.Inside?TEXT("Enter / L3    Sofort aussteigen!"):
+            Alarm.Danger?FString::Printf(TEXT("Wegrennen!    %.1f m / %d m"),Alarm.Metres,Radius):
+            FString::Printf(TEXT("%.1f m    Abstand halten"),Alarm.Metres);
+        Label(Action,X+14,113,.94f,White);
+    };
     // Full-canvas local atlas. The phone below remains the paid multiplayer map.
     if(Explore && P->bMap && P->bPhone && GetWorld()->GetNetMode()==NM_Standalone){
         const auto& Map=SLPlaces::Atlas;
@@ -2605,8 +2641,10 @@ void ASLHud::DrawHUD()
         else if(Map.Transit())Print(TEXT("1 bis 8   Halt     T   Einstieg / Ausstieg     E   Sitzen     C   Fenster"),46,595,Pale,.85f);
         else Print(FString::Printf(TEXT("1 bis %d   Ort wählen    ·    Mausrad oder Bild auf / ab   Blättern"),Map.Visible()),46,595,Pale,.85f);
         Print(TEXT("© swisstopo"),872,606,Pale,.72f);
+        ShowAlarm();
         return;
     }
+    ShowAlarm();
     if (Explore && P->bHideFieldHud && !P->bPhone && !P->bJoinAddress) return;
     if (Explore && !P->bPhone)
     {
@@ -2800,7 +2838,7 @@ void ASLHud::DrawHUD()
                 const auto* Sim=Ride->Chaos.Get();
                 const double Speed=Sim?Sim->Velocity.Size2D():FMath::Abs(Ride->Speed);
                 const int Kmh=FMath::RoundToInt(Speed*.036);
-                const int Percent=FMath::RoundToInt(FMath::Clamp(Car.Damage,0.,1.)*100.);
+                const int Percent=FMath::FloorToInt(FMath::Clamp(Car.Damage,0.,1.)*100.);
                 const FLinearColor Wear=Percent>=65?Red:Percent>0?Amber:Quiet;
                 const bool Braking=GetWorld()->GetTimeSeconds()<Ride->BrakeUntil;
                 Card(X,Y,243,98);

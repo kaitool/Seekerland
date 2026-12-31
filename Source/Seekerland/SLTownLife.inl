@@ -54,6 +54,8 @@ struct FTownClock
     }
 };
 
+#include "SLStrikeArc.inl"
+
 struct FTownAction
 {
     enum class EMove : uint8 { Swing, Slip, Parry, Brace, Stagger, Fold, Down, Flinch, Watch, Monitor, CheckTime, Hail, Browse, Shade, Cover, Stock, Survey, Sprint, Hurt, Deflect };
@@ -67,6 +69,18 @@ struct FTownAction
         bool HoldsRoute;
     };
     TArray<FLayer> Layers;
+#if UE_BUILD_DEVELOPMENT
+    static inline TWeakObjectPtr<AActor> LastPlayerBlow;
+#endif
+    struct FStrikeContact {
+        USkeletalMeshComponent* Mesh=nullptr;
+        FVector Offset=FVector::ZeroVector;
+        double Score=0.;
+    };
+    TWeakObjectPtr<AActor> Intended;
+    FVector SwingFacing=FVector::ForwardVector, InitialOffset=FVector::ZeroVector;
+    FStrikeArc Arc;
+    double SwingStart=0.;
     TWeakObjectPtr<ASLRunner> Attacker;
     TMap<TWeakObjectPtr<AActor>,double> Recent;
     double Next=0., Impact=-1., ScanAt=0., StartleAt=0.;
@@ -311,7 +325,13 @@ struct FTownAction
             const double Twist=FMath::Clamp((Take?Take->Twist*.73:0.)+Sign*(.21*Pull-.52*Reach-.16*Follow),-.87,.87);
             // Drive off the rear leg. Move the hip and torso over the stance,
             // retaining both animated sole contacts and the original root.
-            const FVector Drive=Front*(9.*Follow-3.5*Pull)-Up*(3.8*Pull+2.*Reach)-Side*(Sign*3.*Reach);
+            // Steer the extending arm towards the torso captured at wind-up.
+            // Counters supply a unit direction, player punches a chest offset in cm.
+            const bool HasAim=Push.SizeSquared2D()>4. && (Away|Front)>0.;
+            const double CrossBody=HasAim?FMath::Clamp(FMath::Atan2(Away|Side,Away|Front),-.67,.67):0.;
+            const double High=HasAim?FMath::Clamp((Away|Up)/FMath::Max(64.,Push.Size2D()),-.24,.24):0.;
+            const FVector Extend=Front*FMath::Cos(CrossBody)+Side*FMath::Sin(CrossBody);
+            const FVector Drive=Extend*(9.*Follow-3.5*Pull)-Up*(3.8*Pull+2.*Reach)-Side*(Sign*3.*Reach);
             for(int K=0;K<2;++K){
                 const int Thigh=Joint(K?TEXT("thigh_r"):TEXT("thigh_l"));
                 const int Knee=Joint(K?TEXT("calf_r"):TEXT("calf_l"));
@@ -334,7 +354,7 @@ struct FTownAction
                 Turn(Joint(TEXT("spine_02")),FQuat(Up,Sign*.19)*FQuat(Side,-.095),Load);
                 Turn(Joint(TEXT("neck_01")),FQuat(Up,-Sign*.14),Load);
             }
-            Turn(Joint(TEXT("spine_01")),FQuat(Up,Twist*.71),Guard);
+            Turn(Joint(TEXT("spine_01")),FQuat(Up,Twist*.71+CrossBody*.48*Reach),Guard);
             Turn(Joint(TEXT("spine_03")),FQuat(Up,Twist*.29)*FQuat(Side,(Take?Take->Lean*.64:0.)+.2*Follow),Guard);
             Turn(Joint(TEXT("neck_01")),FQuat(Up,-Twist*.62),Guard);
             // Carry the shoulder through contact, then recover into guard.
@@ -352,8 +372,8 @@ struct FTownAction
                 const double Cover=Active?0.:Reach*.79;
                 const FVector CoverUpper=FMath::Lerp(Take?WorldDir(Take->Upper[K]):Upper,Front*.58+Outside*.24-Up*.61,Cover);
                 const FVector CoverLower=FMath::Lerp(Take?WorldDir(Take->Lower[K]):Lower,Front*.16-Outside*.37+Up,Cover);
-                Aim(Arm,Elbow,FMath::Lerp(CoverUpper,Front+Outside*.09-Up*.08,Lock),Guard);
-                Aim(Elbow,Wrist,FMath::Lerp(CoverLower,Front-Outside*.27+Up*.13,Lock),Guard);
+                Aim(Arm,Elbow,FMath::Lerp(CoverUpper,Extend+Outside*.09+Up*(High-.08),Lock),Guard);
+                Aim(Elbow,Wrist,FMath::Lerp(CoverLower,Extend-Outside*.27+Up*(High+.13),Lock),Guard);
             }
             static const TCHAR* const Fingers[2][4]={
                 {TEXT("index_01_l"),TEXT("middle_01_l"),TEXT("ring_01_l"),TEXT("pinky_01_l")},
@@ -490,6 +510,69 @@ struct FTownAction
 
 #include "SLStreetEncounter.inl"
 
+    FStrikeContact SelectContact(ASLRunner* Player,const FResidentMotion& Crowd,double Now,double Late)
+    {
+        const FVector Chest=Player->GetActorLocation()+FVector(0,0,33);
+        FStrikeContact Best;
+        for(const auto& Candidate:Crowd.Pedestrians){
+            auto* Person=Candidate.Get();
+            if(!Person || Person->IsHidden() ||
+               FVector::DistSquared2D(Person->GetActorLocation(),Chest)>210.*210.)continue;
+            if(Person->ActorHasTag(FTownClock::Tag())){
+                const auto* R=FindResponse(Person);
+                if(!R)continue;
+                // Both missed and deflected punches leave a counter opening.
+                if(Now<R->Stop && R->Contact<0. && !Layers.ContainsByPredicate([Person](const FLayer& L){
+                    return L.Subject.Get()==Person && (L.Move==EMove::Swing || L.Move==EMove::Deflect);
+                }))continue;
+            }
+            auto* Mesh=FindMesh(Person);
+            if(!Mesh)continue;
+            const FVector Torso=PunchTorso(Mesh);
+            const FVector Offset=Torso-Chest;
+            auto ScoreAt=[&](FVector D){
+                return Arc.Score(D|SwingFacing,SwingFacing.X*D.Y-SwingFacing.Y*D.X,D.Size2D(),D.Z);
+            };
+            const bool Locked=Person==Intended.Get();
+            if(!Locked && !InitialOffset.IsZero() &&
+               !FStrikeArc::Intercepts(Offset.X,Offset.Y,InitialOffset.X,InitialOffset.Y))continue;
+            double Score=ScoreAt(Offset);
+            if(Locked && Score<0. && (Offset|SwingFacing)>0. && FMath::Abs(Offset.Z)<=55.){
+                const double T=FStrikeArc::Rewind(Now-SwingStart,Late,(InitialOffset-Offset).Size());
+                Score=ScoreAt(FMath::Lerp(Offset,InitialOffset,T));
+            }
+            if(Score<0. || (!Locked && Best.Mesh && Score>=Best.Score))continue;
+            // Always recheck the present corridor. Cosmetic meshes have no
+            // collision, so a visibility ray alone would pass through a crowd.
+            const FVector Contact(Torso.X,Torso.Y,FMath::Clamp(Chest.Z,Torso.Z-20.,Torso.Z+20.));
+            if(!ClearPunch(Crowd,Player,Person,Chest,Contact))continue;
+            if(Locked)return {Mesh,Offset,Score};
+            Best={Mesh,Offset,Score};
+        }
+        return Best;
+    }
+
+    void AimBlow(ASLRunner* Player,const FResidentMotion& Crowd,double Now)
+    {
+#if UE_BUILD_DEVELOPMENT
+        LastPlayerBlow.Reset();
+#endif
+        Intended.Reset();
+        InitialOffset=FVector::ZeroVector;
+        SwingStart=Now;
+        SwingFacing=Player->StrikeFacing();
+        const FVector ViewOffset=Player->View->GetComponentLocation()-Player->GetActorLocation();
+        const FVector ViewFacing=Player->View->GetForwardVector().GetSafeNormal2D();
+        Arc.Shoulder=(ViewFacing|SwingFacing)>.90?
+            FMath::Clamp(ViewFacing.X*ViewOffset.Y-ViewFacing.Y*ViewOffset.X,-80.,80.):0.;
+        const auto Aim=SelectContact(Player,Crowd,Now,0.);
+        if(Aim.Mesh){
+            Intended=Aim.Mesh->GetOwner();
+            InitialOffset=Aim.Offset;
+            UE_LOG(LogTemp,Verbose,TEXT("SL_SWING_AIM target=%u combo=%d"),Intended->GetUniqueID(),ComboStep);
+        }
+    }
+
     void Update(ASLFieldState* Field,FResidentMotion& Crowd,double Now)
     {
         for(int32 I=Layers.Num()-1;I>=0;--I){
@@ -510,6 +593,12 @@ struct FTownAction
         UWorld* W=Field->GetWorld();
         auto* PC=W->GetFirstPlayerController();
         auto* Player=PC?Cast<ASLRunner>(PC->GetPawn()):nullptr;
+        if(Player && Player->ActorHasTag(TEXT("SLBlastDeath")) &&
+           IncidentState.Victim.Get()==Player && !IncidentState.Posed){
+            IncidentState.Posed=true;
+            ClearPlayerPose(Player);
+            Start(Player->GetMesh(),EMove::Fold,-Player->GetActorForwardVector(),IncidentState.Started,Player);
+        }
         auto CannotStrike=[&](){
             return !Player || Field->Phase!=ESLRound::Explore || Player->bPhone || Player->bMap ||
                 Player->ActorHasTag(TEXT("SLKnockedOut")) || Player->ActorHasTag(TEXT("SL.TramPassenger")) ||
@@ -560,8 +649,9 @@ struct FTownAction
             ComboStep=Continuing?(ComboStep+1)%3:0;
             Hand=Continuing?1-Hand:1;
             const double Beat=Hand?.213:.171;
-            Start(Player->GetMesh(),EMove::Swing,FVector::ZeroVector,Now,Player,Hand,Beat,ComboStep==2);
             Player->FrameMelee(1.45,true);
+            AimBlow(Player,Crowd,Now);
+            Start(Player->GetMesh(),EMove::Swing,InitialOffset,Now,Player,Hand,Beat,ComboStep==2);
             Attacker=Player; Impact=Now+Beat; Next=Now+(Hand?.64:.60); SwingEnd=Next;
         }
         if(Impact>=0. && Now>=Impact)ResolvePlayerBlow(W,Player,Crowd,Now);
@@ -579,47 +669,23 @@ struct FTownAction
             return;
         }
 
-        const FVector From=Player->GetActorLocation(),Chest=From+FVector(0,0,33);
-        const FVector Facing=Player->GetActorForwardVector().GetSafeNormal2D();
-        FCollisionQueryParams Trace(NAME_None,false,Player);
-        USkeletalMeshComponent* Body=nullptr;
-        FVector Centre=From;
-        double Closest=131.;
-        FVector Direction=Facing;
-        for(const auto& Candidate:Crowd.Pedestrians){
-            auto* Person=Candidate.Get();
-            if(!Person || Person->IsHidden())continue;
-            if(Person->ActorHasTag(FTownClock::Tag())){
-                const auto* R=FindResponse(Person);
-                if(!R)continue;
-                // Both missed and deflected punches leave a counter opening.
-                // A movement pause alone must not make these actors invulnerable.
-                if(Now<R->Stop && R->Contact<0. && !Layers.ContainsByPredicate([Person](const FLayer& L){
-                    return L.Subject.Get()==Person && (L.Move==EMove::Swing || L.Move==EMove::Deflect);
-                }))continue;
-            }
-            const FVector Offset=Person->GetActorLocation()-From;
-            const double Range=Offset.Size2D();
-            const double Cross=Facing.X*Offset.Y-Facing.Y*Offset.X;
-            if(Range>=Closest || (Offset|Facing)<.70*Range || FMath::Abs(Cross)>48.)continue;
-            TInlineComponentArray<USkeletalMeshComponent*> Parts(Person);
-            for(auto* M:Parts){
-                if(!M->GetSkeletalMeshAsset() || !M->GetName().StartsWith(TEXT("VisualMesh"))) continue;
-                // Different crowd blueprints place their origin at the floor or capsule centre.
-                const FVector Point=M->GetComponentLocation()+FVector(0,0,90);
-                if(FMath::Abs(Point.Z-From.Z)>65. ||
-                   W->LineTraceTestByChannel(Chest,Point+FVector(0,0,33),ECC_Visibility,Trace) ||
-                   !ClearPunch(Crowd,Player,Person,Chest,Point+FVector(0,0,33))) continue;
-                Body=M; Centre=Point; Closest=Range;
-                Direction=Range>1.?Offset.GetSafeNormal2D():Facing; break;
-            }
-        }
+        const FVector From=Player->GetActorLocation(),Facing=SwingFacing;
+        const auto Hit=SelectContact(Player,Crowd,Now,Late);
+        auto* Body=Hit.Mesh;
         if(!Body){
             UE_LOG(LogTemp,Verbose,TEXT("SL_SWING_MISS combo=%d reason=no_target late_ms=%.1f"),ComboStep,Late*1000.);
             AlertWitnesses(W,Player,Crowd,Now,From,Facing,nullptr,nullptr);
         }
         if(!Body) return;
         auto* Person=Body->GetOwner();
+#if UE_BUILD_DEVELOPMENT
+        LastPlayerBlow=Person;
+#endif
+        FCollisionQueryParams Trace(NAME_None,false,Player);
+        Trace.AddIgnoredActor(Person);
+        const FVector Centre=Body->GetComponentLocation()+FVector(0,0,90);
+        const double Closest=Hit.Offset.Size2D();
+        FVector Direction=Closest>1.?Hit.Offset.GetSafeNormal2D():Facing;
         // Leave space for the recovery. At walls, rails and drops use a shorter stagger.
         const bool Repeated=Recent.FindRef(Person)>Now;
         // A glancing impact can send the body diagonally along a wall.
