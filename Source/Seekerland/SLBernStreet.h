@@ -15,7 +15,6 @@
 #include "Components/DirectionalLightComponent.h"
 #include "EngineUtils.h"
 #include "Components/PointLightComponent.h"
-#include "Components/ExponentialHeightFogComponent.h"
 #include "Engine/Scene.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "GameFramework/GameStateBase.h"
@@ -35,7 +34,7 @@ using V = FVector;
 enum EFinish : int32
 {
     Stone, Cap, Slate, Bronze, Pine, Oxblood, Chalk, Glass, DeepGlass, Oak, Brass,
-    Vermilion, Canvas, Recess, Honey, Lead, Myrtle, Thyme, Lime, Grey, Ridge, Hill, Haze, Linen, Amber, Copper, CopperShade, RailBlue, RailShade, Alloy, Masonry, ClearPane, SbbBlue, Terracotta, TrafficYellow, WornWood, Forged, Zinc, Asphalt, Concrete, GreenCedar, RedCedar, ShopPane, LitShade, LitRoom, PaintedPlaster, WornPlaster, PaleStone, Louvres, BridgeSteel, RedMetal, FactoryGlass, Lamella, GraniteBase, WarmAshlar, Graphite, PowderSteel, WalnutSeat, CutStone, AgedLime, KilnRed, OchreBrick, PolishedSill, ConcourseGranite, HonedLimestone, SageMetal, BasinWater, Count
+    Vermilion, Canvas, Recess, Honey, Lead, Myrtle, Thyme, Lime, Grey, Ridge, Hill, Haze, Linen, Amber, Copper, CopperShade, RailBlue, RailShade, Alloy, Masonry, ClearPane, SbbBlue, Terracotta, TrafficYellow, WornWood, Forged, Zinc, Asphalt, Concrete, GreenCedar, RedCedar, ShopPane, LitShade, LitRoom, PaintedPlaster, WornPlaster, PaleStone, Louvres, BridgeSteel, RedMetal, FactoryGlass, Lamella, GraniteBase, WarmAshlar, Graphite, PowderSteel, WalnutSeat, CutStone, AgedLime, KilnRed, OchreBrick, PolishedSill, ConcourseGranite, HonedLimestone, SageMetal, TrackGravel, BasinWater, Count
 };
 struct FBatch
 {
@@ -689,6 +688,14 @@ struct FBuilder
     void Glow(V P,float Power,float Reach,float Kelvin,float Range=2850.f)
     {
         if(!FApp::CanEverRender() || Host->GetNetMode()==NM_DedicatedServer) return;
+        // Redirect broad warm practicals towards the floor throughout Bern.
+        // Conserve axial candela when concentrating the original sphere
+        // into a 61 degree half-cone. Retain small globes and floodlights.
+        if(Power>=500.f && Power<=5300.f && Reach>=380.f && Kelvin>=2900.f && Kelvin<=4300.f){
+            const V Source=At(P);
+            SLFab::Spot(Host,Source,Source-V::UpVector,Power*.25f,Reach,Kelvin,FMath::Min(2650.f,Range));
+            return;
+        }
         auto* Light=NewObject<UPointLightComponent>(Host);
         Host->AddInstanceComponent(Light);
         Light->SetupAttachment(Host->GetRootComponent());
@@ -6836,9 +6843,10 @@ struct FBuilder
         }
         for(double X:{2080.,2510.,2940.,3370.,3810.})Box(Lead,X-8,X+8,-4803,-1550,1118,1135);
         for(double Y:{-2230.,-3520.,-4940.}){
-            Glow(V(2916,Y,851),385000.f,1690.f,5050.f,4900.f);
-            for(double X:{1870.,4100.})Glow(V(X,Y,704),73500.f,889.f,3950.f,5300.f);
-            for(double X:{1890.,4020.})Glow(V(X,Y,262),54200.f,735.f,3250.f,4400.f);
+            SLFab::Strip(Host,At(V(2916,Y,1113)),Along,544.f,310.f,109000.f,1560.f,5100.f,4100.f);
+            for(double X:{1870.,4100.})Glow(V(X,Y,704),25600.f,707.f,3950.f,3100.f);
+            // The eastern gallery gets light from its visible pendants below.
+            SLFab::Strip(Host,At(V(1955,Y,386)),Out,326.f,18.f,10800.f,589.f,3410.f,2390.f);
         }
         // North connection back to city and platform level.
         for(double X:{3496.}){
@@ -6874,6 +6882,11 @@ struct FBuilder
         for(double X:{2220.,2700.,3330.,3650.})Rod(Lead,V(X,Y,647),V(X,Y,1208),3.7);
         Box(Lead,C-799,C+799,Y-33,Y+6,336,666);
         Box(SbbBlue,C-791,C+791,Y+6,Y+10,345,656);
+        // Recessed warm light below the departures board and above the
+        // escalator. The small radii keep the upper concourse in shadow.
+        Box(Linen,C-673,C+659,Y-25,Y-12,333,335);
+        SLFab::Strip(Host,At(V(C,Y-19,330)),Along,1080.f,12.f,26800.f,535.f,3750.f,2160.f);
+        SLFab::Spot(Host,At(V(3358,-4132,702)),At(V(3260,-4504,145)),63700.f,890.f,4010.f,2430.f,true);
         Block(C,Y-10,501,799,23,165);
         const TCHAR* Departures[]={TEXT("Genève-Aéroport"),TEXT("Zürich HB"),TEXT("Thun"),TEXT("Fribourg/Freiburg"),TEXT("Biel/Bienne"),TEXT("Interlaken Ost"),TEXT("Brig"),TEXT("Burgdorf"),TEXT("Luzern"),TEXT("Langnau i.E."),TEXT("Lausanne"),TEXT("Basel SBB"),TEXT("Schwarzenburg"),TEXT("Thun"),TEXT("Spiez"),TEXT("Neuchâtel")};
         for(int J=0;J<2;++J){
@@ -7274,7 +7287,7 @@ struct FBuilder
                     Rod(Graphite,V(X,214,260),V(X,214,244),19.,12);
                     Rod(Honey,V(X,214,244),V(X,214,241),17.,16);
                 }
-                Glow(V(0,182,209),7400.f,544.f,3020.f,2450.f);
+                SLFab::Spot(Host,At(V(0,214,236)),At(V(0,114,98)),2630.f,366.f,3070.f,1630.f,true);
                 continue;
             }
             if(K==3 || K==4){
@@ -7807,6 +7820,7 @@ struct FBuilder
         Lane(Concrete,1900,2210,-6500,5200,2);
         Lane(Concrete,3290,3600,-6500,5200,2);
         Lane(Asphalt,2210,3290,-6100,4590,.45);
+        BridgeWear(Deck);
         // Blend the high north-west corner back into the surveyed pavement.
         {
             const V NW(1900,-6800,545),NE(2210,-6800,556);
@@ -13901,7 +13915,7 @@ struct FBuilder
             {.33,.139,.046,.56,0},{.129,.133,.127,.84,0},{.36,.315,.23,.79,0},{.043,.045,.047,.43,.55},
             {.055,.053,.051,.61,.38},{.237,.109,.052,.72,0},{.32,.31,.27,.89,0},{.46,.44,.37,.84,0},
             {.34,.113,.062,.83,0},{.48,.306,.146,.87,0},{.065,.069,.066,.44,0},
-            {.34,.31,.27,.53,0},{.26,.25,.23,.64,0},{.22,.307,.28,.48,.22},{.021,.054,.059,.13,.01}};
+            {.34,.31,.27,.53,0},{.26,.25,.23,.64,0},{.22,.307,.28,.48,.22},{.114,.105,.094,.93,0},{.021,.054,.059,.13,.01}};
         static_assert(UE_ARRAY_COUNT(Finishes)==Count);
         int32 Triangles=0;
         // Keep the survey-facing slots 0..2 stable. A small street prop can use
@@ -13917,6 +13931,56 @@ struct FBuilder
             if(!Solid && !FApp::CanEverRender()) continue;
             checkSlow(B.Paint.IsEmpty() || B.Paint.Num()==B.P.Num());
             const int32 Slot=Id<=Slate?Id:NextSection++;
+            // Ballast shares the rain-darkened survey gravel, without the
+            // asphalt tyre marks or turf mask. Keep the shoulder UVs continuous.
+            if(Id==TrackGravel){
+                const auto Grid=SLRegion::GridFor(Host->GetWorld());
+                auto* Soil=Grid?Grid->Materials[0].Get():nullptr;
+                if(SLRegion::SurveyFinish(Soil) && Soil->GetMaterial() &&
+                   Soil->GetMaterial()->GetFName()==FName(TEXT("M_BernUfer_V3"))){
+                    TArray<FVector2D> Gravel;
+                    Gravel.Init(FVector2D(0.,-1.),B.P.Num());
+                    for(int32 J=0;J<B.P.Num();++J){
+                        B.UV[J]=FVector2D(B.P[J].X*.006,B.P[J].Y*.006);
+                        B.T[J]=FProcMeshTangent(V::CrossProduct(V::RightVector,B.N[J]).GetSafeNormal(),false);
+                    }
+                    Mesh->CreateMeshSection(Slot,B.P,B.I,B.N,B.UV,Gravel,{},{},{},B.T,false);
+                    Mesh->SetMaterial(Slot,Soil);
+                    Triangles+=B.I.Num()/3;
+                    continue;
+                }
+            }
+            // Bridge ribbons are authored as single quads, outside the terrain
+            // tile pass. Match its metre UVs, signed verge distance and rain mask.
+            // Keep the original pack UVs for projects without the survey material.
+            if(Id==Asphalt && Id!=LocalFloor && B.P.Num()%4==0){
+                const auto Grid=SLRegion::GridFor(Host->GetWorld());
+                auto* Coat=Grid?Grid->CarriageFinish.Get():nullptr;
+                UE_LOG(LogTemp,Verbose,TEXT("SL_ROAD_SURFACE quads=%d source=%s ready=%d bound=%d"),
+                    B.P.Num()/4,*GetNameSafe(Coat?Coat->GetMaterial():nullptr),int(SLRegion::Usable(Coat)),int(SLRegion::SurveyFinish(Coat)));
+                if(SLRegion::SurveyFinish(Coat)){
+                    TArray<FVector2D> Profile;
+                    Profile.Reserve(B.P.Num());B.Paint.Reserve(B.P.Num());
+                    for(int32 J=0;J<B.P.Num();J+=4){
+                        const double First=V::Dist2D(B.P[J],B.P[J+1]);
+                        const double Last=V::Dist2D(B.P[J],B.P[J+3]);
+                        const double Half=.005*FMath::Min(First,Last);
+                        for(int32 K=0;K<4;++K){
+                            const int32 Index=J+K;
+                            const bool FarEdge=First<Last?(K==1 || K==2):K>=2;
+                            const V& Q=B.P[Index];const V& N=B.N[Index];
+                            B.UV[Index]=FVector2D(Q.X*.01,Q.Y*.01);
+                            B.T[Index]=FProcMeshTangent(V::CrossProduct(V::RightVector,N).GetSafeNormal(),false);
+                            Profile.Emplace(FarEdge?Half:-Half,Half);
+                            B.Paint.Add(SLRegion::FGrid::RainRetention(N));
+                        }
+                    }
+                    Mesh->CreateMeshSection(Slot,B.P,B.I,B.N,B.UV,Profile,{},{},B.Paint,B.T,false);
+                    Mesh->SetMaterial(Slot,Coat);
+                    Triangles+=B.I.Num()/3;
+                    continue;
+                }
+            }
             Mesh->CreateMeshSection(Slot,B.P,B.I,B.N,B.UV,{},{},{},B.Paint,B.T,false);
             Triangles+=B.I.Num()/3;
             if(!FApp::CanEverRender())continue;
@@ -14092,7 +14156,7 @@ struct FBuilder
                 continue;
             }
             // A missing translucent fallback must not hide the display behind an opaque plate.
-            if(Id==ShopPane){Mesh->ClearMeshSection(Id);continue;}
+            if(Id==ShopPane){Mesh->ClearMeshSection(Slot);continue;}
             if (Id==Stone || !Master) Apply(Sandstone);
             else
             {
@@ -14686,14 +14750,6 @@ inline void Build(AGameStateBase* Clock, UMaterialInterface* Paving)
     }
     if(FApp::CanEverRender())
     {
-        auto* Fog=NewObject<UExponentialHeightFogComponent>(B.Host);
-        B.Host->AddInstanceComponent(Fog);
-        Fog->SetupAttachment(B.Host->GetRootComponent());
-        Fog->SetRelativeLocation(V(0,0,4200));
-        Fog->SetFogHeightFalloff(.19f); Fog->SetFogDensity(.017f);
-        Fog->SetStartDistance(5200.f); Fog->SetFogMaxOpacity(.52f);
-        Fog->SetFogInscatteringColor(FLinearColor(.33f,.48f,.66f));
-        Fog->SetVolumetricFog(false); Fog->RegisterComponent();
         FBuilder Water; Water.Share(B); Water.River(); Water.CommitRiver(StoneMat,Master);
     }
     // Surveyed boarding pads need no active landscape tile during startup.
@@ -14782,16 +14838,16 @@ inline void Build(AGameStateBase* Clock, UMaterialInterface* Paving)
         if(L && L->IsUsedAsAtmosphereSunLight() && L->GetMobility()==EComponentMobility::Movable)
         {
             It->SetActorRotation(FRotator(-24.,-47.,0.));
-            L->SetLightSourceAngle(1.35f);
-            L->SetIndirectLightingIntensity(1.12f);
+            L->SetLightSourceAngle(.92f);
+            L->SetIndirectLightingIntensity(.94f);
             L->SetDynamicShadowDistanceMovableLight(9800.f);
             L->SetDynamicShadowCascades(2);
-            L->SetShadowBias(.54f);
-            L->SetShadowSlopeBias(.72f);
+            L->SetShadowBias(.39f);
+            L->SetShadowSlopeBias(.59f);
             L->ContactShadowLengthInWS=true;
             L->ContactShadowLength=12.f;
-            L->ContactShadowCastingIntensity=.32f;
-            L->ContactShadowNonCastingIntensity=0.f;
+            L->ContactShadowCastingIntensity=.70f;
+            L->ContactShadowNonCastingIntensity=.21f;
             L->MarkRenderStateDirty();
             break;
         }

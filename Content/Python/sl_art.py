@@ -48,8 +48,12 @@ float2 waveA = float2(.8,.6);
 float2 waveB = float2(-.471,.882);
 float a = dot(q,waveA)*6.4 + .88*timeSec + .48*sin(q.y*3.3+.4*timeSec);
 float b = dot(q,waveB)*11.1 - 1.33*timeSec + .3*cos(q.x*4.2);
-float2 n = .017*waveA*cos(a) + .012*waveB*sin(b);
+float2 n = .025*waveA*cos(a) + .019*waveB*sin(b);
 float rippleDetail = 1.-smoothstep(.016,.061,footprint);
+// Short wind waves cross the reflection of the canopy even between showers.
+float2 crossWind = float2(-.64,.768);
+float breeze = dot(q,crossWind)*31. + 2.81*timeSec + .82*sin(b);
+n += rippleDetail*(.031*crossWind*sin(breeze)+.018*waveA*cos(3.9*a+.61*b));
 float glint = 0.;
 [unroll]
 for(int j=0;j<2;++j){
@@ -119,6 +123,14 @@ float furniture = saturate(retail+step(.56,seed))*rearWall*nearDetail;
 float3 goods = lerp(float3(.071,.11,.104),float3(.32,.099,.065),product);
 room = lerp(room,goods,books*furniture*.88);
 room = lerp(room,float3(.11,.059,.027)*timber,furniture*board);
+// A near display shelf or sill moves against the rear wall on oblique
+// approaches. Stop the ray at the sides so the shelf cannot leak through.
+float ledgeDepth = lerp(.36,.235,retail);
+float2 atLedge = (atGlass+ledgeDepth*view)/sizeM+.5;
+float ledgeDist = abs(atLedge.y-(.238+.19*retail))*sizeM.y;
+float ledge = (1.-smoothstep(.016,.026+scalePx,ledgeDist))
+             * step(ledgeDepth,hit)*nearDetail*saturate(retail+shade);
+room = lerp(room,float3(.072,.054,.043),ledge*.88);
 float2 curtain = (atGlass+.105*view)/sizeM+.5;
 float fold = .5+.5*sin(42.*curtain.x*sizeM.x+6.*seed+curtain.y*.3);
 float drape = smoothstep(.28-.18*seed,.33-.18*seed,abs(curtain.x-.5));
@@ -152,7 +164,9 @@ StoneNormal=normalize(float3(warp+rim,1.));
 StoneAO=1.-.36*gasket-.076*deposit;
 StoneRough=clamp(.099+.238*stain+.1*gasket-.026*rain+.041*wetDrops,.071,.49);
 float transmission = litOpening*(.32+.68*incidence)*(1.-.79*gasket)*(1.-.45*stain);
-float3 opaque = lerp(room*.29,float3(.027,.044,.059),.32+.33*shade);
+float edgeSky = (1.-incidence)*(1.-incidence);
+float3 opaque = lerp(room*.34,float3(.027,.044,.059),.22+.26*shade);
+opaque += edgeSky*float3(.016,.029,.043)*(1.-dusk);
 float3 haze = float3(.081,.091,.092)*(.24+.76*stain);
 Radiance=glow*(.03+.97*dusk)*lightOn*transmission*(room*1.52+lamp*1.3*rearWall*(1.-covering));
 return lerp(haze,opaque,transmission)*(.96-.38*dusk);
@@ -386,15 +400,26 @@ float slBasin = smoothstep(.9-.72*slRain,.984-.72*slRain,slPit+.13*slChannel-.09
 float slPool = slBasin * saturate(GradeMask) * smoothstep(.17,.76,slRain);
 float slSpeck = smoothstep(.16,.45,slGrit+.31*slSand-.27*slChip);
 float slFines = slKerb * saturate(.62+.56*slPatch+.83*slGrit);
-float3 slRoad = float3(.077,.081,.087)*(.94+.17*slMacro+.13*slPatch+.22*slChip+.1*slSand);
-float3 slChipMap = clamp(RoadChips.rgb,float3(.018,.019,.021),float3(.207,.221,.24));
-slRoad = lerp(slRoad,slChipMap,.38) * (1.+.32*slSpeck-.145*slTyre);
-slRoad = lerp(slRoad,float3(.142,.121,.089),slFines*.56);
-slRoad *= 1.-.315*slFilm-.123*slPool;
-float2 slRidges = .76*RoadBump.xy+.64*slRelief;
-StoneNormal=normalize(float3(slRidges*(1.-.34*slFilm-.62*slPool),1.));
-StoneRough=clamp(lerp(.815+.092*slChip-.13*slTyre+.053*slFines-.39*slFilm,.124+.034*slPatch,slPool),.092,.97);
-StoneAO=saturate(.967-.123*slKerb+.062*slGrit-.057*slFines);
+// Oxidised binder, darker repairs and pale aggregate have different wear.
+// The relief uses the same filtered lattice as the colour, including on bridges.
+float slNear = 1.-smoothstep(.021,.14,slPx);
+float slMottle = smoothstep(-.24,.33,slMacro+.29*slPatch-.18*slChip);
+float slRepair = smoothstep(.22,.34,.84*slMacro-.52*slPatch-.07*slChip);
+float slStone = slNear*saturate(.51+slGrit+.56*slSand+.17*slChip);
+float slStress = abs(.73*slMacro-.19*slPatch+.067*slChip+.019*slGrit);
+float slCrack = slNear*(1.-smoothstep(.0008,.0038+.26*slPx,slStress))
+              * smoothstep(.04,.24,slPatch+.09*slChip+.17*slChannel);
+float3 slRoad = lerp(float3(.094,.104,.121),float3(.159,.165,.174),slMottle);
+float3 slChipMap = clamp(RoadChips.rgb,float3(.054,.057,.061),float3(.30,.31,.32));
+slRoad = lerp(slRoad,slChipMap,.32) * (.88+.27*slStone+.33*slSpeck-.16*slTyre);
+slRoad *= 1.-.165*slRepair-.53*slCrack;
+slRoad = lerp(slRoad,float3(.179,.154,.12),slFines*.64);
+slRoad *= 1.-.216*slFilm-.092*slPool;
+float2 slRidges = (.87*RoadBump.xy+.94*slRelief)*(.91+.51*slStone-.26*slTyre+.39*slCrack);
+StoneNormal=normalize(float3(slRidges*(1.-.28*slFilm-.63*slPool),1.));
+float slMatte = .762+.127*slChip+.109*slStone-.093*slTyre+.068*slFines-.087*slRepair-.31*slFilm;
+StoneRough=clamp(lerp(slMatte,.191+.043*slPatch,slPool),.16,.968);
+StoneAO=saturate(.967-.123*slKerb+.062*slGrit-.057*slFines-.29*slCrack);
 return slRoad;
 """
     if family == 'gasbell':
@@ -476,13 +501,13 @@ float slFines=smoothstep(.07,.43,slSand+.74*slGrit+.17*slChip);
 float slLow=.39+.77*slMacro-.34*slPatch-.17*slChip+.24*slSeam-.09*slRepair;
 float slPond = smoothstep(.65,.81,slLow*slRain);
 float slDamp = saturate((slLow+.21)*slRain);
-float3 slMix=lerp(float3(.054,.051,.048),float3(.031,.032,.034),slRepair);
+float3 slMix=lerp(float3(.133,.132,.127),float3(.086,.088,.091),slRepair);
 slMix *= max(.32,1.+.14*slMacro+.13*slPatch+.22*slChip+.52*slGrit+.48*slSand-.46*slSeam);
 slMix += float3(.036,.033,.028)*slFines*(1.-.52*slRepair);
 StoneNormal=normalize(float3(slRelief*(1.39-1.23*slPond),1.));
-StoneRough=lerp(.855-.29*slDamp+.082*slChip-.19*slSeam,.158+.04*slPatch,slPond);
+StoneRough=clamp(lerp(.835-.26*slDamp+.096*slChip-.16*slSeam-.076*slRepair,.208+.04*slPatch,slPond),.16,.96);
 StoneAO=saturate(.96-.23*slSeam+.11*slGrit);
-return slMix*(1.-.39*slDamp);
+return slMix*(1.-.24*slDamp);
 """
     if family == 'hallfloor':
         return field + """
@@ -562,18 +587,39 @@ StoneRough = .145 + .042*b*hf + .024*slMacro;
 float stream = .48+.24*sin(q.y*.47+q.x*.16+slMacro*.32+t*.6)+.19*slMacro+.08*a;
 return lerp(float3(.006,.082,.091),float3(.021,.244,.192),stream)+.019*pow(saturate(.51+.24*b+.28*c),11.)*hf;
 """
-    if family == 'shop':
+    if family in ('shop', 'pane','pane2'):
+        # Supplemental shop and casement meshes lack the surveyed PaneAxis.
+        # Reconstruct their axis from metre UVs and position, including mirrored bays.
         return field + """
-float horizon = smoothstep(-.41,.2,-Gaze.z + .016*slPatch);
-float fold = .5+.5*sin(StoneUV.x*32.76 + slPatch*.68);
-float shade = smoothstep(.08,.35,slMacro+.2*slPatch);
-float2 sag = .006*float2(sin(StoneUV.x*5.9),cos(StoneUV.y*4.3));
-StoneNormal = normalize(float3(sag+slRelief*.006,1.));
-StoneRough = .108+.045*shade+.012*slChip;
-StoneAO = .98;
-float3 tint = lerp(float3(.022,.036,.046),float3(.114,.198,.269),horizon);
-return lerp(tint,float3(.218,.153,.083)*(.62+.38*fold),shade*.47);
-"""
+float2 slDu = ddx(StoneUV), slDv = ddy(StoneUV);
+float3 slWx = ddx(GlassPosition), slWy = ddy(GlassPosition);
+float slSign = sign(slDu.x*slDv.y-slDu.y*slDv.x);
+float3 slAlong = (slWx*slDv.y-slWy*slDu.y)*slSign;
+slAlong *= rsqrt(max(1.e-12,dot(slAlong,slAlong)));
+float3 slOut = cross(float3(0.,0.,1.),slAlong);
+float slFace = saturate(abs(dot(slOut,Gaze)));
+float slFade = (1.-smoothstep(.026,.11,slPx))*smoothstep(.12,.52,slFace);
+float2 slRay = clamp(float2(-dot(Gaze,slAlong),Gaze.z)/max(.19,slFace),-2.,2.);
+float2 slVeil = StoneUV + .11*slRay;
+float2 slBack = StoneUV + """ + (".69" if family == "shop" else "1.42") + """*slRay;
+float slShelf = abs(frac(slBack.y*1.92)-.5);
+float slLedge = 1.-smoothstep(.021,.041+slPx,slShelf);
+float slBook = frac(floor(slBack.x*7.)*.618+floor(slBack.y*1.92)*.243);
+float slBay = smoothstep(.07,.13,frac(slBack.x*7.))*(1.-smoothstep(.8,.93,frac(slBack.x*7.)));
+float slStock = slBay*(1.-smoothstep(.18+.54*slBook,.28+.54*slBook,frac(slBack.y*1.92+.5)));
+float slFold = .5+.5*sin(slVeil.x*35.+slPatch*.46);
+float slCurtain = smoothstep(.15,.38,slMacro+.13*slPatch);
+float slSmear = smoothstep(.15,.51,slChip*.29+slPatch*.22+slMacro*.58+.17*slGrit);
+float2 slRoll = float2(sin(StoneUV.x*6.7),cos(StoneUV.y*4.4))*.007;
+StoneNormal=normalize(float3(slRoll+slRelief*.015,1.));
+StoneRough=clamp(.125+.093*slSmear+.024*slGrit-.026*slRain,.086,.245);
+StoneAO=.94;
+float3 slRoom = lerp(float3(.025,.031,.036),float3(.082,.063,.044),.5+slPatch);
+slRoom *= 1.-slFade*(.52*slLedge+.32*slStock);
+slRoom = lerp(slRoom,float3(.136,.106,.067)*(.54+.46*slFold),slCurtain*slFade*.66);
+float slRim = (1.-slFace)*(1.-slFace);
+float3 slSky = lerp(float3(.022,.036,.046),float3(.104,.154,.187),smoothstep(-.4,.25,-Gaze.z));
+return lerp(slRoom,slSky,.24+.69*slRim)*""" + (".76;" if family == "pane2" else "1.18;")
     if family == 'commons':
         return field + """
 float2 xy=StoneUV;
@@ -607,15 +653,18 @@ float3 gravel = lerp(float3(.158,.149,.130),float3(.137,.118,.094),track)
 float3 fines = float3(.095,.074,.048)*(1.+.71*slGrit+.25*slChip);
 gravel = lerp(gravel,fines,track*.53*smoothstep(.24,.8,hollow));
 float pat = saturate(.54+.61*slMacro+.49*slPatch+.36*slChip-.24*canopyShade);
-float3 lawn = lerp(float3(.023,.057,.016),float3(.103,.178,.043),pat);
+float3 lawn = lerp(float3(.016,.047,.012),float3(.091,.172,.032),pat);
 float wear = smoothstep(.19,.51,.61*slPatch+.54*slMacro+.36*slChip+.14*canopyShade);
 float3 dry = float3(.148,.145,.053)*(1.+.35*slPatch);
-float3 turf = lerp(lawn,dry,.74*wear);
+float3 turf = lerp(lawn,dry,.43*wear);
+// Fine blade tips turn into a diffuse hue variation in the middle distance.
+float blade = smoothstep(.12,.41,slGrit+.31*slChip+.24*slSand);
+turf *= .91+.31*blade+.17*slPatch;
 float litter = canopyShade*smoothstep(.19,.47,slGrit+.32*slChip);
 turf = lerp(turf,float3(.124,.066,.021),.65*litter)
      * max(.32,1.+.72*slGrit+.58*slSand+.33*slChip);
 wet = lerp(wet,slRain*smoothstep(.34,.91,hollow),track)*(1.-leaf*.92);
-StoneNormal=normalize(float3(slRelief*lerp(.96,.26,cover)*(1.-wet*.74),1.));
+StoneNormal=normalize(float3(slRelief*lerp(.96+.87*leaf,.26,cover)*(1.-wet*.74),1.));
 StoneRough=saturate(lerp(.76-.46*wet+.13*slChip,.87-.055*wear,leaf));
 StoneAO=saturate(.98-.21*joint*cover-.10*leaf-.09*canopyShade+.05*slGrit-.08*darkStone);
 return lerp(lerp(gravel,turf,leaf),grey,cover)*(1.-.32*wet);
@@ -628,19 +677,7 @@ StoneAO = 1.;
 Radiance = float3(1.,.52,.19)*RainAmount*(1.+.05*slGrit);
 return float3(.87,.51,.17);
 """
-    if family in ("ash", "oak", "iron", "plaster", "plaster2", "pane", "pane2"):
-        if family in ("pane", "pane2"):
-            return field + """
-float slWarp=sin(StoneUV.x*9.7+StoneUV.y*.27+slPatch*.5);
-float slCurtain=smoothstep(.20,.40,slMacro+.13*slPatch);
-float slFold=.5+.5*sin(StoneUV.x*41.+slWarp+slPatch*.46);
-float slSmear=smoothstep(.15,.51,slChip*.29+slPatch*.22+slMacro*.58+.17*slGrit);
-float2 slRoll=float2(sin(StoneUV.x*6.7),cos(StoneUV.y*4.4))*.013;
-StoneNormal=normalize(float3(slRoll+slRelief*.016,1.));
-StoneRough=.085+.07*slSmear+.02*slGrit;
-StoneAO=.88;
-float3 slRoom = lerp(float3(.014,.023,.030),float3(.046,.069,.080),.5+slPatch);
-return lerp(slRoom,float3(.136,.106,.067)*(.45+.55*slFold),slCurtain*.58)*""" + (".63;" if family == "pane2" else "1.25;")
+    if family in ("ash", "oak", "iron", "plaster", "plaster2"):
         if family == "iron":
             return field + """
 float slRust=smoothstep(.15,.46,slMacro*.58+slPatch*.33+slChip*.45+slGrit*.3);
@@ -812,7 +849,7 @@ def prop(obj, **settings):
     return obj
 
 
-def material(name, paving=False, family="stone"):
+def material(name, paving=False, family="stone", revision=None):
     name += ("_V5" if family in ("aare","gasse") else "_V4" if family in
              ("forecourt","hallfloor","stripe","tram","interior","footway") else "_V3")
     path = ROOT + "/" + name
@@ -820,11 +857,17 @@ def material(name, paving=False, family="stone"):
         asset = A.load_asset(path)
         if not isinstance(asset, u.Material):
             raise RuntimeError("Unexpected existing asset " + path)
-        return asset
-    tools = u.AssetToolsHelpers.get_asset_tools()
-    mat = tools.create_asset(name, ROOT, u.Material, u.MaterialFactoryNew())
-    if not mat:
-        raise RuntimeError(path)
+        if not revision or A.get_metadata_tag(asset, "SL.SurfaceRevision") == revision:
+            return asset
+        # Keep the package and all references. Only the registered generated
+        # graphs opt into migration. The caller saves nothing if a node fails.
+        mat = asset
+        M.delete_all_material_expressions(mat)
+    else:
+        tools = u.AssetToolsHelpers.get_asset_tools()
+        mat = tools.create_asset(name, ROOT, u.Material, u.MaterialFactoryNew())
+        if not mat:
+            raise RuntimeError(path)
 
     def node(cls, x, y):
         return M.create_material_expression(mat, cls, x, y)
@@ -839,7 +882,9 @@ def material(name, paving=False, family="stone"):
         inputs.append(('RiverPosition', node(u.MaterialExpressionWorldPosition, -960, 580)))
     if family == 'commons':
         inputs.append(('Canopy', prop(node(u.MaterialExpressionTextureCoordinate, -960, 380), coordinate_index=1)))
-    if family in ('shop', 'interior', 'basin'):
+    if family in ('shop', 'pane', 'pane2'):
+        inputs.append(('GlassPosition', node(u.MaterialExpressionWorldPosition, -960, 570)))
+    if family in ('shop', 'pane', 'pane2', 'interior', 'basin'):
         inputs.append(('Gaze', node(u.MaterialExpressionCameraVectorWS, -960, 380)))
     if family == 'facade':
         for idx, label in enumerate(('WallBand', 'WallAspect'), start=1):
@@ -957,7 +1002,7 @@ def material(name, paving=False, family="stone"):
                  additional_outputs=[prop(u.CustomOutput(), output_name=k, output_type=t)
                                      for k, t, _ in outputs])
     for key, src in inputs:
-        output = "XYZ" if key == "RiverPosition" else "B" if key == "ZoneBlue" else "R" if key in ("GradeMask", "SwissYellow") else ""
+        output = "XYZ" if key in ("RiverPosition", "GlassPosition") else "B" if key == "ZoneBlue" else "R" if key in ("GradeMask", "SwissYellow") else ""
         if not M.connect_material_expressions(src, output, graph, key):
             raise RuntimeError("Cannot connect " + key)
     for key, _, target in [("", None, P.MP_BASE_COLOR)] + outputs:
@@ -973,9 +1018,11 @@ def material(name, paving=False, family="stone"):
         elif not M.connect_material_property(graph, key, target):
             raise RuntimeError("Cannot bind " + str(target))
     if family in ("pane", "pane2", "shop", "iron"):
-        metal = prop(node(u.MaterialExpressionConstant, -345, 560), r=.71 if family == "iron" else .33)
+        metal = prop(node(u.MaterialExpressionConstant, -345, 560), r=.71 if family == "iron" else .09)
         M.connect_material_property(metal, "", P.MP_METALLIC)
     M.recompile_material(mat)
+    if revision:
+        A.set_metadata_tag(mat, "SL.SurfaceRevision", revision)
     if not A.save_loaded_asset(mat, False):
         raise RuntimeError("Cannot save " + path)
     return mat
@@ -1003,7 +1050,25 @@ def daylight():
             sky.recapture_sky()
 
 
+def refresh_surfaces(group=None):
+    """Migrate only owned graphs. Preserve stable paths used by the cooker."""
+    import hashlib
+    groups = {
+        "roads": (("Fahrbahn", "carriage"), ("Vorplatz", "forecourt")),
+        "parks": (("Ufer", "commons"), ("Becken", "basin")),
+        "windows": (("Fenstertiefe", "interior"), ("Shop", "shop"),
+                    ("DeepGlass", "pane2"), ("Glass", "pane")),
+    }
+    for key in groups if group is None else (group,):
+        for name, family in groups[key]:
+            # Increment the graph schema when expression inputs or pins change.
+            source = shader(False, family).encode("utf-8")
+            revision = "2-" + hashlib.sha256(source).hexdigest()[:16]
+            material("M_Bern" + name, family=family, revision=revision)
+
+
 def surfaces():
+    refresh_surfaces()
     for suffix, kind in [("Honey", "lamp"), ("Oak", "oak"), ("Pine", "ash"), ("Bronze", "iron"),
                          ("Glass", "pane"), ("DeepGlass", "pane2"), ("Lime", "plaster"), ("Grey", "plaster2")]:
         material("M_Bern" + suffix, family=kind)

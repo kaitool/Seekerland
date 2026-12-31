@@ -1,3 +1,21 @@
+// Two old wheel tracks on the approach to the construction wall. The
+// receiver belongs to the wall, so demolition releases these decals as well.
+static void YardWear(AActor* Wall)
+{
+    if(!Wall || !FApp::CanEverRender())return;
+    const auto Frame=Wall->GetActorTransform();
+    const FRotator Angle=FRotationMatrix::MakeFromXZ(-Frame.GetUnitAxis(EAxis::Z),Frame.GetUnitAxis(EAxis::X)).Rotator();
+    // Vary the old stopping point without changing the wheel gauge or using
+    // the gameplay RNG. Keep each repair outside the pair of tyre marks.
+    const int Site=FMath::Abs(FMath::RoundToInt(Frame.GetLocation().Y/100.));
+    const double Offset=(Site%5-2)*13.;
+    const double Side=Site%2?-1.:1.;
+    SLRegion::ApplyPatina(Wall,TEXT("TyreTreadPair_02"),Frame.TransformPosition(FVector(-401+Offset,0,-48.)),
+        Angle,317.+Site%83,161.,3.,1,.25f);
+    SLRegion::ApplyPatina(Wall,TEXT("SeamRepair_01"),Frame.TransformPosition(FVector(-684,Side*138,-48.)),
+        Angle,126.,48.,3.,2,.38f);
+}
+
 // Twenty-five upgrades for each of four road chassis. The unmodified
 // car stays available at position zero. Never rescale the collision hull.
 void TuneRide(FVehicle& Car,const FString& MeshName);

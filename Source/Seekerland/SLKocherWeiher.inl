@@ -18,13 +18,13 @@
                 if(!Pool)return;
                 // World-space ripples in centimetres. The shaded pool is only
                 // 8.7 m across, with a gentle disturbance from the central jet.
-                Pool->SetVectorParameterValue(TEXT("WaterColor A"),FLinearColor(.016f,.065f,.067f));
-                Pool->SetVectorParameterValue(TEXT("WaterColor B"),FLinearColor(.047f,.097f,.085f));
-                Pool->SetScalarParameterValue(TEXT("Water Scale"),238.f);
+                Pool->SetVectorParameterValue(TEXT("WaterColor A"),FLinearColor(.013f,.032f,.028f));
+                Pool->SetVectorParameterValue(TEXT("WaterColor B"),FLinearColor(.055f,.079f,.047f));
+                Pool->SetScalarParameterValue(TEXT("Water Scale"),142.f);
                 Pool->SetScalarParameterValue(TEXT("Wave Speed"),.18f);
-                Pool->SetScalarParameterValue(TEXT("Wavelet Scale"),94.f);
+                Pool->SetScalarParameterValue(TEXT("Wavelet Scale"),54.f);
                 Pool->SetScalarParameterValue(TEXT("Wavelet Speed"),.28f);
-                Pool->SetScalarParameterValue(TEXT("Wavelet Normal Strength"),.19f);
+                Pool->SetScalarParameterValue(TEXT("Wavelet Normal Strength"),.36f);
                 Pool->SetScalarParameterValue(TEXT("Main Roughness"),.115f);
                 Mesh->SetMaterial(Slot,Pool);
                 UE_LOG(LogTemp,Display,TEXT("SL_FAB_WATER pond=Kocherpark material=%s"),*Surface->GetName());
@@ -71,15 +71,27 @@
             const int Stones=FMath::Max(1,FMath::RoundToInt32(V::Dist(A,B)/74.));
             const V Lip=.035*N.GetSafeNormal();
             for(int K=0;K<Stones;++K){
-                const double T=(K+.005)/Stones,R=(K+.995)/Stones;
+                const double T=(K+.012)/Stones,R=(K+.988)/Stones;
                 const V E=FMath::Lerp(A,B,T),F=FMath::Lerp(A,B,R);
                 const V G=FMath::Lerp(D,C,R),H=FMath::Lerp(D,C,T);
                 const V Rise=Up*(K%2?1.64:1.57);
                 const V L=.042*(H-E),M=.042*(G-F);
                 Face(GraniteBase,E+Lip,F+Lip,F+Lip+.64*Up,E+Lip+.64*Up,N);
                 Face(CutStone,E+Lip+.64*Up,F+Lip+.64*Up,F+Rise+M,E+Rise+L,N+Up*N.Size());
-                Face((J+K)%6?HonedLimestone:CutStone,E+Rise+L,F+Rise+M,G+Rise-M,H+Rise-L,Up);
+                const int Rock=(3*J+K)%7;
+                Face(Rock==0?CutStone:Rock<4?ConcourseGranite:GraniteBase,E+Rise+L,F+Rise+M,G+Rise-M,H+Rise-L,Up);
                 Face(CutStone,H,G,G+Rise-M,H+Rise-L,Up*N.Size()-N);
+                // Dark tide marks climb unevenly from the pool. Small pale
+                // inclusions follow the stone across the rounded top edge.
+                const V Damp=-N.GetSafeNormal()*.11;
+                Face(GraniteBase,H+Damp-7.2*Up,G+Damp-7.2*Up,
+                     G+Damp-(2.6+.43*Rock)*Up,H+Damp-(3.1+.24*Rock)*Up,-N);
+                for(int I=0;I<4;++I){
+                    const double S=.10+.78*((J*19+K*37+I*23)%67)/67.;
+                    const V Mark=FMath::Lerp(FMath::Lerp(E,F,S),FMath::Lerp(H,G,S),.18+.15*I)+Rise+.14*Up;
+                    const V Grain=(F-E).GetSafeNormal()*(.6+.22*((K+I+J)%5)),Cross=(Up^Grain)*.55;
+                    Face(I==1?HonedLimestone:Slate,Mark-Grain,Mark-Cross,Mark+Grain,Mark+Cross,Up);
+                }
             }
             Fan(BasinWater,2807.8);
             const V Wet=Level-Up*.25;
@@ -166,29 +178,45 @@
         // The central jet breaks at its apex and falls back into the bowl.
         // A fine reflective edge on the clear stream catches the light in
         // the shade. No additional light, emitter or scene capture is needed.
-        Rod(ClearPane,Jet+108.*Up,Jet+137.*Up,1.62,7);
-        Rod(Alloy,Jet+108.*Up,Jet+135.*Up,.82,6);
+        Rod(ClearPane,Jet+108.*Up,Jet+149.*Up,2.12,7);
+        Rod(Canvas,Jet+108.*Up,Jet+147.*Up,.94,6);
         for(int I=0;I<6;++I){
             const V U=Radial(I*PI/3.);
             const V Side=Up^U;
             auto Crown=[&](double T){
-                return Jet+U*(T*(14.+I))+Up*(109.+(121.+4.*I)*T-(159.+4.*I)*T*T);
+                return Jet+U*(T*(22.+I))+Up*(109.+(161.+4.*I)*T-(199.+4.*I)*T*T);
             };
             for(int J=0;J<6;++J)
-                Rod(J%3?ClearPane:Alloy,Crown(J/6.),Crown((J+1)/6.),.65-.048*J,5);
+                Rod(J%3?ClearPane:Canvas,Crown(J/6.),Crown((J+1)/6.),1.10-.081*J,5);
+            // Broken outer fan. Each bead follows the local ballistic tangent.
+            for(int J=0;J<13;++J){
+                const double T=.18+.82*(J+.12*(I%4))/13.;
+                const V Drop=Crown(T)+U*(T*(20.+3.*I))+Side*(6.*FMath::Sin(51.*T+I));
+                Rod((I+J)%3?Canvas:Glass,Drop,Drop+U*.92+Up*(2.9-7.*T),.59+.23*(J%3),4);
+            }
             auto Stream=[&](double T){return Jet+U*(32.5+16.5*T)+Up*(72.1-72.4*T*T);};
             for(int J=0;J<7;++J){
                 const V A=Stream(J/7.),B=Stream((J+1)/7.);
                 Rod(ClearPane,A,B,1.45-.095*J,6);
-                Rod((I+J)%4?Alloy:Canvas,A+Side*.61,B+Side*.61,.54-.038*J,5);
+                Rod((I+J)%4?Canvas:Alloy,A+Side*.61,B+Side*.61,.76-.038*J,5);
             }
             const V Splash=Jet+U*49.+Up*.38;
-            for(double R:{4.5,11.})for(int J=0;J<14;++J){
+            for(double R:{4.5,11.,19.})for(int J=0;J<14;++J){
                 if((J+I)%6==0)continue;
                 const V A=Radial(.449*J+I+R),B=Radial(.449*(J+1)+I+R);
-                const double W=R<5.?1.15:.58;
-                Face(J%4?Glass:Alloy,Splash+R*A,Splash+R*B,Splash+(R+W)*B,Splash+(R+W)*A,Up);
+                const double W=R<5.?2.1:1.14;
+                Face(J%4?Glass:Canvas,Splash+R*A,Splash+R*B,Splash+(R+W)*B,Splash+(R+W)*A,Up);
             }
+        }
+        // Short glancing crests around the shared splash zone. Leave breaks
+        // between glints so the lake's moving normals stay visible underneath.
+        for(int Band=0;Band<5;++Band)for(int J=0;J<48;++J){
+            if((J+Band*5)%9<3)continue;
+            const double R=77.+Band*21.+Band*Band*1.3;
+            const double T=J*PI/24.+Band*1.27;
+            const V A=Radial(T),B=Radial(T+PI/24.);
+            const V Rise=Jet+Up*(.75-.08*Band);
+            Face((J+Band)%5?Glass:Alloy,Rise+A*R,Rise+B*R,Jet+B*(R+1.9),Jet+A*(R+1.9),Up+(A+B)*.15);
         }
         // A few isolated leaves collect just inside the coping. Interpolate on
         // the surveyed inner edge rather than approximating the pond as a disc.
@@ -205,6 +233,12 @@
         // gravel fork. Reuse one SimpleWind mesh at varied scales and rotations.
         const TCHAR* Hazel=TEXT("/Game/CommonHazel/Geometry/SimpleWind/SM_CommonHazel_Field_02.SM_CommonHazel_Field_02");
         QuartierProp(Hazel,V(107,588,2791),320.,27.,257.);
+        // Surveyed rooting points outside the gravel fork and the chess court.
+        const TCHAR* Maple=TEXT("/Game/NorwayMaple/Geometry/SimpleWind/SM_NorwayMaple_Field_02.SM_NorwayMaple_Field_02");
+        QuartierProp(Maple,V(-1740,870,2807),1460.,23.,1190.);
+        QuartierProp(Maple,V(-1090,2410,2793),1240.,169.,975.);
+        QuartierProp(Maple,V(1490,1800,2788),1310.,-51.,1050.);
+        QuartierProp(Maple,V(2050,170,2803),1100.,93.,860.);
         if(SLFab::Exists(FCafeKit::Fern)){
             QuartierProp(FCafeKit::Fern,V(67,519,2792.6),38.,-14.,76.);
             QuartierProp(FCafeKit::Fern,V(154,525,2792.1),46.,31.,92.);

@@ -144,6 +144,8 @@ void GalleryCeiling(){
             Rod(Graphite,Base,Base-V(0,0,9),89,24);
             Rod(Brass,Base-V(0,0,8),Base-V(0,0,12),87,24);
             Rod(Honey,Base-V(0,0,12),Base-V(0,0,14),79,24);
+            SLFab::Spot(Host,At(Base-V(0,0,20)),At(Base-V(0,0,386)),
+                        10800.f,610.f,3540.f,J==2?1540.f:2290.f,J==2);
         }
         for(double X:{3894.,4380.}){
             Box(PowderSteel,X-10,X+10,-5950,-1170,388,395);
@@ -271,6 +273,8 @@ void BakeryBasket(V Foot){
 }
 
 void BakeryDisplay(){
+    SLFab::Spot(Host,At(V(390,214,236)),At(V(366,112,124)),1240.f,276.f,3090.f,1830.f);
+    SLFab::Spot(Host,At(V(-390,214,236)),At(V(-392,110,99)),1240.f,276.f,3090.f,1830.f);
     // Vertical staves behind the shelves. Small dark price tabs on the lip.
     Box(WalnutSeat,-530,530,20,22,90,299);
     for(int I=-12;I<=12;++I)Box(Lamella,I*42.-1,I*42.+1,22,23.5,91,299);
@@ -352,9 +356,16 @@ void KioskPress(){
     const TCHAR* Novel=FCafeKit::Paperback;
     const TCHAR* Atlas=FCafeKit::Atlas;
     const bool HasNovel=SLFab::Exists(Novel),HasAtlas=SLFab::Exists(Atlas);
+    const bool HasStacks=SLFab::Exists(SLFab::Leather) && SLFab::Exists(SLFab::Paperback);
+    SLFab::Strip(Host,At(V(0,319,286)),Along,318.f,36.f,2880.f,395.f,3660.f,1710.f);
     for(int K=0;K<4;++K){
         const double X=K<2?-260.-K*35.:413.+(K-2)*36.;
         const double D=324.+(K%3)*7.;
+        if(HasStacks){
+            // A low folio and a paperback lie on separate supports next to each till.
+            QuartierProp(K%2?SLFab::Paperback:SLFab::Leather,V(X,D,113),K%2?3.4:4.5,K%2?8.:-8.,27.);
+            continue;
+        }
         const int Books=4+(K*3)%5;
         for(int J=0;J<Books;++J){
             const double Z=113.+J*3.2,U=X+FMath::Sin(double(J+K));

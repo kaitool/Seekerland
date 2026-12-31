@@ -402,6 +402,25 @@ struct FReitWalk
             TArray<FFrame> Selected;
             if(StationOnly){
                 Selected.Add(FFrame{TEXT("Schanzenband"),{-112345,-19665,5071},{-112981,-23370,5620},82.f,16});
+                // Reuse the surveyed tripod transforms for map-wide lighting comparisons.
+                // Run at a fixed frame rate so exposure and the shower agree across both passes.
+                if(FParse::Param(FCommandLine::Get(),TEXT("SLLookPhotos"))){
+                    for(const TCHAR* Name:{TEXT("Perron56"),TEXT("HallenAbzweig"),TEXT("WandererTheke"),
+                        TEXT("WandererInnen"),TEXT("Kocherbrunnen"),TEXT("Eigerpark"),TEXT("Aare"),TEXT("MarziliUfer")})
+                        for(const auto& View:Views)if(FCString::Strcmp(Name,View.Label)==0){Selected.Add(View);break;}
+                    Selected.Add(FFrame{TEXT("MarktGlas"),{-53286,-16222,4320},{-52941,-17578,4850},85.f,187});
+                    // Keep the ten established pairs in their original order.
+                    // Optional close-ups cover the street, hall and river meadow.
+                    if(FParse::Param(FCommandLine::Get(),TEXT("SLReferencePhotos"))){
+                        Selected.Add(FFrame{TEXT("SchanzenNah"),{-111756,-17851,4882},{-112560,-20650,4795},78.f,16});
+                        Selected.Add(FFrame{TEXT("Bubenberg"),{-107100,-7850,4351},{-105602,-3740,4368},78.f,20});
+                        Selected.Add(FFrame{TEXT("AbfahrtBern"),{-89941,-24733,3814},{-90189,-25742,4030},88.f,22});
+                        for(const auto& View:Views)
+                            if(FCString::Strcmp(View.Label,TEXT("WellePerron34"))==0){Selected.Add(View);break;}
+                        Selected.Add(FFrame{TEXT("Monbijouwiese"),{-60500,67760,387},{-63590,74150,440},84.f,169});
+                    }
+                    return Selected;
+                }
                 for(const TCHAR* Name:{TEXT("ReitStart"),TEXT("HallenAbzweig"),TEXT("Backstube"),TEXT("Neuengang"),
                     TEXT("TunnelPortal"),TEXT("Perron56"),TEXT("Perron78"),TEXT("Perron910"),TEXT("Perron1213"),
                     TEXT("WelleOben34"),TEXT("WellePerron34")})
@@ -495,6 +514,10 @@ struct FReitWalk
             }
             if(Elapsed>24. && FrameCount>=40){UE_LOG(LogTemp,Warning,TEXT("SL_REIT_PHOTO timeout"));++ViewIndex;Change(EStep::Camera,Now);break;}
             if(Elapsed<3. || FrameCount<40 || FScreenshotRequest::IsScreenshotRequested())break;
+            // A cold park visit queues the crown meshes behind the collision apron.
+            // Give a reference shoot time to populate its near field after teleport.
+            if(Elapsed<6. && (ViewIndex==0 || LastPlace==143 || LastPlace==149 || LastPlace==169) &&
+               FParse::Param(FCommandLine::Get(),TEXT("SLReferencePhotos")))break;
             // Include any child actors that finished loading during the settle period.
             MaskPlayer(P,PC);
             FScreenshotRequest::RequestScreenshot(Shot,false,false,false,FIntRect(),true);

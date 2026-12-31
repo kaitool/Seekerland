@@ -104,14 +104,14 @@
 #else
     // Fit local pack objects to their bounds, independently of the imported pivot.
     // The same meshes and materials are already used in the city or its foliage stream.
-    void QuartierProp(const TCHAR* Path,V Ground,double Height,double Turn,double WidthLimit=0.){
+    void QuartierProp(const TCHAR* Path,V Ground,double Height,double Turn,double WidthLimit=0.,double DepthLimit=0.){
         if(!FApp::CanEverRender() || Host->GetNetMode()==NM_DedicatedServer)return;
         // FBuilder lives only during construction. No callback may retain it.
         AActor* Owner=Host;
         const V Point=At(Ground);
         const FRotator Rot(0,Along.Rotation().Yaw+Turn,0);
         const FSoftObjectPath Ref(Path);
-        auto Spawn=[Owner,Point,Height,WidthLimit,Rot,Ref](){
+        auto Spawn=[Owner,Point,Height,WidthLimit,DepthLimit,Rot,Ref](){
             auto* M=Cast<UStaticMesh>(Ref.ResolveObject());
             if(!M || !M->GetRenderData())return;
             const auto B=M->GetBounds();
@@ -119,6 +119,12 @@
             if(R.Z<.1)return;
             double Scale=Height/(2.*R.Z);
             if(WidthLimit>0.)Scale=FMath::Min(Scale,WidthLimit/(2.*FMath::Max(.1,FMath::Max(R.X,R.Y))));
+            // A narrow fixture must fit both horizontal dimensions after FBX axis conversion.
+            FRotator Facing=Rot;
+            if(DepthLimit>0.){
+                if(R.Y>R.X)Facing.Yaw+=90.;
+                Scale=FMath::Min(Scale,DepthLimit/(2.*FMath::Max(.1,FMath::Min(R.X,R.Y))));
+            }
             const V Base=V(B.Origin)-V(0,0,R.Z);
             auto* Item=NewObject<UStaticMeshComponent>(Owner);
             Owner->AddInstanceComponent(Item);
@@ -128,7 +134,7 @@
             Item->SetCollisionEnabled(ECollisionEnabled::NoCollision);
             Item->SetCanEverAffectNavigation(false);
             Item->SetGenerateOverlapEvents(false);
-            Item->SetRelativeTransform(FTransform(Rot,Point-Owner->GetActorLocation()-Rot.RotateVector(Base*Scale),V(Scale)));
+            Item->SetRelativeTransform(FTransform(Facing,Point-Owner->GetActorLocation()-Facing.RotateVector(Base*Scale),V(Scale)));
             Item->SetCullDistance(Height<32.?3650.f:Height<120.?7900.f:18100.f);
             Item->RegisterComponent();
 #if !UE_BUILD_SHIPPING

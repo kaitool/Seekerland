@@ -514,8 +514,13 @@ ASLRunner::ASLRunner(const FObjectInitializer& Initializer)
     View = CreateDefaultSubobject<UCameraComponent>(TEXT("Eyes"));
     View->SetupAttachment(Arm, USpringArmComponent::SocketName);
     View->SetFieldOfView(78);
-    // Protect sunlit limestone and allow a slower return into shadow.
-    FPostProcessSettings& Grade = View->PostProcessSettings;
+    CreateDefaultSubobject<USLFootstepComponent>(TEXT("Footsteps"));
+}
+
+// The map owns the grade. Per-camera settings override unbound volumes, so
+// leave the player, passenger and survey cameras free of duplicate overrides.
+void ASLRunner::ConfigureBernView(FPostProcessSettings& Grade)
+{
     Grade.bOverride_AutoExposureBias = true;
     // Extended luminance range in DefaultEngine.ini. Keep the dusk and station
     // interiors readable, and let sunlit façades meter without chasing the sky.
@@ -529,17 +534,17 @@ ASLRunner::ASLRunner(const FObjectInitializer& Initializer)
     Grade.HistogramLogMin=-4.f;
     Grade.bOverride_HistogramLogMax=true;
     Grade.HistogramLogMax=16.f;
-    Grade.AutoExposureBias = -.30f;
+    Grade.AutoExposureBias = -.17f;
     Grade.bOverride_ScreenSpaceReflectionQuality=true;
     Grade.ScreenSpaceReflectionQuality=85.f;
     Grade.bOverride_ScreenSpaceReflectionMaxRoughness=true;
     Grade.ScreenSpaceReflectionMaxRoughness=.68f;
     Grade.bOverride_AmbientOcclusionIntensity=true;
-    Grade.AmbientOcclusionIntensity=.78f;
+    Grade.AmbientOcclusionIntensity=1.04f;
     Grade.bOverride_AmbientOcclusionRadiusInWS=true;
     Grade.AmbientOcclusionRadiusInWS=true;
     Grade.bOverride_AmbientOcclusionRadius=true;
-    Grade.AmbientOcclusionRadius=52.f;
+    Grade.AmbientOcclusionRadius=68.f;
     Grade.bOverride_AmbientOcclusionFadeDistance=true;
     Grade.AmbientOcclusionFadeDistance=3600.f;
     Grade.bOverride_AmbientOcclusionFadeRadius=true;
@@ -551,17 +556,17 @@ ASLRunner::ASLRunner(const FObjectInitializer& Initializer)
     Grade.bOverride_AutoExposureSpeedDown = true;
     Grade.AutoExposureSpeedDown = 1.4f;
     Grade.bOverride_LocalExposureHighlightContrastScale = true;
-    Grade.LocalExposureHighlightContrastScale = .61f;
+    Grade.LocalExposureHighlightContrastScale = .76f;
     Grade.bOverride_LocalExposureShadowContrastScale=true;
-    Grade.LocalExposureShadowContrastScale=.68f;
+    Grade.LocalExposureShadowContrastScale=.81f;
     Grade.bOverride_ColorGammaShadows=true;
     // Open shaded platforms without lifting the black point. Roll off
     // warm limestone highlights before boosting the painted midtones.
-    Grade.ColorGammaShadows=FVector4(1.018,1.012,1.,1.086);
+    Grade.ColorGammaShadows=FVector4(1.006,1.003,1.,1.035);
     Grade.bOverride_ColorSaturationShadows=true;
     Grade.ColorSaturationShadows=FVector4(1.,1.,1.,.88);
     Grade.bOverride_ColorSaturationMidtones=true;
-    Grade.ColorSaturationMidtones=FVector4(1.014,1.02,1.008,1.04);
+    Grade.ColorSaturationMidtones=FVector4(1.004,1.009,1.,1.);
     Grade.bOverride_ColorSaturationHighlights=true;
     Grade.ColorSaturationHighlights=FVector4(1.,1.,1.,.9);
     Grade.bOverride_AutoExposureLowPercent=true;
@@ -571,12 +576,12 @@ ASLRunner::ASLRunner(const FObjectInitializer& Initializer)
     Grade.bOverride_WhiteTemp = true;
     Grade.WhiteTemp = 6620.f;
     Grade.bOverride_ColorSaturation=true;
-    Grade.ColorSaturation=FVector4(1.f,1.f,1.f,1.13f);
+    Grade.ColorSaturation=FVector4(1.f,1.f,1.f,.957f);
     // Keep daylight neutral on stone, cool indirect fill and warm window highlights.
     Grade.bOverride_ColorContrast=true;
-    Grade.ColorContrast=FVector4(1.f,1.f,1.f,1.025f);
+    Grade.ColorContrast=FVector4(1.f,1.f,1.f,1.095f);
     Grade.bOverride_ColorContrastMidtones=true;
-    Grade.ColorContrastMidtones=FVector4(1.f,1.f,1.f,1.055f);
+    Grade.ColorContrastMidtones=FVector4(1.f,1.f,1.f,1.018f);
     Grade.bOverride_ColorGainShadows=true;
     Grade.ColorGainShadows=FVector4(.992f,1.006f,1.023f,1.04f);
     Grade.bOverride_ColorGainHighlights=true;
@@ -584,10 +589,9 @@ ASLRunner::ASLRunner(const FObjectInitializer& Initializer)
     Grade.bOverride_VignetteIntensity=true;
     Grade.VignetteIntensity=.16f;
     Grade.bOverride_BloomIntensity = true;
-    Grade.BloomIntensity = .34f;
+    Grade.BloomIntensity = .235f;
     Grade.bOverride_BloomThreshold=true;
-    Grade.BloomThreshold=.91f;
-    CreateDefaultSubobject<USLFootstepComponent>(TEXT("Footsteps"));
+    Grade.BloomThreshold=1.38f;
 }
 
 namespace

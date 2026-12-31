@@ -129,6 +129,11 @@ def create(archive, model, folder, temp, dest, inputs=None):
                 output_node, pin = mix, ""
             if not edit.connect_material_property(output_node, pin, u.MaterialProperty.MP_OPACITY):
                 raise RuntimeError("Cannot connect decal opacity")
+    # Repeated street furniture uses SLReitProps' instanced draw path. Enable
+    # that permutation on creation, before cook freezes the material usage.
+    if mesh and (model.startswith("Wooden_Pallet_") or model in
+                 ("Bench", "Bike_Rack", "Bus_Stop_Sign", "Suitcase", "RecyclingStation", "BrokenBollard")):
+        props(material, used_with_instanced_static_meshes=True)
     edit.recompile_material(material)
     for i in range(len(slots)):
         mesh.set_material(i, material)

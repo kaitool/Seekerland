@@ -10,7 +10,30 @@ project = Path(ue.Paths.convert_relative_path_to_full(ue.Paths.project_dir())).r
 if here != project / "Content" / "Python":
     raise RuntimeError("Wrong project for the Bern material")
 sys.path.insert(0, str(here))
+import sl_art
 from sl_art import material
+
+sl_art.refresh_surfaces()
+
+
+def check_grass_source():
+    """Validate the optional grass already cooked for the Bern canopy palette."""
+    mesh = "/Game/PN_FoliageCollection/Meshes/grassMesh/lowGrass_04_03_SM"
+    if not ue.EditorAssetLibrary.does_asset_exist(mesh):
+        ue.log_warning("SL_GRASS optional mesh absent, retaining ground shading")
+        return
+    source = ue.EditorAssetLibrary.load_asset(mesh)
+    if not isinstance(source, ue.StaticMesh):
+        raise RuntimeError("Unexpected grass mesh type " + mesh)
+    bounds = source.get_bounding_box()
+    span = bounds.max - bounds.min
+    if min(span.x, span.y, span.z) < .1:
+        raise RuntimeError("Invalid grass bounds " + mesh)
+    ue.log("SL_GRASS source={} lods={} height_cm={:.1f}".format(
+        source.get_name(), source.get_num_lods(), span.z))
+
+
+check_grass_source()
 
 terrain = material("M_BernUfer", family="commons")
 if terrain.get_name() != "M_BernUfer_V3":

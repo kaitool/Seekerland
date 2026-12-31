@@ -207,7 +207,7 @@ void TransferPlatforms(){
                 // Three sorting bins, set back from the edge markings.
                 const double X=Span*.5+97.;
                 Block(X,-148,50,73,25,50);
-                if(Visible){
+                if(Visible && !PerronRecycling(X)){
                     Box(Lead,X-70,X+70,-168,-128,0,8);
                     for(int K=-1;K<=1;++K){
                         const double C=X+K*49.;

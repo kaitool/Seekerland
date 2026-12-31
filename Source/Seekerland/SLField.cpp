@@ -42,6 +42,7 @@
 #include "Components/CapsuleComponent.h"
 #include "CollisionShape.h"
 #include "Engine/Canvas.h"
+#include "Engine/PostProcessVolume.h"
 #include "CanvasItem.h"
 #include "GlobalRenderResources.h"
 #include "Engine/Texture2D.h"
@@ -1297,6 +1298,19 @@ void ASLFieldState::PostInitializeComponents()
         if(FApp::CanEverRender() && !GIsEditor)
             if(auto* Cache=IConsoleManager::Get().FindConsoleVariable(TEXT("r.EyeAdaptation.CachedLightingPreExposure")))
                 Cache->Set(8.f,ECVF_SetByProjectSetting);
+        if(FApp::CanEverRender() && GetNetMode()!=NM_DedicatedServer){
+            FActorSpawnParameters Spawn;
+            Spawn.ObjectFlags|=RF_Transient;
+            Spawn.Owner=this;
+            if(auto* Look=GetWorld()->SpawnActor<APostProcessVolume>(Spawn)){
+                Look->bUnbound=true;
+                Look->Priority=-10.f; // authored local volumes can still override it
+                Look->BlendWeight=1.f;
+                Look->bEnabled=true;
+                ASLRunner::ConfigureBernView(Look->Settings);
+                Look->Tags.Add(TEXT("SL.BernLook"));
+            }
+        }
         SLBernStreet::Build(this, Surface(TEXT("M_BernSetts")));
         if (GetNetMode()!=NM_DedicatedServer)
         {

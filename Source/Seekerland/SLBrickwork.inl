@@ -26,6 +26,12 @@ static AActor* MasonryPiece(UWorld* W,FVector At,FRotator Facing,FVector Half,bo
     }
     Wall.Commit(Master,Master,13200.f);
     Piece->SetActorLocationAndRotation(At,Facing,false,nullptr,ETeleportType::TeleportPhysics);
+    if(Intact){
+        YardWear(Piece);
+        SLRegion::ApplyPatina(Piece,TEXT("WallScuffs_02"),
+            Piece->GetActorTransform().TransformPosition(FVector(-Half.X,47,-21)),
+            Facing,119.,34.,2.,1,.37f);
+    }
     return Piece;
 }
 

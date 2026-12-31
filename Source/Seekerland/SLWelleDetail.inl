@@ -153,6 +153,9 @@
                 // Mark the actual first drop and the return to grade after 38 treads.
                 Pave(Chalk,-710,-705,Y-132,Y+132,.65);
                 constexpr double Platform=-658.;
+                // Recessed tread lighting follows each measured stair axis.
+                // Keep it below the deck so the upper walking surface stays dark.
+                SLFab::Strip(Host,At(V(-1840,Y,Platform+489)),Out,222.f,13.f,26700.f,536.f,3650.f,1780.f);
                 Pave(GraniteBase,-2181,-2082,Y-137,Y+137,Platform+.81);
                 for(int N=0;N<14;++N){
                     const double X=-644.+N*6.4;

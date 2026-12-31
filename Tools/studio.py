@@ -143,21 +143,33 @@ def create_level():
 
 
 def prepare_ground():
-    # Keep existing levels intact and only prepare missing finishes.
+    # Check the graph source and packages. File existence alone misses regenerated finishes.
     targets = [ROOT / ("Content/Seekerland/Materials/M_Bern" + part +
                        ("_V3.uasset" if part in ("Ufer","Gaskessel","Fahrbahn","Haustein","Becken") else "_V5.uasset" if part in ("Aare","Gassen") else "_V4.uasset"))
                for part in ("Ufer","Aare","Vorplatz","Hallenboden","Gaskessel","Fahrbahn","Markierung","Trottoir","Gassen","Fenstertiefe","Haustein","Becken","Tramlack")]
     def ready():
         return all(p.is_file() and p.stat().st_size > 0 for p in targets)
-    if ready() and os.environ.get("SL_CITY_PROPS") != "1":
-        return
     script = ROOT / "Content/Python/sl_prepare_ground.py"
+    targets.extend(ROOT / ("Content/Seekerland/Materials/M_Bern" + name + "_V3.uasset")
+                   for name in ("Shop", "Glass", "DeepGlass"))
+    receipt = ROOT / "Saved/BernSurfaces.sha256"
+
+    def signature():
+        h = hashlib.sha256()
+        for path in [script, script.with_name("sl_art.py"), *targets]:
+            h.update(hashlib.sha256(path.read_bytes()).digest())
+        return h.hexdigest()
+
+    if (ready() and receipt.is_file() and receipt.read_text().strip() == signature()
+            and os.environ.get("SL_CITY_PROPS") != "1"):
+        return
     LOGS.mkdir(parents=True, exist_ok=True)
     log = LOGS / ("BernGround-" + str(time.time_ns()) + ".log")
     command(EDITOR, PROJECT, "-ExecutePythonScript=" + str(script),
             "-unattended", "-nop4", "-nosplash", "-abslog=" + str(log))
     if not ready() or not log.is_file() or "SL_UFER_READY" not in log.read_text(errors="replace"):
         raise RuntimeError("Ground preparation failed. Check " + str(log))
+    receipt.write_text(signature() + "\n")
     if os.environ.get("SL_CITY_PROPS") == "1":
         for line in log.read_text(errors="replace").splitlines():
             if "SL_CITY_" in line or "SL_PROPS" in line:

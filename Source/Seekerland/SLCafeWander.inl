@@ -341,8 +341,10 @@
 
         // Leave the three plant pots and their shelf clear. Paper bags on
         // the middle shelves have a pinched top and a folded paper closure.
+        const bool HasMugs=SLFab::Exists(SLFab::Stoneware);
         for(double X:{100.,243.,741.}){
             for(int I=-2;I<=2;++I){
+                if(HasMugs && X==741. && FMath::Abs(I)<=1)continue;
                 const double U=X+20.*I,H=3218.+(int(X)+I*3)%8;
                 const int Paper=(I+int(X))%3?Linen:Oak;
                 Box(Paper,U-8,U+8,-542,-524,3194,H-5);
@@ -600,7 +602,9 @@
         Rod(WalnutSeat,V(371,-382.9,3202),V(771,-382.9,3202),2.5,16);
         Rod(Brass,V(371,-381.3,3199),V(771,-381.3,3199),.85,7);
         Box(Chalk,72,162,-280,-201,3108,3183);
-        Box(Chalk,396,596,-546,-542,3227,3328);
+        Box(Oak,396,596,-550,-542,3227,3328);
+        for(double X:{396.,591.})Box(WalnutSeat,X,X+5,-542,-538,3227,3328);
+        for(double Z:{3227.,3323.})Box(WalnutSeat,401,591,-542,-538,Z,Z+5);
         Box(Graphite,401,591,-542,-540,3233,3323);
         Letter(TEXT("Kaffee   &   Kuchen"),V(496,-539,3302),16,FColor::White);
         Box(Brass,426,566,-540,-539,3288,3289);
@@ -613,22 +617,112 @@
         const TCHAR* Rack=TEXT("/Game/TerrazzoCafeCounterStarter/Meshes/SM_TerrazzoCafeCounterStarter_PourOverRack.SM_TerrazzoCafeCounterStarter_PourOverRack");
         const TCHAR* Jug=FCafeKit::Jug;
         const TCHAR* Kettle=FCafeKit::Kettle;
-        if(SLFab::Exists(Machine))QuartierProp(Machine,V(488,-420,3205),45.,0.,84.);
+        // Select a mesh only if it can be placed immediately. Cold packages
+        // never enqueue a second prop over the batched counter geometry.
+        auto Ready=[](const TCHAR* Path){
+            auto* Mesh=Cast<UStaticMesh>(FSoftObjectPath(Path).ResolveObject());
+            return Mesh && Mesh->GetRenderData();
+        };
+        auto Turned=[&](int Id,V P,double A,double B,double R){
+            Rod(Id,P+V(0,0,A),P+V(0,0,B),R,16);
+        };
+        auto Demitasse=[&](V P,bool Plate){
+            if(Plate){
+                Turned(Chalk,P,0,.72,6.8);
+                P.Z+=.72;
+            }
+            Turned(Chalk,P,0,1.1,2.5);
+            Turned(Canvas,P,1.1,5.7,3.55);
+            Turned(Chalk,P,5.7,6.2,3.8);
+            Turned(Oak,P,6.2,6.28,3.17);
+            Turned(Graphite,P,6.28,6.32,2.72);
+            V Last=P+V(3.3,0,5.);
+            for(int I=1;I<=6;++I){
+                const double T=I*PI/6.;
+                const V Next=P+V(3.3+2.6*FMath::Sin(T),0,3.5+1.5*FMath::Cos(T));
+                Rod(Chalk,Last,Next,.48,6); Last=Next;
+            }
+        };
+        auto Beans=[&](V P){
+            Turned(ClearPane,P,0,13.,6.5);
+            Turned(Oak,P,.4,7.1,6.);
+            for(int I=0;I<15;++I){
+                const double T=I*2.4,R=I%3==0?2.7:5.1;
+                const V Q=P+V(R*FMath::Cos(T),R*FMath::Sin(T),7.3+.36*(I%3));
+                Rod(I%2?WalnutSeat:Graphite,Q,Q+V(-FMath::Sin(T),FMath::Cos(T),.4),.71,6);
+            }
+            Turned(Brass,P,13.,14.,6.7);
+            Turned(Bronze,P,14.,14.6,6.1);
+        };
+        if(Ready(Machine))QuartierProp(Machine,V(557,-426,3205),42.,0.,76.);
         else {
-            // A small marble cake stand remains when only the original library is installed.
-            Rod(Brass,V(488,-420,3205),V(488,-420,3216),7.,14);
-            Rod(HonedLimestone,V(488,-420,3216),V(488,-420,3219),23.,24);
-            Rod(Oak,V(488,-420,3219),V(488,-420,3229),16.,24);
-            Rod(Canvas,V(488,-420,3229),V(488,-420,3231),16.,24);
+            // Two brass groups, pressure gauge, grate, switches and steam wands.
+            Box(Graphite,522,592,-450,-403,3205,3207);
+            Box(Alloy,519,595,-452,-400,3207,3213);
+            Box(BridgeSteel,520,594,-451,-431,3213,3244);
+            Box(Graphite,522,592,-430,-402,3213,3213.5);
+            for(int I=0;I<23;++I)Box(Alloy,524+3*I,525+3*I,-430,-403,3213.5,3214);
+            Box(PowderSteel,519,595,-452,-403,3235,3246);
+            Box(Alloy,520,594,-403,-402,3236,3245);
+            Rod(Brass,V(557,-402,3240),V(557,-401,3240),3.6,16);
+            Rod(Canvas,V(557,-401,3240),V(557,-400.6,3240),2.92,16);
+            Rod(Graphite,V(557,-400.4,3240),V(555,-400.4,3242),.28,5);
+            for(double S:{-1.,1.}){
+                const double X=557+S*14.;
+                Box(Graphite,X-7,X+7,-402,-401,3239,3243);
+                for(int I=-2;I<=2;++I)
+                    Rod(I?Chalk:Honey,V(X+I*2.5,-401,3241),V(X+I*2.5,-400,3241),.89,14);
+                Turned(Alloy,V(X,-414,3229),0.,6.,6.1);
+                Turned(Brass,V(X,-414,3229),-2.,0.,4.8);
+                Rod(Graphite,V(X,-413,3229),V(X+S*8,-395,3227),1.55,14);
+                Rod(Alloy,V(X,-414,3227),V(X,-414,3224),.81,14);
+                Demitasse(V(X,-414,3214),false);
+                const double U=557+S*32.;
+                Rod(Graphite,V(U,-402,3240),V(U,-395,3240),2.4,14);
+                Rod(Alloy,V(U,-411,3235),V(U+S*3,-407,3217),.86,14);
+                Rod(Brass,V(U,-450,3249),V(U,-408,3249),.68,8);
+                for(double Y:{-450.,-408.})Rod(Brass,V(U,Y,3246),V(U,Y,3249),.61,8);
+                for(int I=0;I<3;++I)Demitasse(V(557+S*(6.+I*10),-418,3246),false);
+            }
         }
-        if(SLFab::Exists(Rack))QuartierProp(Rack,V(567,-442,3205),30.,0.,56.);
-        if(SLFab::Exists(Jug))QuartierProp(Jug,V(550,-405,3205),19.,-17.,18.);
-        if(SLFab::Exists(Kettle))QuartierProp(Kettle,V(613,-432,3205),18.,-10.,25.);
-        Rod(Brass,V(408,-413,3205),V(408,-413,3229),11.,18);
-        Rod(Copper,V(408,-413,3227),V(408,-413,3230),11.6,18);
+        // Grinder in the gap between the two stations, with a glass hopper.
+        Box(Graphite,497,516,-448,-410,3205,3208);
+        Box(Alloy,498,515,-447,-426,3208,3236);
+        Box(PowderSteel,500,513,-426,-420,3223,3234);
+        Box(DeepGlass,501,512,-420,-419,3226,3233);
+        Box(Canvas,503,510,-419,-418.7,3229,3230);
+        Turned(Brass,V(506,-423,3219),0,4,3.);
+        Turned(Graphite,V(506,-436,3236),0,4,5.);
+        Beans(V(506,-436,3240));
+        if(Ready(Rack))QuartierProp(Rack,V(466,-442,3205),30.,0.,54.);
+        else for(double X:{456.,474.})Beans(V(X,-438,3205));
+        if(Ready(Jug))QuartierProp(Jug,V(468,-405,3205),19.,-17.,18.);
+        else Beans(V(468,-405,3205));
+        if(Ready(Kettle))QuartierProp(Kettle,V(613,-432,3205),18.,-10.,25.);
+        else Beans(V(613,-432,3205));
+        for(double X:{509.,525.,541.})Demitasse(V(X,-391,3205),true);
+        for(double X:{382.,405.}){
+            const V P(X,X==382.?-404.:-430.,3205);
+            Turned(Brass,P,0,.8,6.);
+            Turned(Alloy,P,.8,5.,1.2);
+            Turned(Chalk,P,5.,6.,10.);
+            for(int I=0;I<3;++I){
+                const V Cake=P+V(4.9*FMath::Cos(I*2.094),4.9*FMath::Sin(I*2.094),6.);
+                Turned(I?Oak:Terracotta,Cake,0.,3.1,3.6);
+                Turned(Canvas,Cake,3.1,4.,3.35);
+                Turned(Vermilion,Cake,4.,5.,1.1);
+            }
+            Turned(ClearPane,P,6.,13.,9.7);
+            Turned(Brass,P,13.,14.5,1.4);
+        }
+        const V Vase(426,-408,3205);
+        Turned(Bronze,Vase,0.,1.2,10.);
+        Turned(Brass,Vase,1.2,23.,11.);
+        Turned(Brass,Vase,23.,25.,9.7);
+        Turned(Bronze,Vase,25.,25.2,8.);
         for(int I=0;I<8;++I){
-            const V Tip=V(408,-413,3250+2*I)+V(19.*FMath::Cos(I*2.4),16.*FMath::Sin(I*2.4),0);
-            const V Stem(408,-413,3228),Mid=FMath::Lerp(Stem,Tip,.54);
+            const V Tip=V(426,-408,3250+2*I)+V(19.*FMath::Cos(I*2.4),16.*FMath::Sin(I*2.4),0);
+            const V Stem(426,-408,3228),Mid=FMath::Lerp(Stem,Tip,.54);
             Rod(Myrtle,Stem,Tip,.72,5);
             const V Leaf(11.*FMath::Cos(I*2.4),9.*FMath::Sin(I*2.4),7.),Side(-Leaf.Y*.3,Leaf.X*.3,0);
             Face(Thyme,Mid,Mid+Leaf*.5+Side,Mid+Leaf,Mid+Leaf*.48-Side,V::RightVector);
@@ -649,6 +743,12 @@
             }else QuartierProp(TEXT("/Game/RestaurantScene/Meshes/SM_PlantPot.SM_PlantPot"),V(X,-534,3236),34.,X,27.);
         }
         WanderWorkshop();
+        if(SLFab::Exists(SLFab::Stoneware)){
+            for(int I=-1;I<=1;++I)
+                QuartierProp(SLFab::Stoneware,V(741.+20.*I,-533,3194),12.,-27.+I*34.,15.);
+        }
+        if(SLFab::Exists(SLFab::Napkin))
+            QuartierProp(SLFab::Napkin,V(152,-534,3236),2.4,-8.,21.);
         // Florist's rolled kraft paper fits below the lowest drawer. The
         // original shelf and floor remain usable with the optional set absent.
         if(SLFab::Exists(FCafeKit::Crate)){
@@ -660,14 +760,35 @@
                 Rod(Oak,Tip,Tip+V(0,0,.09),2.9,14);
             }
         }
-        if(SLFab::Exists(FCafeKit::Glass))
+        if(Ready(FCafeKit::Glass))
             QuartierProp(FCafeKit::Glass,V(608,-401,3205),8.,24.,8.);
+        else Turned(ClearPane,V(608,-401,3205),0.,9.,4.);
+        for(double X:{238.,251.})Demitasse(V(X,-529,3236),false);
+        for(double X:{58.,76.})Beans(V(X,-535,3236));
         const TCHAR* Tarts=FCafeKit::Tarts;
-        if(SLFab::Exists(Tarts))QuartierProp(Tarts,V(269,-534,3236),6.,0.,44.);
+        if(Ready(Tarts))QuartierProp(Tarts,V(280,-534,3236),6.,0.,36.);
         QuartierProp(TEXT("/Game/RestaurantScene/Meshes/SM_NewsPaper.SM_NewsPaper"),V(117,-245,3183),4.,-12.,44.);
-        if(HasSaucer)QuartierProp(Saucer,V(581,-403,3205),8.,32.,17.);
-        else QuartierProp(TEXT("/Game/RestaurantScene/Meshes/SM_CoffeMug.SM_CoffeMug"),V(581,-403,3205),11.,32.,14.);
-        QuartierProp(TEXT("/Game/RestaurantScene/Meshes/SM_CeilingLamp.SM_CeilingLamp"),V(411,-218,3286),54.,0.,51.);
-        Glow(V(411,-218,3290),810.f,421.f,3520.f,4100.f);
+        if(Ready(Saucer))QuartierProp(Saucer,V(581,-390,3205),8.,0.,16.);
+        else Demitasse(V(581,-390,3205),true);
+
+        // A brass pendant, enamel reflector and luminous opal globe. Keep the
+        // point light local to the ceiling and the key below the opaque shade.
+        const V Socket(496,-348,3310);
+        Turned(Brass,Socket,28.,30.,6.);
+        Turned(Bronze,Socket,3.,28.,.56);
+        Turned(Brass,Socket,-2.,3.,2.4);
+        for(int I=0;I<20;++I){
+            const double T=I*PI/10.,U=(I+1)*PI/10.;
+            const V A(FMath::Cos(T),FMath::Sin(T),0),B(FMath::Cos(U),FMath::Sin(U),0);
+            const V Rim=Socket-V(0,0,6.);
+            Face(Brass,Socket+A*2.,Socket+B*2.,Rim+B*12.,Rim+A*12.,A+V(0,0,2));
+            Face(Canvas,Rim+A*12.,Rim+B*12.,Socket+B*2.,Socket+A*2.,-A-V(0,0,2));
+        }
+        Turned(Honey,Socket,-6.,-6.6,12.);
+        Turned(Honey,Socket,-6.6,-10.,3.5);
+        Turned(Honey,Socket,-10.,-11.4,2.75);
+        Glow(V(496,-348,3300),1220.f,128.f,2580.f,1850.f);
+        SLFab::Spot(Host,At(V(496,-348,3297)),At(V(515,-422,3205)),6200.f,314.f,2820.f,1560.f,true);
+        SLFab::Spot(Host,At(V(496,-348,3297)),At(V(496,-540,3280)),2400.f,305.f,3100.f,1750.f);
     }
 #endif

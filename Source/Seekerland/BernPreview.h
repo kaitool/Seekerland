@@ -145,7 +145,10 @@ namespace SLRegion
             auto* Mark=NewObject<UDecalComponent>(Owner);
             Owner->AddInstanceComponent(Mark);
             Mark->SetupAttachment(Owner->GetRootComponent());
-            Mark->SetRelativeLocationAndRotation(Spot-Owner->GetActorLocation(),Angle);
+            // World-space survey marks can also belong to a rotated wall.
+            const FTransform& Parent=Owner->GetActorTransform();
+            Mark->SetRelativeLocationAndRotation(Parent.InverseTransformPosition(Spot),
+                Parent.InverseTransformRotation(Angle.Quaternion()));
             Mark->DecalSize=FVector(Depth,Height*.5,Width*.5);
             Mark->SetSortOrder(Layer);
             Mark->SetFadeScreenSize(Native?.011f:.018f);
@@ -174,6 +177,13 @@ inline bool Usable(UMaterialInterface* M){
     if(!PLATFORM_MAC && !FPlatformProperties::RequiresCookedData())return true;
     auto* Resource=M->GetMaterialResource(GMaxRHIShaderPlatform);
     return Resource && Resource->IsGameThreadShaderMapComplete();
+}
+// The survey graphs are owned and validated by sl_prepare_ground. The editor
+// can finish their shaders after the persistent road and facade sections are
+// created. Keep the original material proxy so it picks up that completion.
+// Cooked builds and third-party palettes still reject incomplete shaders.
+inline bool SurveyFinish(UMaterialInterface* M){
+    return M && (!FPlatformProperties::RequiresCookedData() || Usable(M));
 }
 // Cedar panels use the supplier's non-destructive material instance parameter.
 // A failed shader on Metal must leave a painted timber fallback, never a default grid.
@@ -1710,7 +1720,7 @@ struct FGrid
         {
             if(Only>=0 && Only!=I)continue;
             auto& R=Panels[I]; if(R.ProcIndexBuffer.IsEmpty())continue;
-            UMaterialInterface* Mat=(I==0 || I==4) && Usable(PaneFinish.Get()) ? PaneFinish.Get() : FacadeFinish[I].Get();
+            UMaterialInterface* Mat=(I==0 || I==4) && SurveyFinish(PaneFinish.Get()) ? PaneFinish.Get() : FacadeFinish[I].Get();
             if(!Mat){
                 const TCHAR* Library=I==6?TEXT("/Game/MetalMat/Materials/MI_MetallMat_Inst8.MI_MetallMat_Inst8"):
                     I==7?TEXT("/Game/MeshRift_CW_MaterialPackSample/Materials/Instances/MI_Chiselled_Smooth_Damaged.MI_Chiselled_Smooth_Damaged"):
@@ -2585,7 +2595,7 @@ struct FGrid
                             Batch.Crossfall.Emplace(FMath::Lerp(.35,.94,FMath::Clamp(Edge/14.,0.,1.)),.21);
                         }else Batch.Crossfall.Add(FVector2D(0.,-1.));
                     }
-                    if(Ink==3 || Ink==8 || Ink==6 || Ink==0 || Ink==5){
+                    if(Ink==3 || Ink==8 || Ink==6 || Ink==0 || Ink==5 || Ink==12){
                         // Same left and right lines as Cut(). Store a signed offset,
                         // never abs(offset) at vertices: a triangle can span both lanes.
                         const double Left=MinY-Slope*Q.X,Right=MaxY-(Slope+Tilt)*Q.X;
@@ -3677,10 +3687,13 @@ struct FGrid
         Colour->SetScalarParameterValue(TEXT("Roughness"),Id==2?.26f:.7f); Colour->SetScalarParameterValue(TEXT("Metallic"),Id==2?.78f:0.f);
         Mesh->SetMaterial(Section,Colour);
     }
+#include "SLGrass.inl"
     void ApplyLines(UProceduralMeshComponent* Mesh,FInkSlots& Marks,int32 X,int32 Y,int Only=-1){
         for(int32 Id=0;Id<int(UE_ARRAY_COUNT(Marks));++Id){
             if(Only>=0 && Id!=Only)continue;
             auto& Layer=Marks[Id]; if(Layer.Points.IsEmpty())continue;
+            if(!Cover.IsEmpty() && (Id==3 || Id==6 || Id==8 || Id>=11))
+                ReservePaving(FIntPoint(X,Y),Layer);
             TArray<FVector> N;N.Init(FVector::UpVector,Layer.Points.Num());
             // Only the shared terrain component needs reserved collision and deck slots.
             const int Section=Only>=0?Mesh->GetNumSections():Id==7?28:Id==12?34:Id==8?29:Id==10?32:Id==11?33:Id==9?30:Id==6?21:Id<3?8+Id:14+Id;
@@ -3709,7 +3722,7 @@ struct FGrid
                     continue;
                 }
                 auto* PavedSurface=Id==6?SettsFinish.Get():Id==8?FootwayFinish.Get():CarriageFinish.Get();
-                if((Id==3 || Id==8 || Id==6) && Layer.Crossfall.Num()==Layer.Points.Num() && Usable(PavedSurface)){
+                if((Id==3 || Id==8 || Id==6 || Id==12) && Layer.Crossfall.Num()==Layer.Points.Num() && SurveyFinish(PavedSurface)){
                     for(const auto& Q:Layer.Points)Mapping.Emplace((Q.X+X)*.01,(Q.Y+Y)*.01);
                     TArray<FColor> Drain;Drain.Reserve(N.Num());
                     for(const FVector& Up:N)Drain.Add(RainRetention(Up));
@@ -5198,6 +5211,11 @@ struct FGrid
 #if !UE_BUILD_SHIPPING
         if(SweepMs>4.)UE_LOG(LogTemp,Display,TEXT("SL_SWEEP dropped=%d ms=%.2f"),int(Dropped),SweepMs);
 #endif
+        // One near-field grass batch per sweep, only after painted routes
+        // and the urgent collision apron have priority. No extra timer.
+        if(!Dropped && TreesReady && LastWorkFrame!=GFrameCounter && SweepStart>=NextOptionalAt &&
+           (!Next || Best>=FMath::Square(15000.)) && SweepMs<1.8)
+            StreamGrass(W);
         if(!Next && !Grove && !TrimCell)return;
         const bool AllowTrim=!Next || Best>=FMath::Square(22600.);
         // A slow cell must not make the next timer callback immediately run

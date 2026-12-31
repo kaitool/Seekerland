@@ -1,3 +1,20 @@
+#if defined(SL_FLORA_GRASS)
+    // The gravel ribbon is drawn above section 0, outside the road painter.
+    // Keep the gate, mitred path edges, visitor pair and fountain court open.
+    static bool FloraPaving(const FVector& Q){
+        // Preserve the gravel court, loose chairs and the pool in Kocherpark.
+        if(FMath::Abs(Q.X+146039.)<810. && FMath::Abs(Q.Y-2241.)<705.)return true;
+        if(Q.X< -116700. || Q.X> -109800. || Q.Y<37500. || Q.Y>42200.)return false;
+        if(Q.X< -115947. || FVector::DistSquared2D(Q,FVector(-110400,41645,0))<FMath::Square(508.) ||
+           FVector::DistSquared2D(Q,FVector(-111050,41250,0))<FMath::Square(443.))return true;
+        static const FVector Path[]={
+            {-116340,38200,0},{-115360,38200,0},{-115060,38300,0},{-114450,38500,0},
+            {-113620,39200,0},{-112200,39360,0},{-111660,39900,0},{-111270,40800,0},{-110400,41645,0}};
+        for(int K=1;K<int(UE_ARRAY_COUNT(Path));++K)
+            if(FMath::PointDistToSegmentSquared(FVector(Q.X,Q.Y,0),Path[K-1],Path[K])<FMath::Square(305.))return true;
+        return false;
+    }
+#else
 // Florapark. Fountain at OSM way 636659489, transformed to the Bern grid.
 // The gate, the two flanking grilles and the gently bending path are estimates.
 // The raised ground at Schwarztorstrasse belongs to the original terrain mesh.
@@ -189,3 +206,4 @@ void Flora()
         Rod(Terracotta,Bud,Bud+V(3,0,6),5,14);
     }
 }
+#endif

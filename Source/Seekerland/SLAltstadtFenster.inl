@@ -89,6 +89,14 @@
         const int Trim=Place==EGasse::MarktNord?Myrtle:Place==EGasse::KramWest?Oxblood:WalnutSeat;
         Box(GraniteBase,L,R,-2,8,Z-80.,Z+41.);
         Box(DeepGlass,X-W,X+W,1,3,Z+41.,Spring);
+        // Deep reveal between the recessed display and outer glazing.
+        // Use three open returns in the existing bronze batch, no extra collision.
+        const V Bed(0,0,Z+41.25),Head(0,0,Spring);
+        for(double Sign:{-1.,1.}){
+            const V Rear(X+Sign*W,3,0),Lip(X+Sign*(W-.75),9.8,0);
+            Face(Bronze,Rear+Bed,Lip+Bed,Lip+Head,Rear+Head,-Sign*V::ForwardVector);
+        }
+        Face(Bronze,V(X-W,3,0)+Bed,V(X+W,3,0)+Bed,V(X+W,9.8,0)+Bed,V(X-W,9.8,0)+Bed,V::UpVector);
         for(double U:{L+6.,R-6.})Box(Trim,U-6,U+6,1,10,Z+40.,Spring);
         auto ShopArc=[&](int I,double Rim){
             const double T=UE_DOUBLE_PI*I/12.;

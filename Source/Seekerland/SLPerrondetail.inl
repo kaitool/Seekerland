@@ -18,6 +18,12 @@ void PerronSurface(int IslandIndex,int Row,V L,V R,V P,V Q){
         // Pitched granite nosing, worn lip, dark recess above cable duct.
         Band(HonedLimestone,0.,1.,0.,23.,.54);
         Band(Concrete,0.,1.,23.,98.,.22);
+        if(Row==7 && S<0.){
+            // One hairline on each transfer platform, away from tactile bands.
+            const V Mark=AtDepth(.22+.117*(IslandIndex-2),55.,.32);
+            SLRegion::ApplyPatina(Host,IslandIndex%2?TEXT("ConcreteCrack_02"):TEXT("ConcreteCrack_01"),
+                At(Mark),FRotationMatrix::MakeFromXZ(-Up,Axis(P-L)).Rotator(),73.,36.,1.5,1,.34f);
+        }
         Band(Graphite,0.,1.,97.,99.,.40);
         const V A=AtDepth(0.,0.,0.),B=AtDepth(1.,0.,0.);
         const V N=(R-L).GetSafeNormal2D()*S;
@@ -71,10 +77,10 @@ void PerronSurface(int IslandIndex,int Row,V L,V R,V P,V Q){
 void PerronTrackBed(V U,V W,V Run,V Side,int Sleepers,bool NearBench){
     const V Up=V::UpVector;
     const V Low=Up*12.,Top=Up*5.,Half=Side*104.;
-    Face(Asphalt,U-Half-Top,U+Half-Top,W+Half-Top,W-Half-Top,Up);
+    Face(TrackGravel,U-Half-Top,U+Half-Top,W+Half-Top,W-Half-Top,Up);
     for(double S:{-1.,1.}){
         const V A=Half*S-Top,B=Side*(141.*S)-Low;
-        Face(Concrete,U+A,W+A,W+B,U+B,Up);
+        Face(TrackGravel,U+A,W+A,W+B,U+B,Up);
     }
     // At the waiting bays the old single-sided ties floated over the bed.
     // Give each exposed flank depth, keeping the running surface untouched.
@@ -118,6 +124,13 @@ void PerronCeiling(V L,V R,V P,V Q){
 
 // Quarter-round extruded enamel case. The outline and narrow return are
 // shared by both faces. Omit vertical rules which used to cut through '10'.
+bool PerronRecycling(double X){
+    if(!SLFab::Exists(SLFab::Recycling))return false;
+    // Above the visual tile, inside the existing 146 x 50 x 100 cm block.
+    QuartierProp(SLFab::Recycling,V(X,-148,.52),98.,0.,142.,48.);
+    return true;
+}
+
 void PerronBoard(double X,bool WithClock){
     constexpr double Radius=9.;
     const V Hub(X,0,305),Front=V::ForwardVector;
@@ -153,6 +166,8 @@ void PerronBoard(double X,bool WithClock){
     }
     Box(Honey,X-6,X+6,-165,165,260,262);
     if(WithClock){
+        // One pool at each of the four waiting bays, not one per roof panel.
+        SLFab::Strip(Host,At(V(X,0,256)),Out,296.f,10.f,12800.f,495.f,3680.f,1860.f);
         // Turn the existing Welle dial to face the length of the platform.
         // Its local centre is (-536,0,320). Retain 8 cm to the board.
         const V Saved=Origin,Fwd=Along,Side=Out;

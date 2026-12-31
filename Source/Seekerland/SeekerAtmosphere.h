@@ -8,6 +8,7 @@ namespace SLWeather
 struct FSurveySample
 {
     float Soil, Roof, Stone, SunLux, SkyScale;
+    float CloudCover, HazeDensity;
 };
 
 inline constexpr FSurveySample AtPhase(float Seconds)
@@ -23,8 +24,10 @@ inline constexpr FSurveySample AtPhase(float Seconds)
         .98f * Ramp(99, 156) * (1.f - Ramp(214, 407)),
         .84f * Ramp(96, 134) * (1.f - Ramp(185, 298)),
         .64f * Ramp(105, 163) * (1.f - Ramp(220, 362)),
-        28000.f - 18600.f * Cloud - 5300.f * Shower,
-        1.f - .09f * Cloud - .12f * Shower
+        28000.f - 15400.f * Cloud - 6100.f * Shower,
+        1.f - .07f * Cloud - .10f * Shower,
+        Cloud,
+        .0030f + .0018f * Cloud + .0032f * Shower
     };
 }
 }

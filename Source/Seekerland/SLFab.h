@@ -1,6 +1,10 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Components/RectLightComponent.h"
+#include "Components/SpotLightComponent.h"
+#include "GameFramework/Actor.h"
+#include "Misc/App.h"
 #include "Misc/PackageName.h"
 #include "UObject/UObjectGlobals.h"
 
@@ -9,6 +13,69 @@
 namespace SLFab
 {
     inline constexpr TCHAR BonnetFire[] = TEXT("/Game/Fire_EXP_Vol01_Free/Niagara/Fire/Loop/NS_Sub_FireSmall_Loop_001.NS_Sub_FireSmall_Loop_001");
+
+    inline constexpr TCHAR Stoneware[] = TEXT("/Game/TerrazzoCafeCounterStarter/Meshes/SM_TerrazzoCafeCounterStarter_MugStoneware.SM_TerrazzoCafeCounterStarter_MugStoneware");
+    inline constexpr TCHAR Napkin[] = TEXT("/Game/ParisianStreet/Meshes/SM_SeatingKit_Napkin_C.SM_SeatingKit_Napkin_C");
+    inline constexpr TCHAR Leather[] = TEXT("/Game/ParisianStreet/Meshes/SM_BookKit_Leather_B.SM_BookKit_Leather_B");
+    inline constexpr TCHAR Paperback[] = TEXT("/Game/ParisianStreet/Meshes/SM_BookKit_Paperback_D.SM_BookKit_Paperback_D");
+    inline constexpr TCHAR Recycling[] = TEXT("/Game/Seekerland/CityProps/SM_RecyclingStation.SM_RecyclingStation");
+
+    // Local fixtures follow the scene owner's lifetime. No actors, ticking or
+    // rescanning the streamed world. A key uses one short-range shadow frustum.
+    inline void Mount(ULocalLightComponent* Light,AActor* Owner,FVector Source,FQuat Aim,
+                      float Lumens,float Reach,float Kelvin,float Distance,bool Key)
+    {
+        Owner->AddInstanceComponent(Light);
+        Light->SetupAttachment(Owner->GetRootComponent());
+        Light->SetMobility(EComponentMobility::Movable);
+        const FTransform Frame=Owner->GetActorTransform();
+        Light->SetRelativeLocationAndRotation(Frame.InverseTransformPosition(Source),Frame.InverseTransformRotation(Aim));
+        Light->SetIntensityUnits(ELightUnits::Lumens);
+        Light->SetIntensity(Lumens);
+        Light->SetAttenuationRadius(Reach);
+        Light->SetUseTemperature(true);
+        Light->SetTemperature(Kelvin);
+        Light->SetIndirectLightingIntensity(.34f);
+        Light->SetVolumetricScatteringIntensity(.06f);
+        Light->SetMaxDrawDistance(Distance);
+        Light->SetMaxDistanceFadeRange(FMath::Min(Distance*.32f,620.f));
+        Light->SetCastShadows(Key);
+        if(Key){
+            Light->ShadowResolutionScale=.55f;
+            Light->SetShadowBias(.37f);
+            Light->ContactShadowLengthInWS=true;
+            Light->ContactShadowLength=15.f;
+            Light->ContactShadowCastingIntensity=.68f;
+        }
+        Light->RegisterComponent();
+    }
+
+    inline void Spot(AActor* Owner,FVector Source,FVector Target,float Lumens,float Reach,
+                     float Kelvin,float Distance,bool Key=false)
+    {
+        if(!FApp::CanEverRender() || !Owner || Owner->GetNetMode()==NM_DedicatedServer)return;
+        auto* Light=NewObject<USpotLightComponent>(Owner);
+        Light->SetUseInverseSquaredFalloff(true);
+        Light->SetOuterConeAngle(Key?49.f:61.f);
+        Light->SetInnerConeAngle(Key?23.f:27.f);
+        Light->SetSourceRadius(Key?11.f:7.f);
+        Light->SetSoftSourceRadius(5.f);
+        Mount(Light,Owner,Source,(Target-Source).ToOrientationQuat(),Lumens,Reach,Kelvin,Distance,Key);
+    }
+
+    // The local Y axis follows the long edge of the actual diffuser.
+    inline void Strip(AActor* Owner,FVector Source,FVector Edge,float Width,float Height,
+                      float Lumens,float Reach,float Kelvin,float Distance)
+    {
+        if(!FApp::CanEverRender() || !Owner || Owner->GetNetMode()==NM_DedicatedServer)return;
+        auto* Light=NewObject<URectLightComponent>(Owner);
+        Light->SetSourceWidth(Width);
+        Light->SetSourceHeight(Height);
+        Light->SetBarnDoorAngle(55.f);
+        Light->SetBarnDoorLength(18.f);
+        Mount(Light,Owner,Source,FRotationMatrix::MakeFromXY(-FVector::UpVector,Edge).ToQuat(),
+              Lumens,Reach,Kelvin,Distance,false);
+    }
 
     inline bool Exists(const TCHAR* ObjectPath)
     {

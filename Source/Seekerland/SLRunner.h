@@ -63,6 +63,7 @@ class SEEKERLAND_API ASLRunner : public ACharacter
     GENERATED_BODY()
 public:
     explicit ASLRunner(const FObjectInitializer& Initializer = FObjectInitializer::Get());
+    static void ConfigureBernView(struct FPostProcessSettings& Grade);
     bool bInRiver = false;
     double RiverZ = 0.;
     void UpdateRiver(float Dt);

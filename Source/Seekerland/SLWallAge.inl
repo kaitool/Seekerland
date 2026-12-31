@@ -40,6 +40,21 @@
         Patina(TEXT("WaterStain_01"),V(-86,-5320,715),152,190,1,.32f);
         Patina(TEXT("PosterTorn_03"),V(-49,-5320,553),75,98,3,.57f);
 
+        // Match the actual sloping Schanzenbrücke deck. The short projection
+        // stops before the traffic below and keeps wheel lanes clear of the kerb.
+        auto BridgeMark=[&](const TCHAR* Name,double X,double Y,double Width,double Height,bool Walk){
+            const double Slope=629./11700.;
+            const double Z=546.-(Y+6500.)*Slope+(Walk?2.:.45);
+            const V Normal=Axis(V(0,Slope,1).GetSafeNormal());
+            const V AlongRoad=Axis(V(0,1,-Slope).GetSafeNormal());
+            SLRegion::ApplyPatina(Host,Name,At(V(X,Y,Z)),
+                FRotationMatrix::MakeFromXZ(-Normal,AlongRoad).Rotator(),Width,Height,1.6,1,.39f);
+        };
+        BridgeMark(TEXT("ConcreteCrack_01"),2152,-3420,83,56,true);
+        BridgeMark(TEXT("ConcreteCrack_02"),3349,1280,101,49,true);
+        BridgeMark(TEXT("SeamRepair_01"),2376,-1340,212,51,false);
+        BridgeMark(TEXT("TyreTreadPair_02"),3017,2150,349,161,false);
+
         // Dampfzentrale. Flanking strips between the pipes and outermost
         // windows. Brick bursts belong exclusively to the rendered plinth.
         Frame(V(-58290,67334,0),V(-56581,67609,0));

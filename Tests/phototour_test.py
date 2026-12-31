@@ -1,9 +1,13 @@
-"""Static checks for SLReitTest and SLReitWalkOnly. Coordinates are in cm.
+"""Survey and optional render checks for SLReitTest. Coordinates are in cm.
 
-The survey is optional. Rendering, visibility of dynamic objects and restoration
-after manual cancellation still need checking in the packaged game.
+Use -SLReitTest -SLStationPhotos -SLLookPhotos -UseFixedTimeStep -FPS=30
+-FixedSeed for both runs. SL_LOOK_COMPARE points to a directory containing
+Vorher/ and Nachher/, each with Spiel.log and the ten original PNGs in Bilder/.
+Append -SLReferencePhotos for five additional views after the paired tour.
 """
 import math
+import os
+from pathlib import Path
 import re
 import struct
 import unittest
@@ -168,6 +172,48 @@ class Tour(unittest.TestCase):
             for k in (3,4):
                 pier = interior(444+631*k+315.5,-735,4084)
                 self.assertGreater(distance_to_ray(pier,eye,sign),75)
+
+
+class LightingTour(unittest.TestCase):
+    frames = ('Schanzenband', 'Perron56', 'HallenAbzweig', 'WandererTheke',
+              'WandererInnen', 'Kocherbrunnen', 'Eigerpark', 'Aare', 'MarziliUfer', 'MarktGlas')
+    extras = ('SchanzenNah', 'Bubenberg', 'AbfahrtBern', 'WellePerron34', 'Monbijouwiese')
+
+    def test_tripods(self):
+        selection = code.split('if(StationOnly){', 1)[1].split('return Selected;', 1)[0]
+        primary, extra = selection.split('TEXT("SLReferencePhotos")')
+        self.assertIn('TEXT("SLLookPhotos")', primary)
+        self.assertEqual(tuple(re.findall(r'TEXT\("(\w+)"\)', primary.replace(
+            'TEXT("SLLookPhotos")', ''))), self.frames)
+        self.assertEqual(tuple(re.findall(r'TEXT\("(\w+)"\)', extra)), self.extras)
+        self.assertTrue(set(self.frames[1:-1]).issubset(views))
+        self.assertIn('WellePerron34', views)
+
+    @unittest.skipUnless(os.environ.get('SL_LOOK_COMPARE'), 'optional Unreal captures')
+    def test_map_look_pairs(self):
+        base = Path(os.environ['SL_LOOK_COMPARE'])
+        runs = (base/'Vorher', base/'Nachher')
+        for folder in runs:
+            log = (folder/'Spiel.log').read_text(errors='replace')
+            expected = self.frames + self.extras if '-SLReferencePhotos' in log else self.frames
+            self.assertIn(f'SL_STATION_PHOTOS result=PASS written={len(expected)} expected={len(expected)}', log)
+            self.assertEqual({p.stem for p in (folder/'Bilder').glob('*.png')}, set(expected))
+            self.assertNotRegex(log, r'SL_REIT_PHOTO (timeout|missing|focus-failed|camera-failed)')
+            if folder == runs[1]:
+                self.assertIn('SL_LOOK clouds=1 fog=1', log)
+                if 'SL_ROAD_SURFACE quads=' in log:
+                    self.assertRegex(log, r'SL_ROAD_SURFACE quads=\d+ source=M_BernFahrbahn_V3 ready=[01] bound=1')
+                    self.assertRegex(log, r'SL_GRASS patch=.* instances=[1-9]')
+            for name in expected:
+                png = (folder/'Bilder'/(name+'.png')).read_bytes()
+                self.assertEqual(png[:8], b'\x89PNG\r\n\x1a\n', name)
+                self.assertGreater(len(png), 16384, name)
+                self.assertIn(b'IEND', png[-12:], name)
+        for name in self.frames:
+            with self.subTest(view=name):
+                pair = [(folder/'Bilder'/(name+'.png')).read_bytes() for folder in runs]
+                self.assertEqual(struct.unpack('>II', pair[0][16:24]), struct.unpack('>II', pair[1][16:24]))
+                self.assertTrue(pair[0] != pair[1], 'identical captures')
 
 
 @unittest.skipUnless(bern.REGION.is_file(), 'local Bern region not installed')
